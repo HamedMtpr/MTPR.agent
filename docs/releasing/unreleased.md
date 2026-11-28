@@ -2,6 +2,22 @@
 
 - [Back to index](index.md)
 
+## M2 — Tool System
+
+### Added
+
+- Tool abstraction: `ITool`, `ToolDefinition`, `ToolCall`, `ToolResult`, and `ToolStatus`.
+- `ToolRegistry` and `ToolExecutor` with JSON schema argument validation.
+- Execution restrictions: `WorkspacePathPolicy`, `CommandAllowListPolicy`, `IApprovalService`, and `ProcessCommandRunner` (no shell).
+- Tools: `read_file`, `write_file`, `list_directory`, `search_files`, `run_command`, and `git` (status, diff, log, add, commit).
+- Unit tests for all of the above, with line and branch coverage at 100% for `MTPR.Agent.Core`.
+
+### Documentation
+
+- [Implementation details](../coding/m2_tool_system.md)
+- [Build guide](../building/m2_tool_system.md)
+- [Testing](../testing/m2_tool_system.md)
+
 ## M1 — LLM Integration
 
 ### Added

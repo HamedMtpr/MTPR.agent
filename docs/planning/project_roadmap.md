@@ -80,23 +80,23 @@ Allow the LLM to interact with the development environment through controlled to
 
 ### Initial Tools
 
-- [ ] File read
-- [ ] File write
-- [ ] File search
-- [ ] Directory listing
-- [ ] Command execution
-- [ ] Git status
-- [ ] Git diff
+- [x] File read
+- [x] File write
+- [x] File search
+- [x] Directory listing
+- [x] Command execution
+- [x] Git status
+- [x] Git diff
 
 ### Deliverables
 
-- [ ] Define tool abstraction
-- [ ] Implement tool registry
-- [ ] Implement tool invocation
-- [ ] Implement tool result model
-- [ ] Add validation
-- [ ] Add execution restrictions
-- [ ] Add tool tests
+- [x] Define tool abstraction
+- [x] Implement tool registry
+- [x] Implement tool invocation
+- [x] Implement tool result model
+- [x] Add validation
+- [x] Add execution restrictions
+- [x] Add tool tests
 
 ### Expected Result
 
