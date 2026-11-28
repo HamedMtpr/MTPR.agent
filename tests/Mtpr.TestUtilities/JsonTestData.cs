@@ -4,5 +4,5 @@ namespace Mtpr.TestUtilities;
 
 public static class JsonTestData
 {
-    public static JsonElement Parse(string json) => JsonDocument.Parse(json).RootElement;
+    public static JsonElement Parse(string json) => JsonElement.Parse(json);
 }

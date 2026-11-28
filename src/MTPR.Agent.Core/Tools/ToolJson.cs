@@ -8,7 +8,7 @@ namespace MTPR.Agent.Core.Tools;
 /// </summary>
 internal static class ToolJson
 {
-    public static JsonElement Schema(string json) => JsonDocument.Parse(json).RootElement;
+    public static JsonElement Schema(string json) => JsonElement.Parse(json);
 
     public static string GetString(JsonElement arguments, string name) =>
         arguments.GetProperty(name).GetString()!;

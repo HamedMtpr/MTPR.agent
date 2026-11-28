@@ -25,7 +25,7 @@ public abstract class WorkspaceTestBase : UnitTest, IDisposable
     }
 
     protected static ToolCall CreateCall(string name, string argumentsJson) =>
-        new("call-1", name, JsonDocument.Parse(argumentsJson).RootElement);
+        new("call-1", name, JsonElement.Parse(argumentsJson));
 
     protected string PathOf(string relative) => Path.Combine(Root, relative);
 }

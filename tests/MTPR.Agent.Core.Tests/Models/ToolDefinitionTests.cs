@@ -9,7 +9,7 @@ public sealed class ToolDefinitionTests : UnitTest
     [Fact]
     public void Constructor_Should_ExposeNameDescriptionAndSchema()
     {
-        var schema = JsonDocument.Parse("{\"type\":\"object\"}").RootElement;
+        var schema = JsonElement.Parse("{\"type\":\"object\"}");
 
         var actual = new ToolDefinition("file_read", "Reads a file", schema);
 
