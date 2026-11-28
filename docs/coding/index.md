@@ -8,3 +8,4 @@ This document describes how to contribute code to the project.
 - [Commit Guide](commit_guide.md)
 - [M0 — Project Foundation](m0_project_foundation.md)
 - [M1 — LLM Integration](m1_llm_integration.md)
+- [M2 — Tool System](m2_tool_system.md)
