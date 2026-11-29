@@ -108,6 +108,26 @@ public sealed class JsonSchemaValidatorTests : UnitTest
     }
 
     [Fact]
+    public void Validate_Should_AcceptValue_When_ValueIsInEnum()
+    {
+        var actual = validator.Validate(
+            JsonTestData.Parse("""{ "enum": ["read", "write"] }"""),
+            JsonTestData.Parse("\"read\""));
+
+        actual.IsValid.Should().BeTrue();
+    }
+
+    [Fact]
+    public void Validate_Should_AcceptArray_When_ItemsSchemaIsMissing()
+    {
+        var actual = validator.Validate(
+            JsonTestData.Parse("""{ "type": "array" }"""),
+            JsonTestData.Parse("[1, \"x\"]"));
+
+        actual.IsValid.Should().BeTrue();
+    }
+
+    [Fact]
     public void Validate_Should_AcceptValue_When_TypeListContainsMatchingType()
     {
         var actual = validator.Validate(

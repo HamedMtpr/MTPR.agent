@@ -13,11 +13,15 @@
 - Cancellation support through `CancellationToken`.
 - Execution logging through `IAgentLogger` and `NullAgentLogger`.
 - Agent models and abstractions grouped under `Models/Agents` and `Abstractions/Agents`.
-- Unit tests for all of the above, with line and branch coverage at 100% for the M3 classes.
+- Unit tests for all of the above, with branch coverage at 100% for `MTPR.Agent.Core` source (generated code excluded).
+- Integration test `AgentRunnerIntegrationTests`: a multi-step task with real file tools in a temporary workspace.
+- `coverlet.runsettings`: excludes generated code under `obj/` from the coverage report.
 
 ### Changed
 
 - `AgentResult` includes `Iterations` (defaults to `0`).
+- Private `const` fields in `AgentRunnerIntegrationTests` use camelCase.
+- CI test step and the M2 testing guide use `coverlet.runsettings` for coverage.
 
 ### Documentation
 

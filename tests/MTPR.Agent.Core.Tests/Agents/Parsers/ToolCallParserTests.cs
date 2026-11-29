@@ -35,6 +35,7 @@ public sealed class ToolCallParserTests : UnitTest
     [InlineData("[]")]
     [InlineData("{\"arguments\":{}}")]
     [InlineData("{\"name\":\" \"}")]
+    [InlineData("{\"name\":1}")]
     public void Parse_Should_ReturnError_When_BlockIsMalformed(string json)
     {
         var actual = parser.Parse($"```tool_call\n{json}\n```", "c");
