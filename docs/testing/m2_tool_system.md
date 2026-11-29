@@ -11,7 +11,7 @@ dotnet test MTPR.Agent.slnx --configuration Release
 ## Coverage
 
 ```bash
-dotnet test MTPR.Agent.slnx --configuration Release --collect:"XPlat Code Coverage"
+dotnet test MTPR.Agent.slnx --configuration Release --settings coverlet.runsettings --collect:"XPlat Code Coverage"
 ```
 
 ## Test suite

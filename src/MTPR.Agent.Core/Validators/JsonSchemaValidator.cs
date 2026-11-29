@@ -10,14 +10,14 @@ namespace MTPR.Agent.Core.Validators;
 /// </summary>
 public sealed class JsonSchemaValidator : IJsonSchemaValidator
 {
-    private const string RootPath = "$";
+    private const string rootPath = "$";
 
     /// <inheritdoc />
     public SchemaValidationResult Validate(JsonElement schema, JsonElement instance)
     {
         List<string> errors = new();
 
-        validateNode(schema, instance, RootPath, errors);
+        validateNode(schema, instance, rootPath, errors);
 
         return new(errors);
     }

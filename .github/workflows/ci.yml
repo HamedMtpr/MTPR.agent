@@ -31,4 +31,4 @@ jobs:
         run: dotnet build MTPR.Agent.slnx --no-restore --configuration Release
 
       - name: Test
-        run: dotnet test MTPR.Agent.slnx --no-build --configuration Release --collect:"XPlat Code Coverage"
+        run: dotnet test MTPR.Agent.slnx --no-build --configuration Release --settings coverlet.runsettings --collect:"XPlat Code Coverage"

@@ -6,7 +6,7 @@ namespace MTPR.Agent.Core.Tests.Tools;
 
 public sealed class WriteFileToolTests : WorkspaceTestBase
 {
-    private const string Arguments =
+    private const string arguments =
         """
         {
           "path": "sub/b.txt",
@@ -20,7 +20,7 @@ public sealed class WriteFileToolTests : WorkspaceTestBase
         var approval = new StubApprovalService(approved: true);
         var tool = new WriteFileTool(PathPolicy, approval);
 
-        var actual = await tool.ExecuteAsync(CreateCall("write_file", Arguments), TestContext.Current.CancellationToken);
+        var actual = await tool.ExecuteAsync(CreateCall("write_file", arguments), TestContext.Current.CancellationToken);
 
         actual.Status.Should().Be(ToolStatus.Succeeded);
         (await File.ReadAllTextAsync(PathOf("sub/b.txt"), TestContext.Current.CancellationToken)).Should().Be("data");
@@ -32,7 +32,7 @@ public sealed class WriteFileToolTests : WorkspaceTestBase
     {
         var tool = new WriteFileTool(PathPolicy, new StubApprovalService(approved: false));
 
-        var actual = await tool.ExecuteAsync(CreateCall("write_file", Arguments), TestContext.Current.CancellationToken);
+        var actual = await tool.ExecuteAsync(CreateCall("write_file", arguments), TestContext.Current.CancellationToken);
 
         actual.Status.Should().Be(ToolStatus.Denied);
         File.Exists(PathOf("sub/b.txt")).Should().BeFalse();

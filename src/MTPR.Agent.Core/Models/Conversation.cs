@@ -3,28 +3,20 @@ namespace MTPR.Agent.Core.Models;
 /// <summary>
 /// Keeps the ordered messages of a chat together with optional system instructions.
 /// </summary>
-public sealed class Conversation
+/// <param name="systemInstruction">Optional system instructions sent before every request.</param>
+public sealed class Conversation(string? systemInstruction = null)
 {
-    private readonly List<ChatMessage> _messages = [];
-
-    /// <summary>
-    /// Initializes a new conversation.
-    /// </summary>
-    /// <param name="systemInstruction">Optional system instructions sent before every request.</param>
-    public Conversation(string? systemInstruction = null)
-    {
-        SystemInstruction = systemInstruction;
-    }
+    private readonly List<ChatMessage> chatMessages = [];
 
     /// <summary>
     /// Gets the system instructions sent before every request.
     /// </summary>
-    public string? SystemInstruction { get; }
+    public string? SystemInstruction { get; } = systemInstruction;
 
     /// <summary>
     /// Gets the messages added so far, in order.
     /// </summary>
-    public IReadOnlyList<ChatMessage> Messages => _messages;
+    public IReadOnlyList<ChatMessage> Messages => chatMessages;
 
     /// <summary>
     /// Appends a user message.
@@ -65,7 +57,7 @@ public sealed class Conversation
             messages.Add(new ChatMessage(ChatRole.System, SystemInstruction));
         }
 
-        messages.AddRange(_messages);
+        messages.AddRange(chatMessages);
 
         return new LanguageModelRequest(model, messages, temperature, maxOutputTokens);
     }
@@ -74,6 +66,6 @@ public sealed class Conversation
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(content);
 
-        _messages.Add(new ChatMessage(role, content));
+        chatMessages.Add(new ChatMessage(role, content));
     }
 }

@@ -1,4 +1,4 @@
-namespace MTPR.Agent.Core.Abstractions;
+namespace MTPR.Agent.Core.Abstractions.Agents;
 
 /// <summary>
 /// Describes a unit of work the agent is asked to perform.

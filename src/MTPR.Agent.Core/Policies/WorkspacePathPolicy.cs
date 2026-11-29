@@ -6,27 +6,17 @@ namespace MTPR.Agent.Core.Policies;
 /// <summary>
 /// Allows access only to paths inside a workspace root directory.
 /// </summary>
-public sealed class WorkspacePathPolicy : IPathPolicy
+/// <param name="root">The workspace root directory.</param>
+public sealed class WorkspacePathPolicy(string root) : IPathPolicy
 {
-    private readonly string _root;
-
-    /// <summary>
-    /// Initializes a new instance.
-    /// </summary>
-    /// <param name="root">The workspace root directory.</param>
-    public WorkspacePathPolicy(string root)
-    {
-        ArgumentException.ThrowIfNullOrWhiteSpace(root);
-
-        _root = Path.GetFullPath(root);
-    }
+    private readonly string rootPath = resolveRoot(root);
 
     /// <inheritdoc />
     public string Resolve(string path)
     {
         ArgumentNullException.ThrowIfNull(path);
 
-        var full = Path.GetFullPath(Path.Combine(_root, path));
+        var full = Path.GetFullPath(Path.Combine(rootPath, path));
 
         if (!isInsideRoot(full))
         {
@@ -36,9 +26,16 @@ public sealed class WorkspacePathPolicy : IPathPolicy
         return full;
     }
 
+    private static string resolveRoot(string root)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(root);
+
+        return Path.GetFullPath(root);
+    }
+
     private bool isInsideRoot(string fullPath)
     {
-        var relative = Path.GetRelativePath(_root, fullPath);
+        var relative = Path.GetRelativePath(rootPath, fullPath);
 
         return relative != ".."
             && !relative.StartsWith(".." + Path.DirectorySeparatorChar, StringComparison.Ordinal)

@@ -5,12 +5,12 @@ namespace MTPR.Agent.Core.Tests.Runners;
 
 public sealed class ProcessCommandRunnerTests : UnitTest
 {
-    private readonly ProcessCommandRunner _runner = new();
+    private readonly ProcessCommandRunner runner = new();
 
     [Fact]
     public async Task RunAsync_Should_ReturnOutput_When_CommandSucceeds()
     {
-        var actual = await _runner.RunAsync(
+        var actual = await runner.RunAsync(
             "dotnet",
             ["--version"],
             Environment.CurrentDirectory,
@@ -23,7 +23,7 @@ public sealed class ProcessCommandRunnerTests : UnitTest
     [Fact]
     public async Task RunAsync_Should_ReturnExitCode_When_CommandFails()
     {
-        var actual = await _runner.RunAsync(
+        var actual = await runner.RunAsync(
             "dotnet",
             ["mtpr-unknown-command"],
             Environment.CurrentDirectory,
@@ -38,7 +38,7 @@ public sealed class ProcessCommandRunnerTests : UnitTest
         using var source = new CancellationTokenSource();
         await source.CancelAsync();
 
-        var act = () => _runner.RunAsync("dotnet", ["--version"], Environment.CurrentDirectory, source.Token);
+        var act = () => runner.RunAsync("dotnet", ["--version"], Environment.CurrentDirectory, source.Token);
 
         await act.Should().ThrowAsync<OperationCanceledException>();
     }

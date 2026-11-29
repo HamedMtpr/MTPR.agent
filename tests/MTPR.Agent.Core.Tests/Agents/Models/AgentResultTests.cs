@@ -1,7 +1,7 @@
-using MTPR.Agent.Core.Models;
+using MTPR.Agent.Core.Models.Agents;
 using Mtpr.TestUtilities;
 
-namespace MTPR.Agent.Core.Tests.Models;
+namespace MTPR.Agent.Core.Tests.Agents.Models;
 
 public sealed class AgentResultTests : UnitTest
 {

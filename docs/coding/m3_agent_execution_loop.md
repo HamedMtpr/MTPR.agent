@@ -1,0 +1,55 @@
+# M3 — Agent Execution Loop: Coding
+
+- [Back to index](index.md)
+
+## Flow
+
+```text
+Task → Reason → Select Tool → Execute Tool → Observe Result → Reason Again → Continue
+```
+
+`AgentRunner` implements `IAgentRunner`. Each iteration sends the conversation to the language model,
+parses tool calls from the reply, executes them through `IToolExecutor`, and appends the results
+to the conversation as a user message.
+
+## Tool calling protocol
+
+Providers expose no native tool calling in `ILanguageModel`, so the protocol is text based.
+The model writes fenced `tool_call` blocks with a JSON object (`name`, `arguments`).
+`SystemPromptBuilder` explains the protocol and lists the tools; `ToolCallParser` extracts the calls;
+`ToolResultFormatter` renders `<tool_result>` and `<tool_error>` elements for the next request.
+
+## Completion detection
+
+A reply without any `tool_call` block is the final answer and ends the run with `Succeeded`.
+A reply with only malformed blocks is not final: the errors are returned to the model.
+
+## Stop conditions
+
+| Condition | Status |
+| --- | --- |
+| Final answer | `Succeeded` |
+| `AgentOptions.MaxIterations` reached | `IterationLimitReached` |
+| `AgentOptions.MaxConsecutiveFailures` iterations without a successful tool call | `Failed` |
+| Model error, empty reply, content filter, truncated final answer | `Failed` |
+| Cancellation token cancelled | `Cancelled` |
+
+Tool failures (including denied or unknown tools) never throw; they are fed back to the model.
+
+## Execution state and logging
+
+`AgentExecutionState` tracks the conversation, iteration, tool call count, consecutive failures and
+token usage. `IAgentLogger` receives `AgentEvent` entries; `NullAgentLogger` is the no-op default.
+
+## Types
+
+| Folder | Types |
+| --- | --- |
+| Abstractions/Agents | `IAgentRunner`, `IAgentTask`, `IToolCallParser`, `ISystemPromptBuilder`, `IToolResultFormatter`, `IAgentLogger` |
+| Builders | `SystemPromptBuilder` |
+| Formatters | `ToolResultFormatter` |
+| Loggers | `NullAgentLogger` |
+| Models/Agents | `AgentEvent`, `AgentEventKind`, `AgentExecutionState`, `AgentResult`, `AgentStatus`, `AgentTask`, `ToolCallParseResult` |
+| Options | `AgentOptions` |
+| Parsers | `ToolCallParser` |
+| Runners | `AgentRunner` |

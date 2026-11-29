@@ -1,4 +1,4 @@
-namespace MTPR.Agent.Core.Models;
+namespace MTPR.Agent.Core.Models.Agents;
 
 /// <summary>
 /// Final status of an agent run.
@@ -13,4 +13,7 @@ public enum AgentStatus
 
     /// <summary>The run was cancelled.</summary>
     Cancelled,
+
+    /// <summary>The run was stopped because it used all allowed iterations.</summary>
+    IterationLimitReached,
 }
