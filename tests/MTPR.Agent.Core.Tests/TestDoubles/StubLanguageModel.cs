@@ -5,7 +5,7 @@ namespace MTPR.Agent.Core.Tests.TestDoubles;
 
 public sealed class StubLanguageModel(params LanguageModelResponse[] responses) : ILanguageModel
 {
-    private readonly Queue<LanguageModelResponse> _responses = new(responses);
+    private readonly Queue<LanguageModelResponse> queue = new(responses);
 
     public int RequestCount { get; private set; }
 
@@ -15,7 +15,7 @@ public sealed class StubLanguageModel(params LanguageModelResponse[] responses) 
     {
         RequestCount++;
 
-        return Task.FromResult(_responses.Dequeue());
+        return Task.FromResult(queue.Dequeue());
     }
 
     public IAsyncEnumerable<LanguageModelChunk> StreamAsync(

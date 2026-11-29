@@ -5,7 +5,7 @@ namespace MTPR.Agent.Core.Tests.Policies;
 
 public sealed class CommandAllowListPolicyTests : UnitTest
 {
-    private readonly CommandAllowListPolicy _policy = new(["git", "dotnet"]);
+    private readonly CommandAllowListPolicy policy = new(["git", "dotnet"]);
 
     [Fact]
     public void Constructor_Should_Throw_When_AllowListIsNull()
@@ -18,7 +18,7 @@ public sealed class CommandAllowListPolicyTests : UnitTest
     [Fact]
     public void IsAllowed_Should_Throw_When_CommandIsNull()
     {
-        var act = () => _policy.IsAllowed(null!);
+        var act = () => policy.IsAllowed(null!);
 
         act.Should().Throw<ArgumentNullException>();
     }
@@ -30,7 +30,7 @@ public sealed class CommandAllowListPolicyTests : UnitTest
     [InlineData("git")]
     public void IsAllowed_Should_ReturnTrue_When_ExecutableIsListed(string commandLine)
     {
-        _policy.IsAllowed(commandLine).Should().BeTrue();
+        policy.IsAllowed(commandLine).Should().BeTrue();
     }
 
     [Theory]
@@ -40,7 +40,7 @@ public sealed class CommandAllowListPolicyTests : UnitTest
     [InlineData("   ")]
     public void IsAllowed_Should_ReturnFalse_When_ExecutableIsNotListed(string commandLine)
     {
-        _policy.IsAllowed(commandLine).Should().BeFalse();
+        policy.IsAllowed(commandLine).Should().BeFalse();
     }
 
     [Theory]
@@ -53,6 +53,6 @@ public sealed class CommandAllowListPolicyTests : UnitTest
     [InlineData("git status\nrm file")]
     public void IsAllowed_Should_ReturnFalse_When_CommandChainsOtherCommands(string commandLine)
     {
-        _policy.IsAllowed(commandLine).Should().BeFalse();
+        policy.IsAllowed(commandLine).Should().BeFalse();
     }
 }

@@ -18,7 +18,7 @@ public sealed class AgentRunnerTests : UnitTest
 {
     private const string CallBlock = "```tool_call\n{\"name\":\"read_file\"}\n```";
 
-    private readonly SpyAgentLogger _logger = new();
+    private readonly SpyAgentLogger logger = new();
 
     [Fact]
     public async Task RunAsync_Should_Succeed_When_ModelAnswersWithoutToolCalls()
@@ -43,7 +43,7 @@ public sealed class AgentRunnerTests : UnitTest
         actual.Status.Should().Be(AgentStatus.Succeeded);
         actual.Iterations.Should().Be(2);
         tool.ExecutionCount.Should().Be(1);
-        _logger.Events.Select(e => e.Kind).Should().Contain(AgentEventKind.ToolCompleted);
+        logger.Events.Select(e => e.Kind).Should().Contain(AgentEventKind.ToolCompleted);
     }
 
     [Fact]
@@ -80,7 +80,7 @@ public sealed class AgentRunnerTests : UnitTest
         var actual = await runner.RunAsync(new AgentTask("task"), CancellationToken.None);
 
         actual.Status.Should().Be(AgentStatus.Succeeded);
-        _logger.Events.Select(e => e.Kind).Should().Contain(AgentEventKind.Warning);
+        logger.Events.Select(e => e.Kind).Should().Contain(AgentEventKind.Warning);
     }
 
     [Fact]
@@ -137,7 +137,7 @@ public sealed class AgentRunnerTests : UnitTest
             new ToolCallParser(),
             new SystemPromptBuilder(),
             new ToolResultFormatter(),
-            _logger,
+            logger,
             new AgentOptions("m", maxIterations));
     }
 }

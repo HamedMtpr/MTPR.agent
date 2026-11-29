@@ -15,13 +15,13 @@ public sealed class RunCommandToolTests : WorkspaceTestBase
         }
         """;
 
-    private readonly CommandAllowListPolicy _policy = new(["dotnet"]);
+    private readonly CommandAllowListPolicy policy = new(["dotnet"]);
 
     [Fact]
     public async Task ExecuteAsync_Should_RunCommand_When_Approved()
     {
         var runner = new StubCommandRunner(output: "10.0");
-        var tool = new RunCommandTool(_policy, runner, new StubApprovalService(true), Root);
+        var tool = new RunCommandTool(policy, runner, new StubApprovalService(true), Root);
 
         var actual = await tool.ExecuteAsync(CreateCall("run_command", Arguments), TestContext.Current.CancellationToken);
 
@@ -34,7 +34,7 @@ public sealed class RunCommandToolTests : WorkspaceTestBase
     [Fact]
     public async Task ExecuteAsync_Should_ReturnFailed_When_ExitCodeIsNotZero()
     {
-        var tool = new RunCommandTool(_policy, new StubCommandRunner(exitCode: 1), new StubApprovalService(true), Root);
+        var tool = new RunCommandTool(policy, new StubCommandRunner(exitCode: 1), new StubApprovalService(true), Root);
 
         var actual = await tool.ExecuteAsync(CreateCall("run_command", Arguments), TestContext.Current.CancellationToken);
 
@@ -45,7 +45,7 @@ public sealed class RunCommandToolTests : WorkspaceTestBase
     public async Task ExecuteAsync_Should_NotRun_When_Denied()
     {
         var runner = new StubCommandRunner();
-        var tool = new RunCommandTool(_policy, runner, new StubApprovalService(false), Root);
+        var tool = new RunCommandTool(policy, runner, new StubApprovalService(false), Root);
 
         var actual = await tool.ExecuteAsync(CreateCall("run_command", Arguments), TestContext.Current.CancellationToken);
 
@@ -57,7 +57,7 @@ public sealed class RunCommandToolTests : WorkspaceTestBase
     public async Task ExecuteAsync_Should_Throw_When_CommandIsNotAllowed()
     {
         var approval = new StubApprovalService(true);
-        var tool = new RunCommandTool(_policy, new StubCommandRunner(), approval, Root);
+        var tool = new RunCommandTool(policy, new StubCommandRunner(), approval, Root);
         var call = CreateCall("run_command", """{ "command": "rm -rf /" }""");
 
         var act = () => tool.ExecuteAsync(call, TestContext.Current.CancellationToken);

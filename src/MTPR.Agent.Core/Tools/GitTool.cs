@@ -13,7 +13,7 @@ public sealed class GitTool(
     IApprovalService approvalService,
     string workspaceRoot) : ITool
 {
-    private static readonly string[] _changingOperations = ["add", "commit"];
+    private static readonly string[] changingOperations = ["add", "commit"];
 
     /// <inheritdoc />
     public ToolDefinition Definition { get; } = new(
@@ -39,7 +39,7 @@ public sealed class GitTool(
         var operation = ToolJson.GetString(call.Arguments, "operation");
         var arguments = buildArguments(operation, call.Arguments);
 
-        if (_changingOperations.Contains(operation))
+        if (changingOperations.Contains(operation))
         {
             var approved = await approvalService.RequestApprovalAsync(
                 Definition.Name,
