@@ -1,0 +1,74 @@
+namespace MTPR.Agent.Core.Models.Agents;
+
+/// <summary>
+/// Mutable state of a single agent run.
+/// </summary>
+/// <param name="conversation">Conversation shared with the language model.</param>
+public sealed class AgentExecutionState(Conversation conversation)
+{
+    /// <summary>
+    /// Gets the conversation shared with the language model.
+    /// </summary>
+    public Conversation Conversation { get; } = conversation;
+
+    /// <summary>
+    /// Gets the number of loop iterations started so far.
+    /// </summary>
+    public int Iteration { get; private set; }
+
+    /// <summary>
+    /// Gets the number of tools invoked so far.
+    /// </summary>
+    public int ToolCallCount { get; private set; }
+
+    /// <summary>
+    /// Gets the number of consecutive iterations in which no tool call succeeded.
+    /// </summary>
+    public int ConsecutiveFailures { get; private set; }
+
+    /// <summary>
+    /// Gets the tokens consumed by all model calls so far.
+    /// </summary>
+    public TokenUsage Usage { get; private set; } = new(0, 0);
+
+    /// <summary>
+    /// Starts the next loop iteration.
+    /// </summary>
+    public void BeginIteration()
+    {
+        Iteration++;
+    }
+
+    /// <summary>
+    /// Adds the tokens of a model call to the total.
+    /// </summary>
+    /// <param name="usage">Usage reported by the provider, or <c>null</c> when it reports none.</param>
+    public void RecordUsage(TokenUsage? usage)
+    {
+        if (usage is null)
+        {
+            return;
+        }
+
+        Usage = new(
+            Usage.PromptTokens + usage.PromptTokens,
+            Usage.CompletionTokens + usage.CompletionTokens);
+    }
+
+    /// <summary>
+    /// Counts a tool invocation.
+    /// </summary>
+    public void RecordToolCall()
+    {
+        ToolCallCount++;
+    }
+
+    /// <summary>
+    /// Records whether the iteration made progress.
+    /// </summary>
+    /// <param name="succeeded"><c>true</c> when at least one tool call succeeded.</param>
+    public void RecordIterationOutcome(bool succeeded)
+    {
+        ConsecutiveFailures = succeeded ? 0 : ConsecutiveFailures + 1;
+    }
+}

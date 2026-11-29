@@ -2,6 +2,29 @@
 
 - [Back to index](index.md)
 
+## M3 — Agent Execution Loop
+
+### Added
+
+- Agent loop: `AgentRunner` implements `IAgentRunner` and runs the task through reason, tool selection, tool execution, observation, and repeat until completion.
+- Text-based tool-call protocol: `SystemPromptBuilder`, `ToolCallParser`, `ToolCallParseResult`, and `ToolResultFormatter`.
+- Execution state and events: `AgentExecutionState`, `AgentEvent`, and `AgentEventKind`.
+- Iteration limits and failure handling through `AgentOptions` (`MaxIterations`, `MaxConsecutiveFailures`), with `AgentStatus.IterationLimitReached`.
+- Cancellation support through `CancellationToken`.
+- Execution logging through `IAgentLogger` and `NullAgentLogger`.
+- Agent models and abstractions grouped under `Models/Agents` and `Abstractions/Agents`.
+- Unit tests for all of the above, with line and branch coverage at 100% for the M3 classes.
+
+### Changed
+
+- `AgentResult` includes `Iterations` (defaults to `0`).
+
+### Documentation
+
+- [Implementation details](../coding/m3_agent_execution_loop.md)
+- [Build guide](../building/m3_agent_execution_loop.md)
+- [Testing](../testing/m3_agent_execution_loop.md)
+
 ## M2 — Tool System
 
 ### Added

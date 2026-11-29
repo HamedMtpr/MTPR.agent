@@ -1,6 +1,6 @@
-using MTPR.Agent.Core.Abstractions;
+using MTPR.Agent.Core.Abstractions.Agents;
 
-namespace MTPR.Agent.Core.Models;
+namespace MTPR.Agent.Core.Models.Agents;
 
 /// <summary>
 /// Default immutable implementation of <see cref="IAgentTask"/>.

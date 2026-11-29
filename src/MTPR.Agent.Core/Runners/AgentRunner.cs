@@ -1,0 +1,164 @@
+using MTPR.Agent.Core.Abstractions.Agents;
+using MTPR.Agent.Core.Abstractions;
+using MTPR.Agent.Core.Exceptions;
+using MTPR.Agent.Core.Models;
+using MTPR.Agent.Core.Models.Agents;
+using MTPR.Agent.Core.Options;
+
+namespace MTPR.Agent.Core.Runners;
+
+/// <summary>
+/// Runs the agent loop: the language model reasons, requests tools, observes their results,
+/// and reasons again until it gives a final answer or a limit is reached.
+/// </summary>
+public sealed class AgentRunner(
+    ILanguageModel languageModel,
+    IToolRegistry registry,
+    IToolExecutor executor,
+    IToolCallParser parser,
+    ISystemPromptBuilder promptBuilder,
+    IToolResultFormatter formatter,
+    IAgentLogger logger,
+    AgentOptions options) : IAgentRunner
+{
+    /// <inheritdoc />
+    public async Task<AgentResult> RunAsync(IAgentTask task, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(task);
+
+        var state = new AgentExecutionState(new Conversation(promptBuilder.Build(registry.Definitions)));
+
+        state.Conversation.AddUserMessage(task.Description);
+        log(state, AgentEventKind.RunStarted, task.Description);
+
+        var result = await runLoopAsync(state, cancellationToken);
+
+        log(state, AgentEventKind.RunCompleted, $"{result.Status}: {result.Summary}");
+
+        return result;
+    }
+
+    private async Task<AgentResult> runLoopAsync(AgentExecutionState state, CancellationToken cancellationToken)
+    {
+        try
+        {
+            while (state.Iteration < options.MaxIterations)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                state.BeginIteration();
+
+                var result = await runIterationAsync(state, cancellationToken);
+
+                if (result is not null)
+                {
+                    return result;
+                }
+            }
+
+            return finish(
+                state,
+                AgentStatus.IterationLimitReached,
+                $"Stopped after {state.Iteration} iterations without completing the task.");
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            return finish(state, AgentStatus.Cancelled, "The run was cancelled.");
+        }
+    }
+
+    private async Task<AgentResult?> runIterationAsync(AgentExecutionState state, CancellationToken cancellationToken)
+    {
+        var request = state.Conversation.CreateRequest(
+            options.Model,
+            options.Temperature,
+            options.MaxOutputTokens);
+
+        log(state, AgentEventKind.ModelRequested, $"{request.Messages.Count} messages");
+
+        LanguageModelResponse response;
+
+        try
+        {
+            response = await languageModel.CompleteAsync(request, cancellationToken);
+        }
+        catch (LanguageModelException exception)
+        {
+            return finish(state, AgentStatus.Failed, $"Language model call failed: {exception.Message}");
+        }
+
+        state.RecordUsage(response.Usage);
+        log(state, AgentEventKind.ModelResponded, $"Finish reason: {response.FinishReason}");
+
+        if (string.IsNullOrWhiteSpace(response.Content))
+        {
+            return finish(state, AgentStatus.Failed, "The language model returned an empty response.");
+        }
+
+        if (response.FinishReason == FinishReason.ContentFilter)
+        {
+            return finish(state, AgentStatus.Failed, "The response was withheld by the content filter.");
+        }
+
+        state.Conversation.AddAssistantMessage(response.Content);
+
+        var parsed = parser.Parse(response.Content, $"call-{state.Iteration}");
+
+        if (parsed.IsFinalAnswer)
+        {
+            return response.FinishReason == FinishReason.Length
+                ? finish(state, AgentStatus.Failed, "The response was cut off by the token limit.")
+                : finish(state, AgentStatus.Succeeded, parsed.Text);
+        }
+
+        return await observeAsync(state, parsed, cancellationToken);
+    }
+
+    private async Task<AgentResult?> observeAsync(
+        AgentExecutionState state,
+        ToolCallParseResult parsed,
+        CancellationToken cancellationToken)
+    {
+        foreach (var error in parsed.Errors)
+        {
+            log(state, AgentEventKind.Warning, error);
+        }
+
+        var results = new List<ToolResult>();
+
+        foreach (var call in parsed.Calls)
+        {
+            results.Add(await executeAsync(state, call, cancellationToken));
+        }
+
+        state.RecordIterationOutcome(results.Any(result => result.Status == ToolStatus.Succeeded));
+        state.Conversation.AddUserMessage(formatter.Format(results, parsed.Errors));
+
+        return state.ConsecutiveFailures >= options.MaxConsecutiveFailures
+            ? finish(
+                state,
+                AgentStatus.Failed,
+                $"Stopped after {state.ConsecutiveFailures} consecutive iterations without a successful tool call.")
+            : null;
+    }
+
+    private async Task<ToolResult> executeAsync(
+        AgentExecutionState state,
+        ToolCall call,
+        CancellationToken cancellationToken)
+    {
+        log(state, AgentEventKind.ToolStarted, $"{call.Name} ({call.Id})");
+
+        var result = await executor.ExecuteAsync(call, cancellationToken);
+
+        state.RecordToolCall();
+        log(state, AgentEventKind.ToolCompleted, $"{call.Name} ({call.Id}): {result.Status}");
+
+        return result;
+    }
+
+    private static AgentResult finish(AgentExecutionState state, AgentStatus status, string summary) =>
+        new(status, summary, state.Iteration);
+
+    private void log(AgentExecutionState state, AgentEventKind kind, string message) =>
+        logger.Log(new(kind, state.Iteration, message));
+}

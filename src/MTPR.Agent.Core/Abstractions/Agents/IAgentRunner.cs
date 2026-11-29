@@ -1,6 +1,6 @@
-using MTPR.Agent.Core.Models;
+using MTPR.Agent.Core.Models.Agents;
 
-namespace MTPR.Agent.Core.Abstractions;
+namespace MTPR.Agent.Core.Abstractions.Agents;
 
 /// <summary>
 /// Executes an agent task and reports the outcome.
