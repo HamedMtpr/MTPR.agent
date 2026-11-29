@@ -8,7 +8,7 @@ namespace MTPR.Agent.Core.Tests.Tools;
 
 public sealed class RunCommandToolTests : WorkspaceTestBase
 {
-    private const string Arguments =
+    private const string arguments =
         """
         {
           "command": "dotnet --version"
@@ -23,7 +23,7 @@ public sealed class RunCommandToolTests : WorkspaceTestBase
         var runner = new StubCommandRunner(output: "10.0");
         var tool = new RunCommandTool(policy, runner, new StubApprovalService(true), Root);
 
-        var actual = await tool.ExecuteAsync(CreateCall("run_command", Arguments), TestContext.Current.CancellationToken);
+        var actual = await tool.ExecuteAsync(CreateCall("run_command", arguments), TestContext.Current.CancellationToken);
 
         actual.Status.Should().Be(ToolStatus.Succeeded);
         actual.Content.Should().Contain("10.0");
@@ -36,7 +36,7 @@ public sealed class RunCommandToolTests : WorkspaceTestBase
     {
         var tool = new RunCommandTool(policy, new StubCommandRunner(exitCode: 1), new StubApprovalService(true), Root);
 
-        var actual = await tool.ExecuteAsync(CreateCall("run_command", Arguments), TestContext.Current.CancellationToken);
+        var actual = await tool.ExecuteAsync(CreateCall("run_command", arguments), TestContext.Current.CancellationToken);
 
         actual.Status.Should().Be(ToolStatus.Failed);
     }
@@ -47,7 +47,7 @@ public sealed class RunCommandToolTests : WorkspaceTestBase
         var runner = new StubCommandRunner();
         var tool = new RunCommandTool(policy, runner, new StubApprovalService(false), Root);
 
-        var actual = await tool.ExecuteAsync(CreateCall("run_command", Arguments), TestContext.Current.CancellationToken);
+        var actual = await tool.ExecuteAsync(CreateCall("run_command", arguments), TestContext.Current.CancellationToken);
 
         actual.Status.Should().Be(ToolStatus.Denied);
         runner.RunCount.Should().Be(0);

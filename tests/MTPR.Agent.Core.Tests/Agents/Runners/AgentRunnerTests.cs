@@ -16,7 +16,7 @@ namespace MTPR.Agent.Core.Tests.Agents.Runners;
 
 public sealed class AgentRunnerTests : UnitTest
 {
-    private const string CallBlock = "```tool_call\n{\"name\":\"read_file\"}\n```";
+    private const string callBlock = "```tool_call\n{\"name\":\"read_file\"}\n```";
 
     private readonly SpyAgentLogger logger = new();
 
@@ -36,7 +36,7 @@ public sealed class AgentRunnerTests : UnitTest
     public async Task RunAsync_Should_ExecuteToolsAndContinue_When_ModelRequestsThem()
     {
         var tool = new StubTool("read_file");
-        var runner = createRunner(tool, respond(CallBlock), respond("Finished."));
+        var runner = createRunner(tool, respond(callBlock), respond("Finished."));
 
         var actual = await runner.RunAsync(new AgentTask("task"), CancellationToken.None);
 
@@ -49,7 +49,7 @@ public sealed class AgentRunnerTests : UnitTest
     [Fact]
     public async Task RunAsync_Should_ReachIterationLimit_When_ModelNeverFinishes()
     {
-        var model = new StubLanguageModel(respond(CallBlock), respond(CallBlock));
+        var model = new StubLanguageModel(respond(callBlock), respond(callBlock));
         var runner = createRunner(new StubTool("read_file"), model, maxIterations: 2);
 
         var actual = await runner.RunAsync(new AgentTask("task"), CancellationToken.None);
@@ -61,7 +61,7 @@ public sealed class AgentRunnerTests : UnitTest
     [Fact]
     public async Task RunAsync_Should_Fail_When_ToolsFailRepeatedly()
     {
-        var runner = createRunner(new FailingTool(), respond(CallBlock), respond(CallBlock), respond(CallBlock));
+        var runner = createRunner(new FailingTool(), respond(callBlock), respond(callBlock), respond(callBlock));
 
         var actual = await runner.RunAsync(new AgentTask("task"), CancellationToken.None);
 

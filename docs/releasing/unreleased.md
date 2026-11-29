@@ -20,7 +20,7 @@
 ### Changed
 
 - `AgentResult` includes `Iterations` (defaults to `0`).
-- Private `const` fields in `AgentRunnerIntegrationTests` use camelCase.
+- Private `const` fields across the solution use camelCase without an underscore.
 - CI test step and the M2 testing guide use `coverlet.runsettings` for coverage.
 
 ### Documentation

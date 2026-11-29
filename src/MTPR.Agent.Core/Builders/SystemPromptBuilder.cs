@@ -10,7 +10,7 @@ namespace MTPR.Agent.Core.Builders;
 /// </summary>
 public sealed class SystemPromptBuilder : ISystemPromptBuilder
 {
-    private const string Instructions =
+    private const string instructions =
         """
         You are a coding agent working inside a software repository.
         Complete the user's task step by step by calling the tools listed below.
@@ -36,7 +36,7 @@ public sealed class SystemPromptBuilder : ISystemPromptBuilder
     {
         ArgumentNullException.ThrowIfNull(tools);
 
-        var builder = new StringBuilder(Instructions)
+        var builder = new StringBuilder(instructions)
             .AppendLine()
             .AppendLine()
             .AppendLine("Available tools:");

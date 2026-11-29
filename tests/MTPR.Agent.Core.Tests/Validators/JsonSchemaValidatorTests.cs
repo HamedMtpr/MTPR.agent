@@ -5,7 +5,7 @@ namespace MTPR.Agent.Core.Tests.Validators;
 
 public sealed class JsonSchemaValidatorTests : UnitTest
 {
-    private const string FileReadSchema = """
+    private const string fileReadSchema = """
         {
           "type": "object",
           "properties": {
@@ -23,7 +23,7 @@ public sealed class JsonSchemaValidatorTests : UnitTest
     public void Validate_Should_Pass_When_InstanceMatchesSchema()
     {
         var actual = validator.Validate(
-            JsonTestData.Parse(FileReadSchema),
+            JsonTestData.Parse(fileReadSchema),
             JsonTestData.Parse("""{ "path": "a.txt", "maxLines": 10 }"""));
 
         actual.IsValid.Should().BeTrue();
@@ -34,7 +34,7 @@ public sealed class JsonSchemaValidatorTests : UnitTest
     public void Validate_Should_ReportMissingRequiredProperty()
     {
         var actual = validator.Validate(
-            JsonTestData.Parse(FileReadSchema),
+            JsonTestData.Parse(fileReadSchema),
             JsonTestData.Parse("""{ "maxLines": 10 }"""));
 
         actual.IsValid.Should().BeFalse();
@@ -46,7 +46,7 @@ public sealed class JsonSchemaValidatorTests : UnitTest
     public void Validate_Should_ReportTypeMismatch_OfProperty()
     {
         var actual = validator.Validate(
-            JsonTestData.Parse(FileReadSchema),
+            JsonTestData.Parse(fileReadSchema),
             JsonTestData.Parse("""{ "path": 42 }"""));
 
         actual.Errors.Should().ContainSingle()
@@ -57,7 +57,7 @@ public sealed class JsonSchemaValidatorTests : UnitTest
     public void Validate_Should_ReportUnexpectedProperty_When_AdditionalPropertiesIsFalse()
     {
         var actual = validator.Validate(
-            JsonTestData.Parse(FileReadSchema),
+            JsonTestData.Parse(fileReadSchema),
             JsonTestData.Parse("""{ "path": "a.txt", "force": true }"""));
 
         actual.Errors.Should().ContainSingle()

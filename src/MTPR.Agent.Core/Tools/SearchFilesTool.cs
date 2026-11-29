@@ -8,9 +8,9 @@ namespace MTPR.Agent.Core.Tools;
 /// </summary>
 public sealed class SearchFilesTool(IPathPolicy pathPolicy) : ITool
 {
-    private const int MaxMatches = 100;
-    private const long MaxFileBytes = 1_000_000;
-    private const string GitDirectory = ".git";
+    private const int maxMatches = 100;
+    private const long maxFileBytes = 1_000_000;
+    private const string gitDirectory = ".git";
 
     /// <inheritdoc />
     public ToolDefinition Definition { get; } = new(
@@ -62,13 +62,13 @@ public sealed class SearchFilesTool(IPathPolicy pathPolicy) : ITool
         Directory.
             EnumerateFiles(root, "*", new EnumerationOptions { RecurseSubdirectories = true, IgnoreInaccessible = true }).
             Where(file => !isInsideGitDirectory(root, file)).
-            Where(file => new FileInfo(file).Length <= MaxFileBytes).
+            Where(file => new FileInfo(file).Length <= maxFileBytes).
             Order(StringComparer.Ordinal);
 
     private static bool isInsideGitDirectory(string root, string file) =>
         Path.GetRelativePath(root, file).
             Split(Path.DirectorySeparatorChar).
-            Contains(GitDirectory);
+            Contains(gitDirectory);
 
     /// <returns><see langword="false"/> when the match limit was reached.</returns>
     private static async Task<bool> collectMatchesAsync(
@@ -94,7 +94,7 @@ public sealed class SearchFilesTool(IPathPolicy pathPolicy) : ITool
                 continue;
             }
 
-            if (matches.Count >= MaxMatches)
+            if (matches.Count >= maxMatches)
             {
                 return false;
             }

@@ -11,7 +11,7 @@ namespace MTPR.Agent.Core.Tests.Executors;
 
 public sealed class ToolExecutorTests : UnitTest
 {
-    private const string PathSchema = """
+    private const string pathSchema = """
         {
           "type": "object",
           "properties": {
@@ -35,7 +35,7 @@ public sealed class ToolExecutorTests : UnitTest
     [Fact]
     public async Task ExecuteAsync_Should_ReturnFailedWithoutInvoking_When_ArgumentsAreInvalid()
     {
-        var tool = new StubTool("file_read", PathSchema);
+        var tool = new StubTool("file_read", pathSchema);
         var executor = createExecutor(tool);
 
         var actual = await executor.ExecuteAsync(createCall("file_read", "{}"), CancellationToken.None);
@@ -48,7 +48,7 @@ public sealed class ToolExecutorTests : UnitTest
     [Fact]
     public async Task ExecuteAsync_Should_InvokeTool_When_ArgumentsAreValid()
     {
-        var tool = new StubTool("file_read", PathSchema);
+        var tool = new StubTool("file_read", pathSchema);
         var executor = createExecutor(tool);
 
         var actual = await executor.ExecuteAsync(
