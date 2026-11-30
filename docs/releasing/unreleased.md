@@ -2,6 +2,27 @@
 
 - [Back to index](index.md)
 
+## M4 — Repository Intelligence
+
+### Added
+
+- Repository scanning, solution and project detection, dependency discovery, source-tree summaries, and test-project detection.
+- Git analysis and initial Roslyn-based C# type summaries, combined into a structured `RepositoryInfo`.
+- `analyze_repository` tool and `AgentToolRegistryFactory`, making repository analysis available to the agent within its workspace.
+- Configurable C# analysis limit through `RepositoryAnalysisOptions` (500 files by default).
+- Repository analysis and tool integration tests; Core coverage reaches 100% of lines and branches with generated code excluded.
+- `Microsoft.CodeAnalysis.CSharp` 5.0.0 for syntax analysis.
+
+### Changed
+
+- `coverlet.runsettings` also excludes code marked with `GeneratedCodeAttribute` or `CompilerGeneratedAttribute`.
+
+### Documentation
+
+- [Implementation details](../coding/m4_repository_intelligence.md)
+- [Build guide](../building/m4_repository_intelligence.md)
+- [Testing](../testing/m4_repository_intelligence.md)
+
 ## M3 — Agent Execution Loop
 
 ### Added
