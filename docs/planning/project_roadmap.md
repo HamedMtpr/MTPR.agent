@@ -141,14 +141,14 @@ Enable the agent to understand .NET repositories more effectively.
 
 ### Deliverables
 
-- [ ] Repository scanner
-- [ ] Solution detection
-- [ ] Project detection
-- [ ] Dependency discovery
-- [ ] Source tree analysis
-- [ ] Test project detection
-- [ ] Git repository analysis
-- [ ] Initial Roslyn integration
+- [x] Repository scanner
+- [x] Solution detection
+- [x] Project detection
+- [x] Dependency discovery
+- [x] Source tree analysis
+- [x] Test project detection
+- [x] Git repository analysis
+- [x] Initial Roslyn integration
 
 ### Expected Result
 

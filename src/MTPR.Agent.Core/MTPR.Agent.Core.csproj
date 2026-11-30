@@ -6,4 +6,9 @@
     <Description>Provider-independent core abstractions of the MTPR coding agent.</Description>
   </PropertyGroup>
 
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.CodeAnalysis.CSharp" />
+  </ItemGroup>
+
 </Project>

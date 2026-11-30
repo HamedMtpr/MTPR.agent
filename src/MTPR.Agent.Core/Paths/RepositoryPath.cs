@@ -1,0 +1,26 @@
+namespace MTPR.Agent.Core.Paths;
+
+/// <summary>
+/// Helpers that express repository paths in one portable form.
+/// </summary>
+internal static class RepositoryPath
+{
+    private static readonly string[] projectExtensions = [".csproj", ".fsproj", ".vbproj"];
+
+    private static readonly string[] solutionExtensions = [".slnx", ".sln"];
+
+    public static string ToRelative(string root, string fullPath) =>
+        Path.GetRelativePath(root, fullPath).Replace('\\', '/');
+
+    public static string Resolve(string root, string directory, string reference) =>
+        ToRelative(root, Path.GetFullPath(Path.Combine(directory, reference.Replace('\\', '/'))));
+
+    public static bool IsProject(string path) => hasExtension(path, projectExtensions);
+
+    public static bool IsSolution(string path) => hasExtension(path, solutionExtensions);
+
+    public static bool IsCSharpSource(string path) => hasExtension(path, [".cs"]);
+
+    private static bool hasExtension(string path, string[] extensions) =>
+        extensions.Contains(Path.GetExtension(path), StringComparer.OrdinalIgnoreCase);
+}
