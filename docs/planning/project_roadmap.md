@@ -158,9 +158,11 @@ The agent can build a structured understanding of a .NET repository before modif
 
 # M5 — Autonomous Coding
 
+Status: complete within the scope and accepted limitations below.
+
 ### Goal
 
-Enable the agent to implement and validate real development tasks.
+Provide the infrastructure to implement, build, test, diagnose and repair development tasks in supported .NET project scenarios, with bounded execution and observable outcomes.
 
 ### Workflow
 
@@ -170,18 +172,26 @@ Task → Inspect Repository → Plan → Implement → Build → Test → Diagno
 
 ### Deliverables
 
-- [ ] Task planning
-- [ ] Code implementation
-- [ ] Automatic build
-- [ ] Automatic test execution
-- [ ] Compilation-error diagnosis
-- [ ] Test-failure diagnosis
-- [ ] Automatic repair loop
-- [ ] Completion criteria
+- [x] Task planning
+- [x] Code implementation
+- [x] Automatic build
+- [x] Automatic test execution
+- [x] Compilation-error diagnosis
+- [x] Test-failure diagnosis
+- [x] Automatic repair loop
+- [x] Completion criteria
 
 ### Expected Result
 
-The agent can complete small-to-medium repository-level coding tasks with minimal human intervention.
+In defined sample projects, the agent workflow can apply changes, run real builds and tests, repair a build or test failure, and report completion or a reason for stopping. Acceptance is demonstrated with scripted model responses; the model's ability to complete tasks autonomously remains unverified until live-model evaluation after the desktop application is complete.
+
+### Exit criteria and accepted limitations
+
+- The real-dotnet integration tests exercise build repair, test repair, and repair of production code against an independent unchanged acceptance test.
+- Successful completion requires a passing build and at least one passing test after changes, matching targets, and evaluated source membership for supported project targets. An unavailable evaluator or unsupported solution source membership cannot silently verify a change.
+- Iteration limits, cancellation and failure outcomes are tested. Each production assembly has 100% line and branch coverage in its corresponding coverage report using the repository coverage settings.
+- Solution source membership, complex project-reference graphs, multi-targeted references and changes to compiler inputs by custom targets are follow-up work. Evaluated MSBuild items and passing tests do not prove arbitrary task requirements or actual compiler inputs.
+- Live-model end-to-end verification is deferred until the desktop application is complete and is not an M5 gate.
 
 ---
 

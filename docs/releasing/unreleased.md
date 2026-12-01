@@ -2,6 +2,26 @@
 
 - [Back to index](index.md)
 
+## M5 — Autonomous Coding
+
+### Added
+
+- Coding session with plan tracking, build and test tools, diagnostic parsers, change tracking, and completion criteria.
+- Completion enforcement in `AgentRunner`: a final answer is rejected while completion criteria are unmet.
+- `AgentRunnerFactory.CreateForCoding`, and `AgentRunner` now requires completion criteria and a coding session.
+- `AgentToolRegistryFactory.CreateForCoding` and `CodingSystemPromptBuilder`.
+
+### Known limitations
+
+- Live-model end-to-end verification of autonomous coding is deferred until the desktop application is complete.
+- Source membership for solution targets and complex project references is not supported. Evaluated compile items may differ from compiler inputs modified by build targets, and passing tests cannot prove all task requirements.
+
+### Documentation
+
+- [Implementation details](../coding/m5_autonomous_coding.md)
+- [Build guide](../building/m5_autonomous_coding.md)
+- [Testing](../testing/m5_autonomous_coding.md)
+
 ## M4 — Repository Intelligence
 
 ### Added

@@ -22,6 +22,9 @@ The model writes fenced `tool_call` blocks with a JSON object (`name`, `argument
 ## Completion detection
 
 A reply without any `tool_call` block is the final answer and ends the run with `Succeeded`.
+The runner always receives `ICompletionCriteria` and `CodingSession` (see [M5](m5_autonomous_coding.md)), so a final answer is accepted only if no criterion is unmet.
+Otherwise a warning listing the unmet criteria is added to the conversation and the loop continues until the criteria are met or `MaxIterations` is reached.
+Use a criteria that is always met when no verification is needed.
 A reply with only malformed blocks is not final: the errors are returned to the model.
 
 ## Stop conditions
