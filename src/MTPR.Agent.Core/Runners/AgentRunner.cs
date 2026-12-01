@@ -1,8 +1,10 @@
 using MTPR.Agent.Core.Abstractions.Agents;
 using MTPR.Agent.Core.Abstractions;
+using MTPR.Agent.Core.Abstractions.Coding;
 using MTPR.Agent.Core.Exceptions;
 using MTPR.Agent.Core.Models;
 using MTPR.Agent.Core.Models.Agents;
+using MTPR.Agent.Core.Models.Coding;
 using MTPR.Agent.Core.Options;
 
 namespace MTPR.Agent.Core.Runners;
@@ -19,7 +21,9 @@ public sealed class AgentRunner(
     ISystemPromptBuilder promptBuilder,
     IToolResultFormatter formatter,
     IAgentLogger logger,
-    AgentOptions options) : IAgentRunner
+    AgentOptions options,
+    ICompletionCriteria completionCriteria,
+    CodingSession session) : IAgentRunner
 {
     /// <inheritdoc />
     public async Task<AgentResult> RunAsync(IAgentTask task, CancellationToken cancellationToken)
@@ -107,7 +111,7 @@ public sealed class AgentRunner(
         {
             return response.FinishReason == FinishReason.Length
                 ? finish(state, AgentStatus.Failed, "The response was cut off by the token limit.")
-                : finish(state, AgentStatus.Succeeded, parsed.Text);
+                : await acceptFinalAnswerAsync(state, parsed.Text, cancellationToken);
         }
 
         return await observeAsync(state, parsed, cancellationToken);
@@ -139,6 +143,28 @@ public sealed class AgentRunner(
                 AgentStatus.Failed,
                 $"Stopped after {state.ConsecutiveFailures} consecutive iterations without a successful tool call.")
             : null;
+    }
+
+    private async Task<AgentResult?> acceptFinalAnswerAsync(
+        AgentExecutionState state,
+        string answer,
+        CancellationToken cancellationToken)
+    {
+        var unmet = await completionCriteria.GetUnmetAsync(session, cancellationToken);
+
+        if (unmet.Count == 0)
+        {
+            return finish(state, AgentStatus.Succeeded, answer);
+        }
+
+        var message = "The task is not complete yet. Fix the following before the final answer:"
+            + Environment.NewLine
+            + string.Join(Environment.NewLine, unmet.Select(item => $"- {item}"));
+
+        log(state, AgentEventKind.Warning, message);
+        state.Conversation.AddUserMessage(message);
+
+        return null;
     }
 
     private async Task<ToolResult> executeAsync(
