@@ -1,5 +1,7 @@
 using MTPR.Agent.Core.Abstractions;
+using MTPR.Agent.Core.Abstractions.Coding;
 using MTPR.Agent.Core.Analyzers;
+using MTPR.Agent.Core.Models.Coding;
 using MTPR.Agent.Core.Options;
 using MTPR.Agent.Core.Parsers;
 using MTPR.Agent.Core.Policies;
@@ -14,6 +16,8 @@ namespace MTPR.Agent.Core.Factories;
 /// </summary>
 public static class AgentToolRegistryFactory
 {
+    private static readonly HashSet<string> changingTools = ["write_file", "run_command", "git"];
+
     /// <summary>
     /// Creates a registry with every built-in tool bound to the workspace.
     /// </summary>
@@ -30,10 +34,63 @@ public static class AgentToolRegistryFactory
         IApprovalService approvalService,
         RepositoryAnalysisOptions? analysisOptions = null)
     {
+        return new ToolRegistry(
+            createTools(workspaceRoot, commandRunner, commandPolicy, approvalService, analysisOptions));
+    }
+
+    /// <summary>
+    /// Creates a registry with the built-in tools plus the autonomous coding tools.
+    /// </summary>
+    /// <param name="workspaceRoot">The workspace root that tools are confined to.</param>
+    /// <param name="commandRunner">Runs external processes.</param>
+    /// <param name="commandPolicy">Decides which commands may run.</param>
+    /// <param name="approvalService">Asks the user before changing operations.</param>
+    /// <param name="session">Receives the plan and the build and test results of the task.</param>
+    /// <param name="criteria">Decides when the task may be completed.</param>
+    /// <param name="analysisOptions">Limits applied to repository analysis.</param>
+    /// <returns>An immutable tool registry.</returns>
+    public static ToolRegistry CreateForCoding(
+        string workspaceRoot,
+        ICommandRunner commandRunner,
+        ICommandPolicy commandPolicy,
+        IApprovalService approvalService,
+        CodingSession session,
+        ICompletionCriteria criteria,
+        RepositoryAnalysisOptions? analysisOptions = null)
+    {
+        var pathPolicy = new WorkspacePathPolicy(workspaceRoot);
+        var buildParser = new BuildDiagnosticParser();
+        var tools = createTools(workspaceRoot, commandRunner, commandPolicy, approvalService, analysisOptions)
+            .Select(ITool (tool) => changingTools.Contains(tool.Definition.Name) ? new ChangeTrackingTool(tool, session, workspaceRoot) : tool)
+            .ToList();
+
+        tools.Add(new UpdatePlanTool(session));
+        tools.Add(new BuildProjectTool(pathPolicy, commandRunner, approvalService, workspaceRoot, session, buildParser));
+        tools.Add(
+            new RunTestsTool(
+                pathPolicy,
+                commandRunner,
+                approvalService,
+                workspaceRoot,
+                session,
+                new TestFailureParser(),
+                buildParser));
+        tools.Add(new CompleteTaskTool(session, criteria));
+
+        return new ToolRegistry(tools);
+    }
+
+    private static List<ITool> createTools(
+        string workspaceRoot,
+        ICommandRunner commandRunner,
+        ICommandPolicy commandPolicy,
+        IApprovalService approvalService,
+        RepositoryAnalysisOptions? analysisOptions)
+    {
         var pathPolicy = new WorkspacePathPolicy(workspaceRoot);
         var repositoryAnalyzer = createRepositoryAnalyzer(commandRunner, analysisOptions ?? new());
 
-        return new ToolRegistry(
+        return
         [
             new ListDirectoryTool(pathPolicy),
             new ReadFileTool(pathPolicy),
@@ -42,7 +99,7 @@ public static class AgentToolRegistryFactory
             new GitTool(pathPolicy, commandRunner, approvalService, workspaceRoot),
             new RunCommandTool(commandPolicy, commandRunner, approvalService, workspaceRoot),
             new AnalyzeRepositoryTool(pathPolicy, repositoryAnalyzer)
-        ]);
+        ];
     }
 
     private static RepositoryAnalyzer createRepositoryAnalyzer(

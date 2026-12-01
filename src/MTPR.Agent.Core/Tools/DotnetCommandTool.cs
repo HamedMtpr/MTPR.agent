@@ -1,0 +1,89 @@
+using MTPR.Agent.Core.Abstractions;
+using MTPR.Agent.Core.Models;
+
+namespace MTPR.Agent.Core.Tools;
+
+/// <summary>
+/// Base class of tools that run a <c>dotnet</c> verb in the workspace and explain the outcome.
+/// </summary>
+public abstract class DotnetCommandTool(
+    ToolDefinition definition,
+    string verb,
+    IPathPolicy pathPolicy,
+    ICommandRunner commandRunner,
+    IApprovalService approvalService,
+    string workspaceRoot) : ITool
+{
+    /// <summary>
+    /// Gets the schema shared by the build and test tools.
+    /// </summary>
+    protected static readonly string TargetSchema =
+        """
+        {
+          "type": "object",
+          "properties": {
+            "target": { "type": "string" }
+          },
+          "additionalProperties": false
+        }
+        """;
+
+    private static readonly string[] allowedExtensions = [".sln", ".slnx", ".csproj", ".fsproj", ".vbproj"];
+
+    /// <inheritdoc />
+    public ToolDefinition Definition { get; } = definition;
+
+    /// <inheritdoc />
+    public async Task<ToolResult> ExecuteAsync(ToolCall call, CancellationToken cancellationToken)
+    {
+        var target = ToolJson.GetOptionalString(call.Arguments, "target", string.Empty);
+
+        if (target.Length > 0 && !allowedExtensions.Contains(Path.GetExtension(target), StringComparer.OrdinalIgnoreCase))
+        {
+            return new(
+                call.Id,
+                ToolStatus.Failed,
+                $"The target '{target}' must be a solution or project file (.sln, .slnx, .csproj, .fsproj, .vbproj).");
+        }
+
+        List<string> arguments = [verb, "--nologo"];
+
+        if (target.Length > 0)
+        {
+            arguments.Add(pathPolicy.Resolve(target));
+        }
+
+        var approved = await approvalService.RequestApprovalAsync(
+            Definition.Name,
+            $"Run 'dotnet {string.Join(' ', arguments)}'.",
+            cancellationToken);
+
+        if (!approved)
+        {
+            return new(call.Id, ToolStatus.Denied, $"The user denied running 'dotnet {verb}'.");
+        }
+
+        var result = await commandRunner.RunAsync("dotnet", arguments, workspaceRoot, cancellationToken);
+        var succeeded = Record(target, result);
+
+        return new(
+            call.Id,
+            succeeded ? ToolStatus.Succeeded : ToolStatus.Failed,
+            $"Exit code: {result.ExitCode}{Environment.NewLine}{Diagnose(result.Output)}");
+    }
+
+    /// <summary>
+    /// Stores the outcome so completion criteria can use it.
+    /// </summary>
+    /// <param name="target">The requested target; empty for the whole workspace.</param>
+    /// <param name="result">The command result.</param>
+    /// <returns><c>true</c> when the command achieved its purpose.</returns>
+    protected abstract bool Record(string target, CommandResult result);
+
+    /// <summary>
+    /// Turns raw output into a short diagnosis for the language model.
+    /// </summary>
+    /// <param name="output">The raw command output.</param>
+    /// <returns>The diagnosis text.</returns>
+    protected abstract string Diagnose(string output);
+}
