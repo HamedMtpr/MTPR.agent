@@ -2,11 +2,14 @@ using System.Text.Json;
 using MTPR.Agent.Core.Executors;
 using MTPR.Agent.Core.Factories;
 using MTPR.Agent.Core.Models;
+using MTPR.Agent.Core.Models.Coding;
 using MTPR.Agent.Core.Options;
+using MTPR.Agent.Core.Parsers;
 using MTPR.Agent.Core.Policies;
 using MTPR.Agent.Core.Registries;
 using MTPR.Agent.Core.Tests.TestDoubles;
 using MTPR.Agent.Core.Tests.Tools;
+using MTPR.Agent.Core.Tools;
 using MTPR.Agent.Core.Validators;
 
 namespace MTPR.Agent.Core.Tests.Factories;
@@ -44,6 +47,44 @@ public sealed class AgentToolRegistryFactoryTests : WorkspaceTestBase
 
         actual.Find("analyze_repository").Should().NotBeNull();
     }
+
+    [Fact]
+    public void CreateForCoding_Should_RegisterCodingTools()
+    {
+        var actual = createCodingRegistry();
+
+        actual.Definitions.Select(definition => definition.Name)
+            .Should()
+            .Contain(["update_plan", "build_project", "run_tests", "complete_task", "write_file"]);
+    }
+
+    [Theory]
+    [InlineData("write_file")]
+    [InlineData("run_command")]
+    [InlineData("git")]
+    public void CreateForCoding_Should_WrapChangingTool(string name)
+    {
+        var actual = createCodingRegistry();
+
+        actual.Find(name).Should().BeOfType<ChangeTrackingTool>();
+    }
+
+    [Fact]
+    public void CreateForCoding_Should_NotWrapReadOnlyTool()
+    {
+        var actual = createCodingRegistry();
+
+        actual.Find("analyze_repository").Should().NotBeOfType<ChangeTrackingTool>();
+    }
+
+    private ToolRegistry createCodingRegistry() =>
+        AgentToolRegistryFactory.CreateForCoding(
+            Root,
+            new StubCommandRunner(),
+            new CommandAllowListPolicy(["git"]),
+            new StubApprovalService(approved: true),
+            new CodingSession(),
+            new VerifiedChangesCompletionCriteria(Root, new SolutionParser(), new ProjectParser()));
 
     private ToolRegistry createRegistry(RepositoryAnalysisOptions? options = null) =>
         AgentToolRegistryFactory.Create(
