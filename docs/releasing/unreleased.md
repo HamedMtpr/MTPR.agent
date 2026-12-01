@@ -7,14 +7,25 @@
 ### Added
 
 - Coding session with plan tracking, build and test tools, diagnostic parsers, change tracking, and completion criteria.
+- Tools `update_plan`, `build_project`, `run_tests`, and `complete_task`.
+- Change tracking for mutating tools, including workspace content snapshots around `run_command` and `git`, which invalidate earlier build and test results.
+- `VerifiedChangesCompletionCriteria` and `MsBuildCompiledSourceEvaluator`, which require a build and a passing test run on the same target after the last change, and check that changed source files are covered by that target.
 - Completion enforcement in `AgentRunner`: a final answer is rejected while completion criteria are unmet.
-- `AgentRunnerFactory.CreateForCoding`, and `AgentRunner` now requires completion criteria and a coding session.
-- `AgentToolRegistryFactory.CreateForCoding` and `CodingSystemPromptBuilder`.
+- `AgentRunnerFactory.CreateForCoding`, `AgentToolRegistryFactory.CreateForCoding`, and `CodingSystemPromptBuilder`.
+- Unit tests for all of the above and three `RealDotnet` integration tests (build repair, test repair, and production-code repair against an unchanged acceptance test); Core coverage reaches 100% of lines and branches.
+
+### Changed
+
+- `AgentRunner` now requires completion criteria and a coding session when created for coding.
+- `ProcessCommandRunner` disables MSBuild node reuse and the shared compilation server, and stops a command after five minutes with exit code `-1`.
+- `ProjectInfo` and `ProjectParser` provide the project data needed by the coding workflow.
 
 ### Known limitations
 
 - Live-model end-to-end verification of autonomous coding is deferred until the desktop application is complete.
-- Source membership for solution targets and complex project references is not supported. Evaluated compile items may differ from compiler inputs modified by build targets, and passing tests cannot prove all task requirements.
+- Solution targets with changed source files are rejected because active project configurations are not resolved yet.
+- Project references are followed only when both projects have the same single target framework; complex reference graphs and multi-targeted references keep completion unmet.
+- Evaluated compile items may differ from compiler inputs modified by build targets, and passing tests cannot prove all task requirements.
 
 ### Documentation
 
