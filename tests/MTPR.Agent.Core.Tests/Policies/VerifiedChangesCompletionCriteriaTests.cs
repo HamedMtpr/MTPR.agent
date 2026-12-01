@@ -1,0 +1,474 @@
+using MTPR.Agent.Core.Abstractions.Repositories;
+using MTPR.Agent.Core.Abstractions.Coding;
+using MTPR.Agent.Core.Models.Coding;
+using MTPR.Agent.Core.Models.Repositories;
+using MTPR.Agent.Core.Parsers;
+using MTPR.Agent.Core.Policies;
+using Mtpr.TestUtilities;
+
+namespace MTPR.Agent.Core.Tests.Policies;
+
+public sealed class VerifiedChangesCompletionCriteriaTests : UnitTest, IDisposable
+{
+    private readonly string root = Path.Combine(Path.GetTempPath(), "mtpr-criteria-" + Guid.NewGuid().ToString("N"));
+    private readonly ISolutionParser solutionParser = Substitute.For<ISolutionParser>();
+    private readonly IProjectParser projectParser = Substitute.For<IProjectParser>();
+    private readonly VerifiedChangesCompletionCriteria criteria;
+    private readonly CodingSession session = new();
+
+    public VerifiedChangesCompletionCriteriaTests()
+    {
+        projectParser.ParseAsync(Arg.Any<string>(), Arg.Any<string>(), Arg.Any<CancellationToken>()).
+            Returns(call => new ProjectInfo(call.ArgAt<string>(1), "P", [], "Library", false, [], [], []));
+        criteria = new("/repo", solutionParser, projectParser);
+    }
+
+    [Fact]
+    public async Task GetUnmetAsync_Should_ReturnBuildAndTests_When_NothingRan()
+    {
+        var actual = await criteria.GetUnmetAsync(session, TestContext.Current.CancellationToken);
+
+        actual.Should().HaveCount(2);
+        actual[0].Should().Contain("build");
+        actual[1].Should().Contain("tests");
+    }
+
+    [Fact]
+    public async Task GetUnmetAsync_Should_ReturnEmpty_When_BuildAndTestsPassed()
+    {
+        session.RecordBuild(true);
+        session.RecordTests(true, 1);
+
+        var actual = await criteria.GetUnmetAsync(session, TestContext.Current.CancellationToken);
+
+        actual.Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task GetUnmetAsync_Should_ReturnUnmet_When_NoTestWasExecuted()
+    {
+        session.RecordBuild(true);
+        session.RecordTests(true, 0);
+
+        var actual = await criteria.GetUnmetAsync(session, TestContext.Current.CancellationToken);
+
+        actual.Should().ContainSingle().Which.Should().Contain("at least one test");
+    }
+
+    [Fact]
+    public async Task GetUnmetAsync_Should_ReturnUnmet_When_TargetsDiffer()
+    {
+        session.RecordBuild(true, "App.csproj");
+        session.RecordTests(true, 1, "Other.csproj");
+
+        var actual = await criteria.GetUnmetAsync(session, TestContext.Current.CancellationToken);
+
+        actual.Should().ContainSingle().Which.Should().Contain("same target");
+    }
+
+    [Fact]
+    public async Task GetUnmetAsync_Should_ReturnUnmet_When_BuildCoveredWholeWorkspaceAndTestsRanOnProject()
+    {
+        session.RecordBuild(true);
+        session.RecordTests(true, 1, "Other.csproj");
+
+        var actual = await criteria.GetUnmetAsync(session, TestContext.Current.CancellationToken);
+
+        actual.Should().ContainSingle().Which.Should().Contain("same target");
+    }
+
+    [Fact]
+    public async Task GetUnmetAsync_Should_ReturnEmpty_When_TargetsMatch()
+    {
+        session.RecordBuild(true, "App.csproj");
+        session.RecordTests(true, 1, "App.csproj");
+
+        var actual = await criteria.GetUnmetAsync(session, TestContext.Current.CancellationToken);
+
+        actual.Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task GetUnmetAsync_Should_NameWorkspace_When_TestsRanOnWholeWorkspace()
+    {
+        session.RecordBuild(true, "App.csproj");
+        session.RecordTests(true, 1);
+
+        var actual = await criteria.GetUnmetAsync(session, TestContext.Current.CancellationToken);
+
+        actual.Should().ContainSingle().Which.Should().Contain("the whole workspace");
+    }
+
+    [Fact]
+    public async Task GetUnmetAsync_Should_ReturnTests_When_TestsFailed()
+    {
+        session.RecordBuild(true);
+        session.RecordTests(false, 1);
+
+        var actual = await criteria.GetUnmetAsync(session, TestContext.Current.CancellationToken);
+
+        actual.Should().ContainSingle().Which.Should().Contain("tests");
+    }
+
+    [Fact]
+    public async Task GetUnmetAsync_Should_ReturnBoth_When_ChangeInvalidatedResults()
+    {
+        session.RecordBuild(true);
+        session.RecordTests(true, 1);
+        session.RecordChange();
+
+        var actual = await criteria.GetUnmetAsync(session, TestContext.Current.CancellationToken);
+
+        actual.Should().HaveCount(2);
+    }
+
+    [Fact]
+    public async Task GetUnmetAsync_Should_ReturnEmpty_When_ChangesAreInsideTargetDirectory()
+    {
+        session.RecordChange("src/App/Program.razor");
+        session.RecordChange("src/App");
+        session.RecordBuild(true, "src/App/App.csproj");
+        session.RecordTests(true, 1, "src/App/App.csproj");
+
+        var actual = await criteria.GetUnmetAsync(session, TestContext.Current.CancellationToken);
+
+        actual.Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task GetUnmetAsync_Should_ReturnEmpty_When_TargetIsInWorkspaceRoot()
+    {
+        stubSolution("App.slnx", "src/App/App.csproj");
+        session.RecordChange("src/App/Program.razor");
+        session.RecordChange("README.md");
+        session.RecordBuild(true, "App.slnx");
+        session.RecordTests(true, 1, "App.slnx");
+
+        var actual = await criteria.GetUnmetAsync(session, TestContext.Current.CancellationToken);
+
+        actual.Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task GetUnmetAsync_Should_ReturnUnmet_When_ChangeLocationIsUnknownAndTargetIsSolution()
+    {
+        stubSolution("App.slnx", "src/App/App.csproj");
+        session.RecordChange();
+        session.RecordBuild(true, "App.slnx");
+        session.RecordTests(true, 1, "App.slnx");
+
+        var actual = await criteria.GetUnmetAsync(session, TestContext.Current.CancellationToken);
+
+        actual.Should().ContainSingle().Which.Should().Contain("(unknown location)");
+    }
+
+    [Fact]
+    public async Task GetUnmetAsync_Should_ReturnUnmet_When_ChangeIsOutsideTargetDirectory()
+    {
+        session.RecordChange("src/Other/Program.razor");
+        session.RecordChange("src/Other/Program.razor");
+        session.RecordBuild(true, "src/App/App.csproj");
+        session.RecordTests(true, 1, "src/App/App.csproj");
+
+        var actual = await criteria.GetUnmetAsync(session, TestContext.Current.CancellationToken);
+
+        actual.Should().ContainSingle().Which.Should().Contain("src/Other/Program.razor").And.NotContain("(unknown");
+    }
+
+    [Fact]
+    public async Task GetUnmetAsync_Should_ReturnUnmet_When_ChangeLocationIsUnknownAndTargetIsProject()
+    {
+        session.RecordChange();
+        session.RecordBuild(true, "src/App/App.csproj");
+        session.RecordTests(true, 1, "src/App/App.csproj");
+
+        var actual = await criteria.GetUnmetAsync(session, TestContext.Current.CancellationToken);
+
+        actual.Should().ContainSingle().Which.Should().Contain("(unknown location)");
+    }
+
+    [Fact]
+    public async Task GetUnmetAsync_Should_Throw_When_SessionIsNull()
+    {
+        var act = () => criteria.GetUnmetAsync(null!, TestContext.Current.CancellationToken);
+
+        await act.Should().ThrowAsync<ArgumentNullException>();
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task GetUnmetAsync_Should_UseEvaluatedCompileItems_When_EvaluatorIsConfigured(bool includesFile)
+    {
+        createRootFiles("src/App/App.csproj", "src/Shared.cs");
+        var evaluator = Substitute.For<ICompiledSourceEvaluator>();
+        IReadOnlySet<string> files = includesFile ? new HashSet<string> { "src/Shared.cs" } : new HashSet<string>();
+        evaluator.EvaluateAsync(root, "src/App/App.csproj", Arg.Any<CancellationToken>()).Returns(files);
+        session.RecordChange("src/Shared.cs");
+        session.RecordBuild(true, "src/App/App.csproj");
+        session.RecordTests(true, 1, "src/App/App.csproj");
+
+        var actual = await new VerifiedChangesCompletionCriteria(root, solutionParser, projectParser, evaluator).
+            GetUnmetAsync(session, TestContext.Current.CancellationToken);
+
+        actual.Should().HaveCount(includesFile ? 0 : 1);
+    }
+
+    [Theory]
+    [InlineData("App.csproj")]
+    [InlineData("App.slnx")]
+    public async Task GetUnmetAsync_Should_RejectSourceChange_When_NoEvaluatorIsConfigured(string target)
+    {
+        session.RecordChange("Program.cs");
+        session.RecordBuild(true, target);
+        session.RecordTests(true, 1, target);
+
+        var actual = await criteria.GetUnmetAsync(session, TestContext.Current.CancellationToken);
+
+        actual.Should().ContainSingle().Which.Should().Contain("no evaluator is configured");
+    }
+
+    [Fact]
+    public async Task GetUnmetAsync_Should_ReturnUnmet_When_CompileEvaluationFails()
+    {
+        createRootFiles("App.csproj", "Program.cs");
+        var evaluator = Substitute.For<ICompiledSourceEvaluator>();
+        evaluator.EvaluateAsync(root, "App.csproj", Arg.Any<CancellationToken>()).Returns(Task.FromResult<IReadOnlySet<string>?>(null));
+        session.RecordChange("Program.cs");
+        session.RecordBuild(true, "App.csproj");
+        session.RecordTests(true, 1, "App.csproj");
+
+        var actual = await new VerifiedChangesCompletionCriteria(root, solutionParser, projectParser, evaluator).
+            GetUnmetAsync(session, TestContext.Current.CancellationToken);
+
+        actual.Should().ContainSingle().Which.Should().Contain("could not be evaluated");
+    }
+
+    [Fact]
+    public async Task GetUnmetAsync_Should_ReturnUnmet_When_EvaluatingSolutionSource()
+    {
+        createRootFiles("App.slnx", "Program.cs");
+        var evaluator = Substitute.For<ICompiledSourceEvaluator>();
+        session.RecordChange("Program.cs");
+        session.RecordBuild(true, "App.slnx");
+        session.RecordTests(true, 1, "App.slnx");
+
+        var actual = await new VerifiedChangesCompletionCriteria(root, solutionParser, projectParser, evaluator).
+            GetUnmetAsync(session, TestContext.Current.CancellationToken);
+
+        actual.Should().ContainSingle().Which.Should().Contain("explicit project");
+    }
+
+    [Fact]
+    public async Task GetUnmetAsync_Should_InvalidateVerification_When_EvaluationChangesWorkspace()
+    {
+        createRootFiles("App.csproj", "Program.cs");
+        var evaluator = Substitute.For<ICompiledSourceEvaluator>();
+        evaluator.EvaluateAsync(root, "App.csproj", Arg.Any<CancellationToken>()).Returns(_ =>
+        {
+            File.WriteAllText(Path.Combine(root, "Program.cs"), "changed");
+            return Task.FromResult<IReadOnlySet<string>?>(new HashSet<string> { "Program.cs" });
+        });
+        session.RecordChange("Program.cs");
+        session.RecordBuild(true, "App.csproj");
+        session.RecordTests(true, 1, "App.csproj");
+
+        var actual = await new VerifiedChangesCompletionCriteria(root, solutionParser, projectParser, evaluator).
+            GetUnmetAsync(session, TestContext.Current.CancellationToken);
+
+        actual.Should().ContainSingle().Which.Should().Contain("changed the workspace");
+        session.Build.Should().Be(VerificationState.NotRun);
+    }
+
+    [Fact]
+    public async Task GetUnmetAsync_Should_InvalidateVerification_When_WorkspaceCannotBeInspectedBeforeEvaluation()
+    {
+        var evaluator = Substitute.For<ICompiledSourceEvaluator>();
+        session.RecordChange("Program.cs");
+        session.RecordBuild(true, "App.csproj");
+        session.RecordTests(true, 1, "App.csproj");
+
+        var actual = await new VerifiedChangesCompletionCriteria(root, solutionParser, projectParser, evaluator).
+            GetUnmetAsync(session, TestContext.Current.CancellationToken);
+
+        actual.Should().ContainSingle().Which.Should().Contain("could not be inspected");
+        session.ChangedPaths.Should().Contain(string.Empty);
+        session.Build.Should().Be(VerificationState.NotRun);
+    }
+
+    [Fact]
+    public async Task GetUnmetAsync_Should_InvalidateVerification_When_WorkspaceCannotBeInspectedAfterEvaluation()
+    {
+        createRootFiles("App.csproj", "Program.cs");
+        var evaluator = Substitute.For<ICompiledSourceEvaluator>();
+        evaluator.EvaluateAsync(root, "App.csproj", Arg.Any<CancellationToken>()).Returns(_ =>
+        {
+            Directory.Delete(root, recursive: true);
+            return Task.FromResult<IReadOnlySet<string>?>(new HashSet<string> { "Program.cs" });
+        });
+        session.RecordChange("Program.cs");
+        session.RecordBuild(true, "App.csproj");
+        session.RecordTests(true, 1, "App.csproj");
+
+        var actual = await new VerifiedChangesCompletionCriteria(root, solutionParser, projectParser, evaluator).
+            GetUnmetAsync(session, TestContext.Current.CancellationToken);
+
+        actual.Should().ContainSingle().Which.Should().Contain("changed the workspace");
+        session.ChangedPaths.Should().Contain(string.Empty);
+        session.Build.Should().Be(VerificationState.NotRun);
+    }
+
+    [Fact]
+    public async Task GetUnmetAsync_Should_ReturnUnmet_When_ChangeIsOutsideSolutionProjects()
+    {
+        stubSolution("App.slnx", "src/App/App.csproj");
+        session.RecordChange("src/Other/Program.razor");
+        session.RecordBuild(true, "App.slnx");
+        session.RecordTests(true, 1, "App.slnx");
+
+        var actual = await criteria.GetUnmetAsync(session, TestContext.Current.CancellationToken);
+
+        actual.Should().ContainSingle().Which.Should().Contain("src/Other/Program.razor");
+    }
+
+    [Fact]
+    public async Task GetUnmetAsync_Should_ReturnUnmet_When_DefaultTargetIsAmbiguous()
+    {
+        session.RecordChange("src/App/Program.cs");
+        session.RecordBuild(true);
+        session.RecordTests(true, 1);
+
+        var actual = await criteria.GetUnmetAsync(session, TestContext.Current.CancellationToken);
+
+        actual.Should().ContainSingle().Which.Should().Contain("ambiguous");
+    }
+
+    [Fact]
+    public async Task GetUnmetAsync_Should_ReturnUnmet_When_WorkspaceRootHasTwoProjects()
+    {
+        createRootFiles("A.csproj", "B.csproj");
+        session.RecordChange("Program.cs");
+        session.RecordBuild(true);
+        session.RecordTests(true, 1);
+
+        var actual = await new VerifiedChangesCompletionCriteria(root, solutionParser, projectParser).
+            GetUnmetAsync(session, TestContext.Current.CancellationToken);
+
+        actual.Should().ContainSingle().Which.Should().Contain("ambiguous");
+    }
+
+    [Fact]
+    public async Task GetUnmetAsync_Should_ReturnEmpty_When_WorkspaceRootHasSingleProject()
+    {
+        createRootFiles("App.csproj", "notes.txt");
+        session.RecordChange("src/Program.razor");
+        session.RecordBuild(true);
+        session.RecordTests(true, 1);
+
+        var actual = await new VerifiedChangesCompletionCriteria(root, solutionParser, projectParser).
+            GetUnmetAsync(session, TestContext.Current.CancellationToken);
+
+        actual.Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task GetUnmetAsync_Should_ReturnUnmet_When_ChangeBelongsToNestedProject()
+    {
+        createRootFiles("src/App/App.csproj", "src/App/Tests/Tests.csproj");
+        stubCompileRemoves("src/App/Tests/Tests.csproj");
+        session.RecordChange("src/App/Tests/CalculatorTests.razor");
+
+        var actual = await verifyAsync("src/App/App.csproj");
+
+        actual.Should().ContainSingle().Which.Should().Contain("src/App/Tests/CalculatorTests.razor");
+    }
+
+    [Fact]
+    public async Task GetUnmetAsync_Should_ReturnEmpty_When_NearestProjectIsTheTarget()
+    {
+        createRootFiles("src/App/App.csproj", "src/App/Deep/Folder/Program.razor");
+        session.RecordChange("src/App/Deep/Folder/Program.razor");
+
+        var actual = await verifyAsync("src/App/App.csproj");
+
+        actual.Should().BeEmpty();
+    }
+
+
+
+
+    [Fact]
+    public async Task GetUnmetAsync_Should_ReturnEmpty_When_FileIsNotCode()
+    {
+        createRootFiles("src/App/App.csproj", "src/Tests/Tests.csproj");
+        session.RecordChange("src/Tests/notes.md");
+
+        var actual = await verifyAsync("src/App/App.csproj");
+
+        actual.Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task GetUnmetAsync_Should_ReturnEmpty_When_OtherProjectInSameFolderBuildsTheFile()
+    {
+        createRootFiles("src/A.csproj", "src/B.csproj");
+        session.RecordChange("src/Program.razor");
+
+        var actual = await verifyAsync("src/B.csproj");
+
+        actual.Should().BeEmpty();
+    }
+
+
+
+
+    [Fact]
+    public async Task GetUnmetAsync_Should_ReturnUnmet_When_NonCompiledFileBelongsToOtherProject()
+    {
+        createRootFiles("src/Tests/Tests.csproj");
+        stubCompileRemoves("src/Tests/Tests.csproj", "**");
+        session.RecordChange("src/Tests/View.razor");
+
+        var actual = await verifyAsync("src/App/App.csproj");
+
+        actual.Should().ContainSingle();
+    }
+
+    public void Dispose()
+    {
+        if (Directory.Exists(root))
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    private void createRootFiles(params string[] names)
+    {
+        Directory.CreateDirectory(root);
+        foreach (var name in names)
+        {
+            var path = Path.Combine(root, name);
+            Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+            File.WriteAllText(path, string.Empty);
+        }
+    }
+
+    private async Task<IReadOnlyList<string>> verifyAsync(string target)
+    {
+        session.RecordBuild(true, target);
+        session.RecordTests(true, 1, target);
+
+        return await new VerifiedChangesCompletionCriteria(root, solutionParser, projectParser).
+            GetUnmetAsync(session, TestContext.Current.CancellationToken);
+    }
+
+    private void stubCompileRemoves(string project, params string[] patterns) =>
+        projectParser.
+            ParseAsync(root, project, Arg.Any<CancellationToken>()).
+            Returns(new ProjectInfo(project, "P", [], "Library", false, [], [], patterns));
+
+    private void stubSolution(string path, params string[] projects) =>
+        solutionParser.
+            ParseAsync("/repo", path, Arg.Any<CancellationToken>()).
+            Returns(new SolutionInfo(path, projects));
+}

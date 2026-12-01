@@ -5,6 +5,26 @@ namespace MTPR.Agent.Core.Tests.Repositories;
 public sealed class ProjectParserTests : RepositoryTestBase
 {
     [Fact]
+    public async Task ParseAsync_Should_IgnoreConditionalCompileRemoves()
+    {
+        WriteFile("Conditional.csproj", """
+            <Project>
+              <ItemGroup Condition="'$(Configuration)' == 'Release'">
+                <Compile Remove="Release.cs" />
+              </ItemGroup>
+              <ItemGroup>
+                <Compile Remove="Conditional.cs" Condition="'$(Configuration)' == 'Release'" />
+                <Compile Remove="Always.cs" />
+              </ItemGroup>
+            </Project>
+            """);
+
+        var actual = await new ProjectParser().ParseAsync(Root, "Conditional.csproj", TestContext.Current.CancellationToken);
+
+        actual.CompileRemoves.Should().Equal("Always.cs");
+    }
+
+    [Fact]
     public async Task ParseAsync_Should_ReadMetadataAndReferences()
     {
         WriteFile(
@@ -34,6 +54,25 @@ public sealed class ProjectParserTests : RepositoryTestBase
         actual.IsTestProject.Should().BeFalse();
         actual.PackageReferences.Select(package => package.Version).Should().Equal("4.0.0", null);
         actual.ProjectReferences.Should().Equal("src/B/B.csproj");
+    }
+
+    [Fact]
+    public async Task ParseAsync_Should_ReadCompileRemovePatterns()
+    {
+        WriteFile(
+            "A.csproj",
+            """
+            <Project Sdk="Microsoft.NET.Sdk">
+              <ItemGroup>
+                <Compile Remove="Generated\**;Old.cs" />
+                <Compile Include="Extra.cs" />
+              </ItemGroup>
+            </Project>
+            """);
+
+        var actual = await new ProjectParser().ParseAsync(Root, "A.csproj", TestContext.Current.CancellationToken);
+
+        actual.CompileRemoves.Should().Equal("Generated/**", "Old.cs");
     }
 
     [Fact]
