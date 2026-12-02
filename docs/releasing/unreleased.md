@@ -2,6 +2,32 @@
 
 - [Back to index](index.md)
 
+## M6 — Git Integration
+
+### Added
+
+- Read-only git operations: `branch` (shows current branch) and `summary` (shows staged, unstaged, and untracked files via `git status --short`).
+- `GitTool.ReadOnlyOperations`: centralized list of read-only operations used by `ChangeTrackingTool` to preserve build and test verification state.
+- `CommitMessageValidator`: validates commit messages against `type(scope): summary` format before approval and execution.
+- `commit --all` flag: when true, runs `git commit -a -m <message>` to stage all tracked changes; never stages untracked files.
+- Dynamic approval messages for commit operations: shows file count and whether staged-only or staged+unstaged tracked files will be committed.
+- `CommitMessageGenerator`: analyzes `git diff --stat` output to generate conventional commit messages with type, scope, and summary inference.
+- Scope sanitization: converts scope to lowercase, replaces spaces and underscores with hyphens, removes invalid characters.
+- `GenerateCommitMessageTool` (`generate_commit_message`): exposes commit message generation to the agent.
+- Integration tests with real git operations in temporary repositories (`GitToolIntegrationTests`).
+- Unit tests for all of the above; Core coverage remains at 100% of lines and branches.
+
+### Changed
+
+- `summary` operation changed from `git diff --stat` to `git status --short` to include untracked files.
+- Commit message validation runs before approval and git execution, rejecting invalid messages immediately.
+
+### Documentation
+
+- [Implementation details](../coding/m6_git_integration.md)
+- [Build guide](../building/m6_git_integration.md)
+- [Testing](../testing/m6_git_integration.md)
+
 ## M5 — Autonomous Coding
 
 ### Added
