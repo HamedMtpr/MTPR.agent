@@ -6,6 +6,7 @@ public sealed partial class CommitMessageGeneratorTests
     {
         public string Output { get; set; } = string.Empty;
         public List<string> Outputs { get; set; } = [];
+        public List<int> ExitCodes { get; set; } = [];
         public List<string> Arguments { get; private set; } = [];
         public int RunCount { get; private set; }
 
@@ -22,7 +23,8 @@ public sealed partial class CommitMessageGeneratorTests
                 ? Outputs[RunCount - 1]
                 : Output;
 
-            return Task.FromResult(new MTPR.Agent.Core.Models.CommandResult(0, output));
+            var exitCode = RunCount <= ExitCodes.Count ? ExitCodes[RunCount - 1] : 0;
+            return Task.FromResult(new MTPR.Agent.Core.Models.CommandResult(exitCode, output));
         }
     }
 }

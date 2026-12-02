@@ -97,6 +97,7 @@ public static class AgentToolRegistryFactory
             new SearchFilesTool(pathPolicy),
             new WriteFileTool(pathPolicy, approvalService),
             new GitTool(pathPolicy, commandRunner, approvalService, workspaceRoot),
+            new GenerateCommitMessageTool(commandRunner, workspaceRoot),
             new RunCommandTool(commandPolicy, commandRunner, approvalService, workspaceRoot),
             new AnalyzeRepositoryTool(pathPolicy, repositoryAnalyzer)
         ];

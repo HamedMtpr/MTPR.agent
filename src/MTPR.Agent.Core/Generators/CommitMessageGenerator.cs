@@ -19,12 +19,22 @@ public sealed partial class CommitMessageGenerator(ICommandRunner commandRunner,
         var diffResult = await commandRunner
             .RunAsync("git", ["diff", "--cached", "--stat"], workspaceRoot, cancellationToken);
 
-        if (diffResult.ExitCode != 0 || string.IsNullOrWhiteSpace(diffResult.Output))
+        if (diffResult.ExitCode != 0)
+        {
+            throw new InvalidOperationException($"Cannot inspect staged changes: {diffResult.Output}");
+        }
+
+        if (string.IsNullOrWhiteSpace(diffResult.Output))
         {
             var statusResult = await commandRunner
                 .RunAsync("git", ["diff", "--stat"], workspaceRoot, cancellationToken);
 
-            if (statusResult.ExitCode != 0 || string.IsNullOrWhiteSpace(statusResult.Output))
+            if (statusResult.ExitCode != 0)
+            {
+                throw new InvalidOperationException($"Cannot inspect unstaged changes: {statusResult.Output}");
+            }
+
+            if (string.IsNullOrWhiteSpace(statusResult.Output))
             {
                 return "chore(repo): update files";
             }
@@ -119,20 +129,31 @@ public sealed partial class CommitMessageGenerator(ICommandRunner commandRunner,
             if (file.Contains('/'))
             {
                 var parts = file.Split('/');
-                return parts[^2].ToLowerInvariant();
+                return sanitizeScope(parts[^2]);
             }
 
-            return Path.GetFileNameWithoutExtension(file).ToLowerInvariant();
+            return sanitizeScope(Path.GetFileNameWithoutExtension(file));
         }
 
         var commonPrefix = findCommonPrefix(files);
         if (!string.IsNullOrEmpty(commonPrefix) && commonPrefix.Contains('/'))
         {
             var parts = commonPrefix.TrimEnd('/').Split('/');
-            return parts[^1].ToLowerInvariant();
+            return sanitizeScope(parts[^1]);
         }
 
         return "repo";
+    }
+
+    private static string sanitizeScope(string scope)
+    {
+        var sanitized = scope
+            .ToLowerInvariant()
+            .Replace(' ', '-')
+            .Replace('_', '-');
+
+        var validScope = scopeSanitizationPattern().Replace(sanitized, string.Empty);
+        return string.IsNullOrEmpty(validScope) ? "repo" : validScope;
     }
 
     private static string inferSummary(List<string> files, int insertions, int deletions)
@@ -192,4 +213,7 @@ public sealed partial class CommitMessageGenerator(ICommandRunner commandRunner,
 
     [GeneratedRegex(@"\bfiles? changed(?:, (\d+) insertions?\(\+\))?(?:, (\d+) deletions?\(-\))?")]
     private static partial Regex summaryPattern();
+
+    [GeneratedRegex(@"[^a-z0-9\-]")]
+    private static partial Regex scopeSanitizationPattern();
 }

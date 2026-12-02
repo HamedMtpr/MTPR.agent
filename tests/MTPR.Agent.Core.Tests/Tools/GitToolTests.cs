@@ -8,6 +8,23 @@ namespace MTPR.Agent.Core.Tests.Tools;
 public sealed class GitToolTests : WorkspaceTestBase
 {
     [Fact]
+    public async Task ExecuteAsync_Should_RejectCommit_When_StatusPreviewFails()
+    {
+        var runner = new StubCommandRunner(exitCode: 1, output: "not a repository");
+        var approval = new StubApprovalService(true);
+        var tool = new GitTool(PathPolicy, runner, approval, Root);
+
+        var result = await tool.ExecuteAsync(
+            CreateCall("git", """{ "operation": "commit", "message": "feat(git): add feature" }"""),
+            TestContext.Current.CancellationToken);
+
+        result.Status.Should().Be(ToolStatus.Failed);
+        result.Content.Should().Contain("not a repository");
+        runner.RunCount.Should().Be(1);
+        approval.RequestCount.Should().Be(0);
+    }
+
+    [Fact]
     public async Task ExecuteAsync_Should_RunWithoutApproval_When_OperationIsReadOnly()
     {
         var runner = new StubCommandRunner(output: "clean");
@@ -63,7 +80,7 @@ public sealed class GitToolTests : WorkspaceTestBase
             TestContext.Current.CancellationToken);
 
         actual.Status.Should().Be(ToolStatus.Succeeded);
-        runner.Arguments.Should().Equal("diff", "--stat");
+        runner.Arguments.Should().Equal("status", "--short");
         approval.RequestCount.Should().Be(0);
     }
 

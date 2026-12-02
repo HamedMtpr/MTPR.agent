@@ -53,13 +53,15 @@ public sealed class GitTool(
 
         if (changingOperations.Contains(operation))
         {
-            var message = operation == "commit" && ToolJson.GetFlag(call.Arguments, "all")
-                ? "Stage all tracked changes and commit."
-                : $"Run 'git {string.Join(' ', arguments)}'.";
+            var preview = await buildApprovalMessageAsync(operation, call.Arguments, cancellationToken);
+            if (preview.ExitCode != 0)
+            {
+                return new(call.Id, ToolStatus.Failed, $"Cannot preview git changes: {preview.Output}");
+            }
 
             var approved = await approvalService.RequestApprovalAsync(
                 Definition.Name,
-                message,
+                preview.Output,
                 cancellationToken);
 
             if (!approved)
@@ -96,7 +98,7 @@ public sealed class GitTool(
 
         if (operation == "summary")
         {
-            return ["diff", "--stat"];
+            return ["status", "--short"];
         }
 
         if (operation == "log")
@@ -113,5 +115,39 @@ public sealed class GitTool(
         }
 
         return result;
+    }
+
+    private async Task<CommandResult> buildApprovalMessageAsync(string operation, JsonElement arguments, CancellationToken cancellationToken)
+    {
+        if (operation == "add")
+        {
+            var paths = ToolJson.GetStrings(arguments, "paths");
+            var stagingMessage = paths.Count > 0
+                ? $"Stage {paths.Count} file(s): {string.Join(", ", paths)}"
+                : "Run git add without paths";
+            return new(0, stagingMessage);
+        }
+
+        var message = ToolJson.GetString(arguments, "message");
+        var useAll = ToolJson.GetFlag(arguments, "all");
+
+        var statusResult = await commandRunner
+            .RunAsync("git", ["status", "--porcelain=v1", "--untracked-files=no"], workspaceRoot, cancellationToken);
+
+        if (statusResult.ExitCode != 0)
+        {
+            return statusResult;
+        }
+
+        var changes = statusResult.Output.Split('\n', StringSplitOptions.RemoveEmptyEntries)
+            .Select(line => line.TrimEnd('\r'))
+            .Where(line => line.Length > 2 && (line[0] != ' ' || (useAll && line[1] != ' ')))
+            .ToList();
+
+        var scope = useAll
+            ? $"{changes.Count} file(s) (staged + unstaged tracked)"
+            : $"{changes.Count} file(s) (staged only)";
+
+        return new(0, $"Commit {scope} with message: {message}{Environment.NewLine}{string.Join(Environment.NewLine, changes)}");
     }
 }

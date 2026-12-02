@@ -6,6 +6,34 @@ namespace MTPR.Agent.Core.Tests.Generators;
 
 public sealed partial class CommitMessageGeneratorTests : WorkspaceTestBase
 {
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task GenerateAsync_Should_ReportGitErrors(bool staged)
+    {
+        var runner = new StubCommandRunner
+        {
+            Outputs = staged ? ["git error"] : ["", "git error"],
+            ExitCodes = staged ? [1] : [0, 1]
+        };
+        var generator = new CommitMessageGenerator(runner, Root);
+
+        var act = () => generator.GenerateAsync(TestContext.Current.CancellationToken);
+
+        await act.Should().ThrowAsync<InvalidOperationException>().WithMessage("*git error*");
+    }
+
+    [Fact]
+    public async Task GenerateAsync_Should_UseValidFallback_When_ScopeHasNoAllowedCharacters()
+    {
+        var runner = new StubCommandRunner { Output = "docs/@@@/file.md | 1 +\n 1 file changed, 1 insertion(+)" };
+        var generator = new CommitMessageGenerator(runner, Root);
+
+        var result = await generator.GenerateAsync(TestContext.Current.CancellationToken);
+
+        result.Should().Be("docs(repo): add file");
+        MTPR.Agent.Core.Validators.CommitMessageValidator.IsValid(result).Should().BeTrue();
+    }
     [Fact]
     public async Task GenerateAsync_Should_ReturnMessage_When_StagedChangesExist()
     {
@@ -176,6 +204,40 @@ public sealed partial class CommitMessageGeneratorTests : WorkspaceTestBase
         var result = await generator.GenerateAsync(TestContext.Current.CancellationToken);
 
         result.Should().MatchRegex(@"^(feat|fix|test|docs|refactor|chore|perf|style)\([\w.\-]+\): \S.*$");
+    }
+
+    [Fact]
+    public async Task GenerateAsync_Should_SanitizeScope_When_DirectoryContainsSpaces()
+    {
+        var runner = new StubCommandRunner
+        {
+            Output = """
+                 docs/my section/file.md | 10 ++++++++++
+                 1 file changed, 10 insertions(+)
+                 """
+        };
+        var generator = new CommitMessageGenerator(runner, Root);
+
+        var result = await generator.GenerateAsync(TestContext.Current.CancellationToken);
+
+        result.Should().Contain("(my-section)");
+    }
+
+    [Fact]
+    public async Task GenerateAsync_Should_SanitizeScope_When_DirectoryContainsSpecialCharacters()
+    {
+        var runner = new StubCommandRunner
+        {
+            Output = """
+                 src/My_Component@v2/Tool.cs | 15 +++++++++++++++
+                 1 file changed, 15 insertions(+)
+                 """
+        };
+        var generator = new CommitMessageGenerator(runner, Root);
+
+        var result = await generator.GenerateAsync(TestContext.Current.CancellationToken);
+
+        result.Should().Contain("(my-componentv2)");
     }
 
     [Fact]
