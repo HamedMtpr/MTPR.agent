@@ -10,6 +10,7 @@ namespace MTPR.Agent.Core.Models.Repositories;
 /// <param name="IsTestProject">Whether the project contains tests.</param>
 /// <param name="PackageReferences">The referenced NuGet packages.</param>
 /// <param name="ProjectReferences">The referenced projects as repository-relative paths.</param>
+/// <param name="CompileRemoves">The <c>Compile Remove</c> patterns as written, relative to the project directory, using '/' separators.</param>
 public sealed record ProjectInfo(
     string Path,
     string Name,
@@ -17,4 +18,5 @@ public sealed record ProjectInfo(
     string OutputType,
     bool IsTestProject,
     IReadOnlyList<PackageReferenceInfo> PackageReferences,
-    IReadOnlyList<string> ProjectReferences);
+    IReadOnlyList<string> ProjectReferences,
+    IReadOnlyList<string> CompileRemoves);

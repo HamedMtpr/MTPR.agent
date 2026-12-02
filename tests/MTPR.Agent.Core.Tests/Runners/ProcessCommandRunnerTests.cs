@@ -42,4 +42,51 @@ public sealed class ProcessCommandRunnerTests : UnitTest
 
         await act.Should().ThrowAsync<OperationCanceledException>();
     }
+
+    [Fact]
+    public async Task RunAsync_Should_ReturnFailure_When_TimeoutExceeded()
+    {
+        var timedRunner = new ProcessCommandRunner(TimeSpan.Zero);
+
+        var actual = await timedRunner.RunAsync(
+            "dotnet",
+            ["--version"],
+            Environment.CurrentDirectory,
+            TestContext.Current.CancellationToken);
+
+        actual.ExitCode.Should().Be(-1);
+        actual.Output.Should().Contain("timeout");
+    }
+
+    [Fact]
+    public async Task RunAsync_Should_DisableBuildServers_When_CommandRuns()
+    {
+        var directory = Directory.CreateTempSubdirectory();
+        var project = Path.Combine(directory.FullName, "probe.proj");
+        await File.WriteAllTextAsync(
+            project,
+            """
+            <Project>
+              <PropertyGroup>
+                <Probe>$(MSBUILDDISABLENODEREUSE)/$(UseSharedCompilation)</Probe>
+              </PropertyGroup>
+            </Project>
+            """,
+            TestContext.Current.CancellationToken);
+
+        try
+        {
+            var actual = await runner.RunAsync(
+                "dotnet",
+                ["msbuild", project, "-nologo", "-getProperty:Probe"],
+                directory.FullName,
+                TestContext.Current.CancellationToken);
+
+            actual.Output.Trim().Should().Be("1/false");
+        }
+        finally
+        {
+            directory.Delete(recursive: true);
+        }
+    }
 }

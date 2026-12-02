@@ -9,11 +9,14 @@ public sealed class StubLanguageModel(params LanguageModelResponse[] responses) 
 
     public int RequestCount { get; private set; }
 
+    public List<IReadOnlyList<ChatMessage>> Conversations { get; } = [];
+
     public Task<LanguageModelResponse> CompleteAsync(
         LanguageModelRequest request,
         CancellationToken cancellationToken)
     {
         RequestCount++;
+        Conversations.Add(request.Messages.ToArray());
 
         return Task.FromResult(queue.Dequeue());
     }

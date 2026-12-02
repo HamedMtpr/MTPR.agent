@@ -1,9 +1,11 @@
 using MTPR.Agent.Core.Abstractions;
+using MTPR.Agent.Core.Abstractions.Coding;
 using MTPR.Agent.Core.Builders;
 using MTPR.Agent.Core.Executors;
 using MTPR.Agent.Core.Formatters;
 using MTPR.Agent.Core.Models;
 using MTPR.Agent.Core.Models.Agents;
+using MTPR.Agent.Core.Models.Coding;
 using MTPR.Agent.Core.Options;
 using MTPR.Agent.Core.Parsers;
 using MTPR.Agent.Core.Registries;
@@ -119,13 +121,52 @@ public sealed class AgentRunnerTests : UnitTest
         actual.Status.Should().Be(AgentStatus.Cancelled);
     }
 
+    [Fact]
+    public async Task RunAsync_Should_ContinueUntilCriteriaAreMet_When_FinalAnswerIsPremature()
+    {
+        var criteria = Substitute.For<ICompletionCriteria>();
+        criteria.GetUnmetAsync(Arg.Any<CodingSession>(), Arg.Any<CancellationToken>()).Returns(
+            Task.FromResult<IReadOnlyList<string>>(["build"]),
+            Task.FromResult<IReadOnlyList<string>>([]));
+        var model = new StubLanguageModel(respond("Done."), respond("Verified."));
+        var runner = createRunner(new StubTool("read_file"), model, criteria: criteria);
+
+        var actual = await runner.RunAsync(new AgentTask("task"), CancellationToken.None);
+
+        actual.Status.Should().Be(AgentStatus.Succeeded);
+        actual.Summary.Should().Be("Verified.");
+        actual.Iterations.Should().Be(2);
+        logger.Events.Select(e => e.Kind).Should().Contain(AgentEventKind.Warning);
+    }
+
+    [Fact]
+    public async Task RunAsync_Should_ReachIterationLimit_When_CriteriaAreNeverMet()
+    {
+        var criteria = Substitute.For<ICompletionCriteria>();
+        criteria.GetUnmetAsync(Arg.Any<CodingSession>(), Arg.Any<CancellationToken>()).Returns(
+            Task.FromResult<IReadOnlyList<string>>(["build"]));
+        var model = new StubLanguageModel(respond("Done."), respond("Done again."));
+        var runner = createRunner(
+            new StubTool("read_file"),
+            model,
+            maxIterations: 2,
+            criteria: criteria);
+
+        var actual = await runner.RunAsync(new AgentTask("task"), CancellationToken.None);
+
+        actual.Status.Should().Be(AgentStatus.IterationLimitReached);
+        logger.Events.Count(e => e.Kind == AgentEventKind.Warning).Should().Be(2);
+    }
+
     private static LanguageModelResponse respond(string content) =>
         new(content, FinishReason.Stop, new TokenUsage(1, 1));
 
     private AgentRunner createRunner(ITool tool, params LanguageModelResponse[] responses) =>
         createRunner(tool, new StubLanguageModel(responses));
 
-    private AgentRunner createRunner(ITool tool, ILanguageModel model, int maxIterations = 25)
+    private AgentRunner createRunner(ITool tool, ILanguageModel model,
+        int maxIterations = 25,
+        ICompletionCriteria? criteria = null)
     {
         var registry = new ToolRegistry([tool]);
         var executor = new ToolExecutor(registry, new JsonSchemaValidator());
@@ -138,6 +179,8 @@ public sealed class AgentRunnerTests : UnitTest
             new SystemPromptBuilder(),
             new ToolResultFormatter(),
             logger,
-            new AgentOptions("m", maxIterations));
+            new AgentOptions("m", maxIterations),
+            criteria ?? new StubCompletionCriteria(),
+            new CodingSession());
     }
 }

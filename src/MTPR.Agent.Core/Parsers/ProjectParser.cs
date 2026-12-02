@@ -31,6 +31,15 @@ public sealed class ProjectParser : IProjectParser
             Select(element => RepositoryPath.Resolve(root, directory, (string)element.Attribute("Include")!)).
             ToList();
 
+        var compileRemoves = document.
+            Descendants("Compile").
+            Where(element => !element.AncestorsAndSelf().Any(ancestor => ancestor.Attribute("Condition") is not null)).
+            Select(element => (string?)element.Attribute("Remove")).
+            OfType<string>().
+            SelectMany(value => value.Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)).
+            Select(pattern => pattern.Replace('\\', '/')).
+            ToList();
+
         return new(
             relativePath,
             Path.GetFileNameWithoutExtension(fullPath),
@@ -38,7 +47,8 @@ public sealed class ProjectParser : IProjectParser
             readProperty(document, "OutputType") ?? "Library",
             isTestProject(document, packages),
             packages,
-            projectReferences);
+            projectReferences,
+            compileRemoves);
     }
 
     private static string? readProperty(XDocument document, string name) =>

@@ -1,0 +1,178 @@
+using MTPR.Agent.Core.Abstractions.Coding;
+using MTPR.Agent.Core.Abstractions.Repositories;
+using MTPR.Agent.Core.Models.Coding;
+using MTPR.Agent.Core.Paths;
+using MTPR.Agent.Core.Tools;
+
+namespace MTPR.Agent.Core.Policies;
+
+/// <summary>
+/// Requires a successful build and a successful test run after the last change,
+/// and a target that contains every changed path.
+/// </summary>
+/// <param name="workspaceRoot">The absolute workspace root.</param>
+/// <param name="solutionParser">Reads the projects of a solution target.</param>
+/// <param name="projectParser">Project parser retained for compatibility.</param>
+/// <param name="compiledSourceEvaluator">Evaluates source membership; source changes cannot be verified without it.</param>
+public sealed class VerifiedChangesCompletionCriteria(
+    string workspaceRoot,
+    ISolutionParser solutionParser,
+    IProjectParser projectParser,
+    ICompiledSourceEvaluator? compiledSourceEvaluator = null) : ICompletionCriteria
+{
+    /// <inheritdoc />
+    public async Task<IReadOnlyList<string>> GetUnmetAsync(CodingSession session, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(session);
+
+        List<string> unmet = [];
+
+        add(unmet, "build", session.Build);
+        add(unmet, "tests", session.Tests);
+
+        if (session.Tests == VerificationState.Passed && session.TestCount == 0)
+        {
+            unmet.Add("The test run must execute at least one test.");
+        }
+
+        if (session.Build == VerificationState.Passed
+            && session.Tests == VerificationState.Passed
+            && session.BuildTarget != session.TestTarget)
+        {
+            unmet.Add(
+                $"The tests ran on '{displayTarget(session.TestTarget)}' but the build covered '{displayTarget(session.BuildTarget)}'. Build and test the same target.");
+        }
+
+        if (unmet.Count == 0)
+        {
+            await addUncoveredAsync(unmet, session, cancellationToken);
+        }
+
+        return unmet;
+    }
+
+    private async Task addUncoveredAsync(List<string> unmet, CodingSession session, CancellationToken cancellationToken)
+    {
+        if (session.ChangedPaths.Count == 0)
+        {
+            return;
+        }
+
+        var target = session.BuildTarget.Length > 0 ? session.BuildTarget : findDefaultTarget();
+        if (target is null)
+        {
+            unmet.Add(
+                "The workspace root does not contain exactly one solution or project file, so the default build target is ambiguous. Build and test an explicit target that contains the changed paths.");
+            return;
+        }
+
+        IReadOnlySet<string>? compiledSources = null;
+        if (session.ChangedPaths.Any(isSource))
+        {
+            if (compiledSourceEvaluator is null)
+            {
+                unmet.Add("MSBuild source membership cannot be verified because no evaluator is configured.");
+                return;
+            }
+
+            if (RepositoryPath.IsSolution(target))
+            {
+                unmet.Add("MSBuild source membership for solution targets is not available. Build and test an explicit project target.");
+                return;
+            }
+
+            var before = WorkspaceSnapshot.Capture(workspaceRoot);
+            if (before is null)
+            {
+                session.RecordChange();
+                unmet.Add("The workspace could not be inspected before MSBuild evaluation.");
+                return;
+            }
+
+            try
+            {
+                compiledSources = await compiledSourceEvaluator.EvaluateAsync(workspaceRoot, target, cancellationToken);
+            }
+            finally
+            {
+                var after = WorkspaceSnapshot.Capture(workspaceRoot);
+                if (after is null)
+                {
+                    session.RecordChange();
+                }
+                else
+                {
+                    foreach (var changed in before.FindChanges(after))
+                    {
+                        session.RecordChange(changed);
+                    }
+                }
+            }
+
+            if (session.Build != VerificationState.Passed || session.Tests != VerificationState.Passed)
+            {
+                unmet.Add("MSBuild evaluation changed the workspace. Build and test again.");
+                return;
+            }
+
+            if (compiledSources is null)
+            {
+                unmet.Add("MSBuild source membership could not be evaluated or was denied. Approve evaluation and retry.");
+                return;
+            }
+        }
+
+        var scope = await getScopeAsync(target, compiledSources, cancellationToken);
+        var uncovered = await scope.FindUncoveredAsync(session.ChangedPaths.Distinct(), cancellationToken);
+
+        if (uncovered.Count > 0)
+        {
+            unmet.Add(
+                $"The target '{target}' does not cover the changed paths: {string.Join(", ", uncovered.Select(displayPath))}. Build and test a target that contains them; unknown locations require manual verification.");
+        }
+    }
+
+    private string? findDefaultTarget()
+    {
+        if (!Directory.Exists(workspaceRoot))
+        {
+            return null;
+        }
+
+        var candidates = Directory.
+            EnumerateFiles(workspaceRoot).
+            Select(Path.GetFileName).
+            Where(name => RepositoryPath.IsSolution(name!) || RepositoryPath.IsProject(name!)).
+            ToList();
+
+        return candidates.Count == 1 ? candidates[0] : null;
+    }
+
+    private async Task<TargetScope> getScopeAsync(string target, IReadOnlySet<string>? compiledSources, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(projectParser);
+        if (!RepositoryPath.IsSolution(target))
+        {
+            return new(workspaceRoot, [target], solutionDirectory: null, compiledSources);
+        }
+
+        var solution = await solutionParser.ParseAsync(workspaceRoot, target, cancellationToken);
+
+        return new(workspaceRoot, solution.Projects, Path.GetDirectoryName(target)!, compiledSources);
+    }
+
+    private static bool isSource(string path) =>
+        new[] { ".cs", ".fs", ".vb" }.Contains(Path.GetExtension(path), StringComparer.OrdinalIgnoreCase);
+
+    private static string displayPath(string path) => path.Length > 0 ? path : "(unknown location)";
+
+    private static string displayTarget(string target) => target.Length > 0 ? target : "the whole workspace";
+
+    private static void add(List<string> unmet, string name, VerificationState state)
+    {
+        if (state != VerificationState.Passed)
+        {
+            unmet.Add($"The {name} must pass after the last change (current state: {state}).");
+        }
+    }
+}
