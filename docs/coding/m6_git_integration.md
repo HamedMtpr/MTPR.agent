@@ -15,8 +15,16 @@
 
 ## Commit message generation
 
-The agent (LLM model) writes commit messages. The tool description states the required format (`CommitMessageValidator.ExpectedFormat`), and `CommitMessageValidator` enforces it before the commit runs. This approach relies on the model's ability to generate appropriate commit messages from context.
+- `CommitMessageGenerator` analyzes `git diff --stat` output to generate conventional commit messages.
+- It infers the type (feat, fix, test, docs, refactor, chore, perf, style) based on file paths and change patterns.
+- It infers the scope from the directory or file name.
+- It infers the summary from the nature of changes (add, update, remove, refactor).
+- `GenerateCommitMessageTool` (`generate_commit_message`) exposes this capability to the agent.
+- The generator produces messages that follow `CommitMessageValidator.ExpectedFormat`.
 
-## Not yet implemented
+## Implementation notes
 
-- Advanced commit message generation: a separate component that automatically derives commit messages from the diff output is not implemented. The current approach relies on the model to generate messages.
+- The generator checks staged changes first (`git diff --cached --stat`), then falls back to unstaged changes.
+- Type inference: test files → test, doc files → docs, more deletions than insertions → refactor, tool files → feat.
+- Scope inference: single file → parent directory or file name, multiple files → common prefix directory.
+- Summary inference: single file → add/update/remove + file name, multiple files → update N files or refactor/add based on changes.
