@@ -12,3 +12,4 @@ This document describes how to test the project.
 - [M3 — Agent Execution Loop](m3_agent_execution_loop.md)
 - [M4 — Repository Intelligence](m4_repository_intelligence.md)
 - [M5 — Autonomous Coding](m5_autonomous_coding.md)
+- [M6 — Git Integration](m6_git_integration.md)

@@ -12,7 +12,7 @@ The agent is delivered as a cross-platform desktop application for Windows, macO
 
 - [About MTPR Agent ](docs/planning/about_mtpr_agent.md)
 - [Project roadmap](docs/planning/project_roadmap.md)
-- [M5 Build guide](docs/building/m5_autonomous_coding.md)
+- [M6 Build guide](docs/building/m6_git_integration.md)
 
 ## Documentation
 

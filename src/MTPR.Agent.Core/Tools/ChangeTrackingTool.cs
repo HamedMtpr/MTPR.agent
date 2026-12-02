@@ -18,7 +18,7 @@ public sealed class ChangeTrackingTool(ITool inner, CodingSession session, strin
     {
         var path = ToolJson.GetOptionalString(call.Arguments, "path", string.Empty);
         var readOnlyGit = inner.Definition.Name == "git"
-            && new[] { "status", "diff", "log" }.Contains(ToolJson.GetOptionalString(call.Arguments, "operation", string.Empty));
+            && GitTool.ReadOnlyOperations.Contains(ToolJson.GetOptionalString(call.Arguments, "operation", string.Empty));
         var snapshot = !readOnlyGit && path.Length == 0 && workspaceRoot is not null
             ? WorkspaceSnapshot.Capture(workspaceRoot)
             : null;

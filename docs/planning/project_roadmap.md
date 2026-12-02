@@ -203,14 +203,14 @@ Make Git a first-class capability of the agent.
 
 ### Deliverables
 
-- [ ] Git status
-- [ ] Git diff
-- [ ] Git log
-- [ ] Branch awareness
-- [ ] Change summary
-- [ ] Commit generation
-- [ ] Commit message generation
-- [ ] Optional automatic commit
+- [x] Git status
+- [x] Git diff
+- [x] Git log
+- [x] Branch awareness
+- [x] Change summary
+- [x] Commit generation
+- [x] Commit message generation
+- [x] Optional automatic commit
 
 ### Expected Result
 

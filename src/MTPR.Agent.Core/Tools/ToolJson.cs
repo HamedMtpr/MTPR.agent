@@ -21,6 +21,9 @@ internal static class ToolJson
             ? [.. value.EnumerateArray().Select(item => item.GetString()!)]
             : [];
 
+    public static bool GetFlag(JsonElement arguments, string name) =>
+        arguments.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.True;
+
     public static ToolResult FromCommand(string callId, CommandResult result) =>
         new(
             callId,
