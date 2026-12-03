@@ -17,12 +17,33 @@ namespace MTPR.Agent.Core.Tests.Factories;
 public sealed class AgentToolRegistryFactoryTests : WorkspaceTestBase
 {
     [Fact]
+    public async Task ExecuteAsync_Should_ReportGitFailure_When_GeneratingCommitMessage()
+    {
+        var executor = new ToolExecutor(createRegistry(), new JsonSchemaValidator());
+        var call = new ToolCall("call-1", "generate_commit_message", JsonSerializer.Deserialize<JsonElement>("{}"));
+
+        var result = await executor.ExecuteAsync(call, TestContext.Current.CancellationToken);
+
+        result.Status.Should().Be(ToolStatus.Failed);
+        result.Content.Should().Contain("Cannot inspect staged changes");
+    }
+
+    [Fact]
     public void Create_Should_RegisterAnalyzeRepositoryTool()
     {
         var actual = createRegistry();
 
         actual.Find("analyze_repository").Should().NotBeNull();
         actual.Definitions.Select(definition => definition.Name).Should().Contain("analyze_repository");
+    }
+
+    [Fact]
+    public void Create_Should_RegisterGenerateCommitMessageTool()
+    {
+        var actual = createRegistry();
+
+        actual.Find("generate_commit_message").Should().NotBeNull();
+        actual.Definitions.Select(definition => definition.Name).Should().Contain("generate_commit_message");
     }
 
     [Fact]

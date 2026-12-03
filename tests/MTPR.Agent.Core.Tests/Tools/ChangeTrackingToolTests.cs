@@ -17,6 +17,8 @@ public sealed class ChangeTrackingToolTests : UnitTest
     [InlineData("status")]
     [InlineData("diff")]
     [InlineData("log")]
+    [InlineData("branch")]
+    [InlineData("summary")]
     public async Task ExecuteAsync_Should_KeepResults_When_GitOperationIsReadOnly(string operation)
     {
         session.RecordBuild(true);

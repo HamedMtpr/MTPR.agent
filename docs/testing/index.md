@@ -4,6 +4,19 @@
 
 This document describes how to test the project.
 
+## Measuring coverage
+
+Run the complete solution and check that the command succeeds and that each actual test project reports tests. `Mtpr.TestUtilities` is a shared helper library and can produce an empty report; an empty report, or an overall count of zero tests, is not evidence of coverage. A build or test failure invalidates the run even if report files were written.
+
+```bash
+dotnet test MTPR.Agent.slnx --configuration Release --settings coverlet.runsettings --collect:"XPlat Code Coverage" --results-directory TestResultsCoverage
+reportgenerator "-reports:TestResultsCoverage/**/coverage.cobertura.xml" "-targetdir:TestResultsCoverage/report" "-reporttypes:Html;Cobertura;TextSummary" "-assemblyfilters:+MTPR.Agent.*"
+```
+
+The second command requires the ReportGenerator .NET tool. Use a fresh results directory for each run so old reports do not inflate coverage. Open `TestResultsCoverage/report/index.html` for the merged report. Merging matters because multiple test projects exercise shared production assemblies; the filter omits the helper library, not production assemblies. Check the report contains all seven production assemblies and nonzero coverable line and branch counts. Generated code is excluded by `coverlet.runsettings`.
+
+Line coverage is the fraction of coverable lines executed; branch coverage is the fraction of instrumented branches taken. Both are useful indicators, not proofs of correctness. CI currently collects coverage but does not enforce a minimum percentage. Historical milestone percentages apply only to their recorded revisions.
+
 ## Table of Contents
 
 - [M0 — Project Foundation](m0_project_foundation.md)
@@ -12,3 +25,4 @@ This document describes how to test the project.
 - [M3 — Agent Execution Loop](m3_agent_execution_loop.md)
 - [M4 — Repository Intelligence](m4_repository_intelligence.md)
 - [M5 — Autonomous Coding](m5_autonomous_coding.md)
+- [M6 — Git Integration](m6_git_integration.md)
