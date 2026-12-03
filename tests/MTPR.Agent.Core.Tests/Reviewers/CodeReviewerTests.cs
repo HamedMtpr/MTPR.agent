@@ -290,13 +290,13 @@ public sealed partial class CodeReviewerTests : UnitTest
         session.RecordTests(true, 10);
 
         var coverage = new CoverageInfo(
-            lineRate: 0.5,
-            branchRate: 0.9,
-            linesCovered: 50,
-            linesValid: 100,
-            branchesCovered: 90,
-            branchesValid: 100,
-            packages: new List<PackageCoverage>());
+            0.5,
+            0.9,
+            50,
+            100,
+            90,
+            100,
+            new List<PackageCoverage>());
 
         var coverageAnalyzer = NSubstitute.Substitute.For<ICoverageAnalyzer>();
         coverageAnalyzer
@@ -326,13 +326,13 @@ public sealed partial class CodeReviewerTests : UnitTest
         session.RecordTests(true, 10);
 
         var coverage = new CoverageInfo(
-            lineRate: 0.95,
-            branchRate: 0.6,
-            linesCovered: 95,
-            linesValid: 100,
-            branchesCovered: 60,
-            branchesValid: 100,
-            packages: new List<PackageCoverage>());
+            0.95,
+            0.6,
+            95,
+            100,
+            60,
+            100,
+            new List<PackageCoverage>());
 
         var coverageAnalyzer = NSubstitute.Substitute.For<ICoverageAnalyzer>();
         coverageAnalyzer
@@ -363,18 +363,18 @@ public sealed partial class CodeReviewerTests : UnitTest
 
         var package = new PackageCoverage(
             "MTPR.Agent.Core",
-            lineRate: 0.7,
-            branchRate: 0.9,
-            classes: new List<ClassCoverage>());
+            0.7,
+            0.9,
+            new List<ClassCoverage>());
 
         var coverage = new CoverageInfo(
-            lineRate: 0.85,
-            branchRate: 0.9,
-            linesCovered: 85,
-            linesValid: 100,
-            branchesCovered: 90,
-            branchesValid: 100,
-            packages: new List<PackageCoverage> { package });
+            0.85,
+            0.9,
+            85,
+            100,
+            90,
+            100,
+            new List<PackageCoverage> { package });
 
         var coverageAnalyzer = NSubstitute.Substitute.For<ICoverageAnalyzer>();
         coverageAnalyzer
@@ -406,23 +406,23 @@ public sealed partial class CodeReviewerTests : UnitTest
         var cls = new ClassCoverage(
             "UncoveredClass",
             "src/UncoveredClass.cs",
-            lineRate: 0.0,
-            branchRate: 0.0);
+            0.0,
+            0.0);
 
         var package = new PackageCoverage(
             "MTPR.Agent.Core",
-            lineRate: 0.85,
-            branchRate: 0.9,
-            classes: new List<ClassCoverage> { cls });
+            0.85,
+            0.9,
+            new List<ClassCoverage> { cls });
 
         var coverage = new CoverageInfo(
-            lineRate: 0.85,
-            branchRate: 0.9,
-            linesCovered: 85,
-            linesValid: 100,
-            branchesCovered: 90,
-            branchesValid: 100,
-            packages: new List<PackageCoverage> { package });
+            0.85,
+            0.9,
+            85,
+            100,
+            90,
+            100,
+            new List<PackageCoverage> { package });
 
         var coverageAnalyzer = NSubstitute.Substitute.For<ICoverageAnalyzer>();
         coverageAnalyzer
