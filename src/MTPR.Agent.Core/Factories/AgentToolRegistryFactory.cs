@@ -64,6 +64,11 @@ public static class AgentToolRegistryFactory
             .Select(ITool (tool) => changingTools.Contains(tool.Definition.Name) ? new ChangeTrackingTool(tool, session, workspaceRoot) : tool)
             .ToList();
 
+        var repositoryAnalyzer = createRepositoryAnalyzer(commandRunner, analysisOptions ?? new());
+        var codeReviewer = new Reviewers.CodeReviewer(
+            repositoryAnalyzer.GitAnalyzer,
+            repositoryAnalyzer.CodeAnalyzer);
+
         tools.Add(new UpdatePlanTool(session));
         tools.Add(new BuildProjectTool(pathPolicy, commandRunner, approvalService, workspaceRoot, session, buildParser));
         tools.Add(
@@ -75,6 +80,7 @@ public static class AgentToolRegistryFactory
                 session,
                 new TestFailureParser(),
                 buildParser));
+        tools.Add(new ReviewCodeTool(session, codeReviewer, workspaceRoot));
         tools.Add(new CompleteTaskTool(session, criteria));
 
         return new ToolRegistry(tools);

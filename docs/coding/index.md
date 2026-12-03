@@ -13,3 +13,4 @@ This document describes how to contribute code to the project.
 - [M4 — Repository Intelligence](m4_repository_intelligence.md)
 - [M5 — Autonomous Coding](m5_autonomous_coding.md)
 - [M6 — Git Integration](m6_git_integration.md)
+- [M7 — Code Review](m7_code_review.md)

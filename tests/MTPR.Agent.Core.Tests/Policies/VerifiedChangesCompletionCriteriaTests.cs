@@ -434,6 +434,63 @@ public sealed class VerifiedChangesCompletionCriteriaTests : UnitTest, IDisposab
         actual.Should().ContainSingle();
     }
 
+    [Fact]
+    public async Task GetUnmetAsync_Should_ReturnUnmet_When_ReviewNotPerformed()
+    {
+        session.RecordBuild(true);
+        session.RecordTests(true, 1);
+
+        var actual = await criteria.GetUnmetAsync(session, TestContext.Current.CancellationToken);
+
+        actual.Should().ContainSingle().Which.Should().Contain("reviewed");
+    }
+
+    [Fact]
+    public async Task GetUnmetAsync_Should_ReturnEmpty_When_ReviewPassedWithNoErrors()
+    {
+        var report = new ReviewReport([], "No issues found.");
+        session.SetReview(report);
+        session.RecordBuild(true);
+        session.RecordTests(true, 1);
+
+        var actual = await criteria.GetUnmetAsync(session, TestContext.Current.CancellationToken);
+
+        actual.Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task GetUnmetAsync_Should_ReturnEmpty_When_ReviewHasOnlyWarnings()
+    {
+        var report = new ReviewReport(
+            [new ReviewIssue(ReviewSeverity.Warning, ReviewCategory.CodeQuality, "Warning")],
+            "Found 1 warning(s).");
+        session.SetReview(report);
+        session.RecordBuild(true);
+        session.RecordTests(true, 1);
+
+        var actual = await criteria.GetUnmetAsync(session, TestContext.Current.CancellationToken);
+
+        actual.Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task GetUnmetAsync_Should_ReturnUnmet_When_ReviewHasErrors()
+    {
+        var report = new ReviewReport(
+            [
+                new ReviewIssue(ReviewSeverity.Error, ReviewCategory.TestCoverage, "Error 1"),
+                new ReviewIssue(ReviewSeverity.Error, ReviewCategory.CodeQuality, "Error 2")
+            ],
+            "Found 2 error(s).");
+        session.SetReview(report);
+        session.RecordBuild(true);
+        session.RecordTests(true, 1);
+
+        var actual = await criteria.GetUnmetAsync(session, TestContext.Current.CancellationToken);
+
+        actual.Should().ContainSingle().Which.Should().Contain("2 error(s)");
+    }
+
     public void Dispose()
     {
         if (Directory.Exists(root))

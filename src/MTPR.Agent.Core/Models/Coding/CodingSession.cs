@@ -43,6 +43,11 @@ public sealed class CodingSession
     public IReadOnlyList<string> ChangedPaths => changedPaths;
 
     /// <summary>
+    /// Gets the latest code review report; null when no review has been performed.
+    /// </summary>
+    public ReviewReport? Review { get; private set; }
+
+    /// <summary>
     /// Replaces the plan.
     /// </summary>
     /// <param name="steps">The new steps.</param>
@@ -97,6 +102,16 @@ public sealed class CodingSession
         Tests = toState(succeeded);
         TestCount = testCount;
         TestTarget = target;
+    }
+
+    /// <summary>
+    /// Records the result of a code review.
+    /// </summary>
+    /// <param name="report">The review report.</param>
+    public void SetReview(ReviewReport report)
+    {
+        ArgumentNullException.ThrowIfNull(report);
+        Review = report;
     }
 
     private static VerificationState toState(bool succeeded) =>

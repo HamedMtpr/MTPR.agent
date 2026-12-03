@@ -17,6 +17,15 @@ public sealed class RepositoryAnalyzer(
     ICodeAnalyzer codeAnalyzer,
     RepositoryAnalysisOptions options) : IRepositoryAnalyzer
 {
+    /// <summary>
+    /// Gets the git analyzer.
+    /// </summary>
+    public IGitAnalyzer GitAnalyzer { get; } = gitAnalyzer;
+
+    /// <summary>
+    /// Gets the code analyzer.
+    /// </summary>
+    public ICodeAnalyzer CodeAnalyzer { get; } = codeAnalyzer;
     /// <inheritdoc />
     public async Task<RepositoryInfo> AnalyzeAsync(string root, CancellationToken cancellationToken)
     {
