@@ -4,18 +4,23 @@
 
 Milestone 7 adds automated code review capabilities to analyze changes made during autonomous coding sessions. The review identifies quality issues, test coverage gaps, potential regressions, and architectural violations before task completion.
 
+**Phase 2 adds independent analyzers for:**
+- Git diff analysis (changed code patterns)
+- Code quality assessment (Roslyn-based)
+- Test coverage measurement (Cobertura XML parsing)
+
 ## Architecture
 
-### Core Components
+### Phase 1: Core Review Logic
 
-#### 1. Review Models (`Models/Coding/`)
+#### Review Models (`Models/Coding/`)
 
 - **ReviewReport**: Contains the complete review result with issues and summary
 - **ReviewIssue**: Represents a single issue found during review
 - **ReviewSeverity**: Enum defining issue criticality (Info, Warning, Error)
 - **ReviewCategory**: Enum classifying issue types (CodeQuality, TestCoverage, PotentialRegression, Architecture)
 
-#### 2. ICodeReviewer Interface (`Abstractions/Coding/`)
+#### ICodeReviewer Interface (`Abstractions/Coding/`)
 
 Defines the contract for code review implementations:
 
@@ -29,23 +34,18 @@ public interface ICodeReviewer
 }
 ```
 
-#### 3. CodeReviewer Implementation (`Reviewers/`)
+#### CodeReviewer Implementation (`Reviewers/`)
 
-The main implementation analyzes:
-
-- **Change Analysis**: Validates that changes were recorded and can be verified
-- **Code Quality**: Checks for suspicious patterns (too many files changed, missing tests)
-- **Test Coverage**: Ensures adequate test execution
-- **Architecture**: Detects cross-layer changes and interface instability
+The main implementation analyzes changes using injected analyzers:
 
 **Key Methods:**
 
-- `analyzeChangesAsync`: Checks git status and change locations
-- `analyzeCodeQuality`: Examines changed file patterns
-- `analyzeTestCoverage`: Validates test execution
-- `analyzeArchitecture`: Detects architectural concerns
+- `analyzeChangesAsync`: Uses IGitDiffAnalyzer for git change patterns
+- `analyzeCodeQuality`: Uses ICodeQualityAnalyzer with Roslyn analysis
+- `analyzeTestCoverage`: Uses ICoverageAnalyzer for Cobertura coverage
+- `analyzeArchitecture`: Detects cross-layer and abstraction changes
 
-#### 4. ReviewCodeTool (`Tools/`)
+#### ReviewCodeTool (`Tools/`)
 
 Exposes code review as an agent tool:
 
@@ -54,7 +54,7 @@ Exposes code review as an agent tool:
 - Records review result in CodingSession
 - Returns formatted report
 
-#### 5. Integration with Completion Criteria
+#### Integration with Completion Criteria
 
 `VerifiedChangesCompletionCriteria` now requires:
 
@@ -64,6 +64,94 @@ Exposes code review as an agent tool:
 4. Changes are covered by the build/test target
 
 Warnings and info messages do not block completion.
+
+### Phase 2: Independent Analyzers
+
+#### 1. GitDiffAnalyzer (`Analyzers/GitDiffAnalyzer.cs`)
+
+Analyzes git diffs for change patterns:
+
+**Models:**
+- `FileDiff`: Represents a changed file with hunks
+- `DiffHunk`: Represents a contiguous change block
+- `DiffLine`: Individual added/removed/context line
+- `FileChangeType`: Enum (Added, Modified, Deleted)
+
+**Key Methods:**
+
+```csharp
+public async Task<IReadOnlyList<FileDiff>> AnalyzeDiffAsync(
+    string repositoryRoot,
+    CancellationToken cancellationToken)
+```
+
+**Analysis:**
+- Parses unified diff format from `git diff`
+- Identifies file types and change magnitudes
+- Detects cross-language changes
+- Extracts hunk context for precise localization
+
+#### 2. CodeQualityAnalyzer (`Analyzers/CodeQualityAnalyzer.cs`)
+
+Uses Roslyn to analyze C# code quality:
+
+**Models:**
+- `CodeQualityIssue`: Represents a quality finding
+- `CodeQualitySeverity`: Enum (Info, Warning, Error)
+
+**Key Methods:**
+
+```csharp
+public async Task<IReadOnlyList<CodeQualityIssue>> AnalyzeAsync(
+    string projectPath,
+    CancellationToken cancellationToken)
+```
+
+**Analysis:**
+- Loads and parses C# projects with Roslyn
+- Checks method complexity (threshold: 15 cyclomatic complexity)
+- Detects nested depth (threshold: 5 levels)
+- Identifies missing XML documentation
+- Flags potential null reference issues
+- Configurable thresholds for customization
+
+#### 3. CoverageAnalyzer (`Analyzers/CoverageAnalyzer.cs`)
+
+Parses Cobertura XML coverage reports:
+
+**Models:**
+- `CoverageInfo`: Overall coverage summary (line, branch, method %)
+- `PackageCoverage`: Package-level metrics
+- `ClassCoverage`: Class-level metrics with line ranges
+
+**Key Methods:**
+
+```csharp
+public async Task<CoverageInfo> AnalyzeAsync(
+    string coverageReportPath,
+    CancellationToken cancellationToken)
+```
+
+**Analysis:**
+- Loads and parses Cobertura XML format
+- Extracts line, branch, and method coverage percentages
+- Identifies classes and methods with low coverage (<80%)
+- Associates coverage data with source files and line ranges
+- Preserves package→class hierarchy for precise metrics
+
+#### Analyzer Integration
+
+CodeReviewer orchestrates all three analyzers:
+
+```csharp
+public CodeReviewer(
+    IGitAnalyzer gitAnalyzer,
+    IGitDiffAnalyzer gitDiffAnalyzer,
+    ICodeQualityAnalyzer codeQualityAnalyzer,
+    ICoverageAnalyzer coverageAnalyzer)
+```
+
+Each analyzer failure is caught and logged; analysis continues with available data.
 
 ## Review Categories and Severity
 
@@ -75,29 +163,42 @@ Warnings and info messages do not block completion.
 
 ### Categories
 
-- **CodeQuality**: Code structure and patterns
-- **TestCoverage**: Test execution and coverage
-- **PotentialRegression**: Risk indicators
+- **CodeQuality**: Code structure and patterns (Roslyn-based)
+- **TestCoverage**: Test execution and coverage metrics (Cobertura-based)
+- **PotentialRegression**: Risk indicators from diff analysis
 - **Architecture**: Layer and interface concerns
 
 ## Review Rules
 
-### Code Quality Rules
+### Code Quality Rules (Phase 2: Roslyn)
+
+1. Method complexity > 15 → Warning
+2. Nesting depth > 5 → Warning
+3. Missing XML documentation → Info
+4. Potential null reference → Warning
+
+### Diff Analysis Rules (Phase 2: GitDiffAnalyzer)
+
+1. Cross-language changes (C# + VB + F# mixed) → Warning
+2. Large file changes (>500 lines added) → Warning
+3. Multiple file changes in different layers → Info
+
+### Test Coverage Rules (Phase 2: CoverageAnalyzer)
+
+1. Overall coverage < 80% → Warning
+2. Changed classes with coverage < 70% → Warning
+3. No test coverage data available → Info
+
+### Legacy Rules (Phase 1: Heuristic)
 
 1. No changes recorded → Warning
 2. Unknown change locations → Warning per unknown change
 3. More than 10 production files changed → Warning
 4. Production changed without test changes → Warning
-
-### Test Coverage Rules
-
-1. No tests executed → Error
-2. Fewer than 3 tests → Info
-
-### Architecture Rules
-
-1. Multiple abstractions changed with implementations → Warning
-2. Changes span more than 3 layers → Info
+5. No tests executed → Error
+6. Fewer than 3 tests → Info
+7. Multiple abstractions changed with implementations → Warning
+8. Changes span more than 3 layers → Info
 
 ## Usage Flow
 
@@ -147,7 +248,10 @@ public class CompositeReviewer : ICodeReviewer
         
         foreach (var reviewer in reviewers)
         {
-            var report = await reviewer.ReviewAsync(session, workspaceRoot, cancellationToken);
+            var report = await reviewer.ReviewAsync(
+                session,
+                workspaceRoot,
+                cancellationToken);
             allIssues.AddRange(report.Issues);
         }
         
@@ -159,31 +263,37 @@ public class CompositeReviewer : ICodeReviewer
 ## Dependencies
 
 - **IGitAnalyzer**: Provides git status information
-- **ICodeAnalyzer**: Provides code analysis capabilities (not yet heavily utilized)
+- **IGitDiffAnalyzer**: Parses unified diff output for change analysis
+- **ICodeQualityAnalyzer**: Performs Roslyn-based code quality checks
+- **ICoverageAnalyzer**: Parses Cobertura XML coverage reports
 - **CodingSession**: Source of changes and verification state
-- **RepositoryAnalyzer**: Supplies the analyzers to CodeReviewer
 
 ## Testing Strategy
 
 ### Unit Tests
 
-1. **CodeReviewerTests**: Tests all review rules and edge cases
+1. **CodeReviewerTests**: Tests all review rules and edge cases (Phase 1 & 2)
 2. **ReviewCodeToolTests**: Tests tool execution and formatting
-3. **CodingSessionTests**: Tests SetReview method
-4. **VerifiedChangesCompletionCriteriaTests**: Tests review integration
+3. **GitDiffAnalyzerTests**: Tests diff parsing and change detection
+4. **CodeQualityAnalyzerTests**: Tests Roslyn analysis and rule application
+5. **CoverageAnalyzerTests**: Tests Cobertura XML parsing
+6. **CodingSessionTests**: Tests SetReview method
+7. **VerifiedChangesCompletionCriteriaTests**: Tests review integration
 
 ### Test Coverage
 
 - All severity levels and categories
 - Null/invalid input handling
-- Edge cases (no changes, no tests, etc.)
+- Edge cases (no changes, no tests, empty diffs, etc.)
 - Integration with completion criteria
+- Analyzer failure resilience
 
 ## Future Enhancements
 
-1. **Static Analysis Integration**: Use Roslyn analyzers for deeper code quality checks
-2. **Coverage Reports**: Parse test coverage reports for precise metrics
-3. **Custom Rules**: Allow configuration of review rules
+1. **Potential Regression Detection**: Heuristic analysis of changed abstractions
+2. **Architecture Review**: Enhanced layer dependency validation
+3. **Custom Rules Configuration**: Allow user-defined review rules
 4. **Historical Comparison**: Compare current changes against previous reviews
 5. **Security Analysis**: Add security-focused review rules
 6. **Performance Analysis**: Detect potential performance issues
+7. **Metrics Trending**: Track review metrics over time

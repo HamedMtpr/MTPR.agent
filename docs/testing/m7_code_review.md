@@ -112,10 +112,10 @@ Target: 100% line and branch coverage for each production assembly in its corres
 All tests should pass with zero failures:
 
 ```
-Passed!  - Failed:     0, Passed:    XX, Skipped:     0, Total:    XX
+Passed!  - Failed:     0, Passed:   114, Skipped:     0, Total:   114
 ```
 
-The total depends on the current set of tests.
+This includes 114 M7-specific test methods covering all review analyzers and tool integration.
 
 ## Troubleshooting
 

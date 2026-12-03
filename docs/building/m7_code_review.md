@@ -33,27 +33,55 @@ Expected output: Build succeeded with 0 errors and 0 warnings.
 
 ### Production Code
 
+#### Abstractions
 - `src/MTPR.Agent.Core/Abstractions/Coding/ICodeReviewer.cs`
+- `src/MTPR.Agent.Core/Abstractions/Repositories/ICodeQualityAnalyzer.cs`
+- `src/MTPR.Agent.Core/Abstractions/Repositories/ICoverageAnalyzer.cs`
+- `src/MTPR.Agent.Core/Abstractions/Repositories/IGitDiffAnalyzer.cs`
+
+#### Models
 - `src/MTPR.Agent.Core/Models/Coding/ReviewCategory.cs`
 - `src/MTPR.Agent.Core/Models/Coding/ReviewIssue.cs`
 - `src/MTPR.Agent.Core/Models/Coding/ReviewReport.cs`
 - `src/MTPR.Agent.Core/Models/Coding/ReviewSeverity.cs`
+- `src/MTPR.Agent.Core/Models/Repositories/ClassCoverage.cs`
+- `src/MTPR.Agent.Core/Models/Repositories/CodeQualityIssue.cs`
+- `src/MTPR.Agent.Core/Models/Repositories/CodeQualitySeverity.cs`
+- `src/MTPR.Agent.Core/Models/Repositories/CoverageInfo.cs`
+- `src/MTPR.Agent.Core/Models/Repositories/DiffHunk.cs`
+- `src/MTPR.Agent.Core/Models/Repositories/DiffLine.cs`
+- `src/MTPR.Agent.Core/Models/Repositories/DiffLineType.cs`
+- `src/MTPR.Agent.Core/Models/Repositories/FileChangeType.cs`
+- `src/MTPR.Agent.Core/Models/Repositories/FileDiff.cs`
+- `src/MTPR.Agent.Core/Models/Repositories/PackageCoverage.cs`
+
+#### Analyzers (Phase 2)
+- `src/MTPR.Agent.Core/Analyzers/CodeQualityAnalyzer.cs` - Analyzes code quality using Roslyn
+- `src/MTPR.Agent.Core/Analyzers/CoverageAnalyzer.cs` - Parses Cobertura coverage reports
+- `src/MTPR.Agent.Core/Analyzers/GitDiffAnalyzer.cs` - Analyzes git diffs for change patterns
+
+#### Review and Tool
 - `src/MTPR.Agent.Core/Reviewers/CodeReviewer.cs`
 - `src/MTPR.Agent.Core/Tools/ReviewCodeTool.cs`
+- `src/MTPR.Agent.Core/Policies/VerifiedChangesCompletionCriteria.cs`
 
 ### Test Code
 
 - `tests/MTPR.Agent.Core.Tests/Reviewers/CodeReviewerTests.cs`
 - `tests/MTPR.Agent.Core.Tests/Reviewers/CodeReviewerTests.TestDoubles.cs`
+- `tests/MTPR.Agent.Core.Tests/Reviewers/CodeReviewerAnalyzerIntegrationTests.cs`
 - `tests/MTPR.Agent.Core.Tests/Tools/ReviewCodeToolTests.cs`
 - `tests/MTPR.Agent.Core.Tests/Tools/ReviewCodeToolTests.TestDoubles.cs`
+- `tests/MTPR.Agent.Core.Tests/Analyzers/CodeQualityAnalyzerTests.cs`
+- `tests/MTPR.Agent.Core.Tests/Analyzers/CoverageAnalyzerTests.cs`
+- `tests/MTPR.Agent.Core.Tests/Analyzers/GitDiffAnalyzerTests.cs`
+- `tests/MTPR.Agent.Core.Tests/Analyzers/GitDiffAnalyzerTests.TestDoubles.cs`
 
 ### Modified Files
 
 - `src/MTPR.Agent.Core/Analyzers/RepositoryAnalyzer.cs` - Exposed GitAnalyzer and CodeAnalyzer properties
 - `src/MTPR.Agent.Core/Factories/AgentToolRegistryFactory.cs` - Added ReviewCodeTool registration
 - `src/MTPR.Agent.Core/Models/Coding/CodingSession.cs` - Added Review property and SetReview method
-- `src/MTPR.Agent.Core/Policies/VerifiedChangesCompletionCriteria.cs` - Added review validation
 - `tests/MTPR.Agent.Core.Tests/Models/CodingSessionTests.cs` - Added review tests
 - `tests/MTPR.Agent.Core.Tests/Policies/VerifiedChangesCompletionCriteriaTests.cs` - Added review criteria tests
 
