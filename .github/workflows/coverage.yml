@@ -44,17 +44,19 @@ jobs:
         run: |
           mkdir -p TestResults/cobertura TestResults/trx TestResults/coveragereport
           
-          # Copy Cobertura XML files with project names (without numbering)
-          for project in MTPR.Agent.Core.Tests MTPR.Agent.Providers.Anthropic.Tests MTPR.Agent.Providers.GapGpt.Tests MTPR.Agent.Providers.Google.Tests MTPR.Agent.Providers.OpenAi.Tests MTPR.Agent.Providers.OpenAiCompatible.Tests Mtpr.TestUtilities; do
-            xml_file=$(find tests/${project}/TestResults -name "coverage.cobertura.xml" 2>/dev/null | head -1)
+          # Copy Cobertura XML files with project names from all test projects
+          for project_dir in tests/*/; do
+            project=$(basename "$project_dir")
+            xml_file=$(find "${project_dir}TestResults" -name "coverage.cobertura.xml" 2>/dev/null | head -1)
             if [ -f "$xml_file" ]; then
               cp "$xml_file" "TestResults/cobertura/coverage.cobertura-${project}.xml"
             fi
           done
           
-          # Copy TRX files with project names (without numbering)
-          for project in MTPR.Agent.Core.Tests MTPR.Agent.Providers.Anthropic.Tests MTPR.Agent.Providers.GapGpt.Tests MTPR.Agent.Providers.Google.Tests MTPR.Agent.Providers.OpenAi.Tests MTPR.Agent.Providers.OpenAiCompatible.Tests Mtpr.TestUtilities; do
-            trx_file=$(find tests/${project}/TestResults -name "*.trx" 2>/dev/null | head -1)
+          # Copy TRX files with project names from all test projects
+          for project_dir in tests/*/; do
+            project=$(basename "$project_dir")
+            trx_file=$(find "${project_dir}TestResults" -name "*.trx" 2>/dev/null | head -1)
             if [ -f "$trx_file" ]; then
               cp "$trx_file" "TestResults/trx/${project}.trx"
             fi
