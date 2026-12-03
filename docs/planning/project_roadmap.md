@@ -220,22 +220,26 @@ The agent can manage its changes safely within a Git workflow.
 
 # M7 — Code Review
 
+Status: partially implemented; independent substantive review remains open.
+
 ### Goal
 
 Add an independent review phase before completing a task.
 
 ### Deliverables
 
-- [x] Change analysis
-- [x] Code quality review
-- [x] Test coverage review
-- [x] Potential regression detection
-- [x] Architecture review
+- [ ] Change analysis
+- [ ] Code quality review
+- [ ] Test coverage review
+- [ ] Potential regression detection
+- [ ] Architecture review
 - [x] Review report
 
 ### Expected Result
 
 The agent does not simply generate code; it evaluates its own work before declaring completion.
+
+The current review gate produces a report and requires a review without errors before completion. Its checks are heuristics based on recorded paths, test counts and Git state; they do not inspect the actual diff or source, measure test coverage, or independently identify regressions and architectural defects. A new change invalidates the previous report. Independent substantive review and end-to-end validation remain to be implemented.
 
 ---
 

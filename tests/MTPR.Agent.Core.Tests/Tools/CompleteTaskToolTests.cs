@@ -30,6 +30,7 @@ public sealed class CompleteTaskToolTests : WorkspaceTestBase
         session.RecordChange("Program.cs");
         session.RecordBuild(succeeded: true);
         session.RecordTests(succeeded: true, testCount: 1);
+        session.SetReview(new ReviewReport([], "Reviewed."));
         var evaluator = Substitute.For<ICompiledSourceEvaluator>();
         evaluator.EvaluateAsync(Root, "App.csproj", Arg.Any<CancellationToken>()).Returns(new HashSet<string> { "Program.cs" });
         var tool = new CompleteTaskTool(session, new VerifiedChangesCompletionCriteria(Root, new SolutionParser(), new ProjectParser(), evaluator));

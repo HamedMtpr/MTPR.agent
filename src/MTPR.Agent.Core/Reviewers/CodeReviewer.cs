@@ -7,9 +7,7 @@ namespace MTPR.Agent.Core.Reviewers;
 /// <summary>
 /// Analyzes code changes to identify quality issues, test coverage gaps, potential regressions, and architectural violations.
 /// </summary>
-public sealed class CodeReviewer(
-    IGitAnalyzer gitAnalyzer,
-    ICodeAnalyzer codeAnalyzer) : ICodeReviewer
+public sealed class CodeReviewer(IGitAnalyzer gitAnalyzer) : ICodeReviewer
 {
     /// <inheritdoc />
     public async Task<ReviewReport> ReviewAsync(
@@ -60,23 +58,23 @@ public sealed class CodeReviewer(
 
         try
         {
-            var status = await gitAnalyzer.GetStatusAsync(workspaceRoot, cancellationToken);
-            if (status.UncommittedChanges > 0)
+            var status = await gitAnalyzer.AnalyzeAsync(workspaceRoot, cancellationToken);
+            if (status.IsRepository && !status.IsClean)
             {
                 issues.Add(
                     new ReviewIssue(
                         ReviewSeverity.Info,
                         ReviewCategory.CodeQuality,
-                        $"{status.UncommittedChanges} uncommitted change(s) remain in the workspace."));
+                        "Uncommitted changes remain in the workspace."));
             }
         }
-        catch
+        catch (Exception) when (!cancellationToken.IsCancellationRequested)
         {
             // Git analysis failure does not block the review
         }
     }
 
-    private void analyzeCodeQuality(List<ReviewIssue> issues, CodingSession session)
+    private static void analyzeCodeQuality(List<ReviewIssue> issues, CodingSession session)
     {
         var sourceChanges = session
             .ChangedPaths
@@ -112,7 +110,7 @@ public sealed class CodeReviewer(
         }
     }
 
-    private void analyzeTestCoverage(List<ReviewIssue> issues, CodingSession session)
+    private static void analyzeTestCoverage(List<ReviewIssue> issues, CodingSession session)
     {
         if (session.Tests != VerificationState.Passed)
         {
@@ -139,7 +137,7 @@ public sealed class CodeReviewer(
         }
     }
 
-    private void analyzeArchitecture(List<ReviewIssue> issues, CodingSession session)
+    private static void analyzeArchitecture(List<ReviewIssue> issues, CodingSession session)
     {
         var changedFiles = session
             .ChangedPaths

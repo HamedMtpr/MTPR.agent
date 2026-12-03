@@ -79,6 +79,18 @@ public sealed class AgentToolRegistryFactoryTests : WorkspaceTestBase
             .Contain(["update_plan", "build_project", "run_tests", "complete_task", "write_file"]);
     }
 
+    [Fact]
+    public void CreateForCoding_Should_RegisterReviewTool_When_OptionsAreProvided()
+    {
+        var registry = AgentToolRegistryFactory.CreateForCoding(
+            Root, new StubCommandRunner(), new CommandAllowListPolicy(["git"]),
+            new StubApprovalService(true), new CodingSession(),
+            new VerifiedChangesCompletionCriteria(Root, new SolutionParser(), new ProjectParser()),
+            new RepositoryAnalysisOptions(maxSourceFiles: 1));
+
+        registry.Find("review_code").Should().NotBeNull();
+    }
+
     [Theory]
     [InlineData("write_file")]
     [InlineData("run_command")]

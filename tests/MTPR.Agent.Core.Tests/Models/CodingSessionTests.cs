@@ -99,4 +99,13 @@ public sealed class CodingSessionTests : UnitTest
     {
         session.Review.Should().BeNull();
     }
+
+    [Fact]
+    public void RecordChange_Should_InvalidateReview()
+    {
+        session.SetReview(new ReviewReport([], "Reviewed."));
+        session.RecordChange("Program.cs");
+
+        session.Review.Should().BeNull();
+    }
 }

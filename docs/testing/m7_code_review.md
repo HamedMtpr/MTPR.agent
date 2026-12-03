@@ -221,4 +221,4 @@ After all tests pass, review:
 
 1. [Build documentation](../building/m7_code_review.md)
 2. [Coding documentation](../coding/m7_code_review.md)
-3. Project roadmap to mark M7 complete
+3. [Project roadmap](../planning/project_roadmap.md) to mark M7 complete

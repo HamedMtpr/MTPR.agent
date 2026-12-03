@@ -73,6 +73,7 @@ public sealed class CodingSession
     /// </summary>
     public void InvalidateVerification()
     {
+        Review = null;
         Build = VerificationState.NotRun;
         Tests = VerificationState.NotRun;
         BuildTarget = string.Empty;

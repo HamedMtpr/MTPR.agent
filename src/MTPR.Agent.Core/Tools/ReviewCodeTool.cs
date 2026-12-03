@@ -57,14 +57,14 @@ public sealed class ReviewCodeTool(
         foreach (var group in report.Issues.GroupBy(i => i.Severity).OrderByDescending(g => g.Key))
         {
             builder.AppendLine();
-            builder.AppendLine($"{group.Key}:");
+            builder.AppendLine(System.Globalization.CultureInfo.InvariantCulture, $"{group.Key}:");
 
             foreach (var issue in group)
             {
-                builder.Append($"  [{issue.Category}] {issue.Description}");
+                builder.Append(System.Globalization.CultureInfo.InvariantCulture, $"  [{issue.Category}] {issue.Description}");
                 if (issue.Location.Length > 0)
                 {
-                    builder.Append($" ({issue.Location})");
+                    builder.Append(System.Globalization.CultureInfo.InvariantCulture, $" ({issue.Location})");
                 }
                 builder.AppendLine();
             }

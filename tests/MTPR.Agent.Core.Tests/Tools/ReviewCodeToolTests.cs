@@ -1,4 +1,3 @@
-using FluentAssertions;
 using MTPR.Agent.Core.Models;
 using MTPR.Agent.Core.Models.Coding;
 using MTPR.Agent.Core.Tools;
@@ -18,7 +17,8 @@ public sealed partial class ReviewCodeToolTests
 
         var reviewer = new FakeReviewer();
         var sut = new ReviewCodeTool(session, reviewer, "/workspace");
-        var call = new ToolCall("1", "review_code", "{}");
+        var call = new ToolCall("1", "review_code",
+            System.Text.Json.JsonSerializer.SerializeToElement(new { }));
 
         await sut.ExecuteAsync(call, CancellationToken.None);
 
@@ -36,12 +36,12 @@ public sealed partial class ReviewCodeToolTests
 
         var reviewer = new FakeReviewer();
         var sut = new ReviewCodeTool(session, reviewer, "/workspace");
-        var call = new ToolCall("1", "review_code", "{}");
+        var call = new ToolCall("1", "review_code", System.Text.Json.JsonSerializer.SerializeToElement(new { }));
 
         var result = await sut.ExecuteAsync(call, CancellationToken.None);
 
         result.Status.Should().Be(ToolStatus.Succeeded);
-        result.Output.Should().Contain("Code Review Report");
+        result.Content.Should().Contain("Code Review Report");
     }
 
     [Fact]
@@ -50,22 +50,23 @@ public sealed partial class ReviewCodeToolTests
         var session = new CodingSession();
         var issues = new List<ReviewIssue>
         {
-            new(ReviewSeverity.Error, ReviewCategory.TestCoverage, "Error 1"),
+            new(ReviewSeverity.Error, ReviewCategory.TestCoverage, "Error 1", "src/Class.cs"),
             new(ReviewSeverity.Warning, ReviewCategory.CodeQuality, "Warning 1"),
             new(ReviewSeverity.Info, ReviewCategory.Architecture, "Info 1")
         };
         var reviewer = new FakeReviewer(issues);
         var sut = new ReviewCodeTool(session, reviewer, "/workspace");
-        var call = new ToolCall("1", "review_code", "{}");
+        var call = new ToolCall("1", "review_code", System.Text.Json.JsonSerializer.SerializeToElement(new { }));
 
         var result = await sut.ExecuteAsync(call, CancellationToken.None);
 
-        result.Output.Should().Contain("Error:");
-        result.Output.Should().Contain("Warning:");
-        result.Output.Should().Contain("Info:");
-        result.Output.Should().Contain("[TestCoverage] Error 1");
-        result.Output.Should().Contain("[CodeQuality] Warning 1");
-        result.Output.Should().Contain("[Architecture] Info 1");
+        result.Content.Should().Contain("Error:");
+        result.Content.Should().Contain("Warning:");
+        result.Content.Should().Contain("Info:");
+        result.Content.Should().Contain("[TestCoverage] Error 1");
+        result.Content.Should().Contain("(src/Class.cs)");
+        result.Content.Should().Contain("[CodeQuality] Warning 1");
+        result.Content.Should().Contain("[Architecture] Info 1");
     }
 
     [Fact]
@@ -86,6 +87,6 @@ public sealed partial class ReviewCodeToolTests
         var sut = new ReviewCodeTool(session, reviewer, "/workspace");
 
         sut.Definition.Description.Should().NotBeNullOrWhiteSpace();
-        sut.Definition.Description.Should().Contain("review");
+        sut.Definition.Description.Should().Contain("Reviews");
     }
 }

@@ -64,10 +64,11 @@ public static class AgentToolRegistryFactory
             .Select(ITool (tool) => changingTools.Contains(tool.Definition.Name) ? new ChangeTrackingTool(tool, session, workspaceRoot) : tool)
             .ToList();
 
-        var repositoryAnalyzer = createRepositoryAnalyzer(commandRunner, analysisOptions ?? new());
-        var codeReviewer = new Reviewers.CodeReviewer(
-            repositoryAnalyzer.GitAnalyzer,
-            repositoryAnalyzer.CodeAnalyzer);
+        var repositoryAnalyzer =
+            createRepositoryAnalyzer(commandRunner, analysisOptions ?? new());
+
+        var codeReviewer =
+            new Reviewers.CodeReviewer(repositoryAnalyzer.GitAnalyzer);
 
         tools.Add(new UpdatePlanTool(session));
         tools.Add(new BuildProjectTool(pathPolicy, commandRunner, approvalService, workspaceRoot, session, buildParser));

@@ -45,8 +45,8 @@ public sealed class RepositoryAnalyzer(
             solutions,
             projects,
             sourceTreeAnalyzer.Analyze(files),
-            await gitAnalyzer.AnalyzeAsync(root, cancellationToken),
-            await codeAnalyzer.AnalyzeAsync(root, sourceFiles, cancellationToken));
+            await GitAnalyzer.AnalyzeAsync(root, cancellationToken),
+            await CodeAnalyzer.AnalyzeAsync(root, sourceFiles, cancellationToken));
     }
 
     private static async Task<IReadOnlyList<T>> parseAllAsync<T>(IEnumerable<string> paths, Func<string, Task<T>> parse)

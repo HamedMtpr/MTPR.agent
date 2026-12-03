@@ -2,6 +2,7 @@ using System.Text.Json;
 using System.Xml.Linq;
 using MTPR.Agent.Core.Abstractions;
 using MTPR.Agent.Core.Abstractions.Coding;
+using MTPR.Agent.Core.Abstractions.Repositories;
 using MTPR.Agent.Core.Builders;
 using MTPR.Agent.Core.Executors;
 using MTPR.Agent.Core.Formatters;
@@ -9,11 +10,13 @@ using MTPR.Agent.Core.Loggers;
 using MTPR.Agent.Core.Models;
 using MTPR.Agent.Core.Models.Agents;
 using MTPR.Agent.Core.Models.Coding;
+using MTPR.Agent.Core.Models.Repositories;
 using MTPR.Agent.Core.Options;
 using MTPR.Agent.Core.Parsers;
 using MTPR.Agent.Core.Policies;
 using MTPR.Agent.Core.Registries;
 using MTPR.Agent.Core.Runners;
+using MTPR.Agent.Core.Reviewers;
 using MTPR.Agent.Core.Tests.TestDoubles;
 using MTPR.Agent.Core.Tools;
 using MTPR.Agent.Core.Validators;
@@ -119,7 +122,8 @@ public sealed class AgentRunnerIntegrationTests : IntegrationTest, IDisposable
                 root,
                 session,
                 new TestFailureParser(),
-                new BuildDiagnosticParser())
+                new BuildDiagnosticParser()),
+            createReviewTool(session, root)
         ]);
         var model = new StubLanguageModel(
             respond(toolCall("write_file", """{"path":"Program.cs","content":"broken"}""")),
@@ -128,6 +132,7 @@ public sealed class AgentRunnerIntegrationTests : IntegrationTest, IDisposable
             respond(toolCall("build_project", "{}")),
             respond("Done too early."),
             respond(toolCall("run_tests", "{}")),
+            respond(toolCall("review_code", "{}")),
             respond("Fixed and verified."));
         var evaluator = Substitute.For<ICompiledSourceEvaluator>();
         evaluator.EvaluateAsync(root, "App.csproj", Arg.Any<CancellationToken>()).Returns(new HashSet<string> { "Program.cs" });
@@ -180,7 +185,8 @@ public sealed class AgentRunnerIntegrationTests : IntegrationTest, IDisposable
         [
             new ChangeTrackingTool(new WriteFileTool(pathPolicy, approval), session),
             new BuildProjectTool(pathPolicy, commands, approval, root, session, new BuildDiagnosticParser()),
-            new RunTestsTool(pathPolicy, commands, approval, root, session, new TestFailureParser(), new BuildDiagnosticParser())
+            new RunTestsTool(pathPolicy, commands, approval, root, session, new TestFailureParser(), new BuildDiagnosticParser()),
+            createReviewTool(session, root)
         ]);
         const string target = "{\"target\":\"Sample.Tests.csproj\"}";
         var model = new StubLanguageModel(
@@ -189,6 +195,7 @@ public sealed class AgentRunnerIntegrationTests : IntegrationTest, IDisposable
             respond(toolCall("write_file", writeArguments("Calculator.cs", "public static class Calculator { public static int Add(int left, int right) => left + right; }"))),
             respond(toolCall("build_project", target)),
             respond(toolCall("run_tests", target)),
+            respond(toolCall("review_code", "{}")),
             respond("Fixed and verified."));
         var runner = createRunner(registry, model, new VerifiedChangesCompletionCriteria(
             root, new SolutionParser(), new ProjectParser(), new MsBuildCompiledSourceEvaluator(commands, approval)), session);
@@ -239,7 +246,8 @@ public sealed class AgentRunnerIntegrationTests : IntegrationTest, IDisposable
                 root,
                 session,
                 new TestFailureParser(),
-                new BuildDiagnosticParser())
+                new BuildDiagnosticParser()),
+            createReviewTool(session, root)
         ]);
         var model = new StubLanguageModel(
             respond(toolCall("write_file", writeArguments("Sample.Tests.csproj", sampleProject))),
@@ -248,6 +256,7 @@ public sealed class AgentRunnerIntegrationTests : IntegrationTest, IDisposable
             respond(toolCall("write_file", writeArguments("CalculatorTests.cs", fixedSample))),
             respond(toolCall("build_project", "{}")),
             respond(toolCall("run_tests", "{}")),
+            respond(toolCall("review_code", "{}")),
             respond("Fixed and verified."));
         var runner = createRunner(registry, model, new VerifiedChangesCompletionCriteria(
             root, new SolutionParser(), new ProjectParser(), new MsBuildCompiledSourceEvaluator(commands, approval)), session);
@@ -259,7 +268,7 @@ public sealed class AgentRunnerIntegrationTests : IntegrationTest, IDisposable
         session.Build.Should().Be(VerificationState.Passed);
         session.Tests.Should().Be(VerificationState.Passed);
         session.TestCount.Should().Be(1);
-        model.RequestCount.Should().Be(7);
+        model.RequestCount.Should().Be(8);
         var afterFailedBuild = model.Conversations[3][^1].Content;
         afterFailedBuild.Should().Contain("CS1002");
         afterFailedBuild.Should().Contain("CalculatorTests.cs");
@@ -293,7 +302,8 @@ public sealed class AgentRunnerIntegrationTests : IntegrationTest, IDisposable
         [
             new ChangeTrackingTool(new WriteFileTool(pathPolicy, approval), session),
             new BuildProjectTool(pathPolicy, commands, approval, root, session, new BuildDiagnosticParser()),
-            new RunTestsTool(pathPolicy, commands, approval, root, session, new TestFailureParser(), new BuildDiagnosticParser())
+            new RunTestsTool(pathPolicy, commands, approval, root, session, new TestFailureParser(), new BuildDiagnosticParser()),
+            createReviewTool(session, root)
         ]);
         var model = new StubLanguageModel(
             respond(toolCall("write_file", writeArguments("Sample.Tests.csproj", sampleProject))),
@@ -303,6 +313,7 @@ public sealed class AgentRunnerIntegrationTests : IntegrationTest, IDisposable
             respond(toolCall("write_file", writeArguments("CalculatorTests.cs", fixedSample))),
             respond(toolCall("build_project", "{}")),
             respond(toolCall("run_tests", "{}")),
+            respond(toolCall("review_code", "{}")),
             respond("Fixed and verified."));
         var runner = createRunner(registry, model, new VerifiedChangesCompletionCriteria(
             root, new SolutionParser(), new ProjectParser(), new MsBuildCompiledSourceEvaluator(commands, approval)), session);
@@ -313,7 +324,7 @@ public sealed class AgentRunnerIntegrationTests : IntegrationTest, IDisposable
         session.Build.Should().Be(VerificationState.Passed);
         session.Tests.Should().Be(VerificationState.Passed);
         session.TestCount.Should().Be(1);
-        model.RequestCount.Should().Be(8);
+        model.RequestCount.Should().Be(9);
         model.Conversations[4][^1].Content.Should().Contain("Add_Should_ReturnSum");
     }
 
@@ -329,6 +340,13 @@ public sealed class AgentRunnerIntegrationTests : IntegrationTest, IDisposable
 
     private static LanguageModelResponse respond(string content) =>
         new(content, FinishReason.Stop, new TokenUsage(1, 1));
+
+    private static ReviewCodeTool createReviewTool(CodingSession session, string workspaceRoot)
+    {
+        var git = Substitute.For<IGitAnalyzer>();
+        git.AnalyzeAsync(Arg.Any<string>(), Arg.Any<CancellationToken>()).Returns(GitInfo.NotRepository);
+        return new ReviewCodeTool(session, new CodeReviewer(git), workspaceRoot);
+    }
 
     private static string writeArguments(string path, string content) =>
         JsonSerializer.Serialize(new { path, content });
