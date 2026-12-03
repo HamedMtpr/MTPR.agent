@@ -69,16 +69,13 @@ jobs:
           # Copy coverage HTML report
           cp -r coveragereport/* TestResults/coveragereport/
 
-      - name: Create TestResults.zip
-        run: (cd TestResults && zip -r ../TestResults.zip .)
-
       - name: Display Coverage Summary
         run: cat test-summary.txt
 
-      - name: Upload TestResults.zip
+      - name: Upload TestResults
         uses: actions/upload-artifact@v4
         if: always()
         with:
           name: TestResults
-          path: TestResults.zip
+          path: TestResults
           retention-days: 30
