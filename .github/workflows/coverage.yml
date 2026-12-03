@@ -70,10 +70,7 @@ jobs:
           cp -r coveragereport/* TestResults/coveragereport/
 
       - name: Create TestResults.zip
-        run: |
-          cd TestResults
-          zip -r ../TestResults.zip .
-          cd ..
+        run: zip -r TestResults.zip TestResults/
 
       - name: Display Coverage Summary
         run: cat test-summary.txt
