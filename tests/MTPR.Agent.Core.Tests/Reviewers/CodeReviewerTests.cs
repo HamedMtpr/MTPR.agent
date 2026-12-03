@@ -194,4 +194,63 @@ public sealed partial class CodeReviewerTests
 
         report.Issues.Should().BeEmpty();
     }
+
+    [Fact]
+    public async Task ReviewAsync_WhenTestsFailed_SkipsTestCoverageAnalysis()
+    {
+        var session = new CodingSession();
+        session.RecordChange("src/Project/Class.cs");
+        session.RecordBuild(true);
+        session.RecordTests(false, 5);
+
+        var sut = new CodeReviewer(new StubGitAnalyzer());
+
+        var report = await sut.ReviewAsync(session, "/workspace", CancellationToken.None);
+
+        report.Issues.Should().NotContain(i => i.Category == ReviewCategory.TestCoverage);
+    }
+
+    [Fact]
+    public async Task ReviewAsync_WhenNotGitRepository_SkipsGitChecks()
+    {
+        var session = new CodingSession();
+        session.RecordChange("src/Project/Class.cs");
+        session.RecordBuild(true);
+        session.RecordTests(true, 5);
+        
+        var git = NSubstitute.Substitute.For<IGitAnalyzer>();
+        git.AnalyzeAsync(NSubstitute.Arg.Any<string>(), NSubstitute.Arg.Any<CancellationToken>())
+            .Returns(Task.FromResult(new GitInfo(false, "", false, [])));
+
+        var report = await new CodeReviewer(git).ReviewAsync(session, "/workspace", CancellationToken.None);
+
+        report.Issues.Should().NotContain(i => i.Description.Contains("Uncommitted"));
+    }
+
+    [Fact]
+    public async Task ReviewAsync_GeneratesCorrectSummaryWithMixedSeverities()
+    {
+        var session = new CodingSession();
+        session.RecordChange("src/Project/Class.cs");
+        session.RecordBuild(true);
+        session.RecordTests(true, 0);
+        for (int i = 0; i < 11; i++)
+        {
+            session.RecordChange($"src/Project/File{i}.cs");
+        }
+        session.RecordChange("src/Project/Abstractions/Interface1.cs");
+        session.RecordChange("src/Project/Abstractions/Interface2.cs");
+        session.RecordChange("src/Project/Tools/Tool.cs");
+
+        var report = await new CodeReviewer(new StubGitAnalyzer()).ReviewAsync(session, "/workspace", CancellationToken.None);
+
+        var errorCount = report.Issues.Count(i => i.Severity == ReviewSeverity.Error);
+        var warningCount = report.Issues.Count(i => i.Severity == ReviewSeverity.Warning);
+        var infoCount = report.Issues.Count(i => i.Severity == ReviewSeverity.Info);
+
+        errorCount.Should().BeGreaterThan(0);
+        warningCount.Should().BeGreaterThan(0);
+        infoCount.Should().BeGreaterThan(0);
+        report.Summary.Should().Contain("must be revised");
+    }
 }
