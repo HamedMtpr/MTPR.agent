@@ -280,4 +280,166 @@ public sealed partial class CodeReviewerTests : UnitTest
         infoCount.Should().BeGreaterThan(0);
         report.Summary.Should().Contain("must be revised");
     }
+
+    [Fact]
+    public async Task ReviewAsync_WhenLowLineCoverage_ReportsWarning()
+    {
+        var session = new CodingSession();
+        session.RecordChange("src/Project/Class.cs");
+        session.RecordBuild(true);
+        session.RecordTests(true, 10);
+
+        var coverage = new CoverageInfo(
+            lineRate: 0.5,
+            branchRate: 0.9,
+            linesCovered: 50,
+            linesValid: 100,
+            branchesCovered: 90,
+            branchesValid: 100,
+            packages: []);
+
+        var coverageAnalyzer = NSubstitute.Substitute.For<ICoverageAnalyzer>();
+        coverageAnalyzer
+            .AnalyzeAsync(NSubstitute.Arg.Any<string>(), NSubstitute.Arg.Any<CancellationToken>())
+            .Returns(Task.FromResult<CoverageInfo?>(coverage));
+
+        var sut = new CodeReviewer(
+            new StubGitAnalyzer(),
+            new StubGitDiffAnalyzer(),
+            new StubCodeQualityAnalyzer(),
+            coverageAnalyzer);
+
+        var report = await sut.ReviewAsync(session, "/workspace", CancellationToken.None);
+
+        report.Issues.Should().Contain(
+            i => i.Category == ReviewCategory.TestCoverage
+            && i.Severity == ReviewSeverity.Warning
+            && i.Description.Contains("Line coverage is 50"));
+    }
+
+    [Fact]
+    public async Task ReviewAsync_WhenLowBranchCoverage_ReportsWarning()
+    {
+        var session = new CodingSession();
+        session.RecordChange("src/Project/Class.cs");
+        session.RecordBuild(true);
+        session.RecordTests(true, 10);
+
+        var coverage = new CoverageInfo(
+            lineRate: 0.95,
+            branchRate: 0.6,
+            linesCovered: 95,
+            linesValid: 100,
+            branchesCovered: 60,
+            branchesValid: 100,
+            packages: []);
+
+        var coverageAnalyzer = NSubstitute.Substitute.For<ICoverageAnalyzer>();
+        coverageAnalyzer
+            .AnalyzeAsync(NSubstitute.Arg.Any<string>(), NSubstitute.Arg.Any<CancellationToken>())
+            .Returns(Task.FromResult<CoverageInfo?>(coverage));
+
+        var sut = new CodeReviewer(
+            new StubGitAnalyzer(),
+            new StubGitDiffAnalyzer(),
+            new StubCodeQualityAnalyzer(),
+            coverageAnalyzer);
+
+        var report = await sut.ReviewAsync(session, "/workspace", CancellationToken.None);
+
+        report.Issues.Should().Contain(
+            i => i.Category == ReviewCategory.TestCoverage
+            && i.Severity == ReviewSeverity.Warning
+            && i.Description.Contains("Branch coverage is 60"));
+    }
+
+    [Fact]
+    public async Task ReviewAsync_WhenPackageWithLowCoverage_ReportsInfo()
+    {
+        var session = new CodingSession();
+        session.RecordChange("src/Project/Class.cs");
+        session.RecordBuild(true);
+        session.RecordTests(true, 10);
+
+        var package = new PackageCoverage(
+            "MTPR.Agent.Core",
+            lineRate: 0.7,
+            branchRate: 0.9,
+            classes: []);
+
+        var coverage = new CoverageInfo(
+            lineRate: 0.85,
+            branchRate: 0.9,
+            linesCovered: 85,
+            linesValid: 100,
+            branchesCovered: 90,
+            branchesValid: 100,
+            packages: [package]);
+
+        var coverageAnalyzer = NSubstitute.Substitute.For<ICoverageAnalyzer>();
+        coverageAnalyzer
+            .AnalyzeAsync(NSubstitute.Arg.Any<string>(), NSubstitute.Arg.Any<CancellationToken>())
+            .Returns(Task.FromResult<CoverageInfo?>(coverage));
+
+        var sut = new CodeReviewer(
+            new StubGitAnalyzer(),
+            new StubGitDiffAnalyzer(),
+            new StubCodeQualityAnalyzer(),
+            coverageAnalyzer);
+
+        var report = await sut.ReviewAsync(session, "/workspace", CancellationToken.None);
+
+        report.Issues.Should().Contain(
+            i => i.Category == ReviewCategory.TestCoverage
+            && i.Severity == ReviewSeverity.Info
+            && i.Description.Contains("MTPR.Agent.Core"));
+    }
+
+    [Fact]
+    public async Task ReviewAsync_WhenClassWithZeroCoverage_ReportsWarning()
+    {
+        var session = new CodingSession();
+        session.RecordChange("src/Project/Class.cs");
+        session.RecordBuild(true);
+        session.RecordTests(true, 10);
+
+        var cls = new ClassCoverage(
+            "UncoveredClass",
+            "src/UncoveredClass.cs",
+            lineRate: 0.0,
+            branchRate: 0.0);
+
+        var package = new PackageCoverage(
+            "MTPR.Agent.Core",
+            lineRate: 0.85,
+            branchRate: 0.9,
+            classes: [cls]);
+
+        var coverage = new CoverageInfo(
+            lineRate: 0.85,
+            branchRate: 0.9,
+            linesCovered: 85,
+            linesValid: 100,
+            branchesCovered: 90,
+            branchesValid: 100,
+            packages: [package]);
+
+        var coverageAnalyzer = NSubstitute.Substitute.For<ICoverageAnalyzer>();
+        coverageAnalyzer
+            .AnalyzeAsync(NSubstitute.Arg.Any<string>(), NSubstitute.Arg.Any<CancellationToken>())
+            .Returns(Task.FromResult<CoverageInfo?>(coverage));
+
+        var sut = new CodeReviewer(
+            new StubGitAnalyzer(),
+            new StubGitDiffAnalyzer(),
+            new StubCodeQualityAnalyzer(),
+            coverageAnalyzer);
+
+        var report = await sut.ReviewAsync(session, "/workspace", CancellationToken.None);
+
+        report.Issues.Should().Contain(
+            i => i.Category == ReviewCategory.TestCoverage
+            && i.Severity == ReviewSeverity.Warning
+            && i.Description.Contains("UncoveredClass"));
+    }
 }

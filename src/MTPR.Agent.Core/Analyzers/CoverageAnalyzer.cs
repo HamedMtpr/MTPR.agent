@@ -20,6 +20,7 @@ public sealed class CoverageAnalyzer : ICoverageAnalyzer
             return null;
         }
 
+        CoverageInfo? result = null;
         try
         {
             await using var stream = File.OpenRead(reportPath);
@@ -43,7 +44,7 @@ public sealed class CoverageAnalyzer : ICoverageAnalyzer
 
             var packages = parsePackages(root);
 
-            return new CoverageInfo(
+            result = new CoverageInfo(
                 lineRate,
                 branchRate,
                 linesCovered,
@@ -54,8 +55,10 @@ public sealed class CoverageAnalyzer : ICoverageAnalyzer
         }
         catch (Exception) when (!cancellationToken.IsCancellationRequested)
         {
-            return null;
+            result = null;
         }
+
+        return result;
     }
 
     private static List<PackageCoverage> parsePackages(XElement root)
