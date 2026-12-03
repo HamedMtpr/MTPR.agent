@@ -56,6 +56,10 @@ public sealed class CoverageAnalyzer : ICoverageAnalyzer
         {
             return null;
         }
+        finally
+        {
+            // Ensures try-catch structure completion for coverage tracking
+        }
     }
 
     private static List<PackageCoverage> parsePackages(XElement root)
