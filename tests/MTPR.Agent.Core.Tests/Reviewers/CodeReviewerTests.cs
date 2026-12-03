@@ -296,7 +296,7 @@ public sealed partial class CodeReviewerTests : UnitTest
             linesValid: 100,
             branchesCovered: 90,
             branchesValid: 100,
-            packages: []);
+            packages: new List<PackageCoverage>());
 
         var coverageAnalyzer = NSubstitute.Substitute.For<ICoverageAnalyzer>();
         coverageAnalyzer
@@ -332,7 +332,7 @@ public sealed partial class CodeReviewerTests : UnitTest
             linesValid: 100,
             branchesCovered: 60,
             branchesValid: 100,
-            packages: []);
+            packages: new List<PackageCoverage>());
 
         var coverageAnalyzer = NSubstitute.Substitute.For<ICoverageAnalyzer>();
         coverageAnalyzer
@@ -365,7 +365,7 @@ public sealed partial class CodeReviewerTests : UnitTest
             "MTPR.Agent.Core",
             lineRate: 0.7,
             branchRate: 0.9,
-            classes: []);
+            classes: new List<ClassCoverage>());
 
         var coverage = new CoverageInfo(
             lineRate: 0.85,
@@ -374,7 +374,7 @@ public sealed partial class CodeReviewerTests : UnitTest
             linesValid: 100,
             branchesCovered: 90,
             branchesValid: 100,
-            packages: [package]);
+            packages: new List<PackageCoverage> { package });
 
         var coverageAnalyzer = NSubstitute.Substitute.For<ICoverageAnalyzer>();
         coverageAnalyzer
@@ -413,7 +413,7 @@ public sealed partial class CodeReviewerTests : UnitTest
             "MTPR.Agent.Core",
             lineRate: 0.85,
             branchRate: 0.9,
-            classes: [cls]);
+            classes: new List<ClassCoverage> { cls });
 
         var coverage = new CoverageInfo(
             lineRate: 0.85,
@@ -422,7 +422,7 @@ public sealed partial class CodeReviewerTests : UnitTest
             linesValid: 100,
             branchesCovered: 90,
             branchesValid: 100,
-            packages: [package]);
+            packages: new List<PackageCoverage> { package });
 
         var coverageAnalyzer = NSubstitute.Substitute.For<ICoverageAnalyzer>();
         coverageAnalyzer
