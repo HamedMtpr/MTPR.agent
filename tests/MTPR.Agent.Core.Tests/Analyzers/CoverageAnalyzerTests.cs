@@ -352,10 +352,19 @@ public sealed class CoverageAnalyzerTests : UnitTest
     [Fact]
     public async Task AnalyzeAsync_WithFileAccessException_ReturnsNull()
     {
-        var sut = new CoverageAnalyzer();
+        var tempDir = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString());
+        Directory.CreateDirectory(tempDir);
+        try
+        {
+            var sut = new CoverageAnalyzer();
 
-        var coverage = await sut.AnalyzeAsync("/root/protected/file.xml", CancellationToken.None);
+            var coverage = await sut.AnalyzeAsync(tempDir, CancellationToken.None);
 
-        coverage.Should().BeNull();
+            coverage.Should().BeNull();
+        }
+        finally
+        {
+            Directory.Delete(tempDir);
+        }
     }
 }
