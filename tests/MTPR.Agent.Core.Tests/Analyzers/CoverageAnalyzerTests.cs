@@ -348,4 +348,14 @@ public sealed class CoverageAnalyzerTests : UnitTest
             File.Delete(tempFile);
         }
     }
+
+    [Fact]
+    public async Task AnalyzeAsync_WithFileAccessException_ReturnsNull()
+    {
+        var sut = new CoverageAnalyzer();
+
+        var coverage = await sut.AnalyzeAsync("/root/protected/file.xml", CancellationToken.None);
+
+        coverage.Should().BeNull();
+    }
 }
