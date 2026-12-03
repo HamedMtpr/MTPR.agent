@@ -1,13 +1,12 @@
-using AwesomeAssertions;
 using MTPR.Agent.Core.Abstractions.Repositories;
 using MTPR.Agent.Core.Models.Coding;
 using MTPR.Agent.Core.Models.Repositories;
 using MTPR.Agent.Core.Reviewers;
-using NSubstitute;
+using Mtpr.TestUtilities;
 
 namespace MTPR.Agent.Core.Tests.Reviewers;
 
-public sealed partial class CodeReviewerTests
+public sealed partial class CodeReviewerTests : UnitTest
 {
     [Fact]
     public async Task ReviewAsync_WhenNoChanges_ReturnsWarning()
@@ -200,6 +199,7 @@ public sealed partial class CodeReviewerTests
     {
         var session = new CodingSession();
         session.RecordChange("src/Project/Class.cs");
+        session.RecordChange("tests/Project.Tests/ClassTests.cs");
         session.RecordBuild(true);
         session.RecordTests(false, 5);
 
@@ -231,16 +231,18 @@ public sealed partial class CodeReviewerTests
     public async Task ReviewAsync_GeneratesCorrectSummaryWithMixedSeverities()
     {
         var session = new CodingSession();
-        session.RecordChange("src/Project/Class.cs");
-        session.RecordBuild(true);
-        session.RecordTests(true, 0);
-        for (int i = 0; i < 11; i++)
+        for (int i = 0; i < 12; i++)
         {
             session.RecordChange($"src/Project/File{i}.cs");
         }
         session.RecordChange("src/Project/Abstractions/Interface1.cs");
         session.RecordChange("src/Project/Abstractions/Interface2.cs");
+        session.RecordChange("src/Project/Abstractions/Interface3.cs");
         session.RecordChange("src/Project/Tools/Tool.cs");
+        session.RecordChange("src/Project/Models/Model.cs");
+        session.RecordChange("src/Project/Parsers/Parser.cs");
+        session.RecordBuild(true);
+        session.RecordTests(true, 0);
 
         var report = await new CodeReviewer(new StubGitAnalyzer()).ReviewAsync(session, "/workspace", CancellationToken.None);
 

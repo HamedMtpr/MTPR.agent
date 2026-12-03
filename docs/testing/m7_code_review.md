@@ -4,12 +4,11 @@
 
 M7 includes comprehensive tests for code review functionality:
 
-- **CodeReviewerTests**: 7 test cases covering review logic
-- **ReviewCodeToolTests**: 5 test cases covering tool integration
-- **CodingSessionTests**: 3 additional test cases for review storage
-- **VerifiedChangesCompletionCriteriaTests**: 4 additional test cases for review validation
+- **CodeReviewerTests**: covering review logic
+- **ReviewCodeToolTests**: covering tool integration
+- **CodingSessionTests**: additional test cases for review storage
+- **VerifiedChangesCompletionCriteriaTests**: additional test cases for review validation
 
-Total: 19 new test cases
 
 ## Running Tests
 
@@ -38,7 +37,7 @@ dotnet test --filter "FullyQualifiedName~VerifiedChangesCompletionCriteriaTests"
 ### Run with Coverage
 
 ```bash
-dotnet test --collect:"XPlat Code Coverage" --results-directory ./TestResults
+dotnet test MTPR.Agent.slnx --settings coverlet.runsettings --collect:"XPlat Code Coverage" --results-directory ./TestResults
 ```
 
 ## Test Structure
@@ -47,28 +46,34 @@ dotnet test --collect:"XPlat Code Coverage" --results-directory ./TestResults
 
 Tests the core review logic:
 
-1. **ReviewAsync_Should_ReportWarning_When_NoChangesRecorded**: Validates detection of empty change sets
-2. **ReviewAsync_Should_ReportWarning_When_ChangesAtUnknownLocations**: Validates detection of unknown file locations
-3. **ReviewAsync_Should_ReportWarning_When_ProductionChangedWithoutTests**: Validates detection of untested production changes
-4. **ReviewAsync_Should_ReportWarning_When_TooManyFilesChanged**: Validates detection of excessive file changes (>10)
-5. **ReviewAsync_Should_ReportInfo_When_ManyLayersChanged**: Validates detection of multi-layer changes (>3)
-6. **ReviewAsync_Should_ReportNoIssues_When_AllChecksPass**: Validates successful review with no issues
-7. **ReviewAsync_Should_Throw_When_SessionIsNull**: Validates null input handling
+1. **ReviewAsync_WhenNoChanges_ReturnsWarning**: Validates detection of empty change sets
+2. **ReviewAsync_WhenProductionChangedWithoutTests_ReturnsWarning**: Validates detection of untested production changes
+3. **ReviewAsync_WhenNoTestsExecuted_ReturnsError**: Validates detection of zero test execution
+4. **ReviewAsync_WhenTooManyProductionFilesChanged_ReturnsWarning**: Validates detection of excessive file changes (>10)
+5. **ReviewAsync_WhenMultipleLayersChanged_ReturnsInfo**: Validates detection of multi-layer changes (>3)
+6. **ReviewAsync_WhenAllGood_ReturnsNoIssues**: Validates a review with no heuristic findings
+7. **ReviewAsync_NullSession_ThrowsArgumentNullException**: Validates null session input handling
+8. **ReviewAsync_NullWorkspaceRoot_ThrowsArgumentException**: Validates null workspace input handling
+9. **ReviewAsync_ReportsUnknownChangesAndDirtyRepository**: Validates detection of unknown locations and uncommitted changes
+10. **ReviewAsync_ReportsMultipleChangedAbstractions**: Validates detection of multiple abstraction changes
+11. **ReviewAsync_ContinuesWhenGitAnalysisFails**: Validates resilience to git analysis failures
+12. **ReviewAsync_AcceptsTestOnlyChangesInOtherSupportedLanguages**: Validates F# and VB test file recognition
+13. **ReviewAsync_WhenTestsFailed_SkipsTestCoverageAnalysis**: Validates that test coverage analysis is skipped when tests fail
+14. **ReviewAsync_WhenNotGitRepository_SkipsGitChecks**: Validates that git checks are skipped for non-repository directories
+15. **ReviewAsync_GeneratesCorrectSummaryWithMixedSeverities**: Validates correct summary generation with mixed severity levels
 
 **Test Doubles:**
 - `StubGitAnalyzer`: Provides controlled git status responses
-- `StubCodeAnalyzer`: Provides code analysis data
 - Uses partial class pattern in `CodeReviewerTests.TestDoubles.cs`
 
 ### ReviewCodeToolTests
 
 Tests tool execution and formatting:
 
-1. **ExecuteAsync_Should_PerformReviewAndStoreInSession**: Validates review execution
-2. **ExecuteAsync_Should_FormatIssuesBySeverity**: Validates report formatting with severity grouping
-3. **ExecuteAsync_Should_IncludeIssueCategoryInReport**: Validates category display
-4. **Definition_Should_HaveCorrectMetadata**: Validates tool schema
-5. **ExecuteAsync_Should_Throw_When_SessionIsNull**: Validates null handling
+1. **ExecuteAsync_RecordsReviewInSession**: Validates review execution and storage
+2. **ExecuteAsync_ReturnsFormattedReport**: Validates report formatting
+3. **ExecuteAsync_WhenIssuesFound_FormatsThemBySeverity**: Validates severity, category and location display
+4. **Definition_HasCorrectName** and **Definition_HasDescription**: Validate tool metadata
 
 **Test Doubles:**
 - `FakeReviewer`: Returns predetermined review reports
@@ -93,7 +98,7 @@ Tests review integration with completion criteria:
 
 ## Coverage Requirements
 
-Target: 100% line coverage for all new code
+Target: 100% line and branch coverage for each production assembly in its corresponding test report, using the repository coverage settings. Coverage measures executed paths, not the substantive quality of the review.
 
 ### Key Coverage Areas
 
@@ -110,54 +115,7 @@ All tests should pass with zero failures:
 Passed!  - Failed:     0, Passed:    XX, Skipped:     0, Total:    XX
 ```
 
-Where XX includes all existing tests plus 19 new tests.
-
-## Test Patterns Used
-
-### 1. Arrange-Act-Assert (AAA)
-
-All tests follow the AAA pattern:
-
-```csharp
-[Fact]
-public async Task TestName()
-{
-    // Arrange
-    var session = new CodingSession();
-    session.RecordChange("file.cs");
-    
-    // Act
-    var result = await reviewer.ReviewAsync(session, "/workspace", CancellationToken.None);
-    
-    // Assert
-    result.Issues.Should().ContainSingle();
-}
-```
-
-### 2. Test Doubles via Partial Classes
-
-Stubs and fakes are defined in separate `.TestDoubles.cs` files using partial classes:
-
-```csharp
-// CodeReviewerTests.cs
-public sealed partial class CodeReviewerTests : UnitTest { }
-
-// CodeReviewerTests.TestDoubles.cs
-public sealed partial class CodeReviewerTests
-{
-    private sealed class StubGitAnalyzer : IGitAnalyzer { }
-}
-```
-
-### 3. Fluent Assertions
-
-Uses FluentAssertions for readable assertions:
-
-```csharp
-result.Issues.Should().ContainSingle();
-result.Summary.Should().Contain("warning");
-actual.Should().Throw<ArgumentNullException>();
-```
+The total depends on the current set of tests.
 
 ## Troubleshooting
 
@@ -221,4 +179,4 @@ After all tests pass, review:
 
 1. [Build documentation](../building/m7_code_review.md)
 2. [Coding documentation](../coding/m7_code_review.md)
-3. [Project roadmap](../planning/project_roadmap.md) to mark M7 complete
+3. [Project roadmap](../planning/project_roadmap.md) for the remaining M7 work

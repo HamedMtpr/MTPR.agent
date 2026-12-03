@@ -1,10 +1,11 @@
 using MTPR.Agent.Core.Models;
 using MTPR.Agent.Core.Models.Coding;
 using MTPR.Agent.Core.Tools;
+using Mtpr.TestUtilities;
 
 namespace MTPR.Agent.Core.Tests.Tools;
 
-public sealed partial class ReviewCodeToolTests
+public sealed partial class ReviewCodeToolTests : UnitTest
 {
     [Fact]
     public async Task ExecuteAsync_RecordsReviewInSession()
