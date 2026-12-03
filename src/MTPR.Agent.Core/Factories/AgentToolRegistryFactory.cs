@@ -67,8 +67,7 @@ public static class AgentToolRegistryFactory
         var repositoryAnalyzer =
             createRepositoryAnalyzer(commandRunner, analysisOptions ?? new());
 
-        var codeReviewer =
-            new Reviewers.CodeReviewer(repositoryAnalyzer.GitAnalyzer);
+        var codeReviewer = createCodeReviewer(commandRunner);
 
         tools.Add(new UpdatePlanTool(session));
         tools.Add(new BuildProjectTool(pathPolicy, commandRunner, approvalService, workspaceRoot, session, buildParser));
@@ -121,4 +120,11 @@ public static class AgentToolRegistryFactory
             new GitAnalyzer(commandRunner),
             new RoslynCodeAnalyzer(),
             options);
+
+    private static Reviewers.CodeReviewer createCodeReviewer(ICommandRunner commandRunner) =>
+        new Reviewers.CodeReviewer(
+            new GitAnalyzer(commandRunner),
+            new GitDiffAnalyzer(commandRunner),
+            new CodeQualityAnalyzer(),
+            new CoverageAnalyzer());
 }

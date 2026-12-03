@@ -345,7 +345,9 @@ public sealed class AgentRunnerIntegrationTests : IntegrationTest, IDisposable
     {
         var git = Substitute.For<IGitAnalyzer>();
         git.AnalyzeAsync(Arg.Any<string>(), Arg.Any<CancellationToken>()).Returns(GitInfo.NotRepository);
-        return new ReviewCodeTool(session, new CodeReviewer(git), workspaceRoot);
+        return new ReviewCodeTool(session, new CodeReviewer(
+            git, Substitute.For<IGitDiffAnalyzer>(), Substitute.For<ICodeQualityAnalyzer>(),
+            Substitute.For<ICoverageAnalyzer>()), workspaceRoot);
     }
 
     private static string writeArguments(string path, string content) =>

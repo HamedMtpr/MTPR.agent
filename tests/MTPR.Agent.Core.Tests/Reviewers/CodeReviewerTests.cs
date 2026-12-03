@@ -8,11 +8,18 @@ namespace MTPR.Agent.Core.Tests.Reviewers;
 
 public sealed partial class CodeReviewerTests : UnitTest
 {
+    private static CodeReviewer createReviewer() =>
+        new CodeReviewer(
+            new StubGitAnalyzer(),
+            new StubGitDiffAnalyzer(),
+            new StubCodeQualityAnalyzer(),
+            new StubCoverageAnalyzer());
+
     [Fact]
     public async Task ReviewAsync_WhenNoChanges_ReturnsWarning()
     {
         var session = new CodingSession();
-        var sut = new CodeReviewer(new StubGitAnalyzer());
+        var sut = createReviewer();
 
         var report = await sut.ReviewAsync(session, "/workspace", CancellationToken.None);
 
@@ -30,7 +37,7 @@ public sealed partial class CodeReviewerTests : UnitTest
         session.RecordBuild(true);
         session.RecordTests(true, 5);
 
-        var sut = new CodeReviewer(new StubGitAnalyzer());
+        var sut = createReviewer();
 
         var report = await sut.ReviewAsync(session, "/workspace", CancellationToken.None);
 
@@ -48,7 +55,7 @@ public sealed partial class CodeReviewerTests : UnitTest
         session.RecordBuild(true);
         session.RecordTests(true, 0);
 
-        var sut = new CodeReviewer(new StubGitAnalyzer());
+        var sut = createReviewer();
 
         var report = await sut.ReviewAsync(session, "/workspace", CancellationToken.None);
 
@@ -69,7 +76,7 @@ public sealed partial class CodeReviewerTests : UnitTest
         session.RecordBuild(true);
         session.RecordTests(true, 10);
 
-        var sut = new CodeReviewer(new StubGitAnalyzer());
+        var sut = createReviewer();
 
         var report = await sut.ReviewAsync(session, "/workspace", CancellationToken.None);
 
@@ -91,7 +98,7 @@ public sealed partial class CodeReviewerTests : UnitTest
         session.RecordBuild(true);
         session.RecordTests(true, 5);
 
-        var sut = new CodeReviewer(new StubGitAnalyzer());
+        var sut = createReviewer();
 
         var report = await sut.ReviewAsync(session, "/workspace", CancellationToken.None);
 
@@ -109,7 +116,7 @@ public sealed partial class CodeReviewerTests : UnitTest
         session.RecordBuild(true);
         session.RecordTests(true, 5);
 
-        var sut = new CodeReviewer(new StubGitAnalyzer());
+        var sut = createReviewer();
 
         var report = await sut.ReviewAsync(session, "/workspace", CancellationToken.None);
 
@@ -120,7 +127,7 @@ public sealed partial class CodeReviewerTests : UnitTest
     [Fact]
     public async Task ReviewAsync_NullSession_ThrowsArgumentNullException()
     {
-        var sut = new CodeReviewer(new StubGitAnalyzer());
+        var sut = createReviewer();
 
         var act = async () => await sut.ReviewAsync(null!, "/workspace", CancellationToken.None);
 
@@ -131,7 +138,7 @@ public sealed partial class CodeReviewerTests : UnitTest
     public async Task ReviewAsync_NullWorkspaceRoot_ThrowsArgumentException()
     {
         var session = new CodingSession();
-        var sut = new CodeReviewer(new StubGitAnalyzer());
+        var sut = createReviewer();
 
         var act = async () => await sut.ReviewAsync(session, null!, CancellationToken.None);
 
@@ -147,7 +154,13 @@ public sealed partial class CodeReviewerTests : UnitTest
         git.AnalyzeAsync(NSubstitute.Arg.Any<string>(), NSubstitute.Arg.Any<CancellationToken>())
             .Returns(Task.FromResult(new GitInfo(true, "main", false, [])));
 
-        var report = await new CodeReviewer(git).ReviewAsync(session, "/workspace", CancellationToken.None);
+        var sut = new CodeReviewer(
+            git,
+            new StubGitDiffAnalyzer(),
+            new StubCodeQualityAnalyzer(),
+            new StubCoverageAnalyzer());
+
+        var report = await sut.ReviewAsync(session, "/workspace", CancellationToken.None);
 
         report.Issues.Should().Contain(issue => issue.Description.Contains("unknown locations"));
         report.Issues.Should().Contain(issue => issue.Description.Contains("Uncommitted changes"));
@@ -162,7 +175,7 @@ public sealed partial class CodeReviewerTests : UnitTest
         session.RecordChange("src/Abstractions/Three.cs");
         session.RecordChange("src/Implementation.cs");
 
-        var report = await new CodeReviewer(new StubGitAnalyzer()).ReviewAsync(session, "/workspace", CancellationToken.None);
+        var report = await createReviewer().ReviewAsync(session, "/workspace", CancellationToken.None);
 
         report.Issues.Should().Contain(issue => issue.Description.Contains("interface stability"));
     }
@@ -176,7 +189,13 @@ public sealed partial class CodeReviewerTests : UnitTest
         git.AnalyzeAsync(NSubstitute.Arg.Any<string>(), NSubstitute.Arg.Any<CancellationToken>())
             .Returns(_ => Task.FromException<GitInfo>(new InvalidOperationException()));
 
-        var report = await new CodeReviewer(git).ReviewAsync(session, "/workspace", CancellationToken.None);
+        var sut = new CodeReviewer(
+            git,
+            new StubGitDiffAnalyzer(),
+            new StubCodeQualityAnalyzer(),
+            new StubCoverageAnalyzer());
+
+        var report = await sut.ReviewAsync(session, "/workspace", CancellationToken.None);
 
         report.Issues.Should().Contain(issue => issue.Category == ReviewCategory.TestCoverage);
     }
@@ -189,7 +208,7 @@ public sealed partial class CodeReviewerTests : UnitTest
         session.RecordChange("tests/Tests.vb");
         session.RecordTests(true, 3);
 
-        var report = await new CodeReviewer(new StubGitAnalyzer()).ReviewAsync(session, "/workspace", CancellationToken.None);
+        var report = await createReviewer().ReviewAsync(session, "/workspace", CancellationToken.None);
 
         report.Issues.Should().BeEmpty();
     }
@@ -203,7 +222,7 @@ public sealed partial class CodeReviewerTests : UnitTest
         session.RecordBuild(true);
         session.RecordTests(false, 5);
 
-        var sut = new CodeReviewer(new StubGitAnalyzer());
+        var sut = createReviewer();
 
         var report = await sut.ReviewAsync(session, "/workspace", CancellationToken.None);
 
@@ -222,7 +241,13 @@ public sealed partial class CodeReviewerTests : UnitTest
         git.AnalyzeAsync(NSubstitute.Arg.Any<string>(), NSubstitute.Arg.Any<CancellationToken>())
             .Returns(Task.FromResult(new GitInfo(false, "", false, [])));
 
-        var report = await new CodeReviewer(git).ReviewAsync(session, "/workspace", CancellationToken.None);
+        var sut = new CodeReviewer(
+            git,
+            new StubGitDiffAnalyzer(),
+            new StubCodeQualityAnalyzer(),
+            new StubCoverageAnalyzer());
+
+        var report = await sut.ReviewAsync(session, "/workspace", CancellationToken.None);
 
         report.Issues.Should().NotContain(i => i.Description.Contains("Uncommitted"));
     }
@@ -244,7 +269,7 @@ public sealed partial class CodeReviewerTests : UnitTest
         session.RecordBuild(true);
         session.RecordTests(true, 0);
 
-        var report = await new CodeReviewer(new StubGitAnalyzer()).ReviewAsync(session, "/workspace", CancellationToken.None);
+        var report = await createReviewer().ReviewAsync(session, "/workspace", CancellationToken.None);
 
         var errorCount = report.Issues.Count(i => i.Severity == ReviewSeverity.Error);
         var warningCount = report.Issues.Count(i => i.Severity == ReviewSeverity.Warning);
