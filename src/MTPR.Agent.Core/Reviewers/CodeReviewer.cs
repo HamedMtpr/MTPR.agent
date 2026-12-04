@@ -523,6 +523,16 @@ public sealed class CodeReviewer(
             .Where(p => p.Length > 0 && isTestFile(p))
             .ToList();
 
+        if (productionFiles.Count == 0 && testFiles.Count > 0)
+        {
+            issues.Add(
+                new ReviewIssue(
+                    ReviewSeverity.Info,
+                    ReviewCategory.TestCoverage,
+                    $"{testFiles.Count} test file(s) changed without any production code changes. Verify tests align with existing production code."));
+            return;
+        }
+
         if (productionFiles.Count == 0)
         {
             return;
