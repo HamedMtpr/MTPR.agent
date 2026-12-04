@@ -121,10 +121,23 @@ public static class AgentToolRegistryFactory
             new RoslynCodeAnalyzer(),
             options);
 
-    private static Reviewers.CodeReviewer createCodeReviewer(ICommandRunner commandRunner) =>
-        new Reviewers.CodeReviewer(
-            new GitAnalyzer(commandRunner),
-            new GitDiffAnalyzer(commandRunner),
-            new CodeQualityAnalyzer(),
-            new CoverageAnalyzer());
+    private static Reviewers.CodeReviewer createCodeReviewer(ICommandRunner commandRunner)
+    {
+        var gitAnalyzer = new GitAnalyzer(commandRunner);
+        var gitDiffAnalyzer = new GitDiffAnalyzer(commandRunner);
+        var codeQualityAnalyzer = new CodeQualityAnalyzer();
+        var coverageAnalyzer = new CoverageAnalyzer();
+        var confidenceScorer = new Reviewers.ConfidenceScorer();
+        var independentValidator = new Reviewers.IndependentReviewValidator(
+            gitDiffAnalyzer,
+            codeQualityAnalyzer,
+            confidenceScorer);
+
+        return new Reviewers.CodeReviewer(
+            gitAnalyzer,
+            gitDiffAnalyzer,
+            codeQualityAnalyzer,
+            coverageAnalyzer,
+            independentValidator);
+    }
 }

@@ -11,7 +11,8 @@ public sealed class CodeReviewer(
     IGitAnalyzer gitAnalyzer,
     IGitDiffAnalyzer gitDiffAnalyzer,
     ICodeQualityAnalyzer codeQualityAnalyzer,
-    ICoverageAnalyzer coverageAnalyzer) : ICodeReviewer
+    ICoverageAnalyzer coverageAnalyzer,
+    IIndependentReviewValidator? independentValidator = null) : ICodeReviewer
 {
     /// <inheritdoc />
     public async Task<ReviewReport> ReviewAsync(
@@ -32,6 +33,16 @@ public sealed class CodeReviewer(
         analyzeAPIContracts(issues, session);
         analyzeChangeComplexity(issues, session);
         analyzeTestEffectiveness(issues, session);
+
+        // Perform independent validation if validator is available
+        if (independentValidator != null)
+        {
+            issues = await independentValidator.ValidateAsync(
+                issues,
+                session,
+                workspaceRoot,
+                cancellationToken);
+        }
 
         var summary = generateSummary(issues);
 
