@@ -3,8 +3,6 @@ using MTPR.Agent.Core.Models.Coding;
 using MTPR.Agent.Core.Models.Repositories;
 using MTPR.Agent.Core.Reviewers;
 using Mtpr.TestUtilities;
-using NSubstitute;
-using AwesomeAssertions;
 
 namespace MTPR.Agent.Core.Tests.Reviewers;
 
@@ -822,11 +820,17 @@ public sealed partial class CodeReviewerTests : UnitTest
         for (int i = 1; i <= 16; i++)
         {
             if (i % 3 == 0)
+            {
                 session.RecordChange($"/src/Abstractions/IService{i}.cs");
+            }
             else if (i % 3 == 1)
+            {
                 session.RecordChange($"/src/Models/Model{i}.cs");
+            }
             else
+            {
                 session.RecordChange($"/src/Tools/Tool{i}.cs");
+            }
         }
         var reviewer = createReviewer();
 
