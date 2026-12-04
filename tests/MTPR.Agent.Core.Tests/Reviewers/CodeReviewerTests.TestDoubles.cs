@@ -37,9 +37,16 @@ public sealed partial class CodeReviewerTests
 
     private sealed class StubCoverageAnalyzer : ICoverageAnalyzer
     {
+        private readonly CoverageInfo? coverage;
+
+        public StubCoverageAnalyzer(CoverageInfo? coverage = null)
+        {
+            this.coverage = coverage;
+        }
+
         public Task<CoverageInfo?> AnalyzeAsync(string reportPath, CancellationToken cancellationToken)
         {
-            return Task.FromResult<CoverageInfo?>(null);
+            return Task.FromResult(coverage);
         }
     }
 }

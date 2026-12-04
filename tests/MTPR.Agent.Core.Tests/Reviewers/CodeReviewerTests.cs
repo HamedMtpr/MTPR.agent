@@ -285,6 +285,7 @@ public sealed partial class CodeReviewerTests : UnitTest
     public async Task ReviewAsync_WhenLowLineCoverage_ReportsWarning()
     {
         var session = new CodingSession();
+        session.RecordChange("src/Project/Class.cs");
         session.RecordBuild(true);
         session.RecordTests(true, 10);
 
@@ -308,7 +309,7 @@ public sealed partial class CodeReviewerTests : UnitTest
             new StubCodeQualityAnalyzer(),
             coverageAnalyzer);
 
-        var report = await sut.ReviewAsync(session, "/workspace", CancellationToken.None);
+        var report = await sut.ReviewAsync(session, "/tmp/test_workspace", CancellationToken.None);
 
         report.Issues.Should().Contain(
             i => i.Category == ReviewCategory.TestCoverage
@@ -320,6 +321,7 @@ public sealed partial class CodeReviewerTests : UnitTest
     public async Task ReviewAsync_WhenLowBranchCoverage_ReportsWarning()
     {
         var session = new CodingSession();
+        session.RecordChange("src/Project/Class.cs");
         session.RecordBuild(true);
         session.RecordTests(true, 10);
 
@@ -343,7 +345,7 @@ public sealed partial class CodeReviewerTests : UnitTest
             new StubCodeQualityAnalyzer(),
             coverageAnalyzer);
 
-        var report = await sut.ReviewAsync(session, "/workspace", CancellationToken.None);
+        var report = await sut.ReviewAsync(session, "/tmp/test_workspace", CancellationToken.None);
 
         report.Issues.Should().Contain(
             i => i.Category == ReviewCategory.TestCoverage
@@ -355,6 +357,7 @@ public sealed partial class CodeReviewerTests : UnitTest
     public async Task ReviewAsync_WhenPackageWithLowCoverage_ReportsInfo()
     {
         var session = new CodingSession();
+        session.RecordChange("src/Project/Class.cs");
         session.RecordBuild(true);
         session.RecordTests(true, 10);
 
@@ -384,7 +387,7 @@ public sealed partial class CodeReviewerTests : UnitTest
             new StubCodeQualityAnalyzer(),
             coverageAnalyzer);
 
-        var report = await sut.ReviewAsync(session, "/workspace", CancellationToken.None);
+        var report = await sut.ReviewAsync(session, "/tmp/test_workspace", CancellationToken.None);
 
         report.Issues.Should().Contain(
             i => i.Category == ReviewCategory.TestCoverage
@@ -396,6 +399,7 @@ public sealed partial class CodeReviewerTests : UnitTest
     public async Task ReviewAsync_WhenClassWithZeroCoverage_ReportsWarning()
     {
         var session = new CodingSession();
+        session.RecordChange("src/Project/Class.cs");
         session.RecordBuild(true);
         session.RecordTests(true, 10);
 
@@ -431,7 +435,7 @@ public sealed partial class CodeReviewerTests : UnitTest
             new StubCodeQualityAnalyzer(),
             coverageAnalyzer);
 
-        var report = await sut.ReviewAsync(session, "/workspace", CancellationToken.None);
+        var report = await sut.ReviewAsync(session, "/tmp/test_workspace", CancellationToken.None);
 
         report.Issues.Should().Contain(
             i => i.Category == ReviewCategory.TestCoverage
