@@ -107,11 +107,8 @@ public sealed class CodeReviewerIndependentValidationTests : IntegrationTest
             coverageAnalyzer,
             independentValidator);
 
-        var session = new CodingSession(Guid.NewGuid(), DateTimeOffset.UtcNow, "Test task")
-        {
-            Tests = VerificationState.Passed,
-            TestCount = 1
-        };
+        var session = new CodingSession();
+        session.RecordTests(true, 1);
         var report = await reviewer.ReviewAsync(session, "/test", CancellationToken.None);
 
         Assert.NotNull(report);
@@ -120,30 +117,18 @@ public sealed class CodeReviewerIndependentValidationTests : IntegrationTest
 
     private static CodingSession createSessionWithChanges()
     {
-        var session = new CodingSession(
-            Guid.NewGuid(),
-            DateTimeOffset.UtcNow,
-            "Test task")
-        {
-            Tests = VerificationState.Passed,
-            TestCount = 5
-        };
-        session.ChangedPaths.Add("src/ProductionFile.cs");
-        session.ChangedPaths.Add("tests/TestFile.cs");
+        var session = new CodingSession();
+        session.RecordTests(true, 5);
+        session.RecordChange("src/ProductionFile.cs");
+        session.RecordChange("tests/TestFile.cs");
         return session;
     }
 
     private static CodingSession createSessionWithProductionChangesOnly()
     {
-        var session = new CodingSession(
-            Guid.NewGuid(),
-            DateTimeOffset.UtcNow,
-            "Test task")
-        {
-            Tests = VerificationState.Passed,
-            TestCount = 10
-        };
-        session.ChangedPaths.Add("src/ProductionFile.cs");
+        var session = new CodingSession();
+        session.RecordTests(true, 10);
+        session.RecordChange("src/ProductionFile.cs");
         return session;
     }
 

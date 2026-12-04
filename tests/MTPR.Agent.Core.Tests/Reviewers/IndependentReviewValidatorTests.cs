@@ -109,8 +109,10 @@ public sealed class IndependentReviewValidatorTests : UnitTest
                 new FileDiff(
                     "src/Test.cs",
                     FileChangeType.Modified,
+                    null,
                     10,
-                    5)
+                    5,
+                    Array.Empty<DiffHunk>())
             }
         };
         var codeQualityAnalyzer = new MockCodeQualityAnalyzer();
@@ -148,8 +150,9 @@ public sealed class IndependentReviewValidatorTests : UnitTest
                 new CodeQualityIssue(
                     "Test.cs",
                     10,
-                    "Quality issue",
-                    CodeQualitySeverity.Warning)
+                    CodeQualitySeverity.Warning,
+                    "Quality",
+                    "Quality issue")
             }
         };
         var confidenceScorer = new ConfidenceScorer();
@@ -211,33 +214,23 @@ public sealed class IndependentReviewValidatorTests : UnitTest
 
     private static CodingSession createSession()
     {
-        return new CodingSession(
-            Guid.NewGuid(),
-            DateTimeOffset.UtcNow,
-            "Test task")
-        {
-            Tests = VerificationState.Passed,
-            TestCount = 10
-        };
+        var session = new CodingSession();
+        session.RecordTests(true, 10);
+        return session;
     }
 
     private static CodingSession createSessionWithChanges()
     {
         var session = createSession();
-        session.ChangedPaths.Add("src/ProductionFile.cs");
+        session.RecordChange("src/ProductionFile.cs");
         return session;
     }
 
     private static CodingSession createSessionWithLowTestCount()
     {
-        return new CodingSession(
-            Guid.NewGuid(),
-            DateTimeOffset.UtcNow,
-            "Test task")
-        {
-            Tests = VerificationState.Passed,
-            TestCount = 3
-        };
+        var session = new CodingSession();
+        session.RecordTests(true, 3);
+        return session;
     }
 
     private sealed class MockGitDiffAnalyzer : IGitDiffAnalyzer
