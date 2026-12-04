@@ -192,6 +192,115 @@ public sealed class IndependentReviewValidatorTests : UnitTest
     }
 
     [Fact]
+    public async Task ValidateAsync_WithNonCsFiles_SkipsCodeQualityAnalysis()
+    {
+        var gitDiffAnalyzer = new MockGitDiffAnalyzer();
+        var codeQualityAnalyzer = new MockCodeQualityAnalyzer();
+        var confidenceScorer = new ConfidenceScorer();
+        var validator = new IndependentReviewValidator(
+            gitDiffAnalyzer,
+            codeQualityAnalyzer,
+            confidenceScorer);
+
+        var session = new CodingSession();
+        session.RecordChange("README.md");
+        session.RecordChange("package.json");
+        session.RecordTests(true, 10);
+
+        var issues = new List<ReviewIssue>
+        {
+            new ReviewIssue(
+                ReviewSeverity.Warning,
+                ReviewCategory.CodeQuality,
+                "Test issue",
+                "README.md",
+                ConfidenceLevel.Low)
+        };
+
+        var result = await validator.ValidateAsync(issues, session, "/test", CancellationToken.None);
+
+        Assert.Single(result);
+        Assert.Empty(codeQualityAnalyzer.AnalyzeCalls);
+    }
+
+    [Fact]
+    public async Task ValidateAsync_WithCodeQualityAnalyzerFailure_ContinuesValidation()
+    {
+        var gitDiffAnalyzer = new MockGitDiffAnalyzer();
+        var codeQualityAnalyzer = new MockCodeQualityAnalyzer { ShouldThrow = true };
+        var confidenceScorer = new ConfidenceScorer();
+        var validator = new IndependentReviewValidator(
+            gitDiffAnalyzer,
+            codeQualityAnalyzer,
+            confidenceScorer);
+
+        var session = createSessionWithChanges();
+        var issues = new List<ReviewIssue>
+        {
+            new ReviewIssue(
+                ReviewSeverity.Warning,
+                ReviewCategory.CodeQuality,
+                "Test issue",
+                "src/ProductionFile.cs",
+                ConfidenceLevel.Low)
+        };
+
+        var result = await validator.ValidateAsync(issues, session, "/test", CancellationToken.None);
+
+        Assert.Single(result);
+    }
+
+    [Fact]
+    public async Task ValidateAsync_WithLargeFileAdditions_DetectsInSecondPass()
+    {
+        var gitDiffAnalyzer = new MockGitDiffAnalyzer
+        {
+            Diffs = new List<FileDiff>
+            {
+                new FileDiff(
+                    "src/LargeFile.cs",
+                    FileChangeType.Added,
+                    null,
+                    150,
+                    0,
+                    new List<DiffHunk>())
+            }
+        };
+        var codeQualityAnalyzer = new MockCodeQualityAnalyzer();
+        var confidenceScorer = new ConfidenceScorer();
+        var validator = new IndependentReviewValidator(
+            gitDiffAnalyzer,
+            codeQualityAnalyzer,
+            confidenceScorer);
+
+        var session = createSession();
+        var issues = new List<ReviewIssue>();
+
+        var result = await validator.ValidateAsync(issues, session, "/test", CancellationToken.None);
+
+        Assert.Contains(result, i => i.Description.Contains("Large file addition", StringComparison.OrdinalIgnoreCase));
+    }
+
+    [Fact]
+    public async Task ValidateAsync_WithGitDiffAnalyzerFailure_ContinuesSecondPass()
+    {
+        var gitDiffAnalyzer = new MockGitDiffAnalyzer { ShouldThrow = true };
+        var codeQualityAnalyzer = new MockCodeQualityAnalyzer();
+        var confidenceScorer = new ConfidenceScorer();
+        var validator = new IndependentReviewValidator(
+            gitDiffAnalyzer,
+            codeQualityAnalyzer,
+            confidenceScorer);
+
+        var session = createSessionWithLowTestCount();
+        var issues = new List<ReviewIssue>();
+
+        var result = await validator.ValidateAsync(issues, session, "/test", CancellationToken.None);
+
+        Assert.Contains(result, i => i.Description.Contains("test count", StringComparison.OrdinalIgnoreCase));
+    }
+
+    [Fact]
     public async Task ValidateAsync_WithCancellation_ThrowsOperationCanceledException()
     {
         var validator = createValidator();
@@ -244,6 +353,7 @@ public sealed class IndependentReviewValidatorTests : UnitTest
     private sealed class MockGitDiffAnalyzer : IGitDiffAnalyzer
     {
         public List<FileDiff> Diffs { get; set; } = new();
+        public bool ShouldThrow { get; set; }
 
         public Task<IReadOnlyList<FileDiff>> AnalyzeDiffAsync(
             string workspaceRoot,
@@ -251,6 +361,10 @@ public sealed class IndependentReviewValidatorTests : UnitTest
             CancellationToken cancellationToken)
         {
             cancellationToken.ThrowIfCancellationRequested();
+            if (ShouldThrow)
+            {
+                throw new InvalidOperationException("Git diff analyzer failure");
+            }
             return Task.FromResult<IReadOnlyList<FileDiff>>(Diffs);
         }
     }
@@ -258,6 +372,8 @@ public sealed class IndependentReviewValidatorTests : UnitTest
     private sealed class MockCodeQualityAnalyzer : ICodeQualityAnalyzer
     {
         public List<CodeQualityIssue> Issues { get; set; } = new();
+        public bool ShouldThrow { get; set; }
+        public List<(string WorkspaceRoot, IReadOnlyList<string> FilePaths)> AnalyzeCalls { get; } = new();
 
         public Task<IReadOnlyList<CodeQualityIssue>> AnalyzeAsync(
             string workspaceRoot,
@@ -265,6 +381,11 @@ public sealed class IndependentReviewValidatorTests : UnitTest
             CancellationToken cancellationToken)
         {
             cancellationToken.ThrowIfCancellationRequested();
+            AnalyzeCalls.Add((workspaceRoot, filePaths));
+            if (ShouldThrow)
+            {
+                throw new InvalidOperationException("Code quality analyzer failure");
+            }
             return Task.FromResult<IReadOnlyList<CodeQualityIssue>>(Issues);
         }
     }
