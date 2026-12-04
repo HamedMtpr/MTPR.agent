@@ -567,4 +567,50 @@ public sealed partial class CodeReviewerTests : UnitTest
             Directory.Delete(tempDir, true);
         }
     }
+
+    [Fact]
+    public async Task ReviewAsync_WhenNoValidCoverageFileExists_CompletesForeachWithoutProcessing()
+    {
+        var tempDir = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString());
+        Directory.CreateDirectory(tempDir);
+
+        // Create empty directory - no coverage files at all
+        // This ensures foreach iterates through patterns but finds no matching files
+
+        try
+        {
+            var session = new CodingSession();
+            session.RecordChange("src/Project/Class.cs");
+            session.RecordChange("tests/Project.Tests/ClassTests.cs");
+            session.RecordBuild(true);
+            session.RecordTests(true, 10);
+
+            var coverage = new CoverageInfo(
+                0.95,
+                0.95,
+                95,
+                100,
+                95,
+                100,
+                new List<PackageCoverage>());
+
+            var sut = new CodeReviewer(
+                new StubGitAnalyzer(),
+                new StubGitDiffAnalyzer(),
+                new StubCodeQualityAnalyzer(),
+                new StubCoverageAnalyzer(coverage));
+
+            var report = await sut.ReviewAsync(session, tempDir, CancellationToken.None);
+
+            // No coverage files found, so coverage analyzer not invoked
+            // Should complete without coverage issues (no analysis done)
+            report.Issues
+                .Where(i => i.Category == ReviewCategory.TestCoverage)
+                .Should().BeEmpty();
+        }
+        finally
+        {
+            Directory.Delete(tempDir, true);
+        }
+    }
 }
