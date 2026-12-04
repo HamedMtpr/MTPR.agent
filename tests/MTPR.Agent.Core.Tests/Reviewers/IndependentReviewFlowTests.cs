@@ -35,7 +35,7 @@ public sealed class IndependentReviewFlowTests : WorkspaceTestBase
             var arguments = call.ArgAt<IReadOnlyList<string>>(1);
             outputDirectory = arguments[arguments.ToList().IndexOf("--results-directory") + 1];
             Directory.CreateDirectory(outputDirectory);
-            File.WriteAllText(Path.Combine(outputDirectory, "coverage.cobertura.xml"),
+            DotnetCommandToolsTests.WriteCoverageResult(outputDirectory, "run",
                 "<coverage lines-valid=\"1\" lines-covered=\"1\" branches-valid=\"0\" branches-covered=\"0\"><packages /></coverage>");
             return Task.FromResult(new CommandResult(0, "Passed! - Failed: 0, Passed: 1, Skipped: 0, Total: 1"));
         });

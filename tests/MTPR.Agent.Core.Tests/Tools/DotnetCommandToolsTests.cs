@@ -104,7 +104,7 @@ public sealed class DotnetCommandToolsTests : WorkspaceTestBase
                 var args = call.ArgAt<IReadOnlyList<string>>(1);
                 outputDirectory = args[args.ToList().IndexOf("--results-directory") + 1];
                 Directory.CreateDirectory(outputDirectory);
-                File.WriteAllText(Path.Combine(outputDirectory, "coverage.cobertura.xml"), "<coverage />");
+                WriteCoverageResult(outputDirectory, "first", "<coverage />");
                 return Task.FromResult(new CommandResult(0, "Passed! - Failed: 0, Passed: 1, Skipped: 0, Total: 1"));
             });
         var tool = new RunTestsTool(PathPolicy, runner, new StubApprovalService(true), Root, session,
@@ -126,6 +126,143 @@ public sealed class DotnetCommandToolsTests : WorkspaceTestBase
                 Directory.Delete(outputDirectory, true);
             }
         }
+    }
+
+    [Fact]
+    public async Task Tests_Should_NotSubstituteAnUnrelatedReportForAMissingAttachment()
+    {
+        var collector = Substitute.For<IReviewChangeInputCollector>();
+        collector.CollectAsync(Root, Arg.Any<CancellationToken>()).Returns(new ReviewChangeInput("", "", []));
+        var runner = Substitute.For<ICommandRunner>();
+        string? outputDirectory = null;
+        runner.RunAsync("dotnet", Arg.Any<IReadOnlyList<string>>(), Root, Arg.Any<CancellationToken>()).Returns(call =>
+        {
+            var args = call.ArgAt<IReadOnlyList<string>>(1);
+            outputDirectory = args[args.ToList().IndexOf("--results-directory") + 1];
+            Directory.CreateDirectory(outputDirectory);
+            WriteCoverageResult(outputDirectory, "first", "<coverage />");
+            WriteCoverageResult(outputDirectory, "second", null);
+            Directory.CreateDirectory(Path.Combine(outputDirectory, "unrelated"));
+            File.WriteAllText(Path.Combine(outputDirectory, "unrelated", "coverage.cobertura.xml"), "<coverage />");
+            const string output = "Passed! - Failed: 0, Passed: 1, Skipped: 0, Total: 1";
+            return Task.FromResult(new CommandResult(0, $"{output}\n{output}"));
+        });
+        var tool = new RunTestsTool(PathPolicy, runner, new StubApprovalService(true), Root, session,
+            new TestFailureParser(), new BuildDiagnosticParser(), collector);
+
+        try
+        {
+            var result = await tool.ExecuteAsync(CreateCall("run_tests", "{}"), TestContext.Current.CancellationToken);
+            result.Status.Should().Be(ToolStatus.Succeeded);
+            session.TestCoverage.Should().BeNull();
+        }
+        finally
+        {
+            if (outputDirectory is not null && Directory.Exists(outputDirectory))
+            {
+                Directory.Delete(outputDirectory, true);
+            }
+        }
+    }
+
+    [Theory]
+    [InlineData("complete")]
+    [InlineData("numbered-attachment")]
+    [InlineData("empty-run")]
+    [InlineData("malformed-result")]
+    [InlineData("invalid-count")]
+    [InlineData("missing-collector")]
+    [InlineData("missing-settings")]
+    [InlineData("missing-deployment")]
+    [InlineData("multiple-attachments")]
+    [InlineData("duplicate-attachment")]
+    [InlineData("outside-directory")]
+    [InlineData("oversized-attachment")]
+    [InlineData("missing-run")]
+    public async Task Tests_Should_RequireAnAttachmentForEveryExecutedRun(string scenario)
+    {
+        var collector = Substitute.For<IReviewChangeInputCollector>();
+        collector.CollectAsync(Root, Arg.Any<CancellationToken>()).Returns(new ReviewChangeInput("", "", []));
+        var runner = Substitute.For<ICommandRunner>();
+        string? outputDirectory = null;
+        runner.RunAsync("dotnet", Arg.Any<IReadOnlyList<string>>(), Root, Arg.Any<CancellationToken>()).Returns(call =>
+        {
+            var args = call.ArgAt<IReadOnlyList<string>>(1);
+            outputDirectory = args[args.ToList().IndexOf("--results-directory") + 1];
+            Directory.CreateDirectory(outputDirectory);
+            WriteCoverageResult(outputDirectory, "first", "<coverage />");
+            WriteCoverageResult(outputDirectory, "second", "<coverage />");
+            var resultPath = Path.Combine(outputDirectory, "second.trx");
+            var xml = File.ReadAllText(resultPath);
+            if (scenario == "numbered-attachment")
+            {
+                var attachmentDirectory = Path.Combine(outputDirectory, "second", "In", "machine");
+                File.Move(Path.Combine(attachmentDirectory, "coverage.cobertura.xml"), Path.Combine(attachmentDirectory, "coverage.cobertura[1].xml"));
+                xml = xml.Replace("coverage.cobertura.xml", "coverage.cobertura[1].xml");
+            }
+            xml = scenario switch
+            {
+                "empty-run" => xml.Replace("total=\"1\"", "total=\"0\""),
+                "malformed-result" => "<invalid",
+                "invalid-count" => xml.Replace("notExecuted=\"0\"", "notExecuted=\"2\""),
+                "missing-collector" => xml.Replace("datacollector://microsoft/CoverletCodeCoverage/1.0", "other"),
+                "missing-settings" => xml.Replace("<TestSettings><Deployment runDeploymentRoot=\"second\" /></TestSettings>", ""),
+                "missing-deployment" => xml.Replace("<Deployment runDeploymentRoot=\"second\" />", ""),
+                "multiple-attachments" => xml.Replace("</UriAttachments>", "<UriAttachment><A href=\"other/coverage.cobertura.xml\" /></UriAttachment></UriAttachments>"),
+                "duplicate-attachment" => xml.Replace("runDeploymentRoot=\"second\"", "runDeploymentRoot=\"first\""),
+                "outside-directory" => xml.Replace("runDeploymentRoot=\"second\"", "runDeploymentRoot=\"../../../outside\""),
+                _ => xml
+            };
+            File.WriteAllText(resultPath, xml);
+            if (scenario == "oversized-attachment")
+            {
+                using var stream = File.OpenWrite(Path.Combine(outputDirectory, "second", "In", "machine", "coverage.cobertura.xml"));
+                stream.SetLength(16 * 1024 * 1024 + 1);
+            }
+
+            if (scenario == "missing-run")
+            {
+                File.Delete(resultPath);
+            }
+
+            const string output = "Passed! - Failed: 0, Passed: 1, Skipped: 0, Total: 1";
+            return Task.FromResult(new CommandResult(0, $"{output}\n{output}"));
+        });
+        var tool = new RunTestsTool(PathPolicy, runner, new StubApprovalService(true), Root, session,
+            new TestFailureParser(), new BuildDiagnosticParser(), collector);
+        try
+        {
+            var result = await tool.ExecuteAsync(CreateCall("run_tests", "{}"), TestContext.Current.CancellationToken);
+            result.Status.Should().Be(ToolStatus.Succeeded);
+            if (scenario is "complete" or "numbered-attachment")
+            {
+                session.TestCoverage!.Reports.Should().HaveCount(2);
+            }
+            else
+            {
+                session.TestCoverage.Should().BeNull();
+            }
+        }
+        finally
+        {
+            if (outputDirectory is not null && Directory.Exists(outputDirectory))
+            {
+                Directory.Delete(outputDirectory, true);
+            }
+        }
+    }
+
+    internal static void WriteCoverageResult(string directory, string name, string? coverage)
+    {
+        var attachmentDirectory = Path.Combine(directory, name, "In", "machine");
+        Directory.CreateDirectory(attachmentDirectory);
+        if (coverage is not null)
+        {
+            File.WriteAllText(Path.Combine(attachmentDirectory, "coverage.cobertura.xml"), coverage);
+        }
+
+        File.WriteAllText(Path.Combine(directory, $"{name}.trx"),
+            $"<TestRun xmlns=\"http://microsoft.com/schemas/VisualStudio/TeamTest/2010\"><TestSettings><Deployment runDeploymentRoot=\"{name}\" /></TestSettings><ResultSummary><Counters total=\"1\" notExecuted=\"0\" /><CollectorDataEntries><Collector uri=\"datacollector://microsoft/CoverletCodeCoverage/1.0\"><UriAttachments><UriAttachment><A href=\"machine/coverage.cobertura.xml\" /></UriAttachment></UriAttachments></Collector></CollectorDataEntries></ResultSummary></TestRun>");
     }
 
     [Theory]

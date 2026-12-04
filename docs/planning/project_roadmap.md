@@ -220,7 +220,7 @@ The agent can manage its changes safely within a Git workflow.
 
 # M7 — Code Review
 
-Status: in progress. CI coverage is enforced; independent substantive review and its inputs are not yet complete.
+Status: in progress. CI coverage is enforced and the independent review flow is implemented; real-provider end-to-end validation remains outstanding.
 
 ### Goal
 
@@ -245,7 +245,7 @@ The review gate produces a report and requires a complete review without errors 
 
 1. **Independent substantive review**: a separate model invocation receives the task requirements, change content and verification evidence in a fresh context, without the author's reasoning or first-pass findings. The invocation may use the same model and does not provide independence of provider or weights. Binary changes cannot currently be substantively reviewed and leave the review incomplete. The existing second-pass heuristics do not satisfy this definition.
 
-2. **Change inputs and evidence**: capture the initial Git commit before the first modifying tool, then collect changes committed since that baseline, staged and unstaged patches, and untracked, non-ignored file bytes separately. A second capture detects concurrent changes, and completion checks the captured input again. Missing baselines, unknown or ignored task paths, untracked files larger than 4 MiB and paths through symbolic links prevent complete review. Findings retain actual static-analysis or coverage-report provenance; a category, matching file or repeated heuristic is not independent confirmation. Coverage reports still need to be associated with the current test execution in the next phase.
+2. **Change inputs and evidence**: capture the initial Git commit before the first modifying tool, then collect changes committed since that baseline, staged and unstaged patches, and untracked, non-ignored file bytes separately. A second capture detects concurrent changes, and completion checks the captured input again. Missing baselines, unknown or ignored task paths, untracked files larger than 4 MiB and paths through symbolic links prevent complete review. Findings retain actual static-analysis or coverage-report provenance; a category, matching file or repeated heuristic is not independent confirmation. Each test run's TRX result must identify its own coverage attachment; missing or ambiguous attachments prevent review completion.
 
 3. **Incomplete review policy**: completion is blocked when a required input, analysis or the separate review is missing, fails, is truncated or becomes stale. Report the reason and permit retry.
 
