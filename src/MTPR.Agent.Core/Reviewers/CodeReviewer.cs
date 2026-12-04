@@ -250,8 +250,9 @@ public sealed class CodeReviewer(
 
             foreach (var pattern in coverageReportPaths)
             {
+                var dir = Path.GetDirectoryName(pattern);
                 var matchingFiles = pattern.Contains('*')
-                    ? Directory.GetFiles(Path.GetDirectoryName(pattern) ?? workspaceRoot, Path.GetFileName(pattern))
+                    ? Directory.GetFiles(string.IsNullOrEmpty(dir) ? workspaceRoot : dir, Path.GetFileName(pattern))
                     : [pattern];
 
                 foreach (var reportPath in matchingFiles.Where(File.Exists))

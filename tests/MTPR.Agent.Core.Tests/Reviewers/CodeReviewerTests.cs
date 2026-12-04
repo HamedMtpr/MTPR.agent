@@ -602,8 +602,53 @@ public sealed partial class CodeReviewerTests : UnitTest
 
             var report = await sut.ReviewAsync(session, tempDir, CancellationToken.None);
 
-            // No coverage files found, so coverage analyzer not invoked
-            // Should complete without coverage issues (no analysis done)
+            // No coverage files found, foreach loop exits without processing
+            report.Issues
+                .Where(i => i.Category == ReviewCategory.TestCoverage)
+                .Should().BeEmpty();
+        }
+        finally
+        {
+            Directory.Delete(tempDir, true);
+        }
+    }
+
+    [Fact]
+    public async Task ReviewAsync_WithFilenameOnlyPattern_ExecutesEmptyDirectoryCheck()
+    {
+        var tempDir = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString());
+        Directory.CreateDirectory(tempDir);
+
+        // Create coverage file matching filename-only pattern
+        // This triggers the string.IsNullOrEmpty(dir) check in the new logic
+        var coverageFile = Path.Combine(tempDir, "coverage.cobertura-custom.xml");
+        File.WriteAllText(coverageFile, "<dummy/>");
+
+        try
+        {
+            var session = new CodingSession();
+            session.RecordChange("src/Project/Class.cs");
+            session.RecordChange("tests/Project.Tests/ClassTests.cs");
+            session.RecordBuild(true);
+            session.RecordTests(true, 10);
+
+            var coverage = new CoverageInfo(
+                0.95,
+                0.95,
+                95,
+                100,
+                95,
+                100,
+                new List<PackageCoverage>());
+
+            var sut = new CodeReviewer(
+                new StubGitAnalyzer(),
+                new StubGitDiffAnalyzer(),
+                new StubCodeQualityAnalyzer(),
+                new StubCoverageAnalyzer(coverage));
+
+            var report = await sut.ReviewAsync(session, tempDir, CancellationToken.None);
+
             report.Issues
                 .Where(i => i.Category == ReviewCategory.TestCoverage)
                 .Should().BeEmpty();
