@@ -284,142 +284,198 @@ public sealed partial class CodeReviewerTests : UnitTest
     [Fact]
     public async Task ReviewAsync_WhenLowLineCoverage_ReportsWarning()
     {
-        var session = new CodingSession();
-        session.RecordChange("src/Project/Class.cs");
-        session.RecordBuild(true);
-        session.RecordTests(true, 10);
+        var tempDir = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString());
+        Directory.CreateDirectory(tempDir);
+        var testResultsDir = Path.Combine(tempDir, "TestResults");
+        Directory.CreateDirectory(testResultsDir);
+        var coverageFile = Path.Combine(testResultsDir, "coverage.cobertura.xml");
+        File.WriteAllText(coverageFile, "<dummy/>");
 
-        var coverage = new CoverageInfo(
-            0.5,
-            0.9,
-            50,
-            100,
-            90,
-            100,
-            new List<PackageCoverage>());
+        try
+        {
+            var session = new CodingSession();
+            session.RecordChange("src/Project/Class.cs");
+            session.RecordBuild(true);
+            session.RecordTests(true, 10);
 
-        var sut = new CodeReviewer(
-            new StubGitAnalyzer(),
-            new StubGitDiffAnalyzer(),
-            new StubCodeQualityAnalyzer(),
-            new StubCoverageAnalyzer(coverage));
+            var coverage = new CoverageInfo(
+                0.5,
+                0.9,
+                50,
+                100,
+                90,
+                100,
+                new List<PackageCoverage>());
 
-        var report = await sut.ReviewAsync(session, "/workspace", CancellationToken.None);
+            var sut = new CodeReviewer(
+                new StubGitAnalyzer(),
+                new StubGitDiffAnalyzer(),
+                new StubCodeQualityAnalyzer(),
+                new StubCoverageAnalyzer(coverage));
 
-        report.Issues.Should().Contain(
-            i => i.Category == ReviewCategory.TestCoverage
-            && i.Severity == ReviewSeverity.Warning
-            && i.Description.Contains("Line coverage is 50"));
+            var report = await sut.ReviewAsync(session, tempDir, CancellationToken.None);
+
+            report.Issues.Should().Contain(
+                i => i.Category == ReviewCategory.TestCoverage
+                && i.Severity == ReviewSeverity.Warning
+                && i.Description.Contains("Line coverage is 50"));
+        }
+        finally
+        {
+            Directory.Delete(tempDir, true);
+        }
     }
 
     [Fact]
     public async Task ReviewAsync_WhenLowBranchCoverage_ReportsWarning()
     {
-        var session = new CodingSession();
-        session.RecordChange("src/Project/Class.cs");
-        session.RecordBuild(true);
-        session.RecordTests(true, 10);
+        var tempDir = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString());
+        Directory.CreateDirectory(tempDir);
+        var testResultsDir = Path.Combine(tempDir, "TestResults");
+        Directory.CreateDirectory(testResultsDir);
+        var coverageFile = Path.Combine(testResultsDir, "coverage.cobertura.xml");
+        File.WriteAllText(coverageFile, "<dummy/>");
 
-        var coverage = new CoverageInfo(
-            0.95,
-            0.6,
-            95,
-            100,
-            60,
-            100,
-            new List<PackageCoverage>());
+        try
+        {
+            var session = new CodingSession();
+            session.RecordChange("src/Project/Class.cs");
+            session.RecordBuild(true);
+            session.RecordTests(true, 10);
 
-        var sut = new CodeReviewer(
-            new StubGitAnalyzer(),
-            new StubGitDiffAnalyzer(),
-            new StubCodeQualityAnalyzer(),
-            new StubCoverageAnalyzer(coverage));
+            var coverage = new CoverageInfo(
+                0.95,
+                0.6,
+                95,
+                100,
+                60,
+                100,
+                new List<PackageCoverage>());
 
-        var report = await sut.ReviewAsync(session, "/workspace", CancellationToken.None);
+            var sut = new CodeReviewer(
+                new StubGitAnalyzer(),
+                new StubGitDiffAnalyzer(),
+                new StubCodeQualityAnalyzer(),
+                new StubCoverageAnalyzer(coverage));
 
-        report.Issues.Should().Contain(
-            i => i.Category == ReviewCategory.TestCoverage
-            && i.Severity == ReviewSeverity.Warning
-            && i.Description.Contains("Branch coverage is 60"));
+            var report = await sut.ReviewAsync(session, tempDir, CancellationToken.None);
+
+            report.Issues.Should().Contain(
+                i => i.Category == ReviewCategory.TestCoverage
+                && i.Severity == ReviewSeverity.Warning
+                && i.Description.Contains("Branch coverage is 60"));
+        }
+        finally
+        {
+            Directory.Delete(tempDir, true);
+        }
     }
 
     [Fact]
     public async Task ReviewAsync_WhenPackageWithLowCoverage_ReportsInfo()
     {
-        var session = new CodingSession();
-        session.RecordChange("src/Project/Class.cs");
-        session.RecordBuild(true);
-        session.RecordTests(true, 10);
+        var tempDir = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString());
+        Directory.CreateDirectory(tempDir);
+        var testResultsDir = Path.Combine(tempDir, "TestResults");
+        Directory.CreateDirectory(testResultsDir);
+        var coverageFile = Path.Combine(testResultsDir, "coverage.cobertura.xml");
+        File.WriteAllText(coverageFile, "<dummy/>");
 
-        var package = new PackageCoverage(
-            "MTPR.Agent.Core",
-            0.7,
-            0.9,
-            new List<ClassCoverage>());
+        try
+        {
+            var session = new CodingSession();
+            session.RecordChange("src/Project/Class.cs");
+            session.RecordBuild(true);
+            session.RecordTests(true, 10);
 
-        var coverage = new CoverageInfo(
-            0.85,
-            0.9,
-            85,
-            100,
-            90,
-            100,
-            new List<PackageCoverage> { package });
+            var package = new PackageCoverage(
+                "MTPR.Agent.Core",
+                0.7,
+                0.9,
+                new List<ClassCoverage>());
 
-        var sut = new CodeReviewer(
-            new StubGitAnalyzer(),
-            new StubGitDiffAnalyzer(),
-            new StubCodeQualityAnalyzer(),
-            new StubCoverageAnalyzer(coverage));
+            var coverage = new CoverageInfo(
+                0.85,
+                0.9,
+                85,
+                100,
+                90,
+                100,
+                new List<PackageCoverage> { package });
 
-        var report = await sut.ReviewAsync(session, "/workspace", CancellationToken.None);
+            var sut = new CodeReviewer(
+                new StubGitAnalyzer(),
+                new StubGitDiffAnalyzer(),
+                new StubCodeQualityAnalyzer(),
+                new StubCoverageAnalyzer(coverage));
 
-        report.Issues.Should().Contain(
-            i => i.Category == ReviewCategory.TestCoverage
-            && i.Severity == ReviewSeverity.Info
-            && i.Description.Contains("MTPR.Agent.Core"));
+            var report = await sut.ReviewAsync(session, tempDir, CancellationToken.None);
+
+            report.Issues.Should().Contain(
+                i => i.Category == ReviewCategory.TestCoverage
+                && i.Severity == ReviewSeverity.Info
+                && i.Description.Contains("MTPR.Agent.Core"));
+        }
+        finally
+        {
+            Directory.Delete(tempDir, true);
+        }
     }
 
     [Fact]
     public async Task ReviewAsync_WhenClassWithZeroCoverage_ReportsWarning()
     {
-        var session = new CodingSession();
-        session.RecordChange("src/Project/Class.cs");
-        session.RecordBuild(true);
-        session.RecordTests(true, 10);
+        var tempDir = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString());
+        Directory.CreateDirectory(tempDir);
+        var testResultsDir = Path.Combine(tempDir, "TestResults");
+        Directory.CreateDirectory(testResultsDir);
+        var coverageFile = Path.Combine(testResultsDir, "coverage.cobertura.xml");
+        File.WriteAllText(coverageFile, "<dummy/>");
 
-        var cls = new ClassCoverage(
-            "UncoveredClass",
-            "src/UncoveredClass.cs",
-            0.0,
-            0.0);
+        try
+        {
+            var session = new CodingSession();
+            session.RecordChange("src/Project/Class.cs");
+            session.RecordBuild(true);
+            session.RecordTests(true, 10);
 
-        var package = new PackageCoverage(
-            "MTPR.Agent.Core",
-            0.85,
-            0.9,
-            new List<ClassCoverage> { cls });
+            var cls = new ClassCoverage(
+                "UncoveredClass",
+                "src/UncoveredClass.cs",
+                0.0,
+                0.0);
 
-        var coverage = new CoverageInfo(
-            0.85,
-            0.9,
-            85,
-            100,
-            90,
-            100,
-            new List<PackageCoverage> { package });
+            var package = new PackageCoverage(
+                "MTPR.Agent.Core",
+                0.85,
+                0.9,
+                new List<ClassCoverage> { cls });
 
-        var sut = new CodeReviewer(
-            new StubGitAnalyzer(),
-            new StubGitDiffAnalyzer(),
-            new StubCodeQualityAnalyzer(),
-            new StubCoverageAnalyzer(coverage));
+            var coverage = new CoverageInfo(
+                0.85,
+                0.9,
+                85,
+                100,
+                90,
+                100,
+                new List<PackageCoverage> { package });
 
-        var report = await sut.ReviewAsync(session, "/workspace", CancellationToken.None);
+            var sut = new CodeReviewer(
+                new StubGitAnalyzer(),
+                new StubGitDiffAnalyzer(),
+                new StubCodeQualityAnalyzer(),
+                new StubCoverageAnalyzer(coverage));
 
-        report.Issues.Should().Contain(
-            i => i.Category == ReviewCategory.TestCoverage
-            && i.Severity == ReviewSeverity.Warning
-            && i.Description.Contains("UncoveredClass"));
+            var report = await sut.ReviewAsync(session, tempDir, CancellationToken.None);
+
+            report.Issues.Should().Contain(
+                i => i.Category == ReviewCategory.TestCoverage
+                && i.Severity == ReviewSeverity.Warning
+                && i.Description.Contains("UncoveredClass"));
+        }
+        finally
+        {
+            Directory.Delete(tempDir, true);
+        }
     }
 }
