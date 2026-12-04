@@ -210,7 +210,10 @@ public sealed partial class CodeReviewerTests : UnitTest
 
         var report = await createReviewer().ReviewAsync(session, "/workspace", CancellationToken.None);
 
-        report.Issues.Should().BeEmpty();
+        report.Issues.Should().ContainSingle(issue =>
+            issue.Severity == ReviewSeverity.Info
+            && issue.Category == ReviewCategory.TestCoverage
+            && issue.Description.Contains("2 test file(s) changed without any production code changes"));
     }
 
     [Fact]
@@ -937,5 +940,54 @@ public sealed partial class CodeReviewerTests : UnitTest
         report.Issues
             .Where(i => i.Category == ReviewCategory.TestCoverage && i.Severity == ReviewSeverity.Info)
             .Should().NotContain(i => i.Description.Contains("No test changes", StringComparison.OrdinalIgnoreCase));
+    }
+
+    [Fact]
+    public async Task ReviewAsync_WhenManyProductionFilesHaveTests_DoesNotReportMissingTests()
+    {
+        var session = new CodingSession();
+        for (var index = 1; index <= 6; index++)
+        {
+            session.RecordChange($"src/Service{index}.cs");
+            session.RecordChange($"tests/Service{index}Tests.cs");
+        }
+
+        var report = await createReviewer().ReviewAsync(session, "/workspace", CancellationToken.None);
+
+        report.Issues.Should().NotContain(issue =>
+            issue.Category == ReviewCategory.PotentialRegression
+            && issue.Description.Contains("no test files were added"));
+    }
+
+    [Fact]
+    public async Task ReviewAsync_WhenManyFilesChangeInOneLayer_DoesNotReportCrossLayerComplexity()
+    {
+        var session = new CodingSession();
+        for (var index = 1; index <= 16; index++)
+        {
+            session.RecordChange($"src/Models/Model{index}.cs");
+        }
+
+        var report = await createReviewer().ReviewAsync(session, "/workspace", CancellationToken.None);
+
+        report.Issues.Should().NotContain(issue => issue.Description.Contains("High complexity"));
+    }
+
+    [Fact]
+    public async Task ReviewAsync_WhenUnrelatedTestsChange_ReportsTestOnlyChanges()
+    {
+        var session = new CodingSession();
+        session.RecordChange("src/Service.cs");
+        session.RecordChange("tests/ServiceTests.cs");
+        session.RecordChange("tests/OtherTests.cs");
+        session.RecordChange("tests/");
+        session.RecordTests(true, 3);
+
+        var report = await createReviewer().ReviewAsync(session, "/workspace", CancellationToken.None);
+
+        report.Issues.Should().Contain(issue =>
+            issue.Severity == ReviewSeverity.Info
+            && issue.Category == ReviewCategory.TestCoverage
+            && issue.Description.Contains("2 test file(s) changed without corresponding production changes"));
     }
 }

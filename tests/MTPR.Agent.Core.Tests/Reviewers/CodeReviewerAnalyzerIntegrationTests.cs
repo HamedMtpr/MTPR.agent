@@ -76,6 +76,7 @@ public sealed class CodeReviewerAnalyzerIntegrationTests : WorkspaceTestBase
     public async Task ReviewAsync_DoesNotWarnForHighCoverage()
     {
         var session = new CodingSession();
+        session.RecordChange("src/Example.cs");
         session.RecordChange("tests/ExampleTests.cs");
         session.RecordTests(true, 4);
         await File.WriteAllTextAsync(PathOf("coverage.cobertura.xml"), "<coverage />", TestContext.Current.CancellationToken);
@@ -118,6 +119,7 @@ public sealed class CodeReviewerAnalyzerIntegrationTests : WorkspaceTestBase
     public async Task ReviewAsync_HandlesMissingCoverageReportsDirectory()
     {
         var session = new CodingSession();
+        session.RecordChange("src/Example.cs");
         session.RecordChange("tests/ExampleTests.cs");
         session.RecordTests(true, 4);
         var git = Substitute.For<IGitAnalyzer>();
@@ -133,6 +135,7 @@ public sealed class CodeReviewerAnalyzerIntegrationTests : WorkspaceTestBase
     public async Task ReviewAsync_HandlesEmptyCoverageReportsDirectory()
     {
         var session = new CodingSession();
+        session.RecordChange("src/Example.cs");
         session.RecordChange("tests/ExampleTests.cs");
         session.RecordTests(true, 4);
         Directory.CreateDirectory(PathOf("TestResults"));
