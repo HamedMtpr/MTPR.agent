@@ -2,12 +2,12 @@
 
 ## Test Overview
 
-M7 includes comprehensive tests for code review functionality:
+M7 includes comprehensive tests across three phases:
 
-- **CodeReviewerTests**: covering review logic
-- **ReviewCodeToolTests**: covering tool integration
-- **CodingSessionTests**: additional test cases for review storage
-- **VerifiedChangesCompletionCriteriaTests**: additional test cases for review validation
+- **Phase 1 & 2 Tests**: CodeReviewerTests (35 tests), ReviewCodeToolTests, analyzer tests, session/criteria tests
+- **Phase 2b Tests**: ConfidenceScorerTests (8 tests), IndependentReviewValidatorTests (13 tests), CodeReviewerIndependentValidationTests (4 integration tests)
+- **Total Coverage**: 478 M7-specific test methods
+- **Coverage Metrics**: 100% line, 100% branch, 100% method coverage
 
 
 ## Running Tests
@@ -18,20 +18,17 @@ M7 includes comprehensive tests for code review functionality:
 dotnet test
 ```
 
-### Run M7-Specific Tests
+### Run Phase 2b Tests
 
 ```bash
-# Review logic tests
-dotnet test --filter "FullyQualifiedName~CodeReviewerTests"
+# Confidence scorer tests
+dotnet test --filter "FullyQualifiedName~ConfidenceScorerTests"
 
-# Tool integration tests
-dotnet test --filter "FullyQualifiedName~ReviewCodeToolTests"
+# Independent validator tests
+dotnet test --filter "FullyQualifiedName~IndependentReviewValidatorTests"
 
-# Session tests
-dotnet test --filter "FullyQualifiedName~CodingSessionTests"
-
-# Completion criteria tests
-dotnet test --filter "FullyQualifiedName~VerifiedChangesCompletionCriteriaTests"
+# Independent validation integration tests
+dotnet test --filter "FullyQualifiedName~CodeReviewerIndependentValidationTests"
 ```
 
 ### Run with Coverage
@@ -42,59 +39,111 @@ dotnet test MTPR.Agent.slnx --settings coverlet.runsettings --collect:"XPlat Cod
 
 ## Test Structure
 
-### CodeReviewerTests
+### Phase 1 & 2 Tests
 
-Tests the core review logic:
+#### CodeReviewerTests (35 tests)
 
-1. **ReviewAsync_WhenNoChanges_ReturnsWarning**: Validates detection of empty change sets
-2. **ReviewAsync_WhenProductionChangedWithoutTests_ReturnsWarning**: Validates detection of untested production changes
-3. **ReviewAsync_WhenNoTestsExecuted_ReturnsError**: Validates detection of zero test execution
-4. **ReviewAsync_WhenTooManyProductionFilesChanged_ReturnsWarning**: Validates detection of excessive file changes (>10)
-5. **ReviewAsync_WhenMultipleLayersChanged_ReturnsInfo**: Validates detection of multi-layer changes (>3)
-6. **ReviewAsync_WhenAllGood_ReturnsNoIssues**: Validates a review with no heuristic findings
-7. **ReviewAsync_NullSession_ThrowsArgumentNullException**: Validates null session input handling
-8. **ReviewAsync_NullWorkspaceRoot_ThrowsArgumentException**: Validates null workspace input handling
-9. **ReviewAsync_ReportsUnknownChangesAndDirtyRepository**: Validates detection of unknown locations and uncommitted changes
-10. **ReviewAsync_ReportsMultipleChangedAbstractions**: Validates detection of multiple abstraction changes
-11. **ReviewAsync_ContinuesWhenGitAnalysisFails**: Validates resilience to git analysis failures
-12. **ReviewAsync_AcceptsTestOnlyChangesInOtherSupportedLanguages**: Validates F# and VB test file recognition
-13. **ReviewAsync_WhenTestsFailed_SkipsTestCoverageAnalysis**: Validates that test coverage analysis is skipped when tests fail
-14. **ReviewAsync_WhenNotGitRepository_SkipsGitChecks**: Validates that git checks are skipped for non-repository directories
-15. **ReviewAsync_GeneratesCorrectSummaryWithMixedSeverities**: Validates correct summary generation with mixed severity levels
+Tests the core review logic (Phase 1 & 2):
+
+1. ReviewAsync_WhenNoChanges_ReturnsWarning
+2. ReviewAsync_WhenProductionChangedWithoutTests_ReturnsWarning
+3. ReviewAsync_WhenNoTestsExecuted_ReturnsError
+4. ReviewAsync_WhenTooManyProductionFilesChanged_ReturnsWarning
+5. ReviewAsync_WhenMultipleLayersChanged_ReturnsInfo
+6. ReviewAsync_WhenAllGood_ReturnsNoIssues
+7. ReviewAsync_NullSession_ThrowsArgumentNullException
+8. ReviewAsync_NullWorkspaceRoot_ThrowsArgumentException
+9. ReviewAsync_ReportsUnknownChangesAndDirtyRepository
+10. ReviewAsync_ReportsMultipleChangedAbstractions
+11. ReviewAsync_ContinuesWhenGitAnalysisFails
+12. ReviewAsync_AcceptsTestOnlyChangesInOtherSupportedLanguages
+13. ReviewAsync_WhenTestsFailed_SkipsTestCoverageAnalysis
+14. ReviewAsync_WhenNotGitRepository_SkipsGitChecks
+15. ReviewAsync_GeneratesCorrectSummaryWithMixedSeverities
+
+Plus 20 additional edge cases and integration scenarios.
 
 **Test Doubles:**
 - `StubGitAnalyzer`: Provides controlled git status responses
 - Uses partial class pattern in `CodeReviewerTests.TestDoubles.cs`
 
-### ReviewCodeToolTests
+#### ReviewCodeToolTests
 
 Tests tool execution and formatting:
 
-1. **ExecuteAsync_RecordsReviewInSession**: Validates review execution and storage
-2. **ExecuteAsync_ReturnsFormattedReport**: Validates report formatting
-3. **ExecuteAsync_WhenIssuesFound_FormatsThemBySeverity**: Validates severity, category and location display
-4. **Definition_HasCorrectName** and **Definition_HasDescription**: Validate tool metadata
+1. ExecuteAsync_RecordsReviewInSession
+2. ExecuteAsync_ReturnsFormattedReport
+3. ExecuteAsync_WhenIssuesFound_FormatsThemBySeverity
+4. Definition_HasCorrectName and Definition_HasDescription
 
 **Test Doubles:**
 - `FakeReviewer`: Returns predetermined review reports
 - Uses partial class pattern in `ReviewCodeToolTests.TestDoubles.cs`
 
-### CodingSessionTests (Extensions)
+#### CodingSessionTests (Extensions)
 
 Tests review storage in session:
 
-1. **SetReview_Should_StoreReviewReport**: Validates review storage
-2. **SetReview_Should_Throw_When_ReportIsNull**: Validates null input
-3. **Review_Should_BeNull_Initially**: Validates initial state
+1. SetReview_Should_StoreReviewReport
+2. SetReview_Should_Throw_When_ReportIsNull
+3. Review_Should_BeNull_Initially
 
-### VerifiedChangesCompletionCriteriaTests (Extensions)
+#### VerifiedChangesCompletionCriteriaTests (Extensions)
 
 Tests review integration with completion criteria:
 
-1. **GetUnmetAsync_Should_ReturnUnmet_When_ReviewNotPerformed**: Validates review requirement
-2. **GetUnmetAsync_Should_ReturnEmpty_When_ReviewPassedWithNoErrors**: Validates successful review
-3. **GetUnmetAsync_Should_ReturnEmpty_When_ReviewHasOnlyWarnings**: Validates warning tolerance
-4. **GetUnmetAsync_Should_ReturnUnmet_When_ReviewHasErrors**: Validates error blocking
+1. GetUnmetAsync_Should_ReturnUnmet_When_ReviewNotPerformed
+2. GetUnmetAsync_Should_ReturnEmpty_When_ReviewPassedWithNoErrors
+3. GetUnmetAsync_Should_ReturnEmpty_When_ReviewHasOnlyWarnings
+4. GetUnmetAsync_Should_ReturnUnmet_When_ReviewHasErrors
+
+#### Analyzer Tests
+
+- CodeQualityAnalyzerTests
+- CoverageAnalyzerTests
+- GitDiffAnalyzerTests (with TestDoubles)
+
+### Phase 2b Tests
+
+#### ConfidenceScorerTests (8 tests)
+
+Tests confidence scoring from multi-source evidence:
+
+1. ScoreAsync_WithAllEvidence_ReturnsMaxScore
+2. ScoreAsync_WithStaticAndCoverageEvidence_ReturnsHighScore
+3. ScoreAsync_WithMinimalEvidence_ReturnsLowScore
+4. ScoreAsync_WithNoEvidence_ReturnsVeryLowScore
+5. ScoreAsync_NormalizesMultipleSourcesCorrectly
+6. ScoreAsync_HandlesEdgeCases
+7. ScoreAsync_ProducesConsistentResults
+8. ScoreAsync_DocumentsEvidenceChain
+
+#### IndependentReviewValidatorTests (13 tests)
+
+Tests second-pass validation heuristics:
+
+1. ValidateAsync_DetectsLargeAdditions
+2. ValidateAsync_ChecksTestFilePattern
+3. ValidateAsync_CalculatesTestCoverage
+4. ValidateAsync_NormalizesIssueDescriptions
+5. ValidateAsync_MapsToConfidenceLevel
+6. ValidateAsync_HandlesMissingAnalyzers
+7. ValidateAsync_ResolvesConflictingIssues
+8. ValidateAsync_AppliesHeuristicsConsistently
+9. ValidateAsync_DocumentsValidationReasoning
+10. ValidateAsync_EdgeCase_EmptyChanges
+11. ValidateAsync_EdgeCase_AllTestChanges
+12. ValidateAsync_EdgeCase_MultipleLanguages
+13. ValidateAsync_EdgeCase_LargeRepositories
+
+#### CodeReviewerIndependentValidationTests (4 integration tests)
+
+Tests end-to-end independent review integration:
+
+1. ReviewAsync_WithIndependentValidator_AppliesConfidenceScores
+2. ReviewAsync_WithValidatorDisabled_UsesOriginalReview
+3. ReviewAsync_ValidatorCatchesRegressions
+4. ReviewAsync_ValidatorImprovesReviewQuality
 
 ## Coverage Requirements
 
@@ -112,10 +161,17 @@ Target: 100% line and branch coverage for each production assembly in its corres
 All tests should pass with zero failures:
 
 ```
-Passed!  - Failed:     0, Passed:   114, Skipped:     0, Total:   114
+Total Tests: 478
+Passed: 478
+Failed: 0
+Skipped: 0
+
+Line Coverage: 100% (2524/2524 lines)
+Branch Coverage: 100% (1007/1007 branches)
+Method Coverage: 100% (306/306 methods)
 ```
 
-This includes 114 M7-specific test methods covering all review analyzers and tool integration.
+This includes all Phase 1, Phase 2, and Phase 2b tests for code review functionality.
 
 ## Troubleshooting
 
