@@ -249,7 +249,7 @@ The review gate produces a report and requires a complete review without errors 
 
 3. **Incomplete review policy**: completion is blocked when a required input, analysis or the separate review is missing, fails, is truncated or becomes stale. Report the reason and permit retry.
 
-4. **Coverage and end-to-end validation**: coverage is captured from a unique test-run directory and matched to current changes and changed source files. Projects must support the XPlat Code Coverage collector. End-to-end validation with real model providers and realistic regressions remains outstanding; CI's aggregate coverage gate does not establish these properties.
+4. **Coverage and end-to-end validation**: coverage is captured from a unique test-run directory and matched to current changes and changed source files. Projects must support the XPlat Code Coverage collector. The end-to-end test uses a real Git repository, build, test process and coverage collector to exercise completion, missing evidence, an incomplete review, a reported regression and changes made after review. The model response and source-membership evaluator are simulated; validation with a real model provider remains outstanding. CI's aggregate coverage gate does not establish provider behavior.
 
 ### Exit Criteria for M7
 
