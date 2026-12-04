@@ -389,7 +389,6 @@ public sealed class IndependentReviewValidatorTests : UnitTest
             return Task.FromResult<IReadOnlyList<CodeQualityIssue>>(Issues);
         }
     }
-}
 
     [Fact]
     public async Task ValidateAsync_WithIssuesHavingSimilarDescriptions_MatchesCorrectly()
