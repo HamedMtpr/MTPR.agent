@@ -401,7 +401,7 @@ public sealed class CodeReviewer(
 
         // Check for modifications to factories
         var changedFactories = changedFiles
-            .Where(p => p.Contains("/Factories/", StringComparison.OrdinalIgnoreCase) || Path.GetFileNameWithoutExtension(p).Contains("Factory", StringComparison.OrdinalIgnoreCase))
+            .Where(p => p.Contains("/Factories/", StringComparison.OrdinalIgnoreCase) || (Path.GetFileNameWithoutExtension(p)?.Contains("Factory", StringComparison.OrdinalIgnoreCase) ?? false))
             .ToList();
 
         if (changedFactories.Count > 0)
@@ -638,7 +638,13 @@ public sealed class CodeReviewer(
 
     private static bool hasCorrespondingProductionFile(string testFile, IReadOnlyList<string> productionFiles)
     {
-        var testFileName = Path.GetFileNameWithoutExtension(testFile)
+        var testFileName = Path.GetFileNameWithoutExtension(testFile);
+        if (string.IsNullOrEmpty(testFileName))
+        {
+            return false;
+        }
+
+        testFileName = testFileName
             .Replace("Tests", string.Empty, StringComparison.OrdinalIgnoreCase)
             .Replace("Test", string.Empty, StringComparison.OrdinalIgnoreCase);
 
