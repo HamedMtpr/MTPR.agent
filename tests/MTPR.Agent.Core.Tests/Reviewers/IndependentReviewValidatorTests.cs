@@ -68,6 +68,50 @@ public sealed class IndependentReviewValidatorTests : UnitTest
         Assert.True(result[0].Confidence >= ConfidenceLevel.Medium);
     }
 
+    [Theory]
+    [InlineData("Production code was changed")]
+    [InlineData("Production code was changed but no test files were modified. Additional details.")]
+    public async Task ValidateAsync_WhenDescriptionsContainOneAnother_ConfirmsIssue(string description)
+    {
+        var issues = new List<ReviewIssue>
+        {
+            new(ReviewSeverity.Warning, ReviewCategory.TestCoverage, description)
+        };
+
+        var result = await createValidator().ValidateAsync(
+            issues, createSessionWithProductionChangesOnly(), "/test", CancellationToken.None);
+
+        var issue = Assert.Single(result);
+        Assert.Equal(description, issue.Description);
+        Assert.Equal(ConfidenceLevel.High, issue.Confidence);
+    }
+
+    [Fact]
+    public async Task ValidateAsync_WhenIssueIsAddedDuringAnalysis_UsesEmptyEvidence()
+    {
+        var issues = new List<ReviewIssue>();
+        var addedIssue = new ReviewIssue(ReviewSeverity.Info, ReviewCategory.Architecture, "Added during analysis");
+        var gitDiffAnalyzer = Substitute.For<IGitDiffAnalyzer>();
+        gitDiffAnalyzer.AnalyzeDiffAsync(Arg.Any<string>(), Arg.Any<string?>(), Arg.Any<CancellationToken>())
+            .Returns(_ =>
+            {
+                if (issues.Count == 0)
+                {
+                    issues.Add(addedIssue);
+                }
+
+                return Task.FromResult<IReadOnlyList<FileDiff>>([]);
+            });
+        var scorer = Substitute.For<IConfidenceScorer>();
+        scorer.ScoreIssue(Arg.Any<ReviewIssue>(), Arg.Any<ReviewEvidence>()).Returns(ConfidenceLevel.Low);
+        var validator = new IndependentReviewValidator(gitDiffAnalyzer, new MockCodeQualityAnalyzer(), scorer);
+
+        var result = await validator.ValidateAsync(issues, createSession(), "/test", CancellationToken.None);
+
+        Assert.Equal(addedIssue with { Confidence = ConfidenceLevel.Low }, Assert.Single(result));
+        scorer.Received(1).ScoreIssue(addedIssue, Arg.Is<ReviewEvidence>(evidence => evidence.SourceCount == 0));
+    }
+
     [Fact]
     public async Task ValidateAsync_NullIssues_ThrowsArgumentNullException()
     {
