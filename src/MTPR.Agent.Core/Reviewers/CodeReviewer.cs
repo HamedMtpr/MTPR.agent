@@ -244,7 +244,8 @@ public sealed class CodeReviewer(
             {
                 Path.Combine(workspaceRoot, "coverage.cobertura.xml"),
                 Path.Combine(workspaceRoot, "TestResults", "coverage.cobertura.xml"),
-                Path.Combine(workspaceRoot, "TestResults", "coverage.cobertura-1-*.xml")
+                Path.Combine(workspaceRoot, "TestResults", "coverage.cobertura-1-*.xml"),
+                "coverage.cobertura-*.xml"  // Filename-only pattern to test null-coalescing
             };
 
             foreach (var pattern in coverageReportPaths)
