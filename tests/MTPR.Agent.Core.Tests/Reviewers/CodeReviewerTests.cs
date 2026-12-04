@@ -478,4 +478,46 @@ public sealed partial class CodeReviewerTests : UnitTest
             Directory.Delete(tempDir, true);
         }
     }
+
+    [Fact]
+    public async Task ReviewAsync_WhenCoverageFileNotFound_ReturnsNoIssues()
+    {
+        var tempDir = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString());
+        Directory.CreateDirectory(tempDir);
+        // Note: NOT creating TestResults folder or coverage file
+
+        try
+        {
+            var session = new CodingSession();
+            session.RecordChange("src/Project/Class.cs");
+            session.RecordBuild(true);
+            session.RecordTests(true, 10);
+
+            var coverage = new CoverageInfo(
+                0.95,
+                0.95,
+                95,
+                100,
+                95,
+                100,
+                new List<PackageCoverage>());
+
+            var sut = new CodeReviewer(
+                new StubGitAnalyzer(),
+                new StubGitDiffAnalyzer(),
+                new StubCodeQualityAnalyzer(),
+                new StubCoverageAnalyzer(coverage));
+
+            var report = await sut.ReviewAsync(session, tempDir, CancellationToken.None);
+
+            // No coverage issues should be reported if file not found
+            report.Issues
+                .Where(i => i.Category == ReviewCategory.TestCoverage)
+                .Should().BeEmpty();
+        }
+        finally
+        {
+            Directory.Delete(tempDir, true);
+        }
+    }
 }
