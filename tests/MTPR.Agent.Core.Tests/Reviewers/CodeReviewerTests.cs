@@ -285,7 +285,6 @@ public sealed partial class CodeReviewerTests : UnitTest
     public async Task ReviewAsync_WhenLowLineCoverage_ReportsWarning()
     {
         var session = new CodingSession();
-        session.RecordChange("src/Project/Class.cs");
         session.RecordBuild(true);
         session.RecordTests(true, 10);
 
@@ -321,7 +320,6 @@ public sealed partial class CodeReviewerTests : UnitTest
     public async Task ReviewAsync_WhenLowBranchCoverage_ReportsWarning()
     {
         var session = new CodingSession();
-        session.RecordChange("src/Project/Class.cs");
         session.RecordBuild(true);
         session.RecordTests(true, 10);
 
@@ -357,7 +355,6 @@ public sealed partial class CodeReviewerTests : UnitTest
     public async Task ReviewAsync_WhenPackageWithLowCoverage_ReportsInfo()
     {
         var session = new CodingSession();
-        session.RecordChange("src/Project/Class.cs");
         session.RecordBuild(true);
         session.RecordTests(true, 10);
 
@@ -399,7 +396,6 @@ public sealed partial class CodeReviewerTests : UnitTest
     public async Task ReviewAsync_WhenClassWithZeroCoverage_ReportsWarning()
     {
         var session = new CodingSession();
-        session.RecordChange("src/Project/Class.cs");
         session.RecordBuild(true);
         session.RecordTests(true, 10);
 
