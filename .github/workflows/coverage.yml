@@ -35,7 +35,7 @@ jobs:
       - name: Check Test Result
         id: test_result
         run: |
-          if grep -q "Failed:" dotnet-test.log || grep -q "Error Message:" dotnet-test.log; then
+          if grep -q "Failed:[[:space:]]*[1-9]" dotnet-test.log || grep -q "Error Message:" dotnet-test.log; then
             echo "test_failed=true" >> $GITHUB_OUTPUT
             echo "Tests failed. Creating failure report..."
           else
