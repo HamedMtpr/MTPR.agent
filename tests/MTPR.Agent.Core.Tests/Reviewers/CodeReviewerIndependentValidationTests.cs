@@ -1,7 +1,9 @@
 using MTPR.Agent.Core.Abstractions.Coding;
 using MTPR.Agent.Core.Abstractions.Repositories;
 using MTPR.Agent.Core.Models.Coding;
+using MTPR.Agent.Core.Models.Repositories;
 using MTPR.Agent.Core.Reviewers;
+using Mtpr.TestUtilities;
 
 namespace MTPR.Agent.Core.Tests.Reviewers;
 
@@ -150,41 +152,41 @@ public sealed class CodeReviewerIndependentValidationTests : IntegrationTest
         public bool IsRepository { get; set; }
         public bool IsClean { get; set; }
 
-        public Task<RepositoryStatus> AnalyzeAsync(string workspaceRoot, CancellationToken cancellationToken)
+        public Task<GitInfo> AnalyzeAsync(string workspaceRoot, CancellationToken cancellationToken)
         {
-            return Task.FromResult(new RepositoryStatus(IsRepository, IsClean));
+            return Task.FromResult(new GitInfo(IsRepository, "main", IsClean, Array.Empty<string>()));
         }
     }
 
     private sealed class MockGitDiffAnalyzer : IGitDiffAnalyzer
     {
-        public Task<List<Models.Repositories.FileDiff>> AnalyzeDiffAsync(
+        public Task<IReadOnlyList<FileDiff>> AnalyzeDiffAsync(
             string workspaceRoot,
             string? commitRange,
             CancellationToken cancellationToken)
         {
-            return Task.FromResult(new List<Models.Repositories.FileDiff>());
+            return Task.FromResult<IReadOnlyList<FileDiff>>(Array.Empty<FileDiff>());
         }
     }
 
     private sealed class MockCodeQualityAnalyzer : ICodeQualityAnalyzer
     {
-        public Task<List<Models.Repositories.CodeQualityIssue>> AnalyzeAsync(
+        public Task<IReadOnlyList<CodeQualityIssue>> AnalyzeAsync(
             string workspaceRoot,
-            List<string> filePaths,
+            IReadOnlyList<string> filePaths,
             CancellationToken cancellationToken)
         {
-            return Task.FromResult(new List<Models.Repositories.CodeQualityIssue>());
+            return Task.FromResult<IReadOnlyList<CodeQualityIssue>>(Array.Empty<CodeQualityIssue>());
         }
     }
 
     private sealed class MockCoverageAnalyzer : ICoverageAnalyzer
     {
-        public Task<Models.Repositories.CoverageReport?> AnalyzeCoverageAsync(
+        public Task<CoverageInfo?> AnalyzeAsync(
             string reportPath,
             CancellationToken cancellationToken)
         {
-            return Task.FromResult<Models.Repositories.CoverageReport?>(null);
+            return Task.FromResult<CoverageInfo?>(null);
         }
     }
 }

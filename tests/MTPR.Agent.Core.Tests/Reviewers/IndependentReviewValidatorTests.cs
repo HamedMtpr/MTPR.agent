@@ -3,6 +3,7 @@ using MTPR.Agent.Core.Abstractions.Repositories;
 using MTPR.Agent.Core.Models.Coding;
 using MTPR.Agent.Core.Models.Repositories;
 using MTPR.Agent.Core.Reviewers;
+using Mtpr.TestUtilities;
 
 namespace MTPR.Agent.Core.Tests.Reviewers;
 
@@ -243,13 +244,13 @@ public sealed class IndependentReviewValidatorTests : UnitTest
     {
         public List<FileDiff> Diffs { get; set; } = new();
 
-        public Task<List<FileDiff>> AnalyzeDiffAsync(
+        public Task<IReadOnlyList<FileDiff>> AnalyzeDiffAsync(
             string workspaceRoot,
             string? commitRange,
             CancellationToken cancellationToken)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            return Task.FromResult(Diffs);
+            return Task.FromResult<IReadOnlyList<FileDiff>>(Diffs);
         }
     }
 
@@ -257,13 +258,13 @@ public sealed class IndependentReviewValidatorTests : UnitTest
     {
         public List<CodeQualityIssue> Issues { get; set; } = new();
 
-        public Task<List<CodeQualityIssue>> AnalyzeAsync(
+        public Task<IReadOnlyList<CodeQualityIssue>> AnalyzeAsync(
             string workspaceRoot,
-            List<string> filePaths,
+            IReadOnlyList<string> filePaths,
             CancellationToken cancellationToken)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            return Task.FromResult(Issues);
+            return Task.FromResult<IReadOnlyList<CodeQualityIssue>>(Issues);
         }
     }
 }
