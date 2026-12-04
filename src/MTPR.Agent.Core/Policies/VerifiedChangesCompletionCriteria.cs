@@ -34,7 +34,12 @@ public sealed class VerifiedChangesCompletionCriteria(
         {
             unmet.Add("The code must be reviewed before completion. Use the 'review_code' tool.");
         }
-        else if (session.Review.Issues.Any(i => i.Severity == ReviewSeverity.Error))
+        else if (session.Review.IncompleteReasons is { Count: > 0 })
+        {
+            unmet.Add($"The code review is incomplete: {string.Join("; ", session.Review.IncompleteReasons)}");
+        }
+
+        if (session.Review is not null && session.Review.Issues.Any(i => i.Severity == ReviewSeverity.Error))
         {
             var errorCount = session.Review.Issues.Count(i => i.Severity == ReviewSeverity.Error);
             unmet.Add($"The code review found {errorCount} error(s) that must be resolved before completion.");

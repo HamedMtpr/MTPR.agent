@@ -21,6 +21,32 @@ public sealed class VerifiedChangesCompletionCriteriaTests : UnitTest, IDisposab
         criteria = new("/repo", solutionParser, projectParser);
     }
     [Fact]
+    public async Task GetUnmetAsync_Should_BlockIncompleteReview()
+    {
+        session.RecordBuild(true);
+        session.RecordTests(true, 1);
+        session.SetReview(new ReviewReport([], "Reviewed.", ["Independent reviewer unavailable"]));
+
+        var actual = await criteria.GetUnmetAsync(session, TestContext.Current.CancellationToken);
+
+        actual.Should().ContainSingle().Which.Should().Contain("Independent reviewer unavailable");
+    }
+    [Fact]
+    public async Task GetUnmetAsync_Should_ReportErrorsAlongsideIncompleteReview()
+    {
+        session.RecordBuild(true);
+        session.RecordTests(true, 1);
+        session.SetReview(new ReviewReport(
+            [new ReviewIssue(ReviewSeverity.Error, ReviewCategory.CodeQuality, "Error")],
+            "Review incomplete.", ["Missing input"]));
+
+        var actual = await criteria.GetUnmetAsync(session, TestContext.Current.CancellationToken);
+
+        actual.Should().HaveCount(2);
+        actual.Should().Contain(message => message.Contains("Missing input"));
+        actual.Should().Contain(message => message.Contains("1 error"));
+    }
+    [Fact]
     public async Task GetUnmetAsync_Should_ReturnBuildAndTests_When_NothingRan()
     {
         session.SetReview(new ReviewReport([], "Reviewed."));

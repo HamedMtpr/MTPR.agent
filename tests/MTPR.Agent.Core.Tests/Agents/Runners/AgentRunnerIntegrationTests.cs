@@ -343,11 +343,10 @@ public sealed class AgentRunnerIntegrationTests : IntegrationTest, IDisposable
 
     private static ReviewCodeTool createReviewTool(CodingSession session, string workspaceRoot)
     {
-        var git = Substitute.For<IGitAnalyzer>();
-        git.AnalyzeAsync(Arg.Any<string>(), Arg.Any<CancellationToken>()).Returns(GitInfo.NotRepository);
-        return new ReviewCodeTool(session, new CodeReviewer(
-            git, Substitute.For<IGitDiffAnalyzer>(), Substitute.For<ICodeQualityAnalyzer>(),
-            Substitute.For<ICoverageAnalyzer>()), workspaceRoot);
+        var reviewer = Substitute.For<ICodeReviewer>();
+        reviewer.ReviewAsync(Arg.Any<CodingSession>(), Arg.Any<string>(), Arg.Any<CancellationToken>())
+            .Returns(new ReviewReport([], "Review completed by test stub."));
+        return new ReviewCodeTool(session, reviewer, workspaceRoot);
     }
 
     private static string writeArguments(string path, string content) =>

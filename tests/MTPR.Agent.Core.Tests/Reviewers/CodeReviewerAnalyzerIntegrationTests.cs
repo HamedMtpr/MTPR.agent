@@ -1,6 +1,8 @@
 using MTPR.Agent.Core.Abstractions.Repositories;
+using MTPR.Agent.Core.Abstractions.Coding;
 using MTPR.Agent.Core.Models.Coding;
 using MTPR.Agent.Core.Models.Repositories;
+using MTPR.Agent.Core.Policies;
 using MTPR.Agent.Core.Reviewers;
 using MTPR.Agent.Core.Tests.Tools;
 
@@ -8,6 +10,22 @@ namespace MTPR.Agent.Core.Tests.Reviewers;
 
 public sealed class CodeReviewerAnalyzerIntegrationTests : WorkspaceTestBase
 {
+    [Fact]
+    public async Task ReviewAsync_WithoutIndependentReviewer_BlocksCompletion()
+    {
+        var session = new CodingSession();
+        session.RecordBuild(true);
+        session.RecordTests(true, 1);
+        var reviewer = new CodeReviewer(Substitute.For<IGitAnalyzer>(), Substitute.For<IGitDiffAnalyzer>(),
+            Substitute.For<ICodeQualityAnalyzer>(), Substitute.For<ICoverageAnalyzer>());
+        session.SetReview(await reviewer.ReviewAsync(session, Root, TestContext.Current.CancellationToken));
+        var criteria = new VerifiedChangesCompletionCriteria(Root, Substitute.For<ISolutionParser>(), Substitute.For<IProjectParser>());
+
+        var unmet = await criteria.GetUnmetAsync(session, TestContext.Current.CancellationToken);
+
+        unmet.Should().ContainSingle().Which.Should().Contain("separate substantive reviewer");
+    }
+
     [Fact]
     public async Task ReviewAsync_ReportsAnalyzerFindings()
     {
@@ -70,6 +88,29 @@ public sealed class CodeReviewerAnalyzerIntegrationTests : WorkspaceTestBase
 
         report.Issues.Should().Contain(issue => issue.Description.Contains("Uncommitted"));
         report.Issues.Should().Contain(issue => issue.Category == ReviewCategory.TestCoverage);
+        report.IncompleteReasons.Should().Contain("Git diff analysis failed.");
+        report.IncompleteReasons.Should().Contain("Code quality analysis failed.");
+        report.IncompleteReasons.Should().Contain("Coverage analysis failed.");
+    }
+
+    [Fact]
+    public async Task ReviewAsync_ReportsFailedGitAndSecondaryAnalysis()
+    {
+        var session = new CodingSession();
+        session.RecordChange("src/Production.cs");
+        var git = Substitute.For<IGitAnalyzer>();
+        git.AnalyzeAsync(Arg.Any<string>(), Arg.Any<CancellationToken>())
+            .Returns(_ => Task.FromException<GitInfo>(new InvalidOperationException()));
+        var validator = Substitute.For<IIndependentReviewValidator>();
+        validator.ValidateAsync(Arg.Any<List<ReviewIssue>>(), Arg.Any<CodingSession>(), Arg.Any<string>(), Arg.Any<CancellationToken>())
+            .Returns(_ => Task.FromException<List<ReviewIssue>>(new InvalidOperationException()));
+
+        var report = await new CodeReviewer(git, Substitute.For<IGitDiffAnalyzer>(),
+            Substitute.For<ICodeQualityAnalyzer>(), Substitute.For<ICoverageAnalyzer>(), validator)
+            .ReviewAsync(session, Root, TestContext.Current.CancellationToken);
+
+        report.IncompleteReasons.Should().Contain("Git status analysis failed.");
+        report.IncompleteReasons.Should().Contain("The secondary analysis failed.");
     }
 
     [Fact]

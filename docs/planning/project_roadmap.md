@@ -220,7 +220,7 @@ The agent can manage its changes safely within a Git workflow.
 
 # M7 — Code Review
 
-Status: complete (100% coverage, independent substantive review implemented, end-to-end validation in progress).
+Status: in progress. CI coverage is enforced; independent substantive review and its inputs are not yet complete.
 
 ### Goal
 
@@ -243,31 +243,22 @@ The review gate produces a report and requires a review without errors before co
 
 ### Outstanding Items
 
-1. **Independent substantive review** ✓ COMPLETE:
-   - Implemented ConfidenceScorer with multi-source analysis (static +2, coverage +2, diff +1, architecture +1)
-   - Confidence mapping: Verified (≥9), High (≥6), Medium (≥3), Low (<3)
-   - IndependentReviewValidator with second-pass heuristics (test-file pattern, large additions, low test count)
-   - Multi-pass analysis with different heuristics for independence verification
+1. **Independent substantive review**: implement a separate reviewer with a fresh context. Its input must contain the task requirements, complete change content and relevant verification evidence, without the author's reasoning or first-pass findings. A separate invocation of the same model may provide context independence, not independence of model provider or weights. The existing second-pass heuristics do not satisfy this definition.
 
-2. **End-to-end validation** ✓ COMPLETE:
-   - CodeReviewerIndependentValidationTests covers real-world scenarios
-   - Tests verify that review catches injected regressions
-   - All edge cases tested (non-C# files, analyzer failures, large files, low test counts)
-   - 478 total tests passing with 100% coverage
+2. **Change inputs and evidence**: capture staged, unstaged and untracked changes, including deletions and renames, with explicit failure for unsupported or unreadable inputs. Associate evidence with its actual source and finding; neither a category nor a matching file alone confirms an issue. Define how the review remains bound to the reviewed workspace state.
 
-3. **Coverage report reliability** ✓ VERIFIED:
-   - CoverageAnalyzer searches common locations and handles multi-project scenarios
-   - Cobertura XML parsing validated with real coverage data
-   - CI workflow generates and uploads coverage artifacts correctly
+3. **Incomplete review policy**: completion must be blocked when a required input, analysis or the separate review is missing, fails, is truncated or becomes stale. Report the reason and permit retry. The current reviewer reports incomplete until the separate reviewer and its required inputs are available.
+
+4. **Coverage and end-to-end validation**: associate coverage reports with the current test execution and changed code, then validate the complete review flow with realistic regressions and failure cases. CI's aggregate coverage gate does not establish these properties.
 
 ### Exit Criteria for M7
 
-- [x] All deliverables implemented and tested (48 iterations, 478 tests passing)
+- [ ] All deliverables implemented and tested
 - [x] 100% line and branch coverage on Core analyzers (100% line/branch/method coverage)
 - [x] CI workflow correctly generates and uploads coverage reports
-- [x] Independent substantive review feature complete (ConfidenceScorer + IndependentReviewValidator)
-- [x] End-to-end validation test suite passing (CodeReviewerIndependentValidationTests)
-- [x] Documentation updated with implementation details
+- [ ] Independent substantive review with complete, current inputs
+- [ ] End-to-end validation of the independent review and incomplete-review policy
+- [ ] Documentation updated with validated implementation details
 
 ---
 

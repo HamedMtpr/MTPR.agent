@@ -24,10 +24,14 @@ public sealed class CodeReviewer(
         ArgumentException.ThrowIfNullOrWhiteSpace(workspaceRoot);
 
         var issues = new List<ReviewIssue>();
+        var incompleteReasons = new List<string>
+        {
+            "A separate substantive reviewer has not reviewed independent change inputs."
+        };
 
-        await analyzeChangesAsync(issues, session, workspaceRoot, cancellationToken);
-        await analyzeCodeQuality(issues, session, workspaceRoot, cancellationToken);
-        await analyzeTestCoverage(issues, session, workspaceRoot, cancellationToken);
+        await analyzeChangesAsync(issues, incompleteReasons, session, workspaceRoot, cancellationToken);
+        await analyzeCodeQuality(issues, incompleteReasons, session, workspaceRoot, cancellationToken);
+        await analyzeTestCoverage(issues, incompleteReasons, session, workspaceRoot, cancellationToken);
         analyzeArchitecture(issues, session);
         analyzeRegressionRisk(issues, session);
         analyzeAPIContracts(issues, session);
@@ -37,20 +41,28 @@ public sealed class CodeReviewer(
         // Perform independent validation if validator is available
         if (independentValidator != null)
         {
-            issues = await independentValidator.ValidateAsync(
-                issues,
-                session,
-                workspaceRoot,
-                cancellationToken);
+            try
+            {
+                issues = await independentValidator.ValidateAsync(
+                    issues,
+                    session,
+                    workspaceRoot,
+                    cancellationToken);
+            }
+            catch (Exception) when (!cancellationToken.IsCancellationRequested)
+            {
+                incompleteReasons.Add("The secondary analysis failed.");
+            }
         }
 
         var summary = generateSummary(issues);
 
-        return new ReviewReport(issues, summary);
+        return new ReviewReport(issues, summary, incompleteReasons);
     }
 
     private async Task analyzeChangesAsync(
         List<ReviewIssue> issues,
+        List<string> incompleteReasons,
         CodingSession session,
         string workspaceRoot,
         CancellationToken cancellationToken)
@@ -68,6 +80,7 @@ public sealed class CodeReviewer(
         var unknownLocations = session.ChangedPaths.Count(p => p.Length == 0);
         if (unknownLocations > 0)
         {
+            incompleteReasons.Add("Some changed paths are unknown.");
             issues.Add(
                 new ReviewIssue(
                     ReviewSeverity.Warning,
@@ -87,17 +100,18 @@ public sealed class CodeReviewer(
                         "Uncommitted changes remain in the workspace."));
 
                 // Analyze actual diff content
-                await analyzeDiffContentAsync(issues, workspaceRoot, cancellationToken);
+                await analyzeDiffContentAsync(issues, incompleteReasons, workspaceRoot, cancellationToken);
             }
         }
         catch (Exception) when (!cancellationToken.IsCancellationRequested)
         {
-            // Git analysis failure does not block the review
+            incompleteReasons.Add("Git status analysis failed.");
         }
     }
 
     private async Task analyzeDiffContentAsync(
         List<ReviewIssue> issues,
+        List<string> incompleteReasons,
         string workspaceRoot,
         CancellationToken cancellationToken)
     {
@@ -145,11 +159,11 @@ public sealed class CodeReviewer(
         }
         catch (Exception) when (!cancellationToken.IsCancellationRequested)
         {
-            // Diff analysis failure does not block the review
+            incompleteReasons.Add("Git diff analysis failed.");
         }
     }
 
-    private async Task analyzeCodeQuality(List<ReviewIssue> issues, CodingSession session, string workspaceRoot, CancellationToken cancellationToken)
+    private async Task analyzeCodeQuality(List<ReviewIssue> issues, List<string> incompleteReasons, CodingSession session, string workspaceRoot, CancellationToken cancellationToken)
     {
         var sourceChanges = session
             .ChangedPaths
@@ -212,12 +226,12 @@ public sealed class CodeReviewer(
             }
             catch (Exception) when (!cancellationToken.IsCancellationRequested)
             {
-                // Code quality analysis failure does not block the review
+                incompleteReasons.Add("Code quality analysis failed.");
             }
         }
     }
 
-    private async Task analyzeTestCoverage(List<ReviewIssue> issues, CodingSession session, string workspaceRoot, CancellationToken cancellationToken)
+    private async Task analyzeTestCoverage(List<ReviewIssue> issues, List<string> incompleteReasons, CodingSession session, string workspaceRoot, CancellationToken cancellationToken)
     {
         if (session.Tests != VerificationState.Passed)
         {
@@ -244,11 +258,12 @@ public sealed class CodeReviewer(
         }
 
         // Analyze coverage reports if available
-        await analyzeCoverageReportsAsync(issues, workspaceRoot, cancellationToken);
+        await analyzeCoverageReportsAsync(issues, incompleteReasons, workspaceRoot, cancellationToken);
     }
 
     private async Task analyzeCoverageReportsAsync(
         List<ReviewIssue> issues,
+        List<string> incompleteReasons,
         string workspaceRoot,
         CancellationToken cancellationToken)
     {
@@ -328,7 +343,7 @@ public sealed class CodeReviewer(
         }
         catch (Exception) when (!cancellationToken.IsCancellationRequested)
         {
-            // Coverage analysis failure does not block the review
+            incompleteReasons.Add("Coverage analysis failed.");
         }
     }
 

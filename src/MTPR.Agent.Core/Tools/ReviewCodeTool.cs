@@ -46,6 +46,16 @@ public sealed class ReviewCodeTool(
         builder.AppendLine();
         builder.AppendLine(report.Summary);
 
+        if (report.IncompleteReasons is { Count: > 0 })
+        {
+            builder.AppendLine();
+            builder.AppendLine("Review incomplete:");
+            foreach (var reason in report.IncompleteReasons)
+            {
+                builder.AppendLine(System.Globalization.CultureInfo.InvariantCulture, $"  {reason}");
+            }
+        }
+
         if (report.Issues.Count == 0)
         {
             return builder.ToString();

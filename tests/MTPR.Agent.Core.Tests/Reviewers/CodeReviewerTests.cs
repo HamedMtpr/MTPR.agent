@@ -16,6 +16,14 @@ public sealed partial class CodeReviewerTests : UnitTest
             new StubCoverageAnalyzer());
 
     [Fact]
+    public async Task ReviewAsync_WithoutSeparateReviewer_IsIncomplete()
+    {
+        var report = await createReviewer().ReviewAsync(new CodingSession(), "/workspace", CancellationToken.None);
+
+        report.IncompleteReasons.Should().ContainSingle().Which.Should().Contain("separate substantive reviewer");
+    }
+
+    [Fact]
     public async Task ReviewAsync_WhenNoChanges_ReturnsWarning()
     {
         var session = new CodingSession();
