@@ -18,7 +18,8 @@ public sealed partial class RunTestsTool(
     string workspaceRoot,
     CodingSession session,
     ITestFailureParser parser,
-    IBuildDiagnosticParser buildParser) : DotnetCommandTool(
+    IBuildDiagnosticParser buildParser,
+    IReviewChangeInputCollector? coverageInputCollector = null) : DotnetCommandTool(
         new(
             "run_tests",
             "Runs 'dotnet test' and lists failed tests. The optional target is a solution or project path. Requires user approval.",
@@ -30,6 +31,73 @@ public sealed partial class RunTestsTool(
         workspaceRoot)
 {
     private const int maxItems = 30;
+    private string? coverageDirectory;
+    private ReviewChangeInput? beforeTests;
+
+    /// <inheritdoc />
+    protected override async Task PrepareAsync(List<string> arguments, CancellationToken cancellationToken)
+    {
+        if (coverageInputCollector is null)
+        {
+            return;
+        }
+
+        session.RecordTests(false, 0);
+        beforeTests = null;
+        coverageDirectory = Path.Combine(Path.GetTempPath(), "mtpr-coverage", Guid.NewGuid().ToString("N"));
+        arguments.AddRange(["--collect", "XPlat Code Coverage", "--results-directory", coverageDirectory]);
+        try
+        {
+            beforeTests = await coverageInputCollector.CollectAsync(WorkspaceRoot, cancellationToken);
+        }
+        catch (Exception) when (!cancellationToken.IsCancellationRequested)
+        {
+            beforeTests = null;
+        }
+    }
+
+    /// <inheritdoc />
+    protected override async Task<bool> RecordAsync(string target, CommandResult result, CancellationToken cancellationToken)
+    {
+        var succeeded = Record(target, result);
+        if (!succeeded || coverageInputCollector is null || beforeTests is null || coverageDirectory is null)
+        {
+            return succeeded;
+        }
+
+        try
+        {
+            var afterTests = await coverageInputCollector.CollectAsync(WorkspaceRoot, cancellationToken);
+            if (beforeTests.StagedDiff != afterTests.StagedDiff || beforeTests.WorkingTreeDiff != afterTests.WorkingTreeDiff
+                || beforeTests.CommittedDiff != afterTests.CommittedDiff || !beforeTests.UntrackedFiles.SequenceEqual(afterTests.UntrackedFiles))
+            {
+                return succeeded;
+            }
+
+            var paths = Directory.GetFiles(coverageDirectory, "coverage.cobertura.xml", SearchOption.AllDirectories);
+            var reports = new List<string>();
+            foreach (var path in paths)
+            {
+                if (new FileInfo(path).Length > 16 * 1024 * 1024)
+                {
+                    return succeeded;
+                }
+
+                reports.Add(await File.ReadAllTextAsync(path, cancellationToken));
+            }
+
+            if (reports.Count > 0 && reports.Count >= totalPattern().Count(result.Output))
+            {
+                session.SetTestCoverage(new CoverageEvidence(afterTests, reports));
+            }
+        }
+        catch (Exception) when (!cancellationToken.IsCancellationRequested)
+        {
+            session.SetTestCoverage(null);
+        }
+
+        return succeeded;
+    }
 
     /// <inheritdoc />
     protected override bool Record(string target, CommandResult result)

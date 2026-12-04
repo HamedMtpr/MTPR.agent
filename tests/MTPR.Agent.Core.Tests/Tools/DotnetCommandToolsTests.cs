@@ -91,6 +91,112 @@ public sealed class DotnetCommandToolsTests : WorkspaceTestBase
     }
 
     [Fact]
+    public async Task Tests_Should_BindReportsToTheExecutedChanges()
+    {
+        var changes = new ReviewChangeInput("staged", "working", []);
+        var collector = Substitute.For<IReviewChangeInputCollector>();
+        collector.CollectAsync(Root, Arg.Any<CancellationToken>()).Returns(changes);
+        var runner = Substitute.For<ICommandRunner>();
+        string? outputDirectory = null;
+        runner.RunAsync("dotnet", Arg.Any<IReadOnlyList<string>>(), Root, Arg.Any<CancellationToken>())
+            .Returns(call =>
+            {
+                var args = call.ArgAt<IReadOnlyList<string>>(1);
+                outputDirectory = args[args.ToList().IndexOf("--results-directory") + 1];
+                Directory.CreateDirectory(outputDirectory);
+                File.WriteAllText(Path.Combine(outputDirectory, "coverage.cobertura.xml"), "<coverage />");
+                return Task.FromResult(new CommandResult(0, "Passed! - Failed: 0, Passed: 1, Skipped: 0, Total: 1"));
+            });
+        var tool = new RunTestsTool(PathPolicy, runner, new StubApprovalService(true), Root, session,
+            new TestFailureParser(), new BuildDiagnosticParser(), collector);
+
+        try
+        {
+            var result = await tool.ExecuteAsync(CreateCall("run_tests", "{}"), TestContext.Current.CancellationToken);
+
+            result.Status.Should().Be(ToolStatus.Succeeded);
+            session.TestCoverage.Should().NotBeNull();
+            session.TestCoverage!.Changes.Should().Be(changes);
+            session.TestCoverage.Reports.Should().ContainSingle().Which.Should().Be("<coverage />");
+        }
+        finally
+        {
+            if (outputDirectory is not null && Directory.Exists(outputDirectory))
+            {
+                Directory.Delete(outputDirectory, true);
+            }
+        }
+    }
+
+    [Theory]
+    [InlineData("before-error")]
+    [InlineData("after-error")]
+    [InlineData("missing-results")]
+    [InlineData("partial-results")]
+    [InlineData("oversized")]
+    [InlineData("staged")]
+    [InlineData("working")]
+    [InlineData("committed")]
+    [InlineData("untracked")]
+    public async Task Tests_Should_RejectUnreliableCoverage(string scenario)
+    {
+        var changes = new ReviewChangeInput("", "", []);
+        var altered = scenario switch
+        {
+            "staged" => changes with { StagedDiff = "change" },
+            "working" => changes with { WorkingTreeDiff = "change" },
+            "committed" => changes with { CommittedDiff = "change" },
+            "untracked" => changes with { UntrackedFiles = [new UntrackedReviewFile("new", "YQ==")] },
+            _ => changes
+        };
+        var calls = 0;
+        var collector = Substitute.For<IReviewChangeInputCollector>();
+        collector.CollectAsync(Root, Arg.Any<CancellationToken>()).Returns(_ =>
+        {
+            calls++;
+            if ((scenario == "before-error" && calls == 1) || (scenario == "after-error" && calls == 2))
+            {
+                return Task.FromException<ReviewChangeInput>(new InvalidOperationException("unavailable"));
+            }
+
+            return Task.FromResult(calls == 1 ? changes : altered);
+        });
+        var runner = Substitute.For<ICommandRunner>();
+        string? outputDirectory = null;
+        runner.RunAsync("dotnet", Arg.Any<IReadOnlyList<string>>(), Root, Arg.Any<CancellationToken>()).Returns(call =>
+        {
+            var args = call.ArgAt<IReadOnlyList<string>>(1);
+            outputDirectory = args[args.ToList().IndexOf("--results-directory") + 1];
+            if (scenario != "missing-results")
+            {
+                Directory.CreateDirectory(outputDirectory);
+                using var stream = File.Create(Path.Combine(outputDirectory, "coverage.cobertura.xml"));
+                stream.SetLength(scenario == "oversized" ? 16 * 1024 * 1024 + 1 : 1);
+            }
+
+            var output = "Passed! - Failed: 0, Passed: 1, Skipped: 0, Total: 1";
+            return Task.FromResult(new CommandResult(0, scenario == "partial-results" ? $"{output}\n{output}" : output));
+        });
+        var tool = new RunTestsTool(PathPolicy, runner, new StubApprovalService(true), Root, session,
+            new TestFailureParser(), new BuildDiagnosticParser(), collector);
+
+        try
+        {
+            var result = await tool.ExecuteAsync(CreateCall("run_tests", "{}"), TestContext.Current.CancellationToken);
+
+            result.Status.Should().Be(ToolStatus.Succeeded);
+            session.TestCoverage.Should().BeNull();
+        }
+        finally
+        {
+            if (outputDirectory is not null && Directory.Exists(outputDirectory))
+            {
+                Directory.Delete(outputDirectory, true);
+            }
+        }
+    }
+
+    [Fact]
     public async Task Tests_Should_ListFailuresAndCompileErrors_When_Failed()
     {
         var failures = Substitute.For<ITestFailureParser>();

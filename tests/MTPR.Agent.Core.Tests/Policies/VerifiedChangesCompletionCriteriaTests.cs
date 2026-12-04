@@ -70,6 +70,7 @@ public sealed class VerifiedChangesCompletionCriteriaTests : UnitTest, IDisposab
         missing.Should().ContainSingle().Which.Should().Contain("does not contain");
         unavailable.Should().ContainSingle().Which.Should().Contain("could not be verified");
     }
+
     [Fact]
     public async Task GetUnmetAsync_Should_BlockIncompleteReview()
     {
@@ -81,6 +82,7 @@ public sealed class VerifiedChangesCompletionCriteriaTests : UnitTest, IDisposab
 
         actual.Should().ContainSingle().Which.Should().Contain("Independent reviewer unavailable");
     }
+
     [Fact]
     public async Task GetUnmetAsync_Should_ReportErrorsAlongsideIncompleteReview()
     {
@@ -96,6 +98,7 @@ public sealed class VerifiedChangesCompletionCriteriaTests : UnitTest, IDisposab
         actual.Should().Contain(message => message.Contains("Missing input"));
         actual.Should().Contain(message => message.Contains("1 error"));
     }
+
     [Fact]
     public async Task GetUnmetAsync_Should_ReturnBuildAndTests_When_NothingRan()
     {
@@ -105,6 +108,7 @@ public sealed class VerifiedChangesCompletionCriteriaTests : UnitTest, IDisposab
         actual[0].Should().Contain("build");
         actual[1].Should().Contain("tests");
     }
+
     [Fact]
     public async Task GetUnmetAsync_Should_ReturnEmpty_When_BuildAndTestsPassed()
     {
@@ -114,6 +118,7 @@ public sealed class VerifiedChangesCompletionCriteriaTests : UnitTest, IDisposab
         var actual = await criteria.GetUnmetAsync(session, TestContext.Current.CancellationToken);
         actual.Should().BeEmpty();
     }
+
     [Fact]
     public async Task GetUnmetAsync_Should_ReturnUnmet_When_NoTestWasExecuted()
     {
@@ -123,6 +128,7 @@ public sealed class VerifiedChangesCompletionCriteriaTests : UnitTest, IDisposab
         var actual = await criteria.GetUnmetAsync(session, TestContext.Current.CancellationToken);
         actual.Should().ContainSingle().Which.Should().Contain("at least one test");
     }
+
     [Fact]
     public async Task GetUnmetAsync_Should_ReturnUnmet_When_TargetsDiffer()
     {
@@ -132,6 +138,7 @@ public sealed class VerifiedChangesCompletionCriteriaTests : UnitTest, IDisposab
         var actual = await criteria.GetUnmetAsync(session, TestContext.Current.CancellationToken);
         actual.Should().ContainSingle().Which.Should().Contain("same target");
     }
+
     [Fact]
     public async Task GetUnmetAsync_Should_ReturnUnmet_When_BuildCoveredWholeWorkspaceAndTestsRanOnProject()
     {
@@ -141,6 +148,7 @@ public sealed class VerifiedChangesCompletionCriteriaTests : UnitTest, IDisposab
         var actual = await criteria.GetUnmetAsync(session, TestContext.Current.CancellationToken);
         actual.Should().ContainSingle().Which.Should().Contain("same target");
     }
+
     [Fact]
     public async Task GetUnmetAsync_Should_ReturnEmpty_When_TargetsMatch()
     {
@@ -150,6 +158,7 @@ public sealed class VerifiedChangesCompletionCriteriaTests : UnitTest, IDisposab
         var actual = await criteria.GetUnmetAsync(session, TestContext.Current.CancellationToken);
         actual.Should().BeEmpty();
     }
+
     [Fact]
     public async Task GetUnmetAsync_Should_NameWorkspace_When_TestsRanOnWholeWorkspace()
     {
@@ -159,6 +168,7 @@ public sealed class VerifiedChangesCompletionCriteriaTests : UnitTest, IDisposab
         var actual = await criteria.GetUnmetAsync(session, TestContext.Current.CancellationToken);
         actual.Should().ContainSingle().Which.Should().Contain("the whole workspace");
     }
+
     [Fact]
     public async Task GetUnmetAsync_Should_ReturnTests_When_TestsFailed()
     {
@@ -168,6 +178,7 @@ public sealed class VerifiedChangesCompletionCriteriaTests : UnitTest, IDisposab
         var actual = await criteria.GetUnmetAsync(session, TestContext.Current.CancellationToken);
         actual.Should().ContainSingle().Which.Should().Contain("tests");
     }
+
     [Fact]
     public async Task GetUnmetAsync_Should_ReturnBoth_When_ChangeInvalidatedResults()
     {
@@ -178,6 +189,7 @@ public sealed class VerifiedChangesCompletionCriteriaTests : UnitTest, IDisposab
         var actual = await criteria.GetUnmetAsync(session, TestContext.Current.CancellationToken);
         actual.Should().HaveCount(2);
     }
+
     [Fact]
     public async Task GetUnmetAsync_Should_ReturnEmpty_When_ChangesAreInsideTargetDirectory()
     {
@@ -189,6 +201,7 @@ public sealed class VerifiedChangesCompletionCriteriaTests : UnitTest, IDisposab
         var actual = await criteria.GetUnmetAsync(session, TestContext.Current.CancellationToken);
         actual.Should().BeEmpty();
     }
+
     [Fact]
     public async Task GetUnmetAsync_Should_ReturnEmpty_When_TargetIsInWorkspaceRoot()
     {
@@ -201,6 +214,7 @@ public sealed class VerifiedChangesCompletionCriteriaTests : UnitTest, IDisposab
         var actual = await criteria.GetUnmetAsync(session, TestContext.Current.CancellationToken);
         actual.Should().BeEmpty();
     }
+
     [Fact]
     public async Task GetUnmetAsync_Should_ReturnUnmet_When_ChangeLocationIsUnknownAndTargetIsSolution()
     {
@@ -212,6 +226,7 @@ public sealed class VerifiedChangesCompletionCriteriaTests : UnitTest, IDisposab
         var actual = await criteria.GetUnmetAsync(session, TestContext.Current.CancellationToken);
         actual.Should().ContainSingle().Which.Should().Contain("(unknown location)");
     }
+
     [Fact]
     public async Task GetUnmetAsync_Should_ReturnUnmet_When_ChangeIsOutsideTargetDirectory()
     {
@@ -223,6 +238,7 @@ public sealed class VerifiedChangesCompletionCriteriaTests : UnitTest, IDisposab
         var actual = await criteria.GetUnmetAsync(session, TestContext.Current.CancellationToken);
         actual.Should().ContainSingle().Which.Should().Contain("src/Other/Program.razor").And.NotContain("(unknown");
     }
+
     [Fact]
     public async Task GetUnmetAsync_Should_ReturnUnmet_When_ChangeLocationIsUnknownAndTargetIsProject()
     {
@@ -233,12 +249,14 @@ public sealed class VerifiedChangesCompletionCriteriaTests : UnitTest, IDisposab
         var actual = await criteria.GetUnmetAsync(session, TestContext.Current.CancellationToken);
         actual.Should().ContainSingle().Which.Should().Contain("(unknown location)");
     }
+
     [Fact]
     public async Task GetUnmetAsync_Should_Throw_When_SessionIsNull()
     {
         var act = () => criteria.GetUnmetAsync(null!, TestContext.Current.CancellationToken);
         await act.Should().ThrowAsync<ArgumentNullException>();
     }
+
     [Theory]
     [InlineData(true)]
     [InlineData(false)]
@@ -256,6 +274,7 @@ public sealed class VerifiedChangesCompletionCriteriaTests : UnitTest, IDisposab
             GetUnmetAsync(session, TestContext.Current.CancellationToken);
         actual.Should().HaveCount(includesFile ? 0 : 1);
     }
+
     [Theory]
     [InlineData("App.csproj")]
     [InlineData("App.slnx")]
@@ -268,6 +287,7 @@ public sealed class VerifiedChangesCompletionCriteriaTests : UnitTest, IDisposab
         var actual = await criteria.GetUnmetAsync(session, TestContext.Current.CancellationToken);
         actual.Should().ContainSingle().Which.Should().Contain("no evaluator is configured");
     }
+
     [Fact]
     public async Task GetUnmetAsync_Should_ReturnUnmet_When_CompileEvaluationFails()
     {
@@ -282,6 +302,7 @@ public sealed class VerifiedChangesCompletionCriteriaTests : UnitTest, IDisposab
             GetUnmetAsync(session, TestContext.Current.CancellationToken);
         actual.Should().ContainSingle().Which.Should().Contain("could not be evaluated");
     }
+
     [Fact]
     public async Task GetUnmetAsync_Should_ReturnUnmet_When_EvaluatingSolutionSource()
     {
@@ -295,6 +316,7 @@ public sealed class VerifiedChangesCompletionCriteriaTests : UnitTest, IDisposab
             GetUnmetAsync(session, TestContext.Current.CancellationToken);
         actual.Should().ContainSingle().Which.Should().Contain("explicit project");
     }
+
     [Fact]
     public async Task GetUnmetAsync_Should_InvalidateVerification_When_EvaluationChangesWorkspace()
     {
@@ -314,6 +336,7 @@ public sealed class VerifiedChangesCompletionCriteriaTests : UnitTest, IDisposab
         actual.Should().ContainSingle().Which.Should().Contain("changed the workspace");
         session.Build.Should().Be(VerificationState.NotRun);
     }
+
     [Fact]
     public async Task GetUnmetAsync_Should_InvalidateVerification_When_WorkspaceCannotBeInspectedBeforeEvaluation()
     {
@@ -328,6 +351,7 @@ public sealed class VerifiedChangesCompletionCriteriaTests : UnitTest, IDisposab
         session.ChangedPaths.Should().Contain(string.Empty);
         session.Build.Should().Be(VerificationState.NotRun);
     }
+
     [Fact]
     public async Task GetUnmetAsync_Should_InvalidateVerification_When_WorkspaceCannotBeInspectedAfterEvaluation()
     {
@@ -348,6 +372,7 @@ public sealed class VerifiedChangesCompletionCriteriaTests : UnitTest, IDisposab
         session.ChangedPaths.Should().Contain(string.Empty);
         session.Build.Should().Be(VerificationState.NotRun);
     }
+
     [Fact]
     public async Task GetUnmetAsync_Should_ReturnUnmet_When_ChangeIsOutsideSolutionProjects()
     {
@@ -359,6 +384,7 @@ public sealed class VerifiedChangesCompletionCriteriaTests : UnitTest, IDisposab
         var actual = await criteria.GetUnmetAsync(session, TestContext.Current.CancellationToken);
         actual.Should().ContainSingle().Which.Should().Contain("src/Other/Program.razor");
     }
+
     [Fact]
     public async Task GetUnmetAsync_Should_ReturnUnmet_When_DefaultTargetIsAmbiguous()
     {
@@ -369,6 +395,7 @@ public sealed class VerifiedChangesCompletionCriteriaTests : UnitTest, IDisposab
         var actual = await criteria.GetUnmetAsync(session, TestContext.Current.CancellationToken);
         actual.Should().ContainSingle().Which.Should().Contain("ambiguous");
     }
+
     [Fact]
     public async Task GetUnmetAsync_Should_ReturnUnmet_When_WorkspaceRootHasTwoProjects()
     {
@@ -381,6 +408,7 @@ public sealed class VerifiedChangesCompletionCriteriaTests : UnitTest, IDisposab
             GetUnmetAsync(session, TestContext.Current.CancellationToken);
         actual.Should().ContainSingle().Which.Should().Contain("ambiguous");
     }
+
     [Fact]
     public async Task GetUnmetAsync_Should_ReturnEmpty_When_WorkspaceRootHasSingleProject()
     {
@@ -393,6 +421,7 @@ public sealed class VerifiedChangesCompletionCriteriaTests : UnitTest, IDisposab
             GetUnmetAsync(session, TestContext.Current.CancellationToken);
         actual.Should().BeEmpty();
     }
+
     [Fact]
     public async Task GetUnmetAsync_Should_ReturnUnmet_When_ChangeBelongsToNestedProject()
     {
@@ -402,6 +431,7 @@ public sealed class VerifiedChangesCompletionCriteriaTests : UnitTest, IDisposab
         var actual = await verifyAsync("src/App/App.csproj");
         actual.Should().ContainSingle().Which.Should().Contain("src/App/Tests/CalculatorTests.razor");
     }
+
     [Fact]
     public async Task GetUnmetAsync_Should_ReturnEmpty_When_NearestProjectIsTheTarget()
     {
@@ -420,6 +450,7 @@ public sealed class VerifiedChangesCompletionCriteriaTests : UnitTest, IDisposab
         var actual = await verifyAsync("src/App/App.csproj");
         actual.Should().BeEmpty();
     }
+
     [Fact]
     public async Task GetUnmetAsync_Should_ReturnEmpty_When_OtherProjectInSameFolderBuildsTheFile()
     {
@@ -428,7 +459,6 @@ public sealed class VerifiedChangesCompletionCriteriaTests : UnitTest, IDisposab
         var actual = await verifyAsync("src/B.csproj");
         actual.Should().BeEmpty();
     }
-
 
     [Fact]
     public async Task GetUnmetAsync_Should_ReturnUnmet_When_NonCompiledFileBelongsToOtherProject()
@@ -439,6 +469,7 @@ public sealed class VerifiedChangesCompletionCriteriaTests : UnitTest, IDisposab
         var actual = await verifyAsync("src/App/App.csproj");
         actual.Should().ContainSingle();
     }
+
     [Fact]
     public async Task GetUnmetAsync_Should_ReturnUnmet_When_ReviewNotPerformed()
     {
@@ -447,28 +478,31 @@ public sealed class VerifiedChangesCompletionCriteriaTests : UnitTest, IDisposab
         var actual = await criteria.GetUnmetAsync(session, TestContext.Current.CancellationToken);
         actual.Should().ContainSingle().Which.Should().Contain("reviewed");
     }
+
     [Fact]
     public async Task GetUnmetAsync_Should_ReturnEmpty_When_ReviewPassedWithNoErrors()
     {
         var report = new ReviewReport([], "No issues found.");
-        session.SetReview(report);
         session.RecordBuild(true);
         session.RecordTests(true, 1);
+        session.SetReview(report);
         var actual = await criteria.GetUnmetAsync(session, TestContext.Current.CancellationToken);
         actual.Should().BeEmpty();
     }
+
     [Fact]
     public async Task GetUnmetAsync_Should_ReturnEmpty_When_ReviewHasOnlyWarnings()
     {
         var report = new ReviewReport(
             [new ReviewIssue(ReviewSeverity.Warning, ReviewCategory.CodeQuality, "Warning")],
             "Found 1 warning(s).");
-        session.SetReview(report);
         session.RecordBuild(true);
         session.RecordTests(true, 1);
+        session.SetReview(report);
         var actual = await criteria.GetUnmetAsync(session, TestContext.Current.CancellationToken);
         actual.Should().BeEmpty();
     }
+
     [Fact]
     public async Task GetUnmetAsync_Should_ReturnUnmet_When_ReviewHasErrors()
     {
@@ -478,9 +512,9 @@ public sealed class VerifiedChangesCompletionCriteriaTests : UnitTest, IDisposab
                 new ReviewIssue(ReviewSeverity.Error, ReviewCategory.CodeQuality, "Error 2")
             ],
             "Found 2 error(s).");
-        session.SetReview(report);
         session.RecordBuild(true);
         session.RecordTests(true, 1);
+        session.SetReview(report);
         var actual = await criteria.GetUnmetAsync(session, TestContext.Current.CancellationToken);
         actual.Should().ContainSingle().Which.Should().Contain("2 error(s)");
     }
@@ -491,6 +525,7 @@ public sealed class VerifiedChangesCompletionCriteriaTests : UnitTest, IDisposab
             Directory.Delete(root, recursive: true);
         }
     }
+
     private void createRootFiles(params string[] names)
     {
         Directory.CreateDirectory(root);
@@ -501,18 +536,21 @@ public sealed class VerifiedChangesCompletionCriteriaTests : UnitTest, IDisposab
             File.WriteAllText(path, string.Empty);
         }
     }
+
     private async Task<IReadOnlyList<string>> verifyAsync(string target)
     {
-        session.SetReview(new ReviewReport([], "Reviewed."));
         session.RecordBuild(true, target);
         session.RecordTests(true, 1, target);
+        session.SetReview(new ReviewReport([], "Reviewed."));
         return await new VerifiedChangesCompletionCriteria(root, solutionParser, projectParser).
             GetUnmetAsync(session, TestContext.Current.CancellationToken);
     }
+
     private void stubCompileRemoves(string project, params string[] patterns) =>
         projectParser.
             ParseAsync(root, project, Arg.Any<CancellationToken>()).
             Returns(new ProjectInfo(project, "P", [], "Library", false, [], [], patterns));
+
     private void stubSolution(string path, params string[] projects) =>
         solutionParser.
             ParseAsync("/repo", path, Arg.Any<CancellationToken>()).

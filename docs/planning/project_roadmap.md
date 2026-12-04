@@ -239,17 +239,17 @@ Add an independent review phase before completing a task.
 
 The agent does not simply generate code; it evaluates its own work before declaring completion.
 
-The review gate produces a report and requires a complete review without errors before completion; a new change invalidates the previous report. The current checks collect Git change content, analyze changed C# source using Roslyn, and read Cobertura reports. They do not yet establish review independence, reliably associate coverage with the current test run and changed code, or independently detect regressions and architectural defects.
+The review gate produces a report and requires a complete review without errors before completion; a new change or test run invalidates the previous report. The current implementation collects Git change content, captures coverage from an isolated test-run directory, and sends task requirements, changes and current coverage evidence to a separate model invocation. Context independence does not imply a different model provider or weights.
 
 ### Outstanding Items
 
-1. **Independent substantive review**: implement a separate reviewer with a fresh context. Its input must contain the task requirements, complete change content and relevant verification evidence, without the author's reasoning or first-pass findings. A separate invocation of the same model may provide context independence, not independence of model provider or weights. The existing second-pass heuristics do not satisfy this definition.
+1. **Independent substantive review**: a separate model invocation receives the task requirements, change content and verification evidence in a fresh context, without the author's reasoning or first-pass findings. The invocation may use the same model and does not provide independence of provider or weights. Binary changes cannot currently be substantively reviewed and leave the review incomplete. The existing second-pass heuristics do not satisfy this definition.
 
 2. **Change inputs and evidence**: capture the initial Git commit before the first modifying tool, then collect changes committed since that baseline, staged and unstaged patches, and untracked, non-ignored file bytes separately. A second capture detects concurrent changes, and completion checks the captured input again. Missing baselines, unknown or ignored task paths, untracked files larger than 4 MiB and paths through symbolic links prevent complete review. Findings retain actual static-analysis or coverage-report provenance; a category, matching file or repeated heuristic is not independent confirmation. Coverage reports still need to be associated with the current test execution in the next phase.
 
-3. **Incomplete review policy**: completion must be blocked when a required input, analysis or the separate review is missing, fails, is truncated or becomes stale. Report the reason and permit retry. The current reviewer reports incomplete until the separate reviewer and its required inputs are available.
+3. **Incomplete review policy**: completion is blocked when a required input, analysis or the separate review is missing, fails, is truncated or becomes stale. Report the reason and permit retry.
 
-4. **Coverage and end-to-end validation**: associate coverage reports with the current test execution and changed code, then validate the complete review flow with realistic regressions and failure cases. CI's aggregate coverage gate does not establish these properties.
+4. **Coverage and end-to-end validation**: coverage is captured from a unique test-run directory and matched to current changes and changed source files. Projects must support the XPlat Code Coverage collector. End-to-end validation with real model providers and realistic regressions remains outstanding; CI's aggregate coverage gate does not establish these properties.
 
 ### Exit Criteria for M7
 

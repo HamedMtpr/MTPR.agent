@@ -13,7 +13,8 @@ public sealed class CodeReviewer(
     ICodeQualityAnalyzer codeQualityAnalyzer,
     ICoverageAnalyzer coverageAnalyzer,
     IIndependentReviewValidator? independentValidator = null,
-    IReviewChangeInputCollector? changeInputCollector = null) : ICodeReviewer
+    IReviewChangeInputCollector? changeInputCollector = null,
+    ISubstantiveReviewer? substantiveReviewer = null) : ICodeReviewer
 {
     /// <inheritdoc />
     public async Task<ReviewReport> ReviewAsync(
@@ -25,10 +26,7 @@ public sealed class CodeReviewer(
         ArgumentException.ThrowIfNullOrWhiteSpace(workspaceRoot);
 
         var issues = new List<ReviewIssue>();
-        var incompleteReasons = new List<string>
-        {
-            "A separate substantive reviewer has not reviewed independent change inputs."
-        };
+        var incompleteReasons = new List<string>();
         ReviewChangeInput? changeInput = null;
         if (changeInputCollector is null)
         {
@@ -54,6 +52,38 @@ public sealed class CodeReviewer(
         analyzeAPIContracts(issues, session);
         analyzeChangeComplexity(issues, session);
         analyzeTestEffectiveness(issues, session);
+
+        string? coverageEvidence = null;
+        if (changeInput is not null)
+        {
+            try
+            {
+                coverageEvidence = CurrentCoverageEvidence.Format(session, changeInput, workspaceRoot);
+            }
+            catch (Exception exception) when (!cancellationToken.IsCancellationRequested)
+            {
+                incompleteReasons.Add($"Current-run coverage is unavailable: {exception.Message}");
+            }
+        }
+
+        if (substantiveReviewer is null || changeInput is null || coverageEvidence is null || string.IsNullOrWhiteSpace(session.TaskRequirements))
+        {
+            incompleteReasons.Add("A separate substantive reviewer has not reviewed independent change inputs.");
+        }
+        else
+        {
+            try
+            {
+                var verification = $"Build: {session.Build}; build target: {session.BuildTarget}; tests: {session.Tests}; test target: {session.TestTarget}; executed tests: {session.TestCount}. Current-run coverage: {coverageEvidence}";
+                var independentIssues = await substantiveReviewer.ReviewAsync(session.TaskRequirements, changeInput, verification, cancellationToken);
+                issues.AddRange(independentIssues);
+            }
+            catch (Exception exception) when (!cancellationToken.IsCancellationRequested)
+            {
+                incompleteReasons.Add($"The independent review failed: {exception.Message}");
+            }
+        }
+
 
         // Perform independent validation if validator is available
         if (independentValidator != null)
@@ -283,7 +313,10 @@ public sealed class CodeReviewer(
         }
 
         // Analyze coverage reports if available
-        await analyzeCoverageReportsAsync(issues, incompleteReasons, workspaceRoot, cancellationToken);
+        if (session.TestCoverage is null)
+        {
+            await analyzeCoverageReportsAsync(issues, incompleteReasons, workspaceRoot, cancellationToken);
+        }
     }
 
     private async Task analyzeCoverageReportsAsync(

@@ -33,6 +33,9 @@ public abstract class DotnetCommandTool(
     /// <inheritdoc />
     public ToolDefinition Definition { get; } = definition;
 
+    /// <summary>Gets the workspace used for command execution.</summary>
+    protected string WorkspaceRoot => workspaceRoot;
+
     /// <inheritdoc />
     public async Task<ToolResult> ExecuteAsync(ToolCall call, CancellationToken cancellationToken)
     {
@@ -63,14 +66,22 @@ public abstract class DotnetCommandTool(
             return new(call.Id, ToolStatus.Denied, $"The user denied running 'dotnet {verb}'.");
         }
 
+        await PrepareAsync(arguments, cancellationToken);
         var result = await commandRunner.RunAsync("dotnet", arguments, workspaceRoot, cancellationToken);
-        var succeeded = Record(target, result);
+        var succeeded = await RecordAsync(target, result, cancellationToken);
 
         return new(
             call.Id,
             succeeded ? ToolStatus.Succeeded : ToolStatus.Failed,
             $"Exit code: {result.ExitCode}{Environment.NewLine}{Diagnose(result.Output)}");
     }
+
+    /// <summary>Prepares command arguments after approval.</summary>
+    protected virtual Task PrepareAsync(List<string> arguments, CancellationToken cancellationToken) => Task.CompletedTask;
+
+    /// <summary>Records the result, including any asynchronous verification evidence.</summary>
+    protected virtual Task<bool> RecordAsync(string target, CommandResult result, CancellationToken cancellationToken) =>
+        Task.FromResult(Record(target, result));
 
     /// <summary>
     /// Stores the outcome so completion criteria can use it.

@@ -37,6 +37,12 @@ public sealed class CodingSession
     /// </summary>
     public int TestCount { get; private set; }
 
+    /// <summary>Gets coverage captured from the latest test execution.</summary>
+    public CoverageEvidence? TestCoverage { get; private set; }
+
+    /// <summary>Records the coverage evidence of the latest test execution.</summary>
+    public void SetTestCoverage(CoverageEvidence? evidence) => TestCoverage = evidence;
+
     /// <summary>
     /// Gets the paths changed during the whole task; an empty entry means a change whose location is unknown.
     /// </summary>
@@ -46,6 +52,17 @@ public sealed class CodingSession
     /// Gets the latest code review report; null when no review has been performed.
     /// </summary>
     public ReviewReport? Review { get; private set; }
+
+    /// <summary>Gets the original task requirements for independent review.</summary>
+    public string TaskRequirements { get; private set; } = string.Empty;
+
+    /// <summary>Stores the task requirements without the author's conversation.</summary>
+    public void SetTaskRequirements(string requirements)
+    {
+        ArgumentNullException.ThrowIfNull(requirements);
+        TaskRequirements = requirements;
+        Review = null;
+    }
 
     /// <summary>
     /// Gets the Git commit captured before the first modifying tool, or an empty string when unavailable.
@@ -94,6 +111,7 @@ public sealed class CodingSession
         BuildTarget = string.Empty;
         TestTarget = string.Empty;
         TestCount = 0;
+        TestCoverage = null;
     }
 
     /// <summary>
@@ -115,6 +133,8 @@ public sealed class CodingSession
     /// <param name="target">The tested target; empty for the whole workspace.</param>
     public void RecordTests(bool succeeded, int testCount, string target = "")
     {
+        Review = null;
+        TestCoverage = null;
         Tests = toState(succeeded);
         TestCount = testCount;
         TestTarget = target;

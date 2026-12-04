@@ -51,7 +51,9 @@ public static class AgentRunnerFactory
             commandPolicy,
             approvalService,
             session,
-            criteria);
+            criteria,
+            substantiveReviewer:
+                new SubstantiveReviewer(languageModel, options));
 
         return new AgentRunner(
             languageModel,
