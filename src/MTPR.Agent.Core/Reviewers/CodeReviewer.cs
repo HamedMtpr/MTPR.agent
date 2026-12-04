@@ -28,6 +28,10 @@ public sealed class CodeReviewer(
         await analyzeCodeQuality(issues, session, workspaceRoot, cancellationToken);
         await analyzeTestCoverage(issues, session, workspaceRoot, cancellationToken);
         analyzeArchitecture(issues, session);
+        analyzeRegressionRisk(issues, session);
+        analyzeAPIContracts(issues, session);
+        analyzeChangeComplexity(issues, session);
+        analyzeTestEffectiveness(issues, session);
 
         var summary = generateSummary(issues);
 
@@ -369,6 +373,199 @@ public sealed class CodeReviewer(
         }
     }
 
+    private static void analyzeRegressionRisk(List<ReviewIssue> issues, CodingSession session)
+    {
+        var changedFiles = session
+            .ChangedPaths
+            .Where(p => p.Length > 0 && isSourceFile(p) && !isTestFile(p))
+            .ToList();
+
+        if (changedFiles.Count == 0)
+        {
+            return;
+        }
+
+        // Check for modifications to abstractions (high regression risk)
+        var changedAbstractions = changedFiles
+            .Where(p => p.Contains("/Abstractions/", StringComparison.OrdinalIgnoreCase))
+            .ToList();
+
+        if (changedAbstractions.Count > 0)
+        {
+            issues.Add(
+                new ReviewIssue(
+                    ReviewSeverity.Warning,
+                    ReviewCategory.PotentialRegression,
+                    $"{changedAbstractions.Count} interface(s) or abstraction(s) were modified. Verify all implementations are updated consistently."));
+        }
+
+        // Check for modifications to factories
+        var changedFactories = changedFiles
+            .Where(p => p.Contains("/Factories/", StringComparison.OrdinalIgnoreCase) || Path.GetFileNameWithoutExtension(p).Contains("Factory", StringComparison.OrdinalIgnoreCase))
+            .ToList();
+
+        if (changedFactories.Count > 0)
+        {
+            issues.Add(
+                new ReviewIssue(
+                    ReviewSeverity.Warning,
+                    ReviewCategory.PotentialRegression,
+                    $"{changedFactories.Count} factory class(es) were modified. Verify all instantiation sites still work correctly."));
+        }
+
+        // Check for modifications to policies
+        var changedPolicies = changedFiles
+            .Where(p => p.Contains("/Policies/", StringComparison.OrdinalIgnoreCase))
+            .ToList();
+
+        if (changedPolicies.Count > 0)
+        {
+            issues.Add(
+                new ReviewIssue(
+                    ReviewSeverity.Info,
+                    ReviewCategory.PotentialRegression,
+                    $"{changedPolicies.Count} policy class(es) were modified. Verify dependent code respects the new policy rules."));
+        }
+    }
+
+    private static void analyzeAPIContracts(List<ReviewIssue> issues, CodingSession session)
+    {
+        var changedFiles = session
+            .ChangedPaths
+            .Where(p => p.Length > 0 && isSourceFile(p) && !isTestFile(p))
+            .ToList();
+
+        if (changedFiles.Count == 0)
+        {
+            return;
+        }
+
+        // Check for files with public in their purpose (likely containing public contracts)
+        var publicContractFiles = changedFiles
+            .Where(p => p.Contains("/Abstractions/", StringComparison.OrdinalIgnoreCase))
+            .ToList();
+
+        if (publicContractFiles.Count > 0)
+        {
+            issues.Add(
+                new ReviewIssue(
+                    ReviewSeverity.Warning,
+                    ReviewCategory.PotentialRegression,
+                    $"{publicContractFiles.Count} public contract file(s) changed. Breaking changes could affect external consumers."));
+        }
+
+        // Check if core model files were changed (potential API impact)
+        var modelFiles = changedFiles
+            .Where(p => p.Contains("/Models/", StringComparison.OrdinalIgnoreCase))
+            .ToList();
+
+        if (modelFiles.Count > 0)
+        {
+            issues.Add(
+                new ReviewIssue(
+                    ReviewSeverity.Info,
+                    ReviewCategory.PotentialRegression,
+                    $"{modelFiles.Count} model class(es) changed. Verify serialization, equality, and hash code implementations are correct."));
+        }
+    }
+
+    private static void analyzeChangeComplexity(List<ReviewIssue> issues, CodingSession session)
+    {
+        var productionFiles = session
+            .ChangedPaths
+            .Where(p => p.Length > 0 && isSourceFile(p) && !isTestFile(p))
+            .ToList();
+
+        var testFiles = session
+            .ChangedPaths
+            .Where(p => p.Length > 0 && isTestFile(p))
+            .ToList();
+
+        // Check for unbalanced change distribution (too much production, too little test)
+        if (productionFiles.Count > 5 && testFiles.Count == 0)
+        {
+            issues.Add(
+                new ReviewIssue(
+                    ReviewSeverity.Warning,
+                    ReviewCategory.PotentialRegression,
+                    $"{productionFiles.Count} production file(s) changed but no test files were added. Consider adding focused tests for the new code."));
+        }
+
+        // Check for high change density across different layers
+        if (productionFiles.Count > 15)
+        {
+            var uniqueLayers = productionFiles
+                .Select(p => extractLayer(p))
+                .Where(l => l != null)
+                .Distinct()
+                .Count();
+
+            if (uniqueLayers > 2)
+            {
+                issues.Add(
+                    new ReviewIssue(
+                        ReviewSeverity.Warning,
+                        ReviewCategory.CodeQuality,
+                        $"High complexity: {productionFiles.Count} production files changed across {uniqueLayers} different layers. This change may be too broad in scope."));
+            }
+        }
+    }
+
+    private static void analyzeTestEffectiveness(List<ReviewIssue> issues, CodingSession session)
+    {
+        var productionFiles = session
+            .ChangedPaths
+            .Where(p => p.Length > 0 && isSourceFile(p) && !isTestFile(p))
+            .ToList();
+
+        var testFiles = session
+            .ChangedPaths
+            .Where(p => p.Length > 0 && isTestFile(p))
+            .ToList();
+
+        if (productionFiles.Count == 0)
+        {
+            return;
+        }
+
+        // For each changed production file, check if there's a corresponding test file
+        var productionFilesWithoutTests = productionFiles
+            .Where(p => !hasCorrespondingTestFile(p, testFiles))
+            .ToList();
+
+        if (productionFilesWithoutTests.Count > 0 && productionFilesWithoutTests.Count <= 3)
+        {
+            var fileList = string.Join(", ", productionFilesWithoutTests.Select(p => Path.GetFileName(p)));
+            issues.Add(
+                new ReviewIssue(
+                    ReviewSeverity.Info,
+                    ReviewCategory.TestCoverage,
+                    $"No test changes found for: {fileList}. Verify that existing tests cover these changes."));
+        }
+        else if (productionFilesWithoutTests.Count > 3)
+        {
+            issues.Add(
+                new ReviewIssue(
+                    ReviewSeverity.Warning,
+                    ReviewCategory.TestCoverage,
+                    $"{productionFilesWithoutTests.Count} production file(s) changed without corresponding test file updates. Consider adding or updating tests."));
+        }
+
+        // Check for test-only changes in areas where production code exists
+        var testOnlyChanges = testFiles
+            .Where(t => !hasCorrespondingProductionFile(t, productionFiles))
+            .ToList();
+
+        if (testOnlyChanges.Count > 0)
+        {
+            issues.Add(
+                new ReviewIssue(
+                    ReviewSeverity.Info,
+                    ReviewCategory.TestCoverage,
+                    $"{testOnlyChanges.Count} test file(s) changed without corresponding production changes. Ensure tests align with production code."));
+        }
+    }
+
     private static string generateSummary(List<ReviewIssue> issues)
     {
         if (issues.Count == 0)
@@ -431,5 +628,20 @@ public sealed class CodeReviewer(
             || s.EndsWith("Runners", StringComparison.OrdinalIgnoreCase)
             || s.EndsWith("Policies", StringComparison.OrdinalIgnoreCase)
             || s.EndsWith("Factories", StringComparison.OrdinalIgnoreCase));
+    }
+
+    private static bool hasCorrespondingTestFile(string productionFile, IReadOnlyList<string> testFiles)
+    {
+        var productionFileName = Path.GetFileNameWithoutExtension(productionFile);
+        return testFiles.Any(t => t.Contains(productionFileName, StringComparison.OrdinalIgnoreCase));
+    }
+
+    private static bool hasCorrespondingProductionFile(string testFile, IReadOnlyList<string> productionFiles)
+    {
+        var testFileName = Path.GetFileNameWithoutExtension(testFile)
+            .Replace("Tests", string.Empty, StringComparison.OrdinalIgnoreCase)
+            .Replace("Test", string.Empty, StringComparison.OrdinalIgnoreCase);
+
+        return productionFiles.Any(p => p.Contains(testFileName, StringComparison.OrdinalIgnoreCase));
     }
 }
