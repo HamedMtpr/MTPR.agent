@@ -658,4 +658,51 @@ public sealed partial class CodeReviewerTests : UnitTest
             Directory.Delete(tempDir, true);
         }
     }
+
+    [Fact]
+    public async Task ReviewAsync_WhenWildcardPatternMatchesNoFiles_SkipsProcessing()
+    {
+        var tempDir = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString());
+        var testResultsDir = Path.Combine(tempDir, "TestResults");
+        Directory.CreateDirectory(testResultsDir);
+
+        // Create TestResults directory but with NO files matching the wildcard pattern
+        // This exercises Directory.GetFiles() returning empty array for a specific subdirectory
+        // while the directory itself exists
+
+        try
+        {
+            var session = new CodingSession();
+            session.RecordChange("src/Project/Class.cs");
+            session.RecordChange("tests/Project.Tests/ClassTests.cs");
+            session.RecordBuild(true);
+            session.RecordTests(true, 10);
+
+            var coverage = new CoverageInfo(
+                0.95,
+                0.95,
+                95,
+                100,
+                95,
+                100,
+                new List<PackageCoverage>());
+
+            var sut = new CodeReviewer(
+                new StubGitAnalyzer(),
+                new StubGitDiffAnalyzer(),
+                new StubCodeQualityAnalyzer(),
+                new StubCoverageAnalyzer(coverage));
+
+            var report = await sut.ReviewAsync(session, tempDir, CancellationToken.None);
+
+            // No matching files for the wildcard patterns, foreach loop is skipped
+            report.Issues
+                .Where(i => i.Category == ReviewCategory.TestCoverage)
+                .Should().BeEmpty();
+        }
+        finally
+        {
+            Directory.Delete(tempDir, true);
+        }
+    }
 }
