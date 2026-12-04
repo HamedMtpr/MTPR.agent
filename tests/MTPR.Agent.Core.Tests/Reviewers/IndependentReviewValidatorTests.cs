@@ -51,13 +51,13 @@ public sealed class IndependentReviewValidatorTests : UnitTest
             codeQualityAnalyzer,
             confidenceScorer);
 
-        var session = createSessionWithChanges();
+        var session = createSessionWithProductionChangesOnly();
         var issues = new List<ReviewIssue>
         {
             new ReviewIssue(
                 ReviewSeverity.Warning,
                 ReviewCategory.TestCoverage,
-                "Production files modified without corresponding test changes.",
+                "Production code was changed but no test files were modified.",
                 string.Empty,
                 ConfidenceLevel.Low)
         };
@@ -224,6 +224,13 @@ public sealed class IndependentReviewValidatorTests : UnitTest
         var session = createSession();
         session.RecordChange("src/ProductionFile.cs");
         session.RecordChange("tests/ProductionFileTests.cs");
+        return session;
+    }
+
+    private static CodingSession createSessionWithProductionChangesOnly()
+    {
+        var session = createSession();
+        session.RecordChange("src/ProductionFile.cs");
         return session;
     }
 
