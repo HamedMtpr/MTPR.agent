@@ -490,6 +490,7 @@ public sealed partial class CodeReviewerTests : UnitTest
         {
             var session = new CodingSession();
             session.RecordChange("src/Project/Class.cs");
+            session.RecordChange("tests/Project.Tests/ClassTests.cs");
             session.RecordBuild(true);
             session.RecordTests(true, 10);
 
