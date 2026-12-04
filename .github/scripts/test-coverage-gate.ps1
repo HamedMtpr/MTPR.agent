@@ -30,6 +30,7 @@ try {
         throw 'Coverage gate accepted a missing report.'
     }
     Write-Output 'Coverage gate checks passed.'
+    $global:LASTEXITCODE = 0
 }
 finally {
     if (Test-Path -LiteralPath $report) {
