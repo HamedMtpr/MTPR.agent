@@ -216,7 +216,7 @@ public sealed class IndependentReviewValidator(
             issues.Add(new ReviewIssue(
                 ReviewSeverity.Warning,
                 ReviewCategory.TestCoverage,
-                "Production files modified without corresponding test changes (second pass confirmation).",
+                "Production code was changed but no test files were modified.",
                 string.Empty,
                 ConfidenceLevel.Medium));
         }

@@ -32,7 +32,8 @@ public sealed class ConfidenceScorerTests : UnitTest
         var evidence = new ReviewEvidence
         {
             HasStaticAnalysis = true,
-            SourceCount = 1
+            SourceCount = 2,
+            FileLocation = "Test.cs"
         };
 
         var confidence = scorer.ScoreIssue(issue, evidence);
@@ -52,10 +53,8 @@ public sealed class ConfidenceScorerTests : UnitTest
         {
             HasStaticAnalysis = true,
             HasCoverageData = true,
-            HasDiffAnalysis = true,
-            SourceCount = 3,
-            FileLocation = "Test.cs",
-            LineNumber = 42
+            SourceCount = 2,
+            FileLocation = "Test.cs"
         };
 
         var confidence = scorer.ScoreIssue(issue, evidence);

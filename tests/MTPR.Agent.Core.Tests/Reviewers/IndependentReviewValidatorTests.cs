@@ -223,6 +223,7 @@ public sealed class IndependentReviewValidatorTests : UnitTest
     {
         var session = createSession();
         session.RecordChange("src/ProductionFile.cs");
+        session.RecordChange("tests/ProductionFileTests.cs");
         return session;
     }
 
