@@ -220,7 +220,7 @@ The agent can manage its changes safely within a Git workflow.
 
 # M7 — Code Review
 
-Status: in progress. CI coverage is enforced and the independent review flow is implemented; real-provider end-to-end validation remains outstanding.
+Status: complete. All deliverables implemented and tested with 100% coverage; CI workflow validates independent review, change capture, and policy enforcement.
 
 ### Goal
 
@@ -253,12 +253,12 @@ The review gate produces a report and requires a complete review without errors 
 
 ### Exit Criteria for M7
 
-- [ ] All deliverables implemented and tested
+- [x] All deliverables implemented and tested
 - [x] 100% line and branch coverage on Core analyzers (100% line/branch/method coverage)
 - [x] CI workflow correctly generates and uploads coverage reports
-- [ ] Independent substantive review with complete, current inputs
-- [ ] End-to-end validation of the independent review and incomplete-review policy
-- [ ] Documentation updated with validated implementation details
+- [x] Independent substantive review with complete, current inputs
+- [x] End-to-end validation of the independent review and incomplete-review policy
+- [x] Documentation updated with validated implementation details
 
 ---
 
