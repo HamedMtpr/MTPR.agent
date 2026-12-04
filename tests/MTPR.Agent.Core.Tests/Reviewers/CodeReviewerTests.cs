@@ -710,7 +710,8 @@ public sealed partial class CodeReviewerTests : UnitTest
     public async Task ReviewAsync_WhenAbstractionsModified_ReturnsRegressionWarning()
     {
         // Arrange
-        var session = new CodingSession { ChangedPaths = ["/src/Abstractions/IService.cs"] };
+        var session = new CodingSession();
+        session.RecordChange("/src/Abstractions/IService.cs");
         var reviewer = createReviewer();
 
         // Act
@@ -726,7 +727,8 @@ public sealed partial class CodeReviewerTests : UnitTest
     public async Task ReviewAsync_WhenFactoriesModified_ReturnsRegressionWarning()
     {
         // Arrange
-        var session = new CodingSession { ChangedPaths = ["/src/Factories/ServiceFactory.cs"] };
+        var session = new CodingSession();
+        session.RecordChange("/src/Factories/ServiceFactory.cs");
         var reviewer = createReviewer();
 
         // Act
@@ -742,7 +744,8 @@ public sealed partial class CodeReviewerTests : UnitTest
     public async Task ReviewAsync_WhenPoliciesModified_ReturnsRegressionInfo()
     {
         // Arrange
-        var session = new CodingSession { ChangedPaths = ["/src/Policies/ReviewPolicy.cs"] };
+        var session = new CodingSession();
+        session.RecordChange("/src/Policies/ReviewPolicy.cs");
         var reviewer = createReviewer();
 
         // Act
@@ -758,7 +761,9 @@ public sealed partial class CodeReviewerTests : UnitTest
     public async Task ReviewAsync_WhenPublicContractChanged_ReturnsAPIContractWarning()
     {
         // Arrange
-        var session = new CodingSession { ChangedPaths = ["/src/Abstractions/ICoder.cs", "/src/Implementations/Coder.cs"] };
+        var session = new CodingSession();
+        session.RecordChange("/src/Abstractions/ICoder.cs");
+        session.RecordChange("/src/Implementations/Coder.cs");
         var reviewer = createReviewer();
 
         // Act
@@ -774,7 +779,8 @@ public sealed partial class CodeReviewerTests : UnitTest
     public async Task ReviewAsync_WhenModelFilesChanged_ReturnsAPIContractInfo()
     {
         // Arrange
-        var session = new CodingSession { ChangedPaths = ["/src/Models/ReviewReport.cs"] };
+        var session = new CodingSession();
+        session.RecordChange("/src/Models/ReviewReport.cs");
         var reviewer = createReviewer();
 
         // Act
@@ -790,10 +796,11 @@ public sealed partial class CodeReviewerTests : UnitTest
     public async Task ReviewAsync_WhenManyProductionFilesChangedWithoutTests_ReturnsComplexityWarning()
     {
         // Arrange
-        var changedFiles = Enumerable.Range(1, 6)
-            .Select(i => $"/src/Component{i}/Service{i}.cs")
-            .ToList();
-        var session = new CodingSession { ChangedPaths = changedFiles };
+        var session = new CodingSession();
+        for (int i = 1; i <= 6; i++)
+        {
+            session.RecordChange($"/src/Component{i}/Service{i}.cs");
+        }
         var reviewer = createReviewer();
 
         // Act
@@ -809,12 +816,16 @@ public sealed partial class CodeReviewerTests : UnitTest
     public async Task ReviewAsync_WhenHighChangeAcrossLayers_ReturnsComplexityWarning()
     {
         // Arrange
-        var changedFiles = Enumerable.Range(1, 16)
-            .Select(i => i % 3 == 0 ? $"/src/Abstractions/IService{i}.cs" :
-                       i % 3 == 1 ? $"/src/Models/Model{i}.cs" :
-                       $"/src/Tools/Tool{i}.cs")
-            .ToList();
-        var session = new CodingSession { ChangedPaths = changedFiles };
+        var session = new CodingSession();
+        for (int i = 1; i <= 16; i++)
+        {
+            if (i % 3 == 0)
+                session.RecordChange($"/src/Abstractions/IService{i}.cs");
+            else if (i % 3 == 1)
+                session.RecordChange($"/src/Models/Model{i}.cs");
+            else
+                session.RecordChange($"/src/Tools/Tool{i}.cs");
+        }
         var reviewer = createReviewer();
 
         // Act
@@ -830,10 +841,9 @@ public sealed partial class CodeReviewerTests : UnitTest
     public async Task ReviewAsync_WhenProductionChangedWithoutCorrespondingTests_ReturnsTestEffectivenessInfo()
     {
         // Arrange
-        var session = new CodingSession
-        {
-            ChangedPaths = ["/src/Service.cs", "/src/Handler.cs"]
-        };
+        var session = new CodingSession();
+        session.RecordChange("/src/Service.cs");
+        session.RecordChange("/src/Handler.cs");
         var reviewer = createReviewer();
 
         // Act
@@ -849,10 +859,11 @@ public sealed partial class CodeReviewerTests : UnitTest
     public async Task ReviewAsync_WhenManyProductionFilesChangedWithoutCorrespondingTests_ReturnsTestEffectivenessWarning()
     {
         // Arrange
-        var changedFiles = Enumerable.Range(1, 5)
-            .Select(i => $"/src/Service{i}.cs")
-            .ToList();
-        var session = new CodingSession { ChangedPaths = changedFiles };
+        var session = new CodingSession();
+        for (int i = 1; i <= 5; i++)
+        {
+            session.RecordChange($"/src/Service{i}.cs");
+        }
         var reviewer = createReviewer();
 
         // Act
@@ -868,12 +879,9 @@ public sealed partial class CodeReviewerTests : UnitTest
     public async Task ReviewAsync_WhenTestOnlyChangesWithoutProduction_ReturnsTestEffectivenessInfo()
     {
         // Arrange
-        var session = new CodingSession
-        {
-            ChangedPaths = ["/tests/ServiceTests.cs"],
-            Tests = VerificationState.Passed,
-            TestCount = 5
-        };
+        var session = new CodingSession();
+        session.RecordChange("/tests/ServiceTests.cs");
+        session.RecordTests(true, 5);
         var reviewer = createReviewer();
 
         // Act
@@ -889,16 +897,11 @@ public sealed partial class CodeReviewerTests : UnitTest
     public async Task ReviewAsync_WhenAbstractionsAndImplementationsWithTests_ReturnsMultipleRegressionIssues()
     {
         // Arrange
-        var session = new CodingSession
-        {
-            ChangedPaths =
-            [
-                "/src/Abstractions/IAnalyzer.cs",
-                "/src/Abstractions/IParser.cs",
-                "/src/Implementations/Analyzer.cs",
-                "/tests/AnalyzerTests.cs"
-            ]
-        };
+        var session = new CodingSession();
+        session.RecordChange("/src/Abstractions/IAnalyzer.cs");
+        session.RecordChange("/src/Abstractions/IParser.cs");
+        session.RecordChange("/src/Implementations/Analyzer.cs");
+        session.RecordChange("/tests/AnalyzerTests.cs");
         var reviewer = createReviewer();
 
         // Act
@@ -916,10 +919,9 @@ public sealed partial class CodeReviewerTests : UnitTest
     public async Task ReviewAsync_WhenCorrespondingTestFileExists_NoTestEffectivenessWarning()
     {
         // Arrange
-        var session = new CodingSession
-        {
-            ChangedPaths = ["/src/Service.cs", "/tests/ServiceTests.cs"]
-        };
+        var session = new CodingSession();
+        session.RecordChange("/src/Service.cs");
+        session.RecordChange("/tests/ServiceTests.cs");
         var reviewer = createReviewer();
 
         // Act
