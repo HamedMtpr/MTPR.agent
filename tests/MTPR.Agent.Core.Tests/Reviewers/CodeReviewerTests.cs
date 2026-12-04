@@ -298,18 +298,13 @@ public sealed partial class CodeReviewerTests : UnitTest
             100,
             new List<PackageCoverage>());
 
-        var coverageAnalyzer = NSubstitute.Substitute.For<ICoverageAnalyzer>();
-        coverageAnalyzer
-            .AnalyzeAsync(NSubstitute.Arg.Any<string>(), NSubstitute.Arg.Any<CancellationToken>())
-            .Returns(Task.FromResult<CoverageInfo?>(coverage));
-
         var sut = new CodeReviewer(
             new StubGitAnalyzer(),
             new StubGitDiffAnalyzer(),
             new StubCodeQualityAnalyzer(),
-            coverageAnalyzer);
+            new StubCoverageAnalyzer(coverage));
 
-        var report = await sut.ReviewAsync(session, "/tmp/test_workspace", CancellationToken.None);
+        var report = await sut.ReviewAsync(session, "/workspace", CancellationToken.None);
 
         report.Issues.Should().Contain(
             i => i.Category == ReviewCategory.TestCoverage
@@ -334,18 +329,13 @@ public sealed partial class CodeReviewerTests : UnitTest
             100,
             new List<PackageCoverage>());
 
-        var coverageAnalyzer = NSubstitute.Substitute.For<ICoverageAnalyzer>();
-        coverageAnalyzer
-            .AnalyzeAsync(NSubstitute.Arg.Any<string>(), NSubstitute.Arg.Any<CancellationToken>())
-            .Returns(Task.FromResult<CoverageInfo?>(coverage));
-
         var sut = new CodeReviewer(
             new StubGitAnalyzer(),
             new StubGitDiffAnalyzer(),
             new StubCodeQualityAnalyzer(),
-            coverageAnalyzer);
+            new StubCoverageAnalyzer(coverage));
 
-        var report = await sut.ReviewAsync(session, "/tmp/test_workspace", CancellationToken.None);
+        var report = await sut.ReviewAsync(session, "/workspace", CancellationToken.None);
 
         report.Issues.Should().Contain(
             i => i.Category == ReviewCategory.TestCoverage
@@ -376,18 +366,13 @@ public sealed partial class CodeReviewerTests : UnitTest
             100,
             new List<PackageCoverage> { package });
 
-        var coverageAnalyzer = NSubstitute.Substitute.For<ICoverageAnalyzer>();
-        coverageAnalyzer
-            .AnalyzeAsync(NSubstitute.Arg.Any<string>(), NSubstitute.Arg.Any<CancellationToken>())
-            .Returns(Task.FromResult<CoverageInfo?>(coverage));
-
         var sut = new CodeReviewer(
             new StubGitAnalyzer(),
             new StubGitDiffAnalyzer(),
             new StubCodeQualityAnalyzer(),
-            coverageAnalyzer);
+            new StubCoverageAnalyzer(coverage));
 
-        var report = await sut.ReviewAsync(session, "/tmp/test_workspace", CancellationToken.None);
+        var report = await sut.ReviewAsync(session, "/workspace", CancellationToken.None);
 
         report.Issues.Should().Contain(
             i => i.Category == ReviewCategory.TestCoverage
@@ -424,18 +409,13 @@ public sealed partial class CodeReviewerTests : UnitTest
             100,
             new List<PackageCoverage> { package });
 
-        var coverageAnalyzer = NSubstitute.Substitute.For<ICoverageAnalyzer>();
-        coverageAnalyzer
-            .AnalyzeAsync(NSubstitute.Arg.Any<string>(), NSubstitute.Arg.Any<CancellationToken>())
-            .Returns(Task.FromResult<CoverageInfo?>(coverage));
-
         var sut = new CodeReviewer(
             new StubGitAnalyzer(),
             new StubGitDiffAnalyzer(),
             new StubCodeQualityAnalyzer(),
-            coverageAnalyzer);
+            new StubCoverageAnalyzer(coverage));
 
-        var report = await sut.ReviewAsync(session, "/tmp/test_workspace", CancellationToken.None);
+        var report = await sut.ReviewAsync(session, "/workspace", CancellationToken.None);
 
         report.Issues.Should().Contain(
             i => i.Category == ReviewCategory.TestCoverage
