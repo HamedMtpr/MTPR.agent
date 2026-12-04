@@ -2,21 +2,18 @@ using MTPR.Agent.Core.Abstractions;
 using MTPR.Agent.Core.Analyzers;
 using MTPR.Agent.Core.Models.Repositories;
 using Mtpr.TestUtilities;
+using AwesomeAssertions;
 
 namespace MTPR.Agent.Core.Tests.Analyzers;
-
 public sealed partial class GitDiffAnalyzerTests : UnitTest
 {
     [Fact]
     public async Task AnalyzeDiffAsync_HandlesHeaderWithoutTrailingNewline()
     {
         var runner = new FakeCommandRunner("diff --git a/file.cs b/file.cs");
-
         var diffs = await new GitDiffAnalyzer(runner).AnalyzeDiffAsync("/workspace", null, TestContext.Current.CancellationToken);
-
         diffs.Should().ContainSingle().Which.Path.Should().Be("file.cs");
     }
-
     [Fact]
     public async Task AnalyzeDiffAsync_HandlesCopiedFilesAndMalformedHeaders()
     {
@@ -25,9 +22,7 @@ public sealed partial class GitDiffAnalyzerTests : UnitTest
             "diff --git a/old.cs b/new.cs\ncopy from old.cs\ncopy to new.cs\n" +
             "diff --git a/file.cs b/file.cs\n--- a/file.cs\n+++ b/file.cs\n" +
             "@@ invalid @@\n@@ -1 +1 @@\n-old\n+new\n\\ No newline at end of file\n");
-
         var diffs = await new GitDiffAnalyzer(runner).AnalyzeDiffAsync("/workspace", null, TestContext.Current.CancellationToken);
-
         diffs.Should().HaveCount(2);
         diffs[0].ChangeType.Should().Be(FileChangeType.Copied);
         diffs[1].Hunks.Should().ContainSingle();
@@ -36,7 +31,6 @@ public sealed partial class GitDiffAnalyzerTests : UnitTest
         diffs[1].AddedLines.Should().Be(1);
         diffs[1].DeletedLines.Should().Be(1);
     }
-
     [Fact]
     public async Task AnalyzeDiffAsync_WithAddedFile_ReturnsFileDiff()
     {
@@ -51,18 +45,14 @@ public sealed partial class GitDiffAnalyzerTests : UnitTest
             "+public class NewClass\n" +
             "+{\n" +
             "+}\n");
-
         var sut = new GitDiffAnalyzer(commandRunner);
-
         var diffs = await sut.AnalyzeDiffAsync("/workspace", null, CancellationToken.None);
-
         diffs.Should().ContainSingle();
         diffs[0].Path.Should().Be("newfile.cs");
         diffs[0].ChangeType.Should().Be(FileChangeType.Added);
         diffs[0].AddedLines.Should().Be(4);
         diffs[0].DeletedLines.Should().Be(0);
     }
-
     [Fact]
     public async Task AnalyzeDiffAsync_WithModifiedFile_ReturnsFileDiff()
     {
@@ -77,18 +67,14 @@ public sealed partial class GitDiffAnalyzerTests : UnitTest
             " {\n" +
             "+    public void NewMethod() { }\n" +
             " }\n");
-
         var sut = new GitDiffAnalyzer(commandRunner);
-
         var diffs = await sut.AnalyzeDiffAsync("/workspace", null, CancellationToken.None);
-
         diffs.Should().ContainSingle();
         diffs[0].Path.Should().Be("existing.cs");
         diffs[0].ChangeType.Should().Be(FileChangeType.Modified);
         diffs[0].AddedLines.Should().Be(1);
         diffs[0].DeletedLines.Should().Be(0);
     }
-
     [Fact]
     public async Task AnalyzeDiffAsync_WithDeletedFile_ReturnsFileDiff()
     {
@@ -103,18 +89,14 @@ public sealed partial class GitDiffAnalyzerTests : UnitTest
             "-public class Removed\n" +
             "-{\n" +
             "-}\n");
-
         var sut = new GitDiffAnalyzer(commandRunner);
-
         var diffs = await sut.AnalyzeDiffAsync("/workspace", null, CancellationToken.None);
-
         diffs.Should().ContainSingle();
         diffs[0].Path.Should().Be("removed.cs");
         diffs[0].ChangeType.Should().Be(FileChangeType.Deleted);
         diffs[0].AddedLines.Should().Be(0);
         diffs[0].DeletedLines.Should().Be(4);
     }
-
     [Fact]
     public async Task AnalyzeDiffAsync_WithRenamedFile_ReturnsFileDiff()
     {
@@ -123,11 +105,8 @@ public sealed partial class GitDiffAnalyzerTests : UnitTest
             "similarity index 100%\n" +
             "rename from oldname.cs\n" +
             "rename to newname.cs\n");
-
         var sut = new GitDiffAnalyzer(commandRunner);
-
         var diffs = await sut.AnalyzeDiffAsync("/workspace", null, CancellationToken.None);
-
         diffs.Should().ContainSingle();
         diffs[0].Path.Should().Be("newname.cs");
         diffs[0].OldPath.Should().Be("oldname.cs");
@@ -135,7 +114,6 @@ public sealed partial class GitDiffAnalyzerTests : UnitTest
         diffs[0].AddedLines.Should().Be(0);
         diffs[0].DeletedLines.Should().Be(0);
     }
-
     [Fact]
     public async Task AnalyzeDiffAsync_WithMultipleHunks_CombinesLineCounts()
     {
@@ -153,17 +131,13 @@ public sealed partial class GitDiffAnalyzerTests : UnitTest
             " line 10\n" +
             "-removed line\n" +
             " line 11\n");
-
         var sut = new GitDiffAnalyzer(commandRunner);
-
         var diffs = await sut.AnalyzeDiffAsync("/workspace", null, CancellationToken.None);
-
         diffs.Should().ContainSingle();
         diffs[0].AddedLines.Should().Be(1);
         diffs[0].DeletedLines.Should().Be(1);
         diffs[0].Hunks.Should().HaveCount(2);
     }
-
     [Fact]
     public async Task AnalyzeDiffAsync_WithMultipleFiles_ReturnsAllDiffs()
     {
@@ -182,54 +156,38 @@ public sealed partial class GitDiffAnalyzerTests : UnitTest
             "@@ -1,2 +1,1 @@\n" +
             " line 1\n" +
             "-line 2\n");
-
         var sut = new GitDiffAnalyzer(commandRunner);
-
         var diffs = await sut.AnalyzeDiffAsync("/workspace", null, CancellationToken.None);
-
         diffs.Should().HaveCount(2);
         diffs[0].Path.Should().Be("file1.cs");
         diffs[0].AddedLines.Should().Be(1);
         diffs[1].Path.Should().Be("file2.cs");
         diffs[1].DeletedLines.Should().Be(1);
     }
-
     [Fact]
     public async Task AnalyzeDiffAsync_WithEmptyDiff_ReturnsEmptyList()
     {
         var commandRunner = new FakeCommandRunner("");
-
         var sut = new GitDiffAnalyzer(commandRunner);
-
         var diffs = await sut.AnalyzeDiffAsync("/workspace", null, CancellationToken.None);
-
         diffs.Should().BeEmpty();
     }
-
     [Fact]
     public async Task AnalyzeDiffAsync_WithTargetBranch_UsesCorrectCommand()
     {
         var commandRunner = new FakeCommandRunner("");
-
         var sut = new GitDiffAnalyzer(commandRunner);
-
         await sut.AnalyzeDiffAsync("/workspace", "main", CancellationToken.None);
-
         commandRunner.LastCommand.Should().Contain("main");
     }
-
     [Fact]
     public async Task AnalyzeDiffAsync_WhenCommandFails_ThrowsInvalidOperationException()
     {
         var commandRunner = new FailingCommandRunner();
-
         var sut = new GitDiffAnalyzer(commandRunner);
-
         var act = async () => await sut.AnalyzeDiffAsync("/workspace", null, CancellationToken.None);
-
         await act.Should().ThrowAsync<InvalidOperationException>();
     }
-
     [Fact]
     public async Task AnalyzeDiffAsync_ParsesHunkHeader_ExtractsLineRanges()
     {
@@ -242,11 +200,8 @@ public sealed partial class GitDiffAnalyzerTests : UnitTest
             " context\n" +
             "+added\n" +
             " context\n");
-
         var sut = new GitDiffAnalyzer(commandRunner);
-
         var diffs = await sut.AnalyzeDiffAsync("/workspace", null, CancellationToken.None);
-
         diffs.Should().ContainSingle();
         diffs[0].Hunks.Should().ContainSingle();
         diffs[0].Hunks[0].OldStart.Should().Be(10);
@@ -254,7 +209,6 @@ public sealed partial class GitDiffAnalyzerTests : UnitTest
         diffs[0].Hunks[0].NewStart.Should().Be(12);
         diffs[0].Hunks[0].NewCount.Should().Be(8);
     }
-
     [Fact]
     public async Task AnalyzeDiffAsync_WithBinaryFile_SkipsContent()
     {
@@ -262,11 +216,8 @@ public sealed partial class GitDiffAnalyzerTests : UnitTest
             "diff --git a/image.png b/image.png\n" +
             "index 1234567..abcdefg 100644\n" +
             "Binary files a/image.png and b/image.png differ\n");
-
         var sut = new GitDiffAnalyzer(commandRunner);
-
         var diffs = await sut.AnalyzeDiffAsync("/workspace", null, CancellationToken.None);
-
         diffs.Should().ContainSingle();
         diffs[0].Path.Should().Be("image.png");
         diffs[0].ChangeType.Should().Be(FileChangeType.Modified);

@@ -3,6 +3,8 @@ using MTPR.Agent.Core.Models.Coding;
 using MTPR.Agent.Core.Models.Repositories;
 using MTPR.Agent.Core.Reviewers;
 using Mtpr.TestUtilities;
+using NSubstitute;
+using AwesomeAssertions;
 
 namespace MTPR.Agent.Core.Tests.Reviewers;
 
@@ -150,8 +152,8 @@ public sealed partial class CodeReviewerTests : UnitTest
     {
         var session = new CodingSession();
         session.RecordChange();
-        var git = NSubstitute.Substitute.For<IGitAnalyzer>();
-        git.AnalyzeAsync(NSubstitute.Arg.Any<string>(), NSubstitute.Arg.Any<CancellationToken>())
+        var git = Substitute.For<IGitAnalyzer>();
+        git.AnalyzeAsync(Arg.Any<string>(), Arg.Any<CancellationToken>())
             .Returns(Task.FromResult(new GitInfo(true, "main", false, [])));
 
         var sut = new CodeReviewer(
@@ -185,8 +187,8 @@ public sealed partial class CodeReviewerTests : UnitTest
     {
         var session = new CodingSession();
         session.RecordChange("src/Class.cs");
-        var git = NSubstitute.Substitute.For<IGitAnalyzer>();
-        git.AnalyzeAsync(NSubstitute.Arg.Any<string>(), NSubstitute.Arg.Any<CancellationToken>())
+        var git = Substitute.For<IGitAnalyzer>();
+        git.AnalyzeAsync(Arg.Any<string>(), Arg.Any<CancellationToken>())
             .Returns(_ => Task.FromException<GitInfo>(new InvalidOperationException()));
 
         var sut = new CodeReviewer(
@@ -237,8 +239,8 @@ public sealed partial class CodeReviewerTests : UnitTest
         session.RecordBuild(true);
         session.RecordTests(true, 5);
         
-        var git = NSubstitute.Substitute.For<IGitAnalyzer>();
-        git.AnalyzeAsync(NSubstitute.Arg.Any<string>(), NSubstitute.Arg.Any<CancellationToken>())
+        var git = Substitute.For<IGitAnalyzer>();
+        git.AnalyzeAsync(Arg.Any<string>(), Arg.Any<CancellationToken>())
             .Returns(Task.FromResult(new GitInfo(false, "", false, [])));
 
         var sut = new CodeReviewer(
