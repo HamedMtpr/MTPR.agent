@@ -41,7 +41,7 @@ public sealed class IndependentReviewValidatorTests : UnitTest
     }
 
     [Fact]
-    public async Task ValidateAsync_WithConfirmedIssue_IncreasesConfidence()
+    public async Task ValidateAsync_WithRepeatedHeuristic_DoesNotIncreaseConfidence()
     {
         var gitDiffAnalyzer = new MockGitDiffAnalyzer();
         var codeQualityAnalyzer = new MockCodeQualityAnalyzer();
@@ -65,13 +65,13 @@ public sealed class IndependentReviewValidatorTests : UnitTest
         var result = await validator.ValidateAsync(issues, session, "/test", CancellationToken.None);
 
         Assert.Single(result);
-        Assert.True(result[0].Confidence >= ConfidenceLevel.Medium);
+        Assert.Equal(ConfidenceLevel.Low, result[0].Confidence);
     }
 
     [Theory]
     [InlineData("Production code was changed")]
     [InlineData("Production code was changed but no test files were modified. Additional details.")]
-    public async Task ValidateAsync_WhenDescriptionsContainOneAnother_ConfirmsIssue(string description)
+    public async Task ValidateAsync_WhenDescriptionsContainOneAnother_DoesNotConfirmIssue(string description)
     {
         var issues = new List<ReviewIssue>
         {
@@ -81,9 +81,9 @@ public sealed class IndependentReviewValidatorTests : UnitTest
         var result = await createValidator().ValidateAsync(
             issues, createSessionWithProductionChangesOnly(), "/test", CancellationToken.None);
 
-        var issue = Assert.Single(result);
-        Assert.Equal(description, issue.Description);
-        Assert.Equal(ConfidenceLevel.High, issue.Confidence);
+        Assert.Equal(2, result.Count);
+        Assert.Equal(description, result[0].Description);
+        Assert.Equal(ConfidenceLevel.Low, result[0].Confidence);
     }
 
     [Fact]
@@ -108,7 +108,7 @@ public sealed class IndependentReviewValidatorTests : UnitTest
 
         var result = await validator.ValidateAsync(issues, createSession(), "/test", CancellationToken.None);
 
-        Assert.Equal(addedIssue with { Confidence = ConfidenceLevel.Low }, Assert.Single(result));
+        Assert.Equal(addedIssue with { Confidence = ConfidenceLevel.Low, Evidence = new ReviewEvidence() }, Assert.Single(result));
         scorer.Received(1).ScoreIssue(addedIssue, Arg.Is<ReviewEvidence>(evidence => evidence.SourceCount == 0));
     }
 
@@ -144,7 +144,7 @@ public sealed class IndependentReviewValidatorTests : UnitTest
     }
 
     [Fact]
-    public async Task ValidateAsync_WithDiffAnalysisMatch_EnhancesEvidence()
+    public async Task ValidateAsync_WithDiffFileMatch_DoesNotClaimCorroboration()
     {
         var gitDiffAnalyzer = new MockGitDiffAnalyzer
         {
@@ -180,7 +180,7 @@ public sealed class IndependentReviewValidatorTests : UnitTest
         var result = await validator.ValidateAsync(issues, session, "/test", CancellationToken.None);
 
         Assert.Single(result);
-        Assert.True(result[0].Confidence >= ConfidenceLevel.Medium);
+        Assert.Equal(ConfidenceLevel.Low, result[0].Confidence);
     }
 
     [Fact]
@@ -220,6 +220,26 @@ public sealed class IndependentReviewValidatorTests : UnitTest
 
         Assert.Single(result);
         Assert.True(result[0].Confidence >= ConfidenceLevel.Medium);
+        Assert.True(result[0].Evidence!.HasStaticAnalysis);
+        Assert.Equal(1, result[0].Evidence!.SourceCount);
+        Assert.False(result[0].Evidence!.ConfirmedInSecondPass);
+    }
+
+    [Fact]
+    public async Task ValidateAsync_SameLocationDifferentFinding_IsNotEvidence()
+    {
+        var quality = new MockCodeQualityAnalyzer
+        {
+            Issues = [new CodeQualityIssue("src/Example.cs", 5, CodeQualitySeverity.Warning, "Quality", "Different finding")]
+        };
+        var validator = new IndependentReviewValidator(new MockGitDiffAnalyzer(), quality, new ConfidenceScorer());
+        var session = createSessionWithChanges();
+        var issue = new ReviewIssue(ReviewSeverity.Warning, ReviewCategory.CodeQuality, "Original finding", "src/Example.cs:5");
+
+        var result = await validator.ValidateAsync([issue], session, "/test", CancellationToken.None);
+
+        Assert.False(result[0].Evidence!.HasStaticAnalysis);
+        Assert.Equal(0, result[0].Evidence!.SourceCount);
     }
 
     [Fact]
@@ -268,7 +288,7 @@ public sealed class IndependentReviewValidatorTests : UnitTest
     }
 
     [Fact]
-    public async Task ValidateAsync_WithCodeQualityAnalyzerFailure_ContinuesValidation()
+    public async Task ValidateAsync_WithCodeQualityAnalyzerFailure_ReportsFailure()
     {
         var gitDiffAnalyzer = new MockGitDiffAnalyzer();
         var codeQualityAnalyzer = new MockCodeQualityAnalyzer { ShouldThrow = true };
@@ -289,9 +309,7 @@ public sealed class IndependentReviewValidatorTests : UnitTest
                 ConfidenceLevel.Low)
         };
 
-        var result = await validator.ValidateAsync(issues, session, "/test", CancellationToken.None);
-
-        Assert.Single(result);
+        await Assert.ThrowsAsync<InvalidOperationException>(() => validator.ValidateAsync(issues, session, "/test", CancellationToken.None));
     }
 
     [Fact]
@@ -326,7 +344,7 @@ public sealed class IndependentReviewValidatorTests : UnitTest
     }
 
     [Fact]
-    public async Task ValidateAsync_WithGitDiffAnalyzerFailure_ContinuesSecondPass()
+    public async Task ValidateAsync_WithGitDiffAnalyzerFailure_ReportsFailure()
     {
         var gitDiffAnalyzer = new MockGitDiffAnalyzer { ShouldThrow = true };
         var codeQualityAnalyzer = new MockCodeQualityAnalyzer();
@@ -339,9 +357,7 @@ public sealed class IndependentReviewValidatorTests : UnitTest
         var session = createSessionWithLowTestCount();
         var issues = new List<ReviewIssue>();
 
-        var result = await validator.ValidateAsync(issues, session, "/test", CancellationToken.None);
-
-        Assert.Contains(result, i => i.Description.Contains("test count", StringComparison.OrdinalIgnoreCase));
+        await Assert.ThrowsAsync<InvalidOperationException>(() => validator.ValidateAsync(issues, session, "/test", CancellationToken.None));
     }
 
     [Fact]
@@ -500,7 +516,7 @@ public sealed class IndependentReviewValidatorTests : UnitTest
             new ReviewIssue(
                 ReviewSeverity.Warning,
                 ReviewCategory.CodeQuality,
-                "Issue description",
+                "Issue at line",
                 "src/Test.cs:42 (column info)",
                 ConfidenceLevel.Low)
         };

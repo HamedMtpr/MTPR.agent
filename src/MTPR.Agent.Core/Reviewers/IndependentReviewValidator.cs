@@ -5,7 +5,7 @@ using MTPR.Agent.Core.Models.Coding;
 namespace MTPR.Agent.Core.Reviewers;
 
 /// <summary>
-/// Performs independent multi-pass validation of review results.
+/// Applies secondary heuristics and evidence scoring without establishing independent review.
 /// </summary>
 public sealed class IndependentReviewValidator(
     IGitDiffAnalyzer gitDiffAnalyzer,
@@ -38,22 +38,11 @@ public sealed class IndependentReviewValidator(
             var key = generateIssueKey(issue);
             var evidence = issueEvidence.GetValueOrDefault(key) ?? new ReviewEvidence();
 
-            // Check if issue was confirmed in second pass
-            var confirmedInSecondPass = secondPassIssues.Any(si => issuesMatch(issue, si));
-            if (confirmedInSecondPass)
-            {
-                evidence = evidence with
-                {
-                    ConfirmedInSecondPass = true,
-                    SourceCount = evidence.SourceCount + 1
-                };
-            }
-
             // Calculate confidence score
             var confidence = confidenceScorer.ScoreIssue(issue, evidence);
 
             // Add validated issue with confidence
-            validatedIssues.Add(issue with { Confidence = confidence });
+            validatedIssues.Add(issue with { Confidence = confidence, Evidence = evidence });
         }
 
         // Add new issues found only in second pass with lower confidence
@@ -61,9 +50,9 @@ public sealed class IndependentReviewValidator(
         {
             if (!initialIssues.Any(ii => issuesMatch(ii, secondPassIssue)))
             {
-                var evidence = new ReviewEvidence { SourceCount = 1 };
+                var evidence = new ReviewEvidence();
                 var confidence = confidenceScorer.ScoreIssue(secondPassIssue, evidence);
-                validatedIssues.Add(secondPassIssue with { Confidence = confidence });
+                validatedIssues.Add(secondPassIssue with { Confidence = confidence, Evidence = evidence });
             }
         }
 
@@ -80,13 +69,8 @@ public sealed class IndependentReviewValidator(
         foreach (var issue in issues)
         {
             var key = generateIssueKey(issue);
-            var evidence = new ReviewEvidence
+            var evidence = (issue.Evidence ?? new ReviewEvidence()) with
             {
-                SourceCount = 1,
-                HasStaticAnalysis = issue.Category == ReviewCategory.CodeQuality,
-                HasCoverageData = issue.Category == ReviewCategory.TestCoverage,
-                HasDiffAnalysis = issue.Location.Contains("diff", StringComparison.OrdinalIgnoreCase),
-                HasArchitecturalAnalysis = issue.Category == ReviewCategory.Architecture,
                 FileLocation = extractFileLocation(issue.Location),
                 LineNumber = extractLineNumber(issue.Location)
             };
@@ -94,45 +78,11 @@ public sealed class IndependentReviewValidator(
             evidenceMap[key] = evidence;
         }
 
-        // Enhance evidence with actual analysis data
-        await enhanceEvidenceWithDiffAnalysisAsync(evidenceMap, workspaceRoot, cancellationToken);
-        await enhanceEvidenceWithCodeQualityAsync(evidenceMap, session, workspaceRoot, cancellationToken);
-    }
-
-    private async Task enhanceEvidenceWithDiffAnalysisAsync(
-        Dictionary<string, ReviewEvidence> evidenceMap,
-        string workspaceRoot,
-        CancellationToken cancellationToken)
-    {
-        try
-        {
-            var diffs = await gitDiffAnalyzer.AnalyzeDiffAsync(workspaceRoot, null, cancellationToken);
-
-            foreach (var (key, evidence) in evidenceMap)
-            {
-                if (evidence.FileLocation != null)
-                {
-                    var matchingDiff = diffs.FirstOrDefault(d =>
-                        d.Path.EndsWith(evidence.FileLocation, StringComparison.OrdinalIgnoreCase));
-
-                    if (matchingDiff != null)
-                    {
-                        evidenceMap[key] = evidence with
-                        {
-                            HasDiffAnalysis = true,
-                            SourceCount = evidence.SourceCount + 1
-                        };
-                    }
-                }
-            }
-        }
-        catch (Exception) when (!cancellationToken.IsCancellationRequested)
-        {
-            // Diff analysis failure does not block validation
-        }
+        await enhanceEvidenceWithCodeQualityAsync(issues, evidenceMap, session, workspaceRoot, cancellationToken);
     }
 
     private async Task enhanceEvidenceWithCodeQualityAsync(
+        List<ReviewIssue> issues,
         Dictionary<string, ReviewEvidence> evidenceMap,
         CodingSession session,
         string workspaceRoot,
@@ -147,35 +97,31 @@ public sealed class IndependentReviewValidator(
             return;
         }
 
-        try
-        {
-            var qualityIssues = await codeQualityAnalyzer.AnalyzeAsync(
+        var qualityIssues = await codeQualityAnalyzer.AnalyzeAsync(
                 workspaceRoot,
                 sourceFiles,
                 cancellationToken);
 
-            foreach (var (key, evidence) in evidenceMap)
+        foreach (var issue in issues)
+        {
+            var key = generateIssueKey(issue);
+            var evidence = evidenceMap[key];
+            if (issue.Category == ReviewCategory.CodeQuality && evidence.FileLocation != null && evidence.LineNumber.HasValue)
             {
-                if (evidence.FileLocation != null)
-                {
-                    var matchingQualityIssue = qualityIssues.FirstOrDefault(qi =>
-                        qi.FilePath.EndsWith(evidence.FileLocation, StringComparison.OrdinalIgnoreCase)
-                        && (!evidence.LineNumber.HasValue || qi.LineNumber == evidence.LineNumber.Value));
+                var matchingQualityIssue = qualityIssues.FirstOrDefault(qi =>
+                    qi.FilePath.Replace('\\', '/').Equals(evidence.FileLocation.Replace('\\', '/'), StringComparison.Ordinal)
+                    && qi.LineNumber == evidence.LineNumber.Value
+                    && qi.Description.Equals(issue.Description, StringComparison.Ordinal));
 
-                    if (matchingQualityIssue != null)
+                if (matchingQualityIssue != null)
+                {
+                    evidenceMap[key] = evidence with
                     {
-                        evidenceMap[key] = evidence with
-                        {
-                            HasStaticAnalysis = true,
-                            SourceCount = evidence.SourceCount + 1
-                        };
-                    }
+                        HasStaticAnalysis = true,
+                        SourceCount = 1
+                    };
                 }
             }
-        }
-        catch (Exception) when (!cancellationToken.IsCancellationRequested)
-        {
-            // Quality analysis failure does not block validation
         }
     }
 
@@ -222,9 +168,7 @@ public sealed class IndependentReviewValidator(
         }
 
         // Alternative heuristic 2: Analyze file size changes
-        try
-        {
-            var diffs = await gitDiffAnalyzer.AnalyzeDiffAsync(workspaceRoot, null, cancellationToken);
+        var diffs = await gitDiffAnalyzer.AnalyzeDiffAsync(workspaceRoot, null, cancellationToken);
 
             foreach (var diff in diffs.Where(d => d.AddedLines > 100))
             {
@@ -235,11 +179,6 @@ public sealed class IndependentReviewValidator(
                     diff.Path,
                     ConfidenceLevel.High));
             }
-        }
-        catch (Exception) when (!cancellationToken.IsCancellationRequested)
-        {
-            // Diff analysis failure does not block second pass
-        }
 
         // Alternative heuristic 3: Check test count adequacy
         if (session.Tests == VerificationState.Passed && session.TestCount < 5)
@@ -262,26 +201,8 @@ public sealed class IndependentReviewValidator(
     {
         return issue1.Category == issue2.Category
                && issue1.Severity == issue2.Severity
-               && similarDescriptions(issue1.Description, issue2.Description);
-    }
-
-    private static bool similarDescriptions(string desc1, string desc2)
-    {
-        // Normalize and compare key parts
-        var normalized1 = normalizeDescription(desc1);
-        var normalized2 = normalizeDescription(desc2);
-
-        return normalized1.Equals(normalized2, StringComparison.OrdinalIgnoreCase)
-               || normalized1.Contains(normalized2, StringComparison.OrdinalIgnoreCase)
-               || normalized2.Contains(normalized1, StringComparison.OrdinalIgnoreCase);
-    }
-
-    private static string normalizeDescription(string description)
-    {
-        // Remove numbers and specific file names to match similar issues
-        return description
-            .Replace("production", "prod", StringComparison.OrdinalIgnoreCase)
-            .Replace("test", "tst", StringComparison.OrdinalIgnoreCase);
+               && issue1.Description.Equals(issue2.Description, StringComparison.Ordinal)
+               && issue1.Location.Equals(issue2.Location, StringComparison.Ordinal);
     }
 
     private static string? extractFileLocation(string location)

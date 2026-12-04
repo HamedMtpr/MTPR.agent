@@ -12,7 +12,8 @@ public sealed class CodeReviewer(
     IGitDiffAnalyzer gitDiffAnalyzer,
     ICodeQualityAnalyzer codeQualityAnalyzer,
     ICoverageAnalyzer coverageAnalyzer,
-    IIndependentReviewValidator? independentValidator = null) : ICodeReviewer
+    IIndependentReviewValidator? independentValidator = null,
+    IReviewChangeInputCollector? changeInputCollector = null) : ICodeReviewer
 {
     /// <inheritdoc />
     public async Task<ReviewReport> ReviewAsync(
@@ -28,6 +29,22 @@ public sealed class CodeReviewer(
         {
             "A separate substantive reviewer has not reviewed independent change inputs."
         };
+        ReviewChangeInput? changeInput = null;
+        if (changeInputCollector is null)
+        {
+            incompleteReasons.Add("Change input collection is not configured.");
+        }
+        else
+        {
+            try
+            {
+                changeInput = await changeInputCollector.CollectAsync(workspaceRoot, cancellationToken);
+            }
+            catch (Exception exception) when (!cancellationToken.IsCancellationRequested)
+            {
+                incompleteReasons.Add($"Change input collection failed: {exception.Message}");
+            }
+        }
 
         await analyzeChangesAsync(issues, incompleteReasons, session, workspaceRoot, cancellationToken);
         await analyzeCodeQuality(issues, incompleteReasons, session, workspaceRoot, cancellationToken);
@@ -57,7 +74,7 @@ public sealed class CodeReviewer(
 
         var summary = generateSummary(issues);
 
-        return new ReviewReport(issues, summary, incompleteReasons);
+        return new ReviewReport(issues, summary, incompleteReasons, changeInput);
     }
 
     private async Task analyzeChangesAsync(
@@ -221,7 +238,15 @@ public sealed class CodeReviewer(
                         new ReviewIssue(
                             severity,
                             ReviewCategory.CodeQuality,
-                            $"{qualityIssue.FilePath}:{qualityIssue.LineNumber} - {qualityIssue.Description}"));
+                            qualityIssue.Description,
+                            $"{qualityIssue.FilePath}:{qualityIssue.LineNumber}",
+                            Evidence: new ReviewEvidence
+                            {
+                                HasStaticAnalysis = true,
+                                SourceCount = 1,
+                                FileLocation = qualityIssue.FilePath,
+                                LineNumber = qualityIssue.LineNumber
+                            }));
                 }
             }
             catch (Exception) when (!cancellationToken.IsCancellationRequested)
@@ -301,7 +326,8 @@ public sealed class CodeReviewer(
                             new ReviewIssue(
                                 ReviewSeverity.Warning,
                                 ReviewCategory.TestCoverage,
-                                $"Line coverage is {coverage.LineRate:P1} ({coverage.LinesCovered}/{coverage.LinesValid} lines). Target is 80% or higher."));
+                                $"Line coverage is {coverage.LineRate:P1} ({coverage.LinesCovered}/{coverage.LinesValid} lines). Target is 80% or higher.",
+                                Evidence: coverageEvidence(reportPath)));
                     }
 
                     if (coverage.BranchRate < 0.8)
@@ -310,7 +336,8 @@ public sealed class CodeReviewer(
                             new ReviewIssue(
                                 ReviewSeverity.Warning,
                                 ReviewCategory.TestCoverage,
-                                $"Branch coverage is {coverage.BranchRate:P1} ({coverage.BranchesCovered}/{coverage.BranchesValid} branches). Target is 80% or higher."));
+                                $"Branch coverage is {coverage.BranchRate:P1} ({coverage.BranchesCovered}/{coverage.BranchesValid} branches). Target is 80% or higher.",
+                                Evidence: coverageEvidence(reportPath)));
                     }
 
                     // Check for packages with low coverage
@@ -320,7 +347,8 @@ public sealed class CodeReviewer(
                             new ReviewIssue(
                                 ReviewSeverity.Info,
                                 ReviewCategory.TestCoverage,
-                                $"Package '{package.Name}' has {package.LineRate:P1} line coverage. Consider adding more tests."));
+                                $"Package '{package.Name}' has {package.LineRate:P1} line coverage. Consider adding more tests.",
+                                Evidence: coverageEvidence(reportPath)));
                     }
 
                     // Check for classes with zero coverage
@@ -332,7 +360,8 @@ public sealed class CodeReviewer(
                                 new ReviewIssue(
                                     ReviewSeverity.Warning,
                                     ReviewCategory.TestCoverage,
-                                    $"Class '{cls.Name}' in '{cls.Filename}' has no test coverage."));
+                                    $"Class '{cls.Name}' in '{cls.Filename}' has no test coverage.",
+                                    Evidence: coverageEvidence(reportPath)));
                         }
                     }
 
@@ -346,6 +375,8 @@ public sealed class CodeReviewer(
             incompleteReasons.Add("Coverage analysis failed.");
         }
     }
+
+    private static ReviewEvidence coverageEvidence(string reportPath) => new() { CoverageReportPath = reportPath, SourceCount = 1 };
 
     private static void analyzeArchitecture(List<ReviewIssue> issues, CodingSession session)
     {

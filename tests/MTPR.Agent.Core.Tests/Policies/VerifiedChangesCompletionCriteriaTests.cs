@@ -4,7 +4,6 @@ using MTPR.Agent.Core.Models.Coding;
 using MTPR.Agent.Core.Models.Repositories;
 using MTPR.Agent.Core.Policies;
 using Mtpr.TestUtilities;
-using AwesomeAssertions;
 
 namespace MTPR.Agent.Core.Tests.Policies;
 public sealed class VerifiedChangesCompletionCriteriaTests : UnitTest, IDisposable
@@ -19,6 +18,57 @@ public sealed class VerifiedChangesCompletionCriteriaTests : UnitTest, IDisposab
         projectParser.ParseAsync(Arg.Any<string>(), Arg.Any<string>(), Arg.Any<CancellationToken>()).
             Returns(call => new ProjectInfo(call.ArgAt<string>(1), "P", [], "Library", false, [], [], []));
         criteria = new("/repo", solutionParser, projectParser);
+    }
+
+    [Theory]
+    [InlineData("staged")]
+    [InlineData("working")]
+    [InlineData("committed")]
+    [InlineData("untracked")]
+    [InlineData("unchanged")]
+    public async Task GetUnmetAsync_ChecksReviewedWorkspaceState(string changedPart)
+    {
+        var reviewed = new ReviewChangeInput("staged", "working", [new UntrackedReviewFile("file", "YQ==")], "committed");
+        var current = new ReviewChangeInput(
+            changedPart == "staged" ? "different" : "staged",
+            changedPart == "working" ? "different" : "working",
+            [new UntrackedReviewFile("file", changedPart == "untracked" ? "Yg==" : "YQ==")],
+            changedPart == "committed" ? "different" : "committed");
+        var collector = Substitute.For<IReviewChangeInputCollector>();
+        collector.CollectAsync(Arg.Any<string>(), Arg.Any<CancellationToken>()).Returns(current);
+        session.RecordBuild(true);
+        session.RecordTests(true, 1);
+        session.SetReview(new ReviewReport([], "Reviewed.", ChangeInput: reviewed));
+        var sut = new VerifiedChangesCompletionCriteria(root, solutionParser, projectParser, reviewInputCollector: collector);
+
+        var unmet = await sut.GetUnmetAsync(session, TestContext.Current.CancellationToken);
+
+        if (changedPart == "unchanged")
+        {
+            unmet.Should().BeEmpty();
+        }
+        else
+        {
+            unmet.Should().ContainSingle().Which.Should().Contain("differ from the reviewed input");
+        }
+    }
+
+    [Fact]
+    public async Task GetUnmetAsync_WhenReviewInputMissingOrCannotBeRead_BlocksCompletion()
+    {
+        var collector = Substitute.For<IReviewChangeInputCollector>();
+        collector.CollectAsync(Arg.Any<string>(), Arg.Any<CancellationToken>())
+            .Returns(_ => Task.FromException<ReviewChangeInput>(new InvalidOperationException()));
+        session.RecordBuild(true);
+        session.RecordTests(true, 1);
+        var sut = new VerifiedChangesCompletionCriteria(root, solutionParser, projectParser, reviewInputCollector: collector);
+        session.SetReview(new ReviewReport([], "Reviewed."));
+        var missing = await sut.GetUnmetAsync(session, TestContext.Current.CancellationToken);
+        session.SetReview(new ReviewReport([], "Reviewed.", ChangeInput: new ReviewChangeInput("", "", [])));
+        var unavailable = await sut.GetUnmetAsync(session, TestContext.Current.CancellationToken);
+
+        missing.Should().ContainSingle().Which.Should().Contain("does not contain");
+        unavailable.Should().ContainSingle().Which.Should().Contain("could not be verified");
     }
     [Fact]
     public async Task GetUnmetAsync_Should_BlockIncompleteReview()

@@ -14,6 +14,39 @@ public sealed class ChangeTrackingToolTests : UnitTest
     private readonly CodingSession session = new();
 
     [Theory]
+    [InlineData(0, "0123456789012345678901234567890123456789", "0123456789012345678901234567890123456789")]
+    [InlineData(0, "invalid", "")]
+    [InlineData(1, "0123456789012345678901234567890123456789", "")]
+    public async Task ExecuteAsync_CapturesBaselineBeforeFirstChange(int exitCode, string output, string expected)
+    {
+        var runner = Substitute.For<ICommandRunner>();
+        runner.RunAsync("git", Arg.Any<IReadOnlyList<string>>(), Arg.Any<string>(), Arg.Any<CancellationToken>())
+            .Returns(new CommandResult(exitCode, output));
+        var tool = new ChangeTrackingTool(new StubTool("write_file"), session, Path.GetTempPath(), runner);
+        var call = new ToolCall("1", "write_file", JsonTestData.Parse("""{"path":"a.txt"}"""));
+
+        await tool.ExecuteAsync(call, TestContext.Current.CancellationToken);
+        await tool.ExecuteAsync(call, TestContext.Current.CancellationToken);
+        session.SetReviewBaseCommit("later baseline");
+
+        session.ReviewBaseCommit.Should().Be(expected);
+        await runner.Received(1).RunAsync("git", Arg.Any<IReadOnlyList<string>>(), Arg.Any<string>(), Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task ExecuteAsync_WhenBaselineReadFails_RecordsUnavailable()
+    {
+        var runner = Substitute.For<ICommandRunner>();
+        runner.RunAsync(Arg.Any<string>(), Arg.Any<IReadOnlyList<string>>(), Arg.Any<string>(), Arg.Any<CancellationToken>())
+            .Returns(_ => Task.FromException<CommandResult>(new InvalidOperationException()));
+        var tool = new ChangeTrackingTool(new StubTool("write_file"), session, Path.GetTempPath(), runner);
+
+        await tool.ExecuteAsync(new ToolCall("1", "write_file", JsonTestData.Parse("""{"path":"a.txt"}""")), TestContext.Current.CancellationToken);
+
+        session.ReviewBaseCommit.Should().BeEmpty();
+    }
+
+    [Theory]
     [InlineData("status")]
     [InlineData("diff")]
     [InlineData("log")]

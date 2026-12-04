@@ -20,7 +20,7 @@ public sealed partial class CodeReviewerTests : UnitTest
     {
         var report = await createReviewer().ReviewAsync(new CodingSession(), "/workspace", CancellationToken.None);
 
-        report.IncompleteReasons.Should().ContainSingle().Which.Should().Contain("separate substantive reviewer");
+        report.IncompleteReasons.Should().Contain(reason => reason.Contains("separate substantive reviewer"));
     }
 
     [Fact]

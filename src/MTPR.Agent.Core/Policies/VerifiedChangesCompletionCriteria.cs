@@ -14,11 +14,13 @@ namespace MTPR.Agent.Core.Policies;
 /// <param name="solutionParser">Reads the projects of a solution target.</param>
 /// <param name="projectParser">Project parser retained for compatibility.</param>
 /// <param name="compiledSourceEvaluator">Evaluates source membership; source changes cannot be verified without it.</param>
+/// <param name="reviewInputCollector">Collects current changes to verify that review input remains current.</param>
 public sealed class VerifiedChangesCompletionCriteria(
     string workspaceRoot,
     ISolutionParser solutionParser,
     IProjectParser projectParser,
-    ICompiledSourceEvaluator? compiledSourceEvaluator = null) : ICompletionCriteria
+    ICompiledSourceEvaluator? compiledSourceEvaluator = null,
+    IReviewChangeInputCollector? reviewInputCollector = null) : ICompletionCriteria
 {
     /// <inheritdoc />
     public async Task<IReadOnlyList<string>> GetUnmetAsync(CodingSession session, CancellationToken cancellationToken)
@@ -58,9 +60,31 @@ public sealed class VerifiedChangesCompletionCriteria(
                 $"The tests ran on '{displayTarget(session.TestTarget)}' but the build covered '{displayTarget(session.BuildTarget)}'. Build and test the same target.");
         }
 
+        if (session.Review is not null && reviewInputCollector is not null && session.Review.ChangeInput is null)
+        {
+            unmet.Add("The review does not contain a verifiable change input. Review the changes again.");
+        }
+
         if (unmet.Count == 0)
         {
             await addUncoveredAsync(unmet, session, cancellationToken);
+        }
+
+        if (session.Review?.ChangeInput is { } reviewedInput && reviewInputCollector is not null)
+        {
+            try
+            {
+                var current = await reviewInputCollector.CollectAsync(workspaceRoot, cancellationToken);
+                if (current.StagedDiff != reviewedInput.StagedDiff || current.WorkingTreeDiff != reviewedInput.WorkingTreeDiff
+                    || current.CommittedDiff != reviewedInput.CommittedDiff || !current.UntrackedFiles.SequenceEqual(reviewedInput.UntrackedFiles))
+                {
+                    unmet.Add("The workspace changes differ from the reviewed input. Review the changes again.");
+                }
+            }
+            catch (Exception) when (!cancellationToken.IsCancellationRequested)
+            {
+                unmet.Add("The reviewed workspace state could not be verified. Review the changes again.");
+            }
         }
 
         return unmet;

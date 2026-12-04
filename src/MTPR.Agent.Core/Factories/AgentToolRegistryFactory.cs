@@ -61,13 +61,13 @@ public static class AgentToolRegistryFactory
         var pathPolicy = new WorkspacePathPolicy(workspaceRoot);
         var buildParser = new BuildDiagnosticParser();
         var tools = createTools(workspaceRoot, commandRunner, commandPolicy, approvalService, analysisOptions)
-            .Select(ITool (tool) => changingTools.Contains(tool.Definition.Name) ? new ChangeTrackingTool(tool, session, workspaceRoot) : tool)
+            .Select(ITool (tool) => changingTools.Contains(tool.Definition.Name) ? new ChangeTrackingTool(tool, session, workspaceRoot, commandRunner) : tool)
             .ToList();
 
         var repositoryAnalyzer =
             createRepositoryAnalyzer(commandRunner, analysisOptions ?? new());
 
-        var codeReviewer = createCodeReviewer(commandRunner);
+        var codeReviewer = createCodeReviewer(commandRunner, session);
 
         tools.Add(new UpdatePlanTool(session));
         tools.Add(new BuildProjectTool(pathPolicy, commandRunner, approvalService, workspaceRoot, session, buildParser));
@@ -121,7 +121,7 @@ public static class AgentToolRegistryFactory
             new RoslynCodeAnalyzer(),
             options);
 
-    private static Reviewers.CodeReviewer createCodeReviewer(ICommandRunner commandRunner)
+    private static Reviewers.CodeReviewer createCodeReviewer(ICommandRunner commandRunner, CodingSession session)
     {
         var gitAnalyzer = new GitAnalyzer(commandRunner);
         var gitDiffAnalyzer = new GitDiffAnalyzer(commandRunner);
@@ -138,6 +138,7 @@ public static class AgentToolRegistryFactory
             gitDiffAnalyzer,
             codeQualityAnalyzer,
             coverageAnalyzer,
-            independentValidator);
+            independentValidator,
+            new Reviewers.ReviewChangeInputCollector(commandRunner, session));
     }
 }

@@ -8,6 +8,7 @@ using MTPR.Agent.Core.Options;
 using MTPR.Agent.Core.Parsers;
 using MTPR.Agent.Core.Policies;
 using MTPR.Agent.Core.Runners;
+using MTPR.Agent.Core.Reviewers;
 using MTPR.Agent.Core.Validators;
 
 namespace MTPR.Agent.Core.Factories;
@@ -42,7 +43,8 @@ public static class AgentRunnerFactory
             workspaceRoot,
             new SolutionParser(),
             new ProjectParser(),
-            new MsBuildCompiledSourceEvaluator(commandRunner, approvalService));
+            new MsBuildCompiledSourceEvaluator(commandRunner, approvalService),
+            new ReviewChangeInputCollector(commandRunner, session));
         var registry = AgentToolRegistryFactory.CreateForCoding(
             workspaceRoot,
             commandRunner,

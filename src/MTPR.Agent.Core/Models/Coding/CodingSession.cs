@@ -48,6 +48,21 @@ public sealed class CodingSession
     public ReviewReport? Review { get; private set; }
 
     /// <summary>
+    /// Gets the Git commit captured before the first modifying tool, or an empty string when unavailable.
+    /// </summary>
+    public string? ReviewBaseCommit { get; private set; }
+
+    /// <summary>
+    /// Records the initial review baseline once.
+    /// </summary>
+    /// <param name="commit">Initial commit identifier, or empty if unavailable.</param>
+    public void SetReviewBaseCommit(string commit)
+    {
+        ArgumentNullException.ThrowIfNull(commit);
+        ReviewBaseCommit ??= commit;
+    }
+
+    /// <summary>
     /// Replaces the plan.
     /// </summary>
     /// <param name="steps">The new steps.</param>

@@ -3,12 +3,12 @@ using MTPR.Agent.Core.Models.Coding;
 namespace MTPR.Agent.Core.Abstractions.Coding;
 
 /// <summary>
-/// Performs independent validation of review results through multi-pass analysis.
+/// Applies secondary heuristics and evidence scoring to review findings.
 /// </summary>
 public interface IIndependentReviewValidator
 {
     /// <summary>
-    /// Validates review issues independently through multiple analysis passes.
+    /// Applies secondary heuristics and evidence scoring without asserting reviewer independence.
     /// </summary>
     /// <param name="initialIssues">Issues detected in the first pass.</param>
     /// <param name="session">The coding session being reviewed.</param>
