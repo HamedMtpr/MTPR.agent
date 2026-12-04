@@ -390,3 +390,141 @@ public sealed class IndependentReviewValidatorTests : UnitTest
         }
     }
 }
+
+    [Fact]
+    public async Task ValidateAsync_WithIssuesHavingSimilarDescriptions_MatchesCorrectly()
+    {
+        var validator = createValidator();
+        var session = createSession();
+        
+        var issue1 = new ReviewIssue(
+            ReviewSeverity.Warning,
+            ReviewCategory.TestCoverage,
+            "Production code changed without tests",
+            "src/File.cs",
+            ConfidenceLevel.Low);
+            
+        var issue2 = new ReviewIssue(
+            ReviewSeverity.Warning,
+            ReviewCategory.TestCoverage,
+            "Test files not updated for production changes",
+            "src/File.cs",
+            ConfidenceLevel.Low);
+
+        var issues = new List<ReviewIssue> { issue1, issue2 };
+
+        var result = await validator.ValidateAsync(issues, session, "/test", CancellationToken.None);
+
+        Assert.Equal(2, result.Count);
+    }
+
+    [Fact]
+    public async Task ValidateAsync_WithLocationContainingLineAndSpace_ExtractsLineNumber()
+    {
+        var gitDiffAnalyzer = new MockGitDiffAnalyzer
+        {
+            Diffs = new List<FileDiff>
+            {
+                new FileDiff(
+                    "src/Test.cs",
+                    FileChangeType.Modified,
+                    null,
+                    10,
+                    5,
+                    new List<DiffHunk>())
+            }
+        };
+        var codeQualityAnalyzer = new MockCodeQualityAnalyzer
+        {
+            Issues = new List<CodeQualityIssue>
+            {
+                new CodeQualityIssue(
+                    "src/Test.cs",
+                    42,
+                    CodeQualitySeverity.Warning,
+                    "Quality",
+                    "Issue at line")
+            }
+        };
+        var validator = new IndependentReviewValidator(
+            gitDiffAnalyzer,
+            codeQualityAnalyzer,
+            new ConfidenceScorer());
+
+        var session = createSessionWithChanges();
+        var issues = new List<ReviewIssue>
+        {
+            new ReviewIssue(
+                ReviewSeverity.Warning,
+                ReviewCategory.CodeQuality,
+                "Issue description",
+                "src/Test.cs:42 (column info)",
+                ConfidenceLevel.Low)
+        };
+
+        var result = await validator.ValidateAsync(issues, session, "/test", CancellationToken.None);
+
+        Assert.Single(result);
+        Assert.True(result[0].Confidence >= ConfidenceLevel.Medium);
+    }
+
+    [Fact]
+    public async Task ValidateAsync_WithLocationWithoutColon_ExtractsFileOnly()
+    {
+        var validator = createValidator();
+        var session = createSession();
+        var issues = new List<ReviewIssue>
+        {
+            new ReviewIssue(
+                ReviewSeverity.Info,
+                ReviewCategory.Architecture,
+                "Architectural issue",
+                "src/FileWithoutLine.cs",
+                ConfidenceLevel.Low)
+        };
+
+        var result = await validator.ValidateAsync(issues, session, "/test", CancellationToken.None);
+
+        Assert.Single(result);
+    }
+
+    [Fact]
+    public async Task ValidateAsync_WithLocationWithInvalidLineNumber_HandlesGracefully()
+    {
+        var validator = createValidator();
+        var session = createSession();
+        var issues = new List<ReviewIssue>
+        {
+            new ReviewIssue(
+                ReviewSeverity.Warning,
+                ReviewCategory.CodeQuality,
+                "Issue with bad line",
+                "src/File.cs:abc",
+                ConfidenceLevel.Low)
+        };
+
+        var result = await validator.ValidateAsync(issues, session, "/test", CancellationToken.None);
+
+        Assert.Single(result);
+    }
+
+    [Fact]
+    public async Task ValidateAsync_WithEmptyLocation_HandlesGracefully()
+    {
+        var validator = createValidator();
+        var session = createSession();
+        var issues = new List<ReviewIssue>
+        {
+            new ReviewIssue(
+                ReviewSeverity.Info,
+                ReviewCategory.Architecture,
+                "Issue without location",
+                string.Empty,
+                ConfidenceLevel.Low)
+        };
+
+        var result = await validator.ValidateAsync(issues, session, "/test", CancellationToken.None);
+
+        Assert.Single(result);
+    }
+}
