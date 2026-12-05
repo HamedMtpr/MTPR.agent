@@ -82,9 +82,11 @@ public sealed partial class IndependentReviewEndToEndTests
         session.ChangedPaths.Should().Contain("src/Divider.cs");
         
         // Divider.cs should NOT be in coverage (added after test run)
+        session.TestCoverage!.Reports.Should().NotBeEmpty();
         var allFiles = new List<string>();
-        foreach (var xml in session.TestCoverage!.Reports)
+        foreach (var xml in session.TestCoverage.Reports)
         {
+            xml.Should().NotBeNullOrEmpty();
             var document = XDocument.Parse(xml);
             var files = document.Descendants("class").Select(c => c.Attribute("filename")?.Value).Where(f => !string.IsNullOrEmpty(f));
             allFiles.AddRange(files!);
