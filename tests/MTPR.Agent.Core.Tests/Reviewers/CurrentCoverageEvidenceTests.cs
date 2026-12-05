@@ -143,8 +143,8 @@ index 1234567..abcdefg 100644";
                 [coverageXml]
             );
             
-            session.SetTestCoverage(coverage);
             session.RecordTests(true, 1);
+            session.SetTestCoverage(coverage);
             
             // Act & Assert
             var act = () => CurrentCoverageEvidence.Format(session, changes, tempDir);
