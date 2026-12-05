@@ -20,20 +20,22 @@ internal static partial class CurrentCoverageEvidence
             throw new InvalidOperationException("Coverage does not correspond to the current changes and test run.");
         }
 
-        // Extract changed files from all diffs (staged, working tree, and committed)
-        var changedFromDiff = new HashSet<string>(StringComparer.Ordinal);
-        extractChangedFiles(changes.StagedDiff, changedFromDiff);
-        extractChangedFiles(changes.WorkingTreeDiff, changedFromDiff);
-        extractChangedFiles(changes.CommittedDiff, changedFromDiff);
+        // Start with recorded changed paths from session
+        var allChangedPaths = new HashSet<string>(session.ChangedPaths, StringComparer.Ordinal);
+        
+        // Extract and merge changed files from all diffs (staged, working tree, and committed)
+        extractChangedFiles(changes.StagedDiff, allChangedPaths);
+        extractChangedFiles(changes.WorkingTreeDiff, allChangedPaths);
+        extractChangedFiles(changes.CommittedDiff, allChangedPaths);
 
         // Add untracked files
         foreach (var file in changes.UntrackedFiles)
         {
-            changedFromDiff.Add(file.Path);
+            allChangedPaths.Add(file.Path);
         }
 
         // Filter to production source files
-        var changedSources = changedFromDiff
+        var changedSources = allChangedPaths
             .Where(path => path.Length > 0 && Path.GetExtension(path) is ".cs" or ".fs" or ".vb")
             .Where(path => !isTestPath(path))
             .Select(path => Path.GetFullPath(path, root))
