@@ -61,21 +61,14 @@ public sealed partial class IndependentReviewEndToEndTests
         var approval = new StubApprovalService(true);
         const string target = """{"target":"tests/App.Tests.csproj"}""";
         
-        // Change Calculator.cs through tools (tracked in session.ChangedPaths) - add a comment
+        // Add a new production file with NO tests (so it will have no coverage)
         var write = new ChangeTrackingTool(new WriteFileTool(PathPolicy, approval), session, Root, commands);
-        var calculatorContent = "{\"path\":\"src/Calculator.cs\",\"content\":\"// Updated\\npublic static class Calculator { public static int Add(int a, int b) => a + b; public static int Subtract(int a, int b) => a - b; }\"}";
-        var writeResult = await write.ExecuteAsync(CreateCall("write_file", calculatorContent), token);
+        var newFileContent = "{\"path\":\"src/Divider.cs\",\"content\":\"public static class Divider { public static int Divide(int a, int b) => a / b; }\"}";        
+        var writeResult = await write.ExecuteAsync(CreateCall("write_file", newFileContent), token);
         writeResult.Status.Should().Be(ToolStatus.Succeeded);
         
-        // Change Multiplier.cs directly - add a comment
-        await File.WriteAllTextAsync(PathOf("src/Multiplier.cs"), "// Updated\npublic static class Multiplier { public static int Multiply(int a, int b) => a * b; public static int Divide(int a, int b) => a / b; }", token);
-        
-        // Record the change manually to simulate a file change that's tracked
-        session.RecordChange("src/Multiplier.cs");
-        
-        // Both files should now be tracked in session.ChangedPaths
-        session.ChangedPaths.Should().Contain("src/Calculator.cs");
-        session.ChangedPaths.Should().Contain("src/Multiplier.cs");
+        // Divider.cs should be tracked in session.ChangedPaths
+        session.ChangedPaths.Should().Contain("src/Divider.cs");
         
         var collector = new ReviewChangeInputCollector(commands, session);
         var build = new BuildProjectTool(PathPolicy, commands, approval, Root, session, new BuildDiagnosticParser());
@@ -86,40 +79,15 @@ public sealed partial class IndependentReviewEndToEndTests
         testResult.Status.Should().Be(ToolStatus.Succeeded, testResult.Content);
         session.TestCoverage.Should().NotBeNull();
         
-        // Verify that coverage reports include both files before we manipulate them
-        var originalReports = session.TestCoverage!.Reports.ToList();
-        originalReports.Should().NotBeEmpty();
-        
-        // Parse coverage and verify both files are present initially
+        // Divider.cs has no tests, so it should NOT be in coverage
         var allFiles = new List<string>();
-        foreach (var xml in originalReports)
+        foreach (var xml in session.TestCoverage!.Reports)
         {
             var document = XDocument.Parse(xml);
             var files = document.Descendants("class").Select(c => c.Attribute("filename")?.Value).Where(f => !string.IsNullOrEmpty(f));
             allFiles.AddRange(files!);
         }
-        allFiles.Should().Contain(f => f!.Contains("Calculator.cs"), "Calculator.cs should have coverage");
-        allFiles.Should().Contain(f => f!.Contains("Multiplier.cs"), "Multiplier.cs should have coverage");
-        
-        // Now remove Multiplier.cs from coverage reports to simulate missing coverage
-        var modifiedReports = new List<string>();
-        foreach (var xml in originalReports)
-        {
-            var document = XDocument.Parse(xml);
-            var multiplierClasses = document.Descendants("class")
-                .Where(c => c.Attribute("filename")?.Value?.Contains("Multiplier.cs") == true)
-                .ToList();
-            
-            foreach (var cls in multiplierClasses)
-            {
-                cls.Remove();
-            }
-            
-            modifiedReports.Add(document.ToString());
-        }
-        
-        // Replace coverage reports with modified ones (missing Multiplier.cs)
-        session.SetTestCoverage(new CoverageEvidence(session.TestCoverage.Changes, modifiedReports));
+        allFiles.Should().NotContain(f => f!.Contains("Divider.cs"), "Divider.cs should NOT have coverage because it has no tests");
 
         var model = Substitute.For<ILanguageModel>();
         var response = """{"complete":true,"issues":[]}""";
@@ -132,13 +100,13 @@ public sealed partial class IndependentReviewEndToEndTests
             substantiveReviewer: new SubstantiveReviewer(model, new AgentOptions("test-model")));
         var review = new ReviewCodeTool(session, reviewer, Root);
 
-        // Execute review - this MUST fail because Multiplier.cs coverage is missing
+        // Execute review - this MUST fail because Divider.cs has no coverage
         var reviewResult = await review.ExecuteAsync(CreateCall("review_code", "{}"), token);
         
-        // Verification: CurrentCoverageEvidence.Format should throw because Multiplier.cs 
-        // is in Git diff but missing from coverage reports
+        // Verification: CurrentCoverageEvidence.Format should throw because Divider.cs 
+        // is in session.ChangedPaths but has no coverage
         reviewResult.Status.Should().Be(ToolStatus.Failed, 
-            "Review should fail when coverage is missing for a changed file (Multiplier.cs in Git diff but removed from coverage)");
+            "Review should fail when a changed production file has no coverage");
         reviewResult.Content.Should().Contain("Coverage is missing for one or more changed production files", 
             "Error message should indicate missing coverage");
     }
