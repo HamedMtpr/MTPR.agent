@@ -7,7 +7,7 @@ namespace MTPR.Agent.Core.Reviewers;
 
 internal static partial class CurrentCoverageEvidence
 {
-    [GeneratedRegex(@"^diff --git a/(.*) b/(.*)$", RegexOptions.Multiline)]
+    [GeneratedRegex(@"^diff --git a/(?:""([^""]+)""|([^ ]+)) b/(?:""([^""]+)""|([^ ]+))$", RegexOptions.Multiline)]
     private static partial Regex DiffHeaderRegex();
 
     public static string Format(CodingSession session, ReviewChangeInput changes, string root)
@@ -116,15 +116,45 @@ internal static partial class CurrentCoverageEvidence
 
         foreach (Match match in DiffHeaderRegex().Matches(diff))
         {
-            if (match.Success && match.Groups.Count > 2)
+            if (match.Success && match.Groups.Count > 4)
             {
                 // Use the 'b/' path (new path) which handles renames correctly
-                var path = match.Groups[2].Value;
+                // Groups: 1=quoted a/, 2=unquoted a/, 3=quoted b/, 4=unquoted b/
+                var path = match.Groups[3].Success ? unquoteGitPath(match.Groups[3].Value) : match.Groups[4].Value;
                 if (!string.IsNullOrWhiteSpace(path))
                 {
                     files.Add(path);
                 }
             }
         }
+    }
+
+    private static string unquoteGitPath(string quotedPath)
+    {
+        if (string.IsNullOrEmpty(quotedPath))
+        {
+            return quotedPath;
+        }
+
+        var result = new System.Text.StringBuilder(quotedPath.Length);
+        for (var i = 0; i < quotedPath.Length; i++)
+        {
+            if (quotedPath[i] == '\\' && i + 3 < quotedPath.Length)
+            {
+                // Git uses octal escapes for non-ASCII: \nnn
+                if (char.IsDigit(quotedPath[i + 1]) && char.IsDigit(quotedPath[i + 2]) && char.IsDigit(quotedPath[i + 3]))
+                {
+                    var octal = quotedPath.Substring(i + 1, 3);
+                    var value = Convert.ToByte(octal, 8);
+                    result.Append((char)value);
+                    i += 3;
+                    continue;
+                }
+            }
+
+            result.Append(quotedPath[i]);
+        }
+
+        return result.ToString();
     }
 }

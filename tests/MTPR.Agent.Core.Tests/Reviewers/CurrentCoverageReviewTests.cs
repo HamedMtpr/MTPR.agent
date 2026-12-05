@@ -111,4 +111,81 @@ public sealed class CurrentCoverageReviewTests : WorkspaceTestBase
         await independent.Received(1).ReviewAsync("Add New", changes,
             Arg.Is<string>(evidence => evidence.Contains("src/New.cs") && evidence.Contains("hits")), Arg.Any<CancellationToken>());
     }
+
+    [Fact]
+    public async Task Review_HandlesQuotedPathsInGitDiff()
+    {
+        Directory.CreateDirectory(PathOf("src"));
+        await File.WriteAllTextAsync(PathOf("src/File With Spaces.cs"), "class FileWithSpaces {}", TestContext.Current.CancellationToken);
+        var diff = """diff --git "a/src/File With Spaces.cs" "b/src/File With Spaces.cs"
+index 1234567..abcdefg 100644
+--- "a/src/File With Spaces.cs"
++++ "b/src/File With Spaces.cs"
+@@ -1 +1,2 @@
+ class FileWithSpaces {}
++// comment
+""";
+        var changes = new ReviewChangeInput(diff, "", []);
+        var session = new CodingSession();
+        session.SetTaskRequirements("Update file with spaces");
+        session.RecordTests(true, 1);
+        var xml = "<coverage lines-valid=\"1\" lines-covered=\"1\" branches-valid=\"0\" branches-covered=\"0\"><packages><package><classes><class filename=\"src/File With Spaces.cs\" name=\"\"><lines><line number=\"1\" hits=\"1\" /></lines></class></classes></package></packages></coverage>";
+        session.SetTestCoverage(new CoverageEvidence(changes, [xml]));
+        var collector = Substitute.For<IReviewChangeInputCollector>();
+        collector.CollectAsync(Root, Arg.Any<CancellationToken>()).Returns(changes);
+        var independent = Substitute.For<ISubstantiveReviewer>();
+        independent.ReviewAsync(Arg.Any<string>(), Arg.Any<ReviewChangeInput>(), Arg.Any<string>(), Arg.Any<CancellationToken>())
+            .Returns(Array.Empty<ReviewIssue>());
+        var git = Substitute.For<IGitAnalyzer>();
+        git.AnalyzeAsync(Root, Arg.Any<CancellationToken>()).Returns(GitInfo.NotRepository);
+        var quality = Substitute.For<ICodeQualityAnalyzer>();
+        quality.AnalyzeAsync(Root, Arg.Any<IReadOnlyList<string>>(), Arg.Any<CancellationToken>()).Returns(Array.Empty<CodeQualityIssue>());
+        var reviewer = new CodeReviewer(git, Substitute.For<IGitDiffAnalyzer>(), quality, Substitute.For<ICoverageAnalyzer>(),
+            changeInputCollector: collector, substantiveReviewer: independent);
+
+        var report = await reviewer.ReviewAsync(session, Root, TestContext.Current.CancellationToken);
+
+        report.IncompleteReasons.Should().BeEmpty();
+        await independent.Received(1).ReviewAsync("Update file with spaces", changes,
+            Arg.Is<string>(evidence => evidence.Contains("src/File With Spaces.cs") && evidence.Contains("hits")), Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task Review_HandlesOctalEscapedPathsInGitDiff()
+    {
+        Directory.CreateDirectory(PathOf("src"));
+        var fileName = "src/فایل.cs";
+        await File.WriteAllTextAsync(PathOf(fileName), "class MyClass {}", TestContext.Current.CancellationToken);
+        var diff = """diff --git "a/src/\331\201\330\247\333\214\331\204.cs" "b/src/\331\201\330\247\333\214\331\204.cs"
+index 1234567..abcdefg 100644
+--- "a/src/\331\201\330\247\333\214\331\204.cs"
++++ "b/src/\331\201\330\247\333\214\331\204.cs"
+@@ -1 +1,2 @@
+ class MyClass {}
++// comment
+""";
+        var changes = new ReviewChangeInput(diff, "", []);
+        var session = new CodingSession();
+        session.SetTaskRequirements("Update Persian file");
+        session.RecordTests(true, 1);
+        var xml = $"<coverage lines-valid=\"1\" lines-covered=\"1\" branches-valid=\"0\" branches-covered=\"0\"><packages><package><classes><class filename=\"{fileName}\" name=\"\"><lines><line number=\"1\" hits=\"1\" /></lines></class></classes></package></packages></coverage>";
+        session.SetTestCoverage(new CoverageEvidence(changes, [xml]));
+        var collector = Substitute.For<IReviewChangeInputCollector>();
+        collector.CollectAsync(Root, Arg.Any<CancellationToken>()).Returns(changes);
+        var independent = Substitute.For<ISubstantiveReviewer>();
+        independent.ReviewAsync(Arg.Any<string>(), Arg.Any<ReviewChangeInput>(), Arg.Any<string>(), Arg.Any<CancellationToken>())
+            .Returns(Array.Empty<ReviewIssue>());
+        var git = Substitute.For<IGitAnalyzer>();
+        git.AnalyzeAsync(Root, Arg.Any<CancellationToken>()).Returns(GitInfo.NotRepository);
+        var quality = Substitute.For<ICodeQualityAnalyzer>();
+        quality.AnalyzeAsync(Root, Arg.Any<IReadOnlyList<string>>(), Arg.Any<CancellationToken>()).Returns(Array.Empty<CodeQualityIssue>());
+        var reviewer = new CodeReviewer(git, Substitute.For<IGitDiffAnalyzer>(), quality, Substitute.For<ICoverageAnalyzer>(),
+            changeInputCollector: collector, substantiveReviewer: independent);
+
+        var report = await reviewer.ReviewAsync(session, Root, TestContext.Current.CancellationToken);
+
+        report.IncompleteReasons.Should().BeEmpty();
+        await independent.Received(1).ReviewAsync("Update Persian file", changes,
+            Arg.Is<string>(evidence => evidence.Contains(fileName) && evidence.Contains("hits")), Arg.Any<CancellationToken>());
+    }
 }
