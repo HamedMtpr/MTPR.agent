@@ -165,10 +165,10 @@ dotnet build tests/MTPR.Agent.Core.Tests/MTPR.Agent.Core.Tests.csproj
 
 M7 achieves comprehensive test coverage:
 
-- **Line Coverage**: 100% (2806/2806 lines)
-- **Branch Coverage**: 100% (1271/1271 branches)
-- **Method Coverage**: 100% (325/325 methods)
-- **Total Tests**: 661 (all passing)
+- **Line Coverage**: 100% (2820/2820 lines)
+- **Branch Coverage**: 100% (1283/1283 branches)
+- **Method Coverage**: 100% (326/326 methods)
+- **Total Tests**: 672 (all passing)
 
 This includes all Phase 1 (basic review), Phase 2 (analyzers), Phase 2b (independent substantive review), and end-to-end validation tests.
 
