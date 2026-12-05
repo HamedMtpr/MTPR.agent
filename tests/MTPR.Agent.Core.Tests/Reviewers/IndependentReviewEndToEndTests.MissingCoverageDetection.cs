@@ -124,7 +124,7 @@ public sealed partial class IndependentReviewEndToEndTests
         verificationContent.Should().Contain("Current-run coverage:", "verification should include coverage evidence");
         
         // Extract the coverage JSON from verification string
-        var coverageStart = verificationContent!.IndexOf("Current-run coverage: ") + "Current-run coverage: ".Length;
+        var coverageStart = verificationContent!.IndexOf("Current-run coverage: ", StringComparison.Ordinal) + "Current-run coverage: ".Length;
         var coverageJson = verificationContent.Substring(coverageStart);
         
         // Both files should appear in coverage classes (they're both changed production files)
