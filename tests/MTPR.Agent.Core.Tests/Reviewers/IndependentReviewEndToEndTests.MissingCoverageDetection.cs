@@ -118,9 +118,12 @@ public sealed partial class IndependentReviewEndToEndTests
         var request = (LanguageModelRequest?)receivedCalls[0].GetArguments()[0];
         request.Should().NotBeNull();
         
-        // The verification evidence is in Messages[2].Content
-        request!.Messages.Should().HaveCountGreaterThanOrEqualTo(3, "verification evidence should be in Messages[2]");
-        var verificationContent = request!.Messages[2].Content;
+        // The verification evidence is in the User message (Messages[1].Content)
+        request!.Messages.Should().HaveCount(2, "Independent review should have System and User messages");
+        request.Messages[0].Role.Should().Be(ChatRole.System);
+        request.Messages[1].Role.Should().Be(ChatRole.User);
+        
+        var verificationContent = request.Messages[1].Content;
         verificationContent.Should().NotBeNull();
         verificationContent.Should().Contain("Current-run coverage:", "verification should include coverage evidence");
         
