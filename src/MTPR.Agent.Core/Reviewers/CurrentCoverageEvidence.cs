@@ -136,11 +136,6 @@ internal static partial class CurrentCoverageEvidence
 
     private static string unquoteGitPath(string quotedPath)
     {
-        if (string.IsNullOrEmpty(quotedPath))
-        {
-            return quotedPath;
-        }
-
         var bytes = new List<byte>();
         for (var i = 0; i < quotedPath.Length; i++)
         {
