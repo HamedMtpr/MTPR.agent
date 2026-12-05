@@ -39,15 +39,15 @@ public sealed partial class IndependentReviewEndToEndTests
         await File.WriteAllTextAsync(PathOf("NuGet.Config"), config.ToString(), token);
         await File.WriteAllTextAsync(PathOf(".gitignore"), "bin/\nobj/\nTestResults/\n", token);
         await File.WriteAllTextAsync(PathOf("src/App.csproj"), "<Project Sdk=\"Microsoft.NET.Sdk\"><PropertyGroup><TargetFramework>net10.0</TargetFramework></PropertyGroup></Project>", token);
-        await File.WriteAllTextAsync(PathOf("src/Calculator.cs"), "public static class Calculator { public static int Add(int a, int b) => a + b; }", token);
-        await File.WriteAllTextAsync(PathOf("src/Multiplier.cs"), "public static class Multiplier { public static int Multiply(int a, int b) => a * b; }", token);
+        await File.WriteAllTextAsync(PathOf("src/Calculator.cs"), "public static class Calculator { public static int Add(int a, int b) => a + b; public static int Subtract(int a, int b) => a - b; }", token);
+        await File.WriteAllTextAsync(PathOf("src/Multiplier.cs"), "public static class Multiplier { public static int Multiply(int a, int b) => a * b; public static int Divide(int a, int b) => a / b; }", token);
         await File.WriteAllTextAsync(PathOf("tests/App.Tests.csproj"), """
             <Project Sdk="Microsoft.NET.Sdk"><PropertyGroup><TargetFramework>net10.0</TargetFramework><IsTestProject>true</IsTestProject></PropertyGroup>
             <ItemGroup><PackageReference Include="Microsoft.NET.Test.Sdk" Version="18.12.0" /><PackageReference Include="xunit.v3" Version="3.2.2" />
             <PackageReference Include="xunit.runner.visualstudio" Version="3.1.4" /><PackageReference Include="coverlet.collector" Version="10.1.1" />
             <ProjectReference Include="../src/App.csproj" /></ItemGroup></Project>
             """, token);
-        await File.WriteAllTextAsync(PathOf("tests/Tests.cs"), "public class Tests { [Xunit.Fact] public void Adds() => Xunit.Assert.Equal(3, Calculator.Add(1, 2)); [Xunit.Fact] public void Multiplies() => Xunit.Assert.Equal(6, Multiplier.Multiply(2, 3)); }", token);
+        await File.WriteAllTextAsync(PathOf("tests/Tests.cs"), "public class Tests { [Xunit.Fact] public void Adds() => Xunit.Assert.Equal(3, Calculator.Add(1, 2)); [Xunit.Fact] public void Subtracts() => Xunit.Assert.Equal(1, Calculator.Subtract(3, 2)); [Xunit.Fact] public void Multiplies() => Xunit.Assert.Equal(6, Multiplier.Multiply(2, 3)); [Xunit.Fact] public void Divides() => Xunit.Assert.Equal(2, Multiplier.Divide(6, 3)); }", token);
         
         var commands = new ProcessCommandRunner();
         foreach (var arguments in new[] { new[] { "init" }, ["config", "user.email", "test@example.invalid"], ["config", "user.name", "Test"], ["add", "."], ["commit", "-m", "baseline"] })
@@ -61,13 +61,14 @@ public sealed partial class IndependentReviewEndToEndTests
         var approval = new StubApprovalService(true);
         const string target = """{"target":"tests/App.Tests.csproj"}""";
         
-        // Change Calculator.cs through tools (tracked in session.ChangedPaths)
+        // Change Calculator.cs through tools (tracked in session.ChangedPaths) - add a comment
         var write = new ChangeTrackingTool(new WriteFileTool(PathPolicy, approval), session, Root, commands);
-        var writeResult = await write.ExecuteAsync(CreateCall("write_file", """{"path":"src/Calculator.cs","content":"public static class Calculator { public static int Add(int a, int b) => a + b + 1; }"}"""), token);
+        var calculatorContent = @"{""path"":""src/Calculator.cs"",""content"":""// Updated\npublic static class Calculator { public static int Add(int a, int b) => a + b; public static int Subtract(int a, int b) => a - b; }""}";
+        var writeResult = await write.ExecuteAsync(CreateCall("write_file", calculatorContent), token);
         writeResult.Status.Should().Be(ToolStatus.Succeeded);
         
-        // Change Multiplier.cs directly (NOT tracked in session.ChangedPaths)
-        await File.WriteAllTextAsync(PathOf("src/Multiplier.cs"), "public static class Multiplier { public static int Multiply(int a, int b) => a * b * 2; }", token);
+        // Change Multiplier.cs directly (NOT tracked in session.ChangedPaths) - add a comment
+        await File.WriteAllTextAsync(PathOf("src/Multiplier.cs"), "// Updated\npublic static class Multiplier { public static int Multiply(int a, int b) => a * b; public static int Divide(int a, int b) => a / b; }", token);
         
         // Both files are now in Git diff, but only Calculator.cs is in session.ChangedPaths
         session.ChangedPaths.Should().Contain("src/Calculator.cs");
@@ -76,7 +77,8 @@ public sealed partial class IndependentReviewEndToEndTests
         var collector = new ReviewChangeInputCollector(commands, session);
         var build = new BuildProjectTool(PathPolicy, commands, approval, Root, session, new BuildDiagnosticParser());
         var tests = new RunTestsTool(PathPolicy, commands, approval, Root, session, new TestFailureParser(), new BuildDiagnosticParser(), collector);
-        (await build.ExecuteAsync(CreateCall("build_project", target), token)).Status.Should().Be(ToolStatus.Succeeded);
+        var buildResult = await build.ExecuteAsync(CreateCall("build_project", target), token);
+        buildResult.Status.Should().Be(ToolStatus.Succeeded, buildResult.Content);
         var testResult = await tests.ExecuteAsync(CreateCall("run_tests", target), token);
         testResult.Status.Should().Be(ToolStatus.Succeeded, testResult.Content);
         session.TestCoverage.Should().NotBeNull();
@@ -92,19 +94,24 @@ public sealed partial class IndependentReviewEndToEndTests
             substantiveReviewer: new SubstantiveReviewer(model, new AgentOptions("model")));
         var review = new ReviewCodeTool(session, reviewer, Root);
 
-        // This should detect that Multiplier.cs is in the diff but not in coverage validation
-        var reviewAction = async () => await review.ExecuteAsync(CreateCall("review_code", "{}"), token);
+        // Execute review - this should expose whether Multiplier.cs is validated for coverage
+        var reviewResult = await review.ExecuteAsync(CreateCall("review_code", "{}"), token);
+        reviewResult.Status.Should().Be(ToolStatus.Succeeded);
         
-        // Expected: Either coverage validation should fail, or Multiplier.cs should be included in review prompt
-        await reviewAction.Should().NotThrowAsync();
+        session.Review.Should().NotBeNull();
         
-        // Verify: Check if the model received both files or if validation caught the gap
-        if (session.Review != null)
-        {
-            // If review succeeded, both files should be in the prompt to the model
-            await model.Received().CompleteAsync(Arg.Is<LanguageModelRequest>(request =>
-                request.Messages[1].Content.Contains("Calculator.cs") && 
-                request.Messages[1].Content.Contains("Multiplier.cs")), Arg.Any<CancellationToken>());
-        }
+        // Verify: Check if the model received both files in the review prompt
+        var receivedCalls = model.ReceivedCalls().ToList();
+        receivedCalls.Should().HaveCount(1);
+        var request = (LanguageModelRequest)receivedCalls[0].GetArguments()[0];
+        var promptContent = request.Messages[1].Content;
+        
+        // Both files are in Git diff, so both should be in the review
+        var containsCalculator = promptContent.Contains("Calculator.cs");
+        var containsMultiplier = promptContent.Contains("Multiplier.cs");
+        
+        // This assertion will FAIL if the gap exists (Multiplier.cs won't be in prompt)
+        containsCalculator.Should().BeTrue("Calculator.cs was changed through tools and should be in review");
+        containsMultiplier.Should().BeTrue("Multiplier.cs was changed and is in Git diff, so should be in review even if not in session.ChangedPaths");
     }
 }
