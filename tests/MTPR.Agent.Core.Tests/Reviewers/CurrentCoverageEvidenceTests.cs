@@ -84,6 +84,78 @@ index 1234567..abcdefg 100644";
         files.First().Should().Be("src/تست.cs");
     }
 
+    [Fact]
+    public void Format_ThrowsWhen_ChangedFileNotInCoverage()
+    {
+        // Arrange: Create a scenario where Calculator.cs is changed but not in coverage
+        var tempDir = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString());
+        Directory.CreateDirectory(tempDir);
+        
+        try
+        {
+            // Create a production file
+            var srcDir = Path.Combine(tempDir, "src");
+            Directory.CreateDirectory(srcDir);
+            var calculatorPath = Path.Combine(srcDir, "Calculator.cs");
+            File.WriteAllText(calculatorPath, "public static class Calculator { }");
+            
+            // Create coverage XML without Calculator.cs
+            var coverageXml = @"<?xml version=""1.0""?>
+<coverage lines-valid=""10"" lines-covered=""10"" branches-valid=""5"" branches-covered=""5"" line-rate=""1.0"" branch-rate=""1.0"">
+  <sources>
+    <source>" + srcDir + @"</source>
+  </sources>
+  <packages>
+    <package name=""TestPackage"">
+      <classes>
+        <class name=""OtherClass"" filename=""OtherFile.cs"">
+          <lines>
+            <line number=""1"" hits=""1"/>
+          </lines>
+        </class>
+      </classes>
+    </package>
+  </packages>
+</coverage>";
+            
+            // Create session with Calculator.cs in ChangedPaths
+            var session = new MTPR.Agent.Core.Models.Coding.CodingSession(
+                new MTPR.Agent.Core.Models.Repositories.GitInfo(
+                    string.Empty, 
+                    string.Empty, 
+                    string.Empty, 
+                    string.Empty, 
+                    false
+                )
+            );
+            session.ChangedPaths.Add("src/Calculator.cs");
+            
+            var changes = new MTPR.Agent.Core.Models.Coding.ReviewChangeInput(
+                string.Empty,
+                string.Empty,
+                string.Empty,
+                []
+            );
+            
+            var coverage = new MTPR.Agent.Core.Models.Coding.CoverageEvidence(
+                changes,
+                [coverageXml]
+            );
+            
+            session.SetTestCoverage(coverage);
+            session.SetTestResult(MTPR.Agent.Core.Models.Coding.VerificationState.Passed, 1);
+            
+            // Act & Assert
+            var act = () => CurrentCoverageEvidence.Format(session, changes, tempDir);
+            act.Should().Throw<InvalidOperationException>()
+                .WithMessage("Coverage is missing for one or more changed production files.");
+        }
+        finally
+        {
+            Directory.Delete(tempDir, true);
+        }
+    }
+
     private static void InvokeExtractChangedFiles(string diff, HashSet<string> files)
     {
         var method = typeof(CurrentCoverageEvidence)
