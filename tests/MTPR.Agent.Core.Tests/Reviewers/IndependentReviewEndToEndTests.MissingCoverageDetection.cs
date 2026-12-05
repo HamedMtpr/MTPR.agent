@@ -73,10 +73,17 @@ public sealed partial class IndependentReviewEndToEndTests
         session.TestCoverage.Should().NotBeNull();
         
         // Now add a new production file AFTER test run (so it will be in ChangedPaths but NOT in coverage)
+        // Save coverage before write (because write will invalidate it)
+        var savedCoverage = session.TestCoverage;
+        savedCoverage.Should().NotBeNull();
+        
         var write = new ChangeTrackingTool(new WriteFileTool(PathPolicy, approval), session, Root, commands);
         var newFileContent = "{\"path\":\"src/Divider.cs\",\"content\":\"public static class Divider { public static int Divide(int a, int b) => a / b; }\"}";        
         var writeResult = await write.ExecuteAsync(CreateCall("write_file", newFileContent), token);
         writeResult.Status.Should().Be(ToolStatus.Succeeded);
+        
+        // Restore coverage (simulates having coverage from before the file was added)
+        session.SetTestCoverage(savedCoverage);
         
         // Divider.cs should be tracked in session.ChangedPaths
         session.ChangedPaths.Should().Contain("src/Divider.cs");
