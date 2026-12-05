@@ -88,7 +88,11 @@ internal static partial class CurrentCoverageEvidence
             throw new InvalidOperationException("Coverage is missing for one or more changed production files.");
         }
 
-        var result = JsonSerializer.Serialize(reports);
+        var options = new System.Text.Json.JsonSerializerOptions
+        {
+            Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping
+        };
+        var result = JsonSerializer.Serialize(reports, options);
         if (result.Length > 1024 * 1024)
         {
             throw new InvalidOperationException("Current-run coverage evidence exceeds the review input size limit.");
