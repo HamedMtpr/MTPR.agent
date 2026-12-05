@@ -117,14 +117,13 @@ public sealed class CurrentCoverageReviewTests : WorkspaceTestBase
     {
         Directory.CreateDirectory(PathOf("src"));
         await File.WriteAllTextAsync(PathOf("src/File With Spaces.cs"), "class FileWithSpaces {}", TestContext.Current.CancellationToken);
-        var diff = """diff --git "a/src/File With Spaces.cs" "b/src/File With Spaces.cs"
-index 1234567..abcdefg 100644
---- "a/src/File With Spaces.cs"
-+++ "b/src/File With Spaces.cs"
-@@ -1 +1,2 @@
- class FileWithSpaces {}
-+// comment
-""";
+        var diff = "diff --git \"a/src/File With Spaces.cs\" \"b/src/File With Spaces.cs\"\n" +
+                   "index 1234567..abcdefg 100644\n" +
+                   "--- \"a/src/File With Spaces.cs\"\n" +
+                   "+++ \"b/src/File With Spaces.cs\"\n" +
+                   "@@ -1 +1,2 @@\n" +
+                   " class FileWithSpaces {}\n" +
+                   "+// comment\n";
         var changes = new ReviewChangeInput(diff, "", []);
         var session = new CodingSession();
         session.SetTaskRequirements("Update file with spaces");
@@ -156,14 +155,13 @@ index 1234567..abcdefg 100644
         Directory.CreateDirectory(PathOf("src"));
         var fileName = "src/فایل.cs";
         await File.WriteAllTextAsync(PathOf(fileName), "class MyClass {}", TestContext.Current.CancellationToken);
-        var diff = """diff --git "a/src/\331\201\330\247\333\214\331\204.cs" "b/src/\331\201\330\247\333\214\331\204.cs"
-index 1234567..abcdefg 100644
---- "a/src/\331\201\330\247\333\214\331\204.cs"
-+++ "b/src/\331\201\330\247\333\214\331\204.cs"
-@@ -1 +1,2 @@
- class MyClass {}
-+// comment
-""";
+        var diff = "diff --git \"a/src/\\331\\201\\330\\247\\333\\214\\331\\204.cs\" \"b/src/\\331\\201\\330\\247\\333\\214\\331\\204.cs\"\n" +
+                   "index 1234567..abcdefg 100644\n" +
+                   "--- \"a/src/\\331\\201\\330\\247\\333\\214\\331\\204.cs\"\n" +
+                   "+++ \"b/src/\\331\\201\\330\\247\\333\\214\\331\\204.cs\"\n" +
+                   "@@ -1 +1,2 @@\n" +
+                   " class MyClass {}\n" +
+                   "+// comment\n";
         var changes = new ReviewChangeInput(diff, "", []);
         var session = new CodingSession();
         session.SetTaskRequirements("Update Persian file");
