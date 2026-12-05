@@ -61,14 +61,7 @@ public sealed partial class IndependentReviewEndToEndTests
         var approval = new StubApprovalService(true);
         const string target = """{"target":"tests/App.Tests.csproj"}""";
         
-        // Add a new production file with NO tests (so it will have no coverage)
-        var write = new ChangeTrackingTool(new WriteFileTool(PathPolicy, approval), session, Root, commands);
-        var newFileContent = "{\"path\":\"src/Divider.cs\",\"content\":\"public static class Divider { public static int Divide(int a, int b) => a / b; }\"}";        
-        var writeResult = await write.ExecuteAsync(CreateCall("write_file", newFileContent), token);
-        writeResult.Status.Should().Be(ToolStatus.Succeeded);
-        
-        // Divider.cs should be tracked in session.ChangedPaths
-        session.ChangedPaths.Should().Contain("src/Divider.cs");
+        // No changes yet - just run tests to get baseline coverage
         
         var collector = new ReviewChangeInputCollector(commands, session);
         var build = new BuildProjectTool(PathPolicy, commands, approval, Root, session, new BuildDiagnosticParser());
@@ -79,7 +72,16 @@ public sealed partial class IndependentReviewEndToEndTests
         testResult.Status.Should().Be(ToolStatus.Succeeded, testResult.Content);
         session.TestCoverage.Should().NotBeNull();
         
-        // Divider.cs has no tests, so it should NOT be in coverage
+        // Now add a new production file AFTER test run (so it will be in ChangedPaths but NOT in coverage)
+        var write = new ChangeTrackingTool(new WriteFileTool(PathPolicy, approval), session, Root, commands);
+        var newFileContent = "{\"path\":\"src/Divider.cs\",\"content\":\"public static class Divider { public static int Divide(int a, int b) => a / b; }\"}";        
+        var writeResult = await write.ExecuteAsync(CreateCall("write_file", newFileContent), token);
+        writeResult.Status.Should().Be(ToolStatus.Succeeded);
+        
+        // Divider.cs should be tracked in session.ChangedPaths
+        session.ChangedPaths.Should().Contain("src/Divider.cs");
+        
+        // Divider.cs should NOT be in coverage (added after test run)
         var allFiles = new List<string>();
         foreach (var xml in session.TestCoverage!.Reports)
         {
@@ -87,7 +89,7 @@ public sealed partial class IndependentReviewEndToEndTests
             var files = document.Descendants("class").Select(c => c.Attribute("filename")?.Value).Where(f => !string.IsNullOrEmpty(f));
             allFiles.AddRange(files!);
         }
-        allFiles.Should().NotContain(f => f!.Contains("Divider.cs"), "Divider.cs should NOT have coverage because it has no tests");
+        allFiles.Should().NotContain(f => f!.Contains("Divider.cs"), "Divider.cs should NOT be in coverage because it was added after test run");
 
         var model = Substitute.For<ILanguageModel>();
         var response = """{"complete":true,"issues":[]}""";
@@ -100,7 +102,7 @@ public sealed partial class IndependentReviewEndToEndTests
             substantiveReviewer: new SubstantiveReviewer(model, new AgentOptions("test-model")));
         var review = new ReviewCodeTool(session, reviewer, Root);
 
-        // Execute review - this MUST fail because Divider.cs has no coverage
+        // Execute review - this MUST fail because Divider.cs is in ChangedPaths but not in coverage
         var reviewResult = await review.ExecuteAsync(CreateCall("review_code", "{}"), token);
         
         // Verification: CurrentCoverageEvidence.Format should throw because Divider.cs 
