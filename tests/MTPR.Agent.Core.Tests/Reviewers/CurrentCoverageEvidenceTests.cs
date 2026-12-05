@@ -1,9 +1,10 @@
 using System.Reflection;
 using MTPR.Agent.Core.Reviewers;
+using Mtpr.TestUtilities;
 
 namespace MTPR.Agent.Core.Tests.Reviewers;
 
-public sealed class CurrentCoverageEvidenceTests
+public sealed class CurrentCoverageEvidenceTests : UnitTest
 {
     [Theory]
     [InlineData("simple.cs", "simple.cs")]
