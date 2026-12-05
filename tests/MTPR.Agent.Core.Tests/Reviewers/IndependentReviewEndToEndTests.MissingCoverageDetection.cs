@@ -82,6 +82,45 @@ public sealed partial class IndependentReviewEndToEndTests
         var testResult = await tests.ExecuteAsync(CreateCall("run_tests", target), token);
         testResult.Status.Should().Be(ToolStatus.Succeeded, testResult.Content);
         session.TestCoverage.Should().NotBeNull();
+        
+        // Verify that coverage reports include both files before we manipulate them
+        var originalReports = session.TestCoverage!.Reports.ToList();
+        originalReports.Should().NotBeEmpty();
+        
+        // Parse coverage and verify both files are present initially
+        var allFiles = new List<string>();
+        foreach (var xml in originalReports)
+        {
+            var document = XDocument.Parse(xml);
+            var files = document.Descendants("class").Select(c => c.Attribute("filename")?.Value).Where(f => !string.IsNullOrEmpty(f));
+            allFiles.AddRange(files!);
+        }
+        allFiles.Should().Contain(f => f!.Contains("Calculator.cs"), "Calculator.cs should have coverage");
+        allFiles.Should().Contain(f => f!.Contains("Multiplier.cs"), "Multiplier.cs should have coverage");
+        
+        // Now remove Multiplier.cs from coverage reports to simulate missing coverage
+        var modifiedReports = new List<string>();
+        foreach (var xml in originalReports)
+        {
+            var document = XDocument.Parse(xml);
+            var multiplierClasses = document.Descendants("class")
+                .Where(c => c.Attribute("filename")?.Value?.Contains("Multiplier.cs") == true)
+                .ToList();
+            
+            foreach (var cls in multiplierClasses)
+            {
+                cls.Remove();
+            }
+            
+            modifiedReports.Add(document.ToString());
+        }
+        
+        // Replace coverage reports with modified ones (missing Multiplier.cs)
+        session.TestCoverage = new TestCoverageData
+        {
+            Reports = modifiedReports,
+            Changes = session.TestCoverage.Changes
+        };
 
         var model = Substitute.For<ILanguageModel>();
         var response = """{"complete":true,"issues":[]}""";
@@ -94,45 +133,14 @@ public sealed partial class IndependentReviewEndToEndTests
             substantiveReviewer: new SubstantiveReviewer(model, new AgentOptions("test-model")));
         var review = new ReviewCodeTool(session, reviewer, Root);
 
-        // Execute review - this should expose whether Multiplier.cs coverage is validated
+        // Execute review - this MUST fail because Multiplier.cs coverage is missing
         var reviewResult = await review.ExecuteAsync(CreateCall("review_code", "{}"), token);
         
-        // Key verification: If CurrentCoverageEvidence uses session.ChangedPaths,
-        // it will NOT find Multiplier.cs and should throw "Coverage is missing for one or more changed production files."
-        // If it uses Git diff correctly, both files will be validated.
-        
-        if (reviewResult.Status == ToolStatus.Failed)
-        {
-            // Expected: CurrentCoverageEvidence.Format throws because Multiplier.cs is in diff but not in ChangedPaths
-            reviewResult.Content.Should().Contain("Coverage is missing", "when file is in diff but not ChangedPaths");
-            return; // Test passes - gap detected as expected
-        }
-        
-        // If review succeeded, verify that coverage evidence includes Multiplier.cs
-        reviewResult.Status.Should().Be(ToolStatus.Succeeded);
-        session.Review.Should().NotBeNull();
-        
-        // Check the independent review received verification evidence
-        var receivedCalls = model.ReceivedCalls().ToList();
-        receivedCalls.Should().HaveCount(1);
-        var request = (LanguageModelRequest?)receivedCalls[0].GetArguments()[0];
-        request.Should().NotBeNull();
-        
-        // The verification evidence is in the User message (Messages[1].Content)
-        request!.Messages.Should().HaveCount(2, "Independent review should have System and User messages");
-        request.Messages[0].Role.Should().Be(ChatRole.System);
-        request.Messages[1].Role.Should().Be(ChatRole.User);
-        
-        var verificationContent = request.Messages[1].Content;
-        verificationContent.Should().NotBeNull();
-        verificationContent.Should().Contain("Current-run coverage:", "verification should include coverage evidence");
-        
-        // Extract the coverage JSON from verification string
-        var coverageStart = verificationContent!.IndexOf("Current-run coverage: ", StringComparison.Ordinal) + "Current-run coverage: ".Length;
-        var coverageJson = verificationContent.Substring(coverageStart);
-        
-        // Both files should appear in coverage classes (they're both changed production files)
-        coverageJson.Should().Contain("Calculator.cs", "Calculator.cs was changed and should have coverage validated");
-        coverageJson.Should().Contain("Multiplier.cs", "Multiplier.cs was changed (in Git diff) and should have coverage validated even if not in session.ChangedPaths");
+        // Verification: CurrentCoverageEvidence.Format should throw because Multiplier.cs 
+        // is in Git diff but missing from coverage reports
+        reviewResult.Status.Should().Be(ToolStatus.Failed, 
+            "Review should fail when coverage is missing for a changed file (Multiplier.cs in Git diff but removed from coverage)");
+        reviewResult.Content.Should().Contain("Coverage is missing for one or more changed production files", 
+            "Error message should indicate missing coverage");
     }
 }
