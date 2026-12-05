@@ -7,7 +7,7 @@ namespace MTPR.Agent.Core.Reviewers;
 
 internal static partial class CurrentCoverageEvidence
 {
-    [GeneratedRegex(@"^diff --git a/(?:""([^""]+)""|([^ ]+)) b/(?:""([^""]+)""|([^ ]+))$", RegexOptions.Multiline)]
+    [GeneratedRegex(@"^diff --git (?:""a/([^""]+)""|a/(\S+)) (?:""b/([^""]+)""|b/(\S+))$", RegexOptions.Multiline)]
     private static partial Regex DiffHeaderRegex();
 
     public static string Format(CodingSession session, ReviewChangeInput changes, string root)
@@ -136,7 +136,7 @@ internal static partial class CurrentCoverageEvidence
             return quotedPath;
         }
 
-        var result = new System.Text.StringBuilder(quotedPath.Length);
+        var bytes = new List<byte>();
         for (var i = 0; i < quotedPath.Length; i++)
         {
             if (quotedPath[i] == '\\' && i + 3 < quotedPath.Length)
@@ -146,15 +146,15 @@ internal static partial class CurrentCoverageEvidence
                 {
                     var octal = quotedPath.Substring(i + 1, 3);
                     var value = Convert.ToByte(octal, 8);
-                    result.Append((char)value);
+                    bytes.Add(value);
                     i += 3;
                     continue;
                 }
             }
 
-            result.Append(quotedPath[i]);
+            bytes.Add((byte)quotedPath[i]);
         }
 
-        return result.ToString();
+        return System.Text.Encoding.UTF8.GetString(bytes.ToArray());
     }
 }
