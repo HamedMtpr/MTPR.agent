@@ -116,11 +116,7 @@ public sealed partial class IndependentReviewEndToEndTests
         }
         
         // Replace coverage reports with modified ones (missing Multiplier.cs)
-        session.TestCoverage = new TestCoverageData
-        {
-            Reports = modifiedReports,
-            Changes = session.TestCoverage.Changes
-        };
+        session.SetTestCoverage(new CoverageEvidence(session.TestCoverage.Changes, modifiedReports));
 
         var model = Substitute.For<ILanguageModel>();
         var response = """{"complete":true,"issues":[]}""";
