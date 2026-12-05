@@ -103,12 +103,14 @@ public sealed partial class IndependentReviewEndToEndTests
         // Verify: Check if the model received both files in the review prompt
         var receivedCalls = model.ReceivedCalls().ToList();
         receivedCalls.Should().HaveCount(1);
-        var request = (LanguageModelRequest)receivedCalls[0].GetArguments()[0];
-        var promptContent = request.Messages[1].Content;
+        var request = (LanguageModelRequest?)receivedCalls[0].GetArguments()[0];
+        request.Should().NotBeNull();
+        var promptContent = request!.Messages[1].Content;
+        promptContent.Should().NotBeNull();
         
         // Both files are in Git diff, so both should be in the review
-        var containsCalculator = promptContent.Contains("Calculator.cs");
-        var containsMultiplier = promptContent.Contains("Multiplier.cs");
+        var containsCalculator = promptContent!.Contains("Calculator.cs");
+        var containsMultiplier = promptContent!.Contains("Multiplier.cs");
         
         // This assertion will FAIL if the gap exists (Multiplier.cs won't be in prompt)
         containsCalculator.Should().BeTrue("Calculator.cs was changed through tools and should be in review");
