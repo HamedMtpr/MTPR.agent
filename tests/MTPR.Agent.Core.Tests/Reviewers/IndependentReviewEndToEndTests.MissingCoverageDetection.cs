@@ -91,7 +91,7 @@ public sealed partial class IndependentReviewEndToEndTests
         git.AnalyzeAsync(Root, Arg.Any<CancellationToken>()).Returns(GitInfo.NotRepository);
         var reviewer = new CodeReviewer(git, Substitute.For<IGitDiffAnalyzer>(), Substitute.For<ICodeQualityAnalyzer>(),
             Substitute.For<ICoverageAnalyzer>(), changeInputCollector: collector,
-            substantiveReviewer: new SubstantiveReviewer(model, new AgentOptions("model")));
+            substantiveReviewer: new SubstantiveReviewer(model, new AgentOptions("test-model")));
         var review = new ReviewCodeTool(session, reviewer, Root);
 
         // Execute review - this should expose whether Multiplier.cs coverage is validated
