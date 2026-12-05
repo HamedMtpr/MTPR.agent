@@ -63,7 +63,7 @@ public sealed partial class IndependentReviewEndToEndTests
         
         // Change Calculator.cs through tools (tracked in session.ChangedPaths) - add a comment
         var write = new ChangeTrackingTool(new WriteFileTool(PathPolicy, approval), session, Root, commands);
-        var calculatorContent = @"{""path"":""src/Calculator.cs"",""content"":""// Updated\npublic static class Calculator { public static int Add(int a, int b) => a + b; public static int Subtract(int a, int b) => a - b; }""}";
+        var calculatorContent = """{"path":"src/Calculator.cs","content":"// Updated\npublic static class Calculator { public static int Add(int a, int b) => a + b; public static int Subtract(int a, int b) => a - b; }"}""";
         var writeResult = await write.ExecuteAsync(CreateCall("write_file", calculatorContent), token);
         writeResult.Status.Should().Be(ToolStatus.Succeeded);
         
