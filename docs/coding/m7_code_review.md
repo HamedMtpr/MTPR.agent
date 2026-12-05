@@ -387,7 +387,7 @@ public class CompositeReviewer : ICodeReviewer
 - **Line Coverage**: 100% (2806/2806 lines)
 - **Branch Coverage**: 100% (1271/1271 branches)
 - **Method Coverage**: 100% (325/325 methods)
-- **Total Tests**: 622 (all passing)
+- **Total Tests**: 661 (all passing)
 - All severity levels and categories
 - Null/invalid input handling
 - Edge cases (no changes, no tests, empty diffs, etc.)

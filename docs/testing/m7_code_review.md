@@ -7,7 +7,7 @@ M7 includes comprehensive tests across three phases:
 - **Phase 1 & 2 Tests**: CodeReviewerTests (35 tests), ReviewCodeToolTests, analyzer tests, session/criteria tests
 - **Phase 2b Tests**: ConfidenceScorerTests (8 tests), IndependentReviewValidatorTests (13 tests), CodeReviewerIndependentValidationTests (4 integration tests)
 - **End-to-End Tests**: IndependentReviewEndToEndTests (2 tests) validating complete review workflow with real infrastructure
-- **Total Coverage**: 622 M7-specific test methods
+- **Total Coverage**: 661 total test methods (570 Core + 91 Provider tests)
 - **Coverage Metrics**: 100% line, 100% branch, 100% method coverage
 
 
@@ -199,8 +199,8 @@ Target: 100% line and branch coverage for each production assembly in its corres
 All tests should pass with zero failures:
 
 ```
-Total Tests: 622
-Passed: 622
+Total Tests: 661
+Passed: 661
 Failed: 0
 Skipped: 0
 
