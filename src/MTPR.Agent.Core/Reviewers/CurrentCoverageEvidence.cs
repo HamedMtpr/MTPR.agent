@@ -7,6 +7,11 @@ namespace MTPR.Agent.Core.Reviewers;
 
 internal static partial class CurrentCoverageEvidence
 {
+    private static readonly System.Text.Json.JsonSerializerOptions jsonOptions = new()
+    {
+        Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping
+    };
+
     [GeneratedRegex(@"^diff --git (?:""a/([^""]+)""|a/(\S+)) (?:""b/([^""]+)""|b/(\S+))$", RegexOptions.Multiline)]
     private static partial Regex DiffHeaderRegex();
 
@@ -88,11 +93,7 @@ internal static partial class CurrentCoverageEvidence
             throw new InvalidOperationException("Coverage is missing for one or more changed production files.");
         }
 
-        var options = new System.Text.Json.JsonSerializerOptions
-        {
-            Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping
-        };
-        var result = JsonSerializer.Serialize(reports, options);
+        var result = JsonSerializer.Serialize(reports, jsonOptions);
         if (result.Length > 1024 * 1024)
         {
             throw new InvalidOperationException("Current-run coverage evidence exceeds the review input size limit.");
