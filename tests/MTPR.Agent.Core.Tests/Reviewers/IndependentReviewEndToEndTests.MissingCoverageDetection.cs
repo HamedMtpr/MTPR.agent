@@ -119,7 +119,7 @@ public sealed partial class IndependentReviewEndToEndTests
         request.Should().NotBeNull();
         
         // The verification evidence is in Messages[2].Content
-        request!.Messages.Should().HaveCountGreaterOrEqualTo(3, "verification evidence should be in Messages[2]");
+        request!.Messages.Should().HaveCountGreaterThanOrEqualTo(3, "verification evidence should be in Messages[2]");
         var verificationContent = request!.Messages[2].Content;
         verificationContent.Should().NotBeNull();
         verificationContent.Should().Contain("Current-run coverage:", "verification should include coverage evidence");
