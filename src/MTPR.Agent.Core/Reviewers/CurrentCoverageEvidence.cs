@@ -12,7 +12,7 @@ internal static partial class CurrentCoverageEvidence
         Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping
     };
 
-    [GeneratedRegex(@"^diff --git (?:""a/([^""]+)""|a/(\S+)) (?:""b/([^""]+)""|b/(\S+))$", RegexOptions.Multiline)]
+    [GeneratedRegex(@"^diff --git (?:""a/((?:[^""\\]|\\.)+)""|a/(.+?)) (?:""b/((?:[^""\\]|\\.)+)""|b/(.+))$", RegexOptions.Multiline)]
     private static partial Regex DiffHeaderRegex();
 
     public static string Format(CodingSession session, ReviewChangeInput changes, string root)
@@ -139,16 +139,44 @@ internal static partial class CurrentCoverageEvidence
         var bytes = new List<byte>();
         for (var i = 0; i < quotedPath.Length; i++)
         {
-            if (quotedPath[i] == '\\' && i + 3 < quotedPath.Length)
+            if (quotedPath[i] == '\\' && i + 1 < quotedPath.Length)
             {
-                // Git uses octal escapes for non-ASCII: \nnn
-                if (char.IsDigit(quotedPath[i + 1]) && char.IsDigit(quotedPath[i + 2]) && char.IsDigit(quotedPath[i + 3]))
+                var nextChar = quotedPath[i + 1];
+                
+                // Check for octal escape \nnn
+                if (i + 3 < quotedPath.Length && char.IsDigit(nextChar) 
+                    && char.IsDigit(quotedPath[i + 2]) && char.IsDigit(quotedPath[i + 3]))
                 {
                     var octal = quotedPath.Substring(i + 1, 3);
                     var value = Convert.ToByte(octal, 8);
                     bytes.Add(value);
                     i += 3;
                     continue;
+                }
+                
+                // Handle common escape sequences
+                switch (nextChar)
+                {
+                    case 't':
+                        bytes.Add((byte)'\t');
+                        i++;
+                        continue;
+                    case 'n':
+                        bytes.Add((byte)'\n');
+                        i++;
+                        continue;
+                    case 'r':
+                        bytes.Add((byte)'\r');
+                        i++;
+                        continue;
+                    case '"':
+                        bytes.Add((byte)'"');
+                        i++;
+                        continue;
+                    case '\\':
+                        bytes.Add((byte)'\\');
+                        i++;
+                        continue;
                 }
             }
 
