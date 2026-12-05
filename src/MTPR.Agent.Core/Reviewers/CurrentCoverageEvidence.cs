@@ -1,11 +1,15 @@
 using System.Text.Json;
+using System.Text.RegularExpressions;
 using System.Xml.Linq;
 using MTPR.Agent.Core.Models.Coding;
 
 namespace MTPR.Agent.Core.Reviewers;
 
-internal static class CurrentCoverageEvidence
+internal static partial class CurrentCoverageEvidence
 {
+    [GeneratedRegex(@"^diff --git a/(.*) b/(.*)$", RegexOptions.Multiline)]
+    private static partial Regex DiffHeaderRegex();
+
     public static string Format(CodingSession session, ReviewChangeInput changes, string root)
     {
         var evidence = session.TestCoverage ?? throw new InvalidOperationException("Coverage from the current test run is unavailable.");
@@ -16,7 +20,20 @@ internal static class CurrentCoverageEvidence
             throw new InvalidOperationException("Coverage does not correspond to the current changes and test run.");
         }
 
-        var changedSources = session.ChangedPaths
+        // Extract changed files from all diffs (staged, working tree, and committed)
+        var changedFromDiff = new HashSet<string>(StringComparer.Ordinal);
+        extractChangedFiles(changes.StagedDiff, changedFromDiff);
+        extractChangedFiles(changes.WorkingTreeDiff, changedFromDiff);
+        extractChangedFiles(changes.CommittedDiff, changedFromDiff);
+
+        // Add untracked files
+        foreach (var file in changes.UntrackedFiles)
+        {
+            changedFromDiff.Add(file.Path);
+        }
+
+        // Filter to production source files
+        var changedSources = changedFromDiff
             .Where(path => path.Length > 0 && Path.GetExtension(path) is ".cs" or ".fs" or ".vb")
             .Where(path => !isTestPath(path))
             .Select(path => Path.GetFullPath(path, root))
@@ -87,4 +104,25 @@ internal static class CurrentCoverageEvidence
     private static bool validCounts(XElement coverage, string prefix) =>
         int.TryParse((string?)coverage.Attribute($"{prefix}-valid"), out var valid) && valid >= 0
         && int.TryParse((string?)coverage.Attribute($"{prefix}-covered"), out var covered) && covered >= 0 && covered <= valid;
+
+    private static void extractChangedFiles(string diff, HashSet<string> files)
+    {
+        if (string.IsNullOrWhiteSpace(diff))
+        {
+            return;
+        }
+
+        foreach (Match match in DiffHeaderRegex().Matches(diff))
+        {
+            if (match.Success && match.Groups.Count > 2)
+            {
+                // Use the 'b/' path (new path) which handles renames correctly
+                var path = match.Groups[2].Value;
+                if (!string.IsNullOrWhiteSpace(path))
+                {
+                    files.Add(path);
+                }
+            }
+        }
+    }
 }
