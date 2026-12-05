@@ -122,8 +122,17 @@ index 1234567..abcdefg 100644";
             var session = new MTPR.Agent.Core.Models.Coding.CodingSession();
             session.RecordChange("src/Calculator.cs");
             
+            // Create a staged diff for Calculator.cs
+            var stagedDiff = "diff --git a/src/Calculator.cs b/src/Calculator.cs\n" +
+                "new file mode 100644\n" +
+                "index 0000000..1234567\n" +
+                "--- /dev/null\n" +
+                "+++ b/src/Calculator.cs\n" +
+                "@@ -0,0 +1,1 @@\n" +
+                "+public static class Calculator { }\n";
+            
             var changes = new MTPR.Agent.Core.Models.Coding.ReviewChangeInput(
-                string.Empty,
+                stagedDiff,
                 string.Empty,
                 [],
                 string.Empty
