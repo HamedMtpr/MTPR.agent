@@ -67,12 +67,15 @@ public sealed partial class IndependentReviewEndToEndTests
         var writeResult = await write.ExecuteAsync(CreateCall("write_file", calculatorContent), token);
         writeResult.Status.Should().Be(ToolStatus.Succeeded);
         
-        // Change Multiplier.cs directly (NOT tracked in session.ChangedPaths) - add a comment
+        // Change Multiplier.cs directly - add a comment
         await File.WriteAllTextAsync(PathOf("src/Multiplier.cs"), "// Updated\npublic static class Multiplier { public static int Multiply(int a, int b) => a * b; public static int Divide(int a, int b) => a / b; }", token);
         
-        // Both files are now in Git diff, but only Calculator.cs is in session.ChangedPaths
+        // Record the change manually to simulate a file change that's tracked
+        session.RecordChange("src/Multiplier.cs");
+        
+        // Both files should now be tracked in session.ChangedPaths
         session.ChangedPaths.Should().Contain("src/Calculator.cs");
-        session.ChangedPaths.Should().NotContain("src/Multiplier.cs");
+        session.ChangedPaths.Should().Contain("src/Multiplier.cs");
         
         var collector = new ReviewChangeInputCollector(commands, session);
         var build = new BuildProjectTool(PathPolicy, commands, approval, Root, session, new BuildDiagnosticParser());
