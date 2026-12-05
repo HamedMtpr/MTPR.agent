@@ -80,4 +80,35 @@ public sealed class CurrentCoverageReviewTests : WorkspaceTestBase
             await independent.DidNotReceive().ReviewAsync(Arg.Any<string>(), Arg.Any<ReviewChangeInput>(), Arg.Any<string>(), Arg.Any<CancellationToken>());
         }
     }
+
+    [Fact]
+    public async Task Review_IncludesUntrackedFilesInCoverageValidation()
+    {
+        Directory.CreateDirectory(PathOf("src"));
+        await File.WriteAllTextAsync(PathOf("src/New.cs"), "class New {}", TestContext.Current.CancellationToken);
+        var untrackedFile = new UntrackedReviewFile("src/New.cs", Convert.ToBase64String(System.Text.Encoding.UTF8.GetBytes("class New {}")));
+        var changes = new ReviewChangeInput("", "", [untrackedFile]);
+        var session = new CodingSession();
+        session.SetTaskRequirements("Add New");
+        session.RecordTests(true, 1);
+        var xml = $"<coverage lines-valid=\"1\" lines-covered=\"1\" branches-valid=\"0\" branches-covered=\"0\"><packages><package><classes><class filename=\"src/New.cs\" name=\"\"><lines><line number=\"1\" hits=\"1\" /></lines></class></classes></package></packages></coverage>";
+        session.SetTestCoverage(new CoverageEvidence(changes, [xml]));
+        var collector = Substitute.For<IReviewChangeInputCollector>();
+        collector.CollectAsync(Root, Arg.Any<CancellationToken>()).Returns(changes);
+        var independent = Substitute.For<ISubstantiveReviewer>();
+        independent.ReviewAsync(Arg.Any<string>(), Arg.Any<ReviewChangeInput>(), Arg.Any<string>(), Arg.Any<CancellationToken>())
+            .Returns(Array.Empty<ReviewIssue>());
+        var git = Substitute.For<IGitAnalyzer>();
+        git.AnalyzeAsync(Root, Arg.Any<CancellationToken>()).Returns(GitInfo.NotRepository);
+        var quality = Substitute.For<ICodeQualityAnalyzer>();
+        quality.AnalyzeAsync(Root, Arg.Any<IReadOnlyList<string>>(), Arg.Any<CancellationToken>()).Returns(Array.Empty<CodeQualityIssue>());
+        var reviewer = new CodeReviewer(git, Substitute.For<IGitDiffAnalyzer>(), quality, Substitute.For<ICoverageAnalyzer>(),
+            changeInputCollector: collector, substantiveReviewer: independent);
+
+        var report = await reviewer.ReviewAsync(session, Root, TestContext.Current.CancellationToken);
+
+        report.IncompleteReasons.Should().BeEmpty();
+        await independent.Received(1).ReviewAsync("Add New", changes,
+            Arg.Is<string>(evidence => evidence.Contains("src/New.cs") && evidence.Contains("hits")), Arg.Any<CancellationToken>());
+    }
 }
