@@ -100,41 +100,33 @@ index 1234567..abcdefg 100644";
             File.WriteAllText(calculatorPath, "public static class Calculator { }");
             
             // Create coverage XML without Calculator.cs
-            var coverageXml = @"<?xml version=""1.0""?>
-<coverage lines-valid=""10"" lines-covered=""10"" branches-valid=""5"" branches-covered=""5"" line-rate=""1.0"" branch-rate=""1.0"">
-  <sources>
-    <source>" + srcDir + @"</source>
-  </sources>
-  <packages>
-    <package name=""TestPackage"">
-      <classes>
-        <class name=""OtherClass"" filename=""OtherFile.cs"">
-          <lines>
-            <line number=""1"" hits=""1"/>
-          </lines>
-        </class>
-      </classes>
-    </package>
-  </packages>
-</coverage>";
+            var coverageXml = "<?xml version=\"1.0\"?>" +
+                "<coverage lines-valid=\"10\" lines-covered=\"10\" branches-valid=\"5\" branches-covered=\"5\" line-rate=\"1.0\" branch-rate=\"1.0\">" +
+                "<sources>" +
+                "<source>" + srcDir + "</source>" +
+                "</sources>" +
+                "<packages>" +
+                "<package name=\"TestPackage\">" +
+                "<classes>" +
+                "<class name=\"OtherClass\" filename=\"OtherFile.cs\">" +
+                "<lines>" +
+                "<line number=\"1\" hits=\"1\"/>" +
+                "</lines>" +
+                "</class>" +
+                "</classes>" +
+                "</package>" +
+                "</packages>" +
+                "</coverage>";
             
             // Create session with Calculator.cs in ChangedPaths
-            var session = new MTPR.Agent.Core.Models.Coding.CodingSession(
-                new MTPR.Agent.Core.Models.Repositories.GitInfo(
-                    string.Empty, 
-                    string.Empty, 
-                    string.Empty, 
-                    string.Empty, 
-                    false
-                )
-            );
-            session.ChangedPaths.Add("src/Calculator.cs");
+            var session = new MTPR.Agent.Core.Models.Coding.CodingSession();
+            session.RecordChange("src/Calculator.cs");
             
             var changes = new MTPR.Agent.Core.Models.Coding.ReviewChangeInput(
                 string.Empty,
                 string.Empty,
-                string.Empty,
-                []
+                [],
+                string.Empty
             );
             
             var coverage = new MTPR.Agent.Core.Models.Coding.CoverageEvidence(
@@ -143,7 +135,7 @@ index 1234567..abcdefg 100644";
             );
             
             session.SetTestCoverage(coverage);
-            session.SetTestResult(MTPR.Agent.Core.Models.Coding.VerificationState.Passed, 1);
+            session.RecordTests(true, 1);
             
             // Act & Assert
             var act = () => CurrentCoverageEvidence.Format(session, changes, tempDir);
