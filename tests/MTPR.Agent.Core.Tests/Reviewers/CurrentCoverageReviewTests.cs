@@ -7,7 +7,7 @@ using MTPR.Agent.Core.Tests.Tools;
 
 namespace MTPR.Agent.Core.Tests.Reviewers;
 
-public sealed class CurrentCoverageReviewTests : WorkspaceTestBase
+public sealed partial class CurrentCoverageReviewTests : WorkspaceTestBase
 {
     [Theory]
     [InlineData("valid")]
