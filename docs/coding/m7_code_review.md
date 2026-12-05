@@ -384,16 +384,63 @@ public class CompositeReviewer : ICodeReviewer
 
 ### Test Coverage
 
-- **Line Coverage**: 100% (2524/2524 lines)
-- **Branch Coverage**: 100% (1007/1007 branches)
-- **Method Coverage**: 100% (306/306 methods)
-- **Total Tests**: 478 (all passing)
+- **Line Coverage**: 100% (2806/2806 lines)
+- **Branch Coverage**: 100% (1271/1271 branches)
+- **Method Coverage**: 100% (325/325 methods)
+- **Total Tests**: 622 (all passing)
 - All severity levels and categories
 - Null/invalid input handling
 - Edge cases (no changes, no tests, empty diffs, etc.)
 - Integration with completion criteria
 - Analyzer failure resilience
 - Independent validation scenarios
+- End-to-end validation with real infrastructure
+
+### End-to-End Validation
+
+Two end-to-end tests validate the complete review workflow using real infrastructure:
+
+**1. Full Workflow Validation** (`ReviewAsync_WithRealInfrastructure_ProducesCompleteReport`)
+
+Tests the complete review process from start to finish:
+- Creates a real Git repository in a temporary directory
+- Adds a simple .NET project with production and test code
+- Executes real `dotnet build` and `dotnet test` commands
+- Generates actual Cobertura coverage reports
+- Simulates LLM response for deterministic testing
+- Verifies complete ReviewReport generation
+
+This test confirms that all infrastructure components work together correctly.
+
+**2. Coverage Gap Investigation** (`MissingCoverage_WhenFileChangedOutsideTools_DetectsGap`)
+
+Validates that files changed outside agent tools are properly detected:
+
+**Scenario:**
+- File A (`Calculator.cs`) modified through `WriteFileTool` → tracked in `session.ChangedPaths`
+- File B (`Multiplier.cs`) modified directly via `File.WriteAllTextAsync` → NOT tracked in `session.ChangedPaths`
+- Both files appear in Git diff (uncommitted changes)
+
+**Expected Behavior:**
+- Both files should appear in the review prompt sent to the LLM
+- Review should include all Git-modified files regardless of change method
+
+**Test Result:** ✅ **Passed**
+
+The test confirms that **no coverage gap exists**:
+- `ReviewChangeInputCollector` uses Git diff as the authoritative source of changes
+- All files in Git diff are captured and sent to the LLM for review
+- Files changed outside tools (not in `session.ChangedPaths`) are properly included
+- The system correctly handles both tool-tracked and untracked changes
+
+**Key Implementation:**
+
+`ReviewChangeInputCollector` collects changes from multiple sources:
+1. Git diff (uncommitted changes) - authoritative source
+2. Staged changes
+3. Untracked files
+
+This design ensures comprehensive change detection regardless of how files were modified.
 
 ## Future Enhancements
 

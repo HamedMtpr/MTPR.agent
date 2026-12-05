@@ -6,7 +6,8 @@ M7 includes comprehensive tests across three phases:
 
 - **Phase 1 & 2 Tests**: CodeReviewerTests (35 tests), ReviewCodeToolTests, analyzer tests, session/criteria tests
 - **Phase 2b Tests**: ConfidenceScorerTests (8 tests), IndependentReviewValidatorTests (13 tests), CodeReviewerIndependentValidationTests (4 integration tests)
-- **Total Coverage**: 478 M7-specific test methods
+- **End-to-End Tests**: IndependentReviewEndToEndTests (2 tests) validating complete review workflow with real infrastructure
+- **Total Coverage**: 622 M7-specific test methods
 - **Coverage Metrics**: 100% line, 100% branch, 100% method coverage
 
 
@@ -103,6 +104,43 @@ Tests review integration with completion criteria:
 - CoverageAnalyzerTests
 - GitDiffAnalyzerTests (with TestDoubles)
 
+### End-to-End Tests
+
+#### IndependentReviewEndToEndTests (2 tests)
+
+Tests complete review workflow using real infrastructure:
+
+**1. ReviewAsync_WithRealInfrastructure_ProducesCompleteReport**
+
+End-to-end validation with real Git repository, build, test runner, and coverage collector:
+- Creates temporary Git repository with real .NET project
+- Executes actual dotnet build and test commands
+- Generates real Cobertura coverage reports
+- Simulates LLM response for deterministic testing
+- Verifies complete review workflow from change to report
+
+**2. MissingCoverage_WhenFileChangedOutsideTools_DetectsGap**
+
+Validates that files changed outside of agent tools are detected and reviewed:
+- File A modified through `WriteFileTool` (tracked in `session.ChangedPaths`)
+- File B modified directly via `File.WriteAllTextAsync` (not tracked in session)
+- Both files modified in Git working directory
+- Verifies both files appear in review prompt sent to LLM
+- **Result**: Confirms no coverage gap exists; Git diff captures all changes
+
+**Key Findings:**
+- `ReviewChangeInputCollector` uses Git diff as authoritative source
+- All Git-modified files included in review regardless of change method
+- Files changed outside tools are properly detected and reviewed
+- No coverage gap for untracked tool changes
+
+**Test Infrastructure:**
+- Real Git repository in temporary directory
+- Actual dotnet build/test execution
+- Real coverage report generation
+- Simulated LLM for deterministic assertions
+- Verifies file content appears in model request
+
 ### Phase 2b Tests
 
 #### ConfidenceScorerTests (8 tests)
@@ -161,17 +199,17 @@ Target: 100% line and branch coverage for each production assembly in its corres
 All tests should pass with zero failures:
 
 ```
-Total Tests: 478
-Passed: 478
+Total Tests: 622
+Passed: 622
 Failed: 0
 Skipped: 0
 
-Line Coverage: 100% (2524/2524 lines)
-Branch Coverage: 100% (1007/1007 branches)
-Method Coverage: 100% (306/306 methods)
+Line Coverage: 100% (2806/2806 lines)
+Branch Coverage: 100% (1271/1271 branches)
+Method Coverage: 100% (325/325 methods)
 ```
 
-This includes all Phase 1, Phase 2, and Phase 2b tests for code review functionality.
+This includes all Phase 1, Phase 2, Phase 2b, and end-to-end tests for code review functionality.
 
 ## Troubleshooting
 
