@@ -20,7 +20,7 @@ public sealed class CurrentCoverageEvidenceTests : UnitTest
             .GetMethod("unquoteGitPath", BindingFlags.NonPublic | BindingFlags.Static);
         method.Should().NotBeNull();
 
-        var result = method!.Invoke(null, [input]);
+        var result = method!.Invoke(null, new object[] { input });
 
         result.Should().Be(expected);
     }
