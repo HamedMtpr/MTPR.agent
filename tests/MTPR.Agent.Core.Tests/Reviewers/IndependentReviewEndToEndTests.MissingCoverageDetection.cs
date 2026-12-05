@@ -72,23 +72,41 @@ public sealed partial class IndependentReviewEndToEndTests
         testResult.Status.Should().Be(ToolStatus.Succeeded, testResult.Content);
         session.TestCoverage.Should().NotBeNull();
         
-        // Now add a new production file AFTER test run (so it will be in ChangedPaths but NOT in coverage)
-        // Save coverage before write (because write will invalidate it)
+        // Modify an existing file to simulate missing coverage scenario
+        // Save coverage before modification
         var savedCoverage = session.TestCoverage;
         savedCoverage.Should().NotBeNull();
         
+        // Change Calculator.cs through tools (tracked in session.ChangedPaths)
         var write = new ChangeTrackingTool(new WriteFileTool(PathPolicy, approval), session, Root, commands);
-        var newFileContent = "{\"path\":\"src/Divider.cs\",\"content\":\"public static class Divider { public static int Divide(int a, int b) => a / b; }\"}";        
-        var writeResult = await write.ExecuteAsync(CreateCall("write_file", newFileContent), token);
+        var calculatorContent = "{\"path\":\"src/Calculator.cs\",\"content\":\"public static class Calculator { public static int Add(int a, int b) => a + b; public static int Subtract(int a, int b) => a - b; public static int Multiply(int x, int y) => x * y; }\"}";        
+        var writeResult = await write.ExecuteAsync(CreateCall("write_file", calculatorContent), token);
         writeResult.Status.Should().Be(ToolStatus.Succeeded);
         
-        // Restore coverage (simulates having coverage from before the file was added)
-        session.SetTestCoverage(savedCoverage);
+        // Calculator.cs should be tracked in session.ChangedPaths
+        session.ChangedPaths.Should().Contain("src/Calculator.cs");
         
-        // Divider.cs should be tracked in session.ChangedPaths
-        session.ChangedPaths.Should().Contain("src/Divider.cs");
+        // Remove Calculator.cs from coverage reports to simulate missing coverage
+        var modifiedReports = new List<string>();
+        foreach (var xml in savedCoverage!.Reports)
+        {
+            var document = XDocument.Parse(xml);
+            var calculatorClasses = document.Descendants("class")
+                .Where(c => c.Attribute("filename")?.Value?.Contains("Calculator.cs") == true)
+                .ToList();
+            
+            foreach (var cls in calculatorClasses)
+            {
+                cls.Remove();
+            }
+            
+            modifiedReports.Add(document.ToString());
+        }
         
-        // Divider.cs should NOT be in coverage (added after test run)
+        // Restore coverage with Calculator.cs removed
+        session.SetTestCoverage(new CoverageEvidence(savedCoverage.Changes, modifiedReports));
+        
+        // Calculator.cs should NOT be in coverage (removed from reports)
         session.TestCoverage!.Reports.Should().NotBeEmpty();
         var allFiles = new List<string>();
         foreach (var xml in session.TestCoverage.Reports)
@@ -98,7 +116,7 @@ public sealed partial class IndependentReviewEndToEndTests
             var files = document.Descendants("class").Select(c => c.Attribute("filename")?.Value).Where(f => !string.IsNullOrEmpty(f));
             allFiles.AddRange(files!);
         }
-        allFiles.Should().NotContain(f => f!.Contains("Divider.cs"), "Divider.cs should NOT be in coverage because it was added after test run");
+        allFiles.Should().NotContain(f => f!.Contains("Calculator.cs"), "Calculator.cs should NOT be in coverage because it was removed from reports");
 
         var model = Substitute.For<ILanguageModel>();
         var response = """{"complete":true,"issues":[]}""";
@@ -111,11 +129,11 @@ public sealed partial class IndependentReviewEndToEndTests
             substantiveReviewer: new SubstantiveReviewer(model, new AgentOptions("test-model")));
         var review = new ReviewCodeTool(session, reviewer, Root);
 
-        // Execute review - this MUST fail because Divider.cs is in ChangedPaths but not in coverage
+        // Execute review - this MUST fail because Calculator.cs is in ChangedPaths but not in coverage
         var reviewResult = await review.ExecuteAsync(CreateCall("review_code", "{}"), token);
         
-        // Verification: CurrentCoverageEvidence.Format should throw because Divider.cs 
-        // is in session.ChangedPaths but has no coverage
+        // Verification: CurrentCoverageEvidence.Format should throw because Calculator.cs 
+        // is in session.ChangedPaths but missing from coverage reports
         reviewResult.Status.Should().Be(ToolStatus.Failed, 
             "Review should fail when a changed production file has no coverage");
         reviewResult.Content.Should().Contain("Coverage is missing for one or more changed production files", 
