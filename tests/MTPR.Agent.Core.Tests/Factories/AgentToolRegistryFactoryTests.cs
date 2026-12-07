@@ -1,7 +1,11 @@
 using System.Text.Json;
+using MTPR.Agent.Core.Abstractions;
+using MTPR.Agent.Core.Abstractions.Agents;
 using MTPR.Agent.Core.Abstractions.Extensions;
+using MTPR.Agent.Core.Abstractions.Knowledge;
 using MTPR.Agent.Core.Executors;
 using MTPR.Agent.Core.Factories;
+using MTPR.Agent.Core.Knowledge;
 using MTPR.Agent.Core.Models;
 using MTPR.Agent.Core.Models.Coding;
 using MTPR.Agent.Core.Options;
@@ -161,6 +165,53 @@ public sealed class AgentToolRegistryFactoryTests : WorkspaceTestBase
     }
 
     [Fact]
+    public void Create_Should_AddToolsOfKnowledge_AfterBuiltInTools_AndBeforeToolsOfExtensions()
+    {
+        var search = new StubTool("find_symbols");
+        var greet = new StubTool("sample__greet");
+
+        var actual = createRegistry(extensions: new StubExtensionCatalog([greet]), knowledge: knowledgeWith(search));
+
+        actual.Find("find_symbols").Should().BeSameAs(search);
+        actual.Definitions.Select(definition => definition.Name).Should().Contain("read_file").And.EndWith(["find_symbols", "sample__greet"]);
+    }
+
+    [Fact]
+    public void Create_Should_AddToolsOfKnowledge_When_NoExtensionsAreGiven()
+    {
+        var actual = createRegistry(knowledge: knowledgeWith(new StubTool("find_symbols"), new StubTool("recall")));
+
+        actual.Definitions.Select(definition => definition.Name).Should().Contain("read_file").And.EndWith(["find_symbols", "recall"]);
+    }
+
+    [Fact]
+    public void CreateForCoding_Should_AddToolsOfKnowledge_AfterCodingTools_AndBeforeToolsOfExtensions()
+    {
+        var search = new StubTool("find_symbols");
+        var write = new StubTool("sample__write");
+
+        var actual = createCodingRegistry(new CodingSession(), new StubExtensionCatalog([write], ["sample__write"]), knowledgeWith(search));
+
+        actual.Definitions.Select(definition => definition.Name).Should().Contain("complete_task").And.EndWith(["find_symbols", "sample__write"]);
+    }
+
+    [Fact]
+    public async Task CreateForCoding_Should_KeepVerification_When_KnowledgeToolIsCalled()
+    {
+        var session = new CodingSession();
+        var search = new StubTool("find_symbols");
+        var registry = createCodingRegistry(session, extensions: null, knowledgeWith(search));
+
+        session.RecordBuild(true);
+        await registry.Find("find_symbols")!.ExecuteAsync(CreateCall("find_symbols", "{}"), TestContext.Current.CancellationToken);
+
+        // A knowledge tool only reads, so it is not wrapped and the build result stays valid.
+        registry.Find("find_symbols").Should().BeSameAs(search);
+        search.ExecutionCount.Should().Be(1);
+        session.Build.Should().Be(VerificationState.Passed);
+    }
+
+    [Fact]
     public void BuiltInTools_Should_NotUseNamespaceSeparatorOfExtensionTools()
     {
         var names = createRegistry().Definitions.Concat(createCodingRegistry().Definitions).Select(definition => definition.Name);
@@ -169,9 +220,12 @@ public sealed class AgentToolRegistryFactoryTests : WorkspaceTestBase
         names.Should().NotContain(name => name.Contains(ExtensionNameValidator.ToolNamespaceSeparator));
     }
 
+    private static WorkspaceKnowledge knowledgeWith(params ITool[] tools) =>
+        new(tools, Substitute.For<IContextBuilder>(), runJournal: null);
+
     private ToolRegistry createCodingRegistry() => createCodingRegistry(new CodingSession(), extensions: null);
 
-    private ToolRegistry createCodingRegistry(CodingSession session, IExtensionCatalog? extensions) =>
+    private ToolRegistry createCodingRegistry(CodingSession session, IExtensionCatalog? extensions, IWorkspaceKnowledge? knowledge = null) =>
         AgentToolRegistryFactory.CreateForCoding(
             Root,
             new StubCommandRunner(),
@@ -179,14 +233,19 @@ public sealed class AgentToolRegistryFactoryTests : WorkspaceTestBase
             new StubApprovalService(approved: true),
             session,
             new VerifiedChangesCompletionCriteria(Root, new SolutionParser(), new ProjectParser()),
-            extensions: extensions);
+            extensions: extensions,
+            knowledge: knowledge);
 
-    private ToolRegistry createRegistry(RepositoryAnalysisOptions? options = null, IExtensionCatalog? extensions = null) =>
+    private ToolRegistry createRegistry(
+        RepositoryAnalysisOptions? options = null,
+        IExtensionCatalog? extensions = null,
+        IWorkspaceKnowledge? knowledge = null) =>
         AgentToolRegistryFactory.Create(
             Root,
             new StubCommandRunner(exitCode: 1),
             new CommandAllowListPolicy(["git"]),
             new StubApprovalService(approved: true),
             options,
-            extensions);
+            extensions,
+            knowledge);
 }

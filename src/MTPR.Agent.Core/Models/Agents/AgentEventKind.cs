@@ -52,4 +52,7 @@ public enum AgentEventKind
 
     /// <summary>A source of workspace knowledge, or the memory of the agent, failed and was skipped.</summary>
     KnowledgeFailed,
+
+    /// <summary>The outcome of a run was stored in the memory of the agent.</summary>
+    MemoryStored,
 }

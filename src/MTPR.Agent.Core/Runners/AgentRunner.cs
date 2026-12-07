@@ -13,6 +13,7 @@ namespace MTPR.Agent.Core.Runners;
 /// Runs the agent loop: the language model reasons, requests tools, observes their results,
 /// and reasons again until it gives a final answer or a limit is reached.
 /// When a context builder is given, its context for the task is appended to the instructions of every run.
+/// When a run journal is given, it receives the outcome of every run.
 /// </summary>
 public sealed class AgentRunner(
     ILanguageModel languageModel,
@@ -25,7 +26,8 @@ public sealed class AgentRunner(
     AgentOptions options,
     ICompletionCriteria completionCriteria,
     CodingSession session,
-    IContextBuilder? contextBuilder = null) : IAgentRunner
+    IContextBuilder? contextBuilder = null,
+    IRunJournal? runJournal = null) : IAgentRunner
 {
     /// <inheritdoc />
     public async Task<AgentResult> RunAsync(IAgentTask task, CancellationToken cancellationToken)
@@ -42,8 +44,29 @@ public sealed class AgentRunner(
         var result = await runLoopAsync(state, cancellationToken);
 
         log(state, AgentEventKind.RunCompleted, $"{result.Status}: {result.Summary}");
+        await recordAsync(state, task, result);
 
         return result;
+    }
+
+    private async Task recordAsync(AgentExecutionState state, IAgentTask task, AgentResult result)
+    {
+        if (runJournal is null)
+        {
+            return;
+        }
+
+        try
+        {
+            // A cancelled run is recorded as well, so the token of the run is not used here.
+            await runJournal.RecordAsync(task, result, CancellationToken.None);
+            log(state, AgentEventKind.MemoryStored, "The outcome of the run was stored in memory.");
+        }
+        catch (Exception exception)
+        {
+            // The run is over; a memory that cannot be written must not change its outcome.
+            log(state, AgentEventKind.KnowledgeFailed, $"The outcome of the run could not be stored in memory: {exception.Message}");
+        }
     }
 
     private async Task<string> buildInstructionsAsync(IAgentTask task, CancellationToken cancellationToken)

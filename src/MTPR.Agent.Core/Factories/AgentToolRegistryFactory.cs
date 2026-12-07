@@ -1,6 +1,7 @@
 using MTPR.Agent.Core.Abstractions;
 using MTPR.Agent.Core.Abstractions.Coding;
 using MTPR.Agent.Core.Abstractions.Extensions;
+using MTPR.Agent.Core.Abstractions.Knowledge;
 using MTPR.Agent.Core.Analyzers;
 using MTPR.Agent.Core.Models.Coding;
 using MTPR.Agent.Core.Options;
@@ -28,6 +29,7 @@ public static class AgentToolRegistryFactory
     /// <param name="approvalService">Asks the user before changing operations.</param>
     /// <param name="analysisOptions">Limits applied to repository analysis.</param>
     /// <param name="extensions">The active extensions whose tools are added after the built-in tools.</param>
+    /// <param name="knowledge">The knowledge of the workspace whose tools are added after the built-in tools and before the tools of the extensions.</param>
     /// <returns>An immutable tool registry.</returns>
     public static ToolRegistry Create(
         string workspaceRoot,
@@ -35,9 +37,15 @@ public static class AgentToolRegistryFactory
         ICommandPolicy commandPolicy,
         IApprovalService approvalService,
         RepositoryAnalysisOptions? analysisOptions = null,
-        IExtensionCatalog? extensions = null)
+        IExtensionCatalog? extensions = null,
+        IWorkspaceKnowledge? knowledge = null)
     {
         var tools = createTools(workspaceRoot, commandRunner, commandPolicy, approvalService, analysisOptions);
+
+        if (knowledge is not null)
+        {
+            tools.AddRange(knowledge.Tools);
+        }
 
         if (extensions is not null)
         {
@@ -62,6 +70,10 @@ public static class AgentToolRegistryFactory
     /// The active extensions whose tools are added after the coding tools.
     /// Their tools that can change workspace files discard the build, test and review results of the session.
     /// </param>
+    /// <param name="knowledge">
+    /// The knowledge of the workspace whose tools are added after the coding tools and before the tools of the extensions.
+    /// They only read, so they keep the build, test and review results of the session.
+    /// </param>
     /// <returns>An immutable tool registry.</returns>
     public static ToolRegistry CreateForCoding(
         string workspaceRoot,
@@ -72,7 +84,8 @@ public static class AgentToolRegistryFactory
         ICompletionCriteria criteria,
         RepositoryAnalysisOptions? analysisOptions = null,
         ISubstantiveReviewer? substantiveReviewer = null,
-        IExtensionCatalog? extensions = null)
+        IExtensionCatalog? extensions = null,
+        IWorkspaceKnowledge? knowledge = null)
     {
         var pathPolicy = new WorkspacePathPolicy(workspaceRoot);
         var buildParser = new BuildDiagnosticParser();
@@ -99,6 +112,11 @@ public static class AgentToolRegistryFactory
                 new Reviewers.ReviewChangeInputCollector(commandRunner, session)));
         tools.Add(new ReviewCodeTool(session, codeReviewer, workspaceRoot));
         tools.Add(new CompleteTaskTool(session, criteria));
+
+        if (knowledge is not null)
+        {
+            tools.AddRange(knowledge.Tools);
+        }
 
         if (extensions is not null)
         {
