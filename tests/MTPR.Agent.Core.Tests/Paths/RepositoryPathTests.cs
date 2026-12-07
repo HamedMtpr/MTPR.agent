@@ -41,4 +41,21 @@ public sealed class RepositoryPathTests : UnitTest
         inside.Should().BeTrue();
         outside.Should().BeFalse();
     }
+
+    [Theory]
+    [InlineData("tests/OrderTests.cs", true)]
+    [InlineData("test/OrderTests.cs", true)]
+    [InlineData("TESTS/Shop/OrderTests.cs", true)]
+    [InlineData("src/Shop.Tests/OrderTests.cs", true)]
+    [InlineData("src/shop.tests/Orders/OrderTests.cs", true)]
+    [InlineData("src/Shop/OrderTests.cs", false)]
+    [InlineData("src/Contests/Order.cs", false)]
+    [InlineData("src/Shop.Testing/Order.cs", false)]
+    [InlineData("Tests.cs", false)]
+    public void IsTestPath_Should_RecognizeDirectoriesOfTestCode(string path, bool expected)
+    {
+        var actual = RepositoryPath.IsTestPath(path);
+
+        actual.Should().Be(expected);
+    }
 }

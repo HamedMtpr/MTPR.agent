@@ -44,7 +44,7 @@ internal static partial class CurrentCoverageEvidence
         // Filter to production source files
         var changedSources = allChangedPaths
             .Where(path => path.Length > 0 && Path.GetExtension(path) is ".cs" or ".fs" or ".vb")
-            .Where(path => !isTestPath(path))
+            .Where(path => !RepositoryPath.IsTestPath(path))
             .Select(path => Path.GetFullPath(path, root))
             .Where(File.Exists)
             .ToList();
@@ -142,12 +142,6 @@ internal static partial class CurrentCoverageEvidence
 
         return result;
     }
-
-    private static bool isTestPath(string path) =>
-        Path.GetDirectoryName(path)!.Split('/', '\\').Any(segment =>
-            segment.Equals("test", StringComparison.OrdinalIgnoreCase)
-            || segment.Equals("tests", StringComparison.OrdinalIgnoreCase)
-            || segment.EndsWith(".Tests", StringComparison.OrdinalIgnoreCase));
 
     private static string resolveLinks(string directory)
     {
