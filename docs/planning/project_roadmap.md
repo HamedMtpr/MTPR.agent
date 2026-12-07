@@ -264,23 +264,48 @@ The review gate produces a report and requires a complete review without errors 
 
 # M8 — Extension System
 
+Status: complete within the scope and accepted limitations below. All deliverables are implemented and tested with 100% line and branch coverage; CI validates discovery, loading, isolation and the end-to-end extension scenario on Ubuntu, Windows and macOS.
+
 ### Goal
 
 Make the agent extensible without modifying its core.
 
 ### Deliverables
 
-- [ ] Extension abstraction
-- [ ] Plugin discovery
-- [ ] Plugin lifecycle
-- [ ] Extension-provided tools
-- [ ] Extension-provided context
-- [ ] Extension configuration
-- [ ] Extension isolation
+- [x] Extension abstraction
+- [x] Plugin discovery
+- [x] Plugin lifecycle
+- [x] Extension-provided tools
+- [x] Extension-provided context
+- [x] Extension configuration
+- [x] Extension isolation
 
 ### Expected Result
 
 Third-party or domain-specific capabilities can be added independently.
+
+An extension is a folder with a manifest and assemblies. It is built outside this solution and installed by copying. The host discovers the installed extensions, starts each one in a load context of its own with its validated settings, and adds its tools and its context to the agent. The core names no extension.
+
+### Scope and accepted limitations
+
+1. **Extension contract**: an extension is started with a context from the host and returns its tools and context providers. It is stopped when the host disposes the extension manager. The manifest names the entry assembly, the entry type and the API version, and a manifest for another API version is rejected before any code is loaded. There is no separate package for the API; extensions compile against the core assembly. Extensions are started once per manager, without dependencies between them and without reloading a single extension.
+
+2. **Tools and context**: a tool name carries the identifier of its extension, so it cannot collide with a built-in tool or with a tool of another extension. A tool that declares that it changes the workspace discards the build, test and review results of a coding task. A change that is not declared is still found by the review of M7, which reads the changes from Git. Context is collected once per run, attributed to its extension, limited in size and appended to the instructions of the agent. The independent reviewer does not receive it.
+
+3. **Isolation**: isolation protects the agent against faulty extensions, not against hostile ones. Each extension has a load context and libraries of its own, every call into an extension has a time limit, and a failure is recorded for that extension only. Extensions run in the process of the agent with its permissions, and a call that exceeds its time limit is abandoned, not stopped. Extensions are never loaded from the workspace; this check compares paths as text. Sandboxing and a permission system are planned for M12.
+
+4. **Loading**: the dependencies of an extension are the assemblies next to its entry assembly. The dependency files of the SDK are not read, so native libraries, satellite resources, and assets for a runtime identifier that lie elsewhere are not loaded. A host without dynamic loading, such as the planned WebAssembly target, must supply its own discovery and loader behind the same interfaces.
+
+5. **Validation**: an end-to-end test builds an extension with a library of its own outside the solution with the real SDK, installs it, and runs the coding agent as it is assembled in production. The extension generates code after the approval of the user, completion is rejected until the change was built, tested and reviewed, and is then accepted. The model is scripted in every test; validation with a real model provider remains outstanding and is not an M8 gate.
+
+### Exit Criteria for M8
+
+- [x] All deliverables implemented and tested
+- [x] 100% line and branch coverage
+- [x] An extension that is built outside the solution is discovered, configured, started and used by the coding agent without a change to the core
+- [x] A failing extension does not stop the agent or the other extensions
+- [x] Documentation for extension authors and hosts
+- [x] Build, tests and coverage gate pass in CI on Ubuntu, Windows and macOS
 
 ---
 

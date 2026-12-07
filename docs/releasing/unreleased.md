@@ -2,6 +2,43 @@
 
 - [Back to index](index.md)
 
+## M8 — Extension System
+
+### Added
+
+- Extension system: an extension is a folder with an `extension.json` manifest and assemblies. It is built outside the solution, installed by copying, and adds tools and context to the agent without a change to the core.
+- Extension API: `IAgentExtension` with a start step that returns `ExtensionContributions` and a stop step, `IContextProvider` for context sections, `IWorkspaceChangingTool` for tools that change workspace files, and `ExtensionContext` with the manifest, the folder, the settings and the services of the built-in tools.
+- Discovery by manifest: identifier, name, semantic version, API version, entry assembly, entry type and an optional schema of the settings. Unknown and repeated properties, identifiers that are used twice and other API versions are rejected.
+- Extension manager (`ExtensionManager`, composed by `ExtensionManagerFactory`): starts every enabled and valid extension, reports the state of each one (active, disabled, failed or deactivated), and stops them in reverse order.
+- Configuration per extension: an enabled flag and settings, read by `ExtensionConfigurationParser` and validated against the schema of the manifest before code is loaded.
+- Isolation: a load context per extension with its own libraries, the API assembly shared from the host, assemblies loaded from memory so that files are never locked, a time limit on every call into an extension, and failures that are recorded for one extension only. Extensions are never loaded from the workspace.
+- Extension tools in the namespace of their extension (`<extension id>__<tool name>`), validated and frozen at the start, and registered after the built-in tools.
+- Extension context: sections that are collected for every run, attributed to their extension, limited in size and appended to the instructions.
+- Execution log events for extensions: activated, deactivated, disabled, failed, warning and context provided.
+- Tests at three levels, including extensions that are compiled and installed during the test, and an end-to-end test that builds an extension with the real SDK outside the solution and runs the coding agent as assembled in production.
+
+### Changed
+
+- `AgentRunnerFactory.CreateForCoding`, `AgentToolRegistryFactory.Create` and `AgentToolRegistryFactory.CreateForCoding` accept the active extensions. In a coding task, an extension tool that changes the workspace discards the build, test and review results.
+- `AgentRunner` accepts a context builder and appends its context to the instructions of every run. The start of a run is logged before the instructions are built.
+- `ToolExecutor` reports a tool whose arguments schema cannot be evaluated as a failed call instead of throwing.
+- `ChangeTrackingTool` can ignore the `path` argument of a call and find the changes in the workspace content.
+
+### Known limitations
+
+- Extensions run in the process of the agent with its permissions. Isolation protects against faults, not against hostile code.
+- A call that exceeds its time limit is abandoned, not stopped.
+- Dependencies are found next to the entry assembly only. Native libraries, satellite resources and assets for a runtime identifier outside that folder are not loaded.
+- Extensions are started once per manager. There is no reload of a single extension and no dependency between extensions.
+- There is no separate package for the extension API.
+- Behavior with a real model provider is not validated.
+
+### Documentation
+
+- [Implementation details](../coding/m8_extension_system.md)
+- [Build guide](../building/m8_extension_system.md)
+- [Testing](../testing/m8_extension_system.md)
+
 ## M7 — Code Review
 
 ### Added
