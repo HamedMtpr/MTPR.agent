@@ -1,4 +1,3 @@
-using MTPR.Agent.Core.Models;
 using Mtpr.TestUtilities;
 using MTPR.Agent.Core.Analyzers;
 using MTPR.Agent.Core.Tests.TestDoubles;

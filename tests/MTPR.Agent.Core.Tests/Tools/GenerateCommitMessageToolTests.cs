@@ -1,6 +1,5 @@
 using MTPR.Agent.Core.Models;
 using MTPR.Agent.Core.Tools;
-using Mtpr.TestUtilities;
 
 namespace MTPR.Agent.Core.Tests.Tools;
 

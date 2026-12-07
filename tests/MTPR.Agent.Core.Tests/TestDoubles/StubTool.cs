@@ -1,4 +1,3 @@
-using System.Text.Json;
 using MTPR.Agent.Core.Abstractions;
 using MTPR.Agent.Core.Models;
 using Mtpr.TestUtilities;

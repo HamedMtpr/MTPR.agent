@@ -211,6 +211,32 @@ public sealed class MsBuildCompiledSourceEvaluatorTests : WorkspaceTestBase
         actual.Should().BeNull();
     }
 
+    [Fact]
+    public async Task EvaluateAsync_Should_RejectMultitargetedReferencedProject()
+    {
+        var runner = new SequenceCommandRunner(
+            new(0, output("", PathOf("App.cs"), reference: PathOf("Library.csproj"))),
+            new(0, output("net8.0;net10.0", PathOf("Library.cs"))));
+        var evaluator = new MsBuildCompiledSourceEvaluator(runner, new StubApprovalService(true));
+
+        var actual = await evaluator.EvaluateAsync(Root, "App.csproj", TestContext.Current.CancellationToken);
+
+        actual.Should().BeNull();
+    }
+
+    [Fact]
+    public async Task EvaluateAsync_Should_RejectOuterBuildReferencesAfterInnerBuild()
+    {
+        var runner = new SequenceCommandRunner(
+            new(0, output("net10.0", PathOf("App.cs"), reference: PathOf("Library.csproj"))),
+            new(0, output("net10.0", PathOf("App.cs"))));
+        var evaluator = new MsBuildCompiledSourceEvaluator(runner, new StubApprovalService(true));
+
+        var actual = await evaluator.EvaluateAsync(Root, "App.csproj", TestContext.Current.CancellationToken);
+
+        actual.Should().BeNull();
+    }
+
     private static string output(string frameworks, string fullPath, string framework = "net10.0", string? reference = null,
         Dictionary<string, string>? metadata = null, bool buildReferences = true)
     {

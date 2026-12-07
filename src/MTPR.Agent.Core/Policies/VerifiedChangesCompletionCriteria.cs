@@ -30,6 +30,16 @@ public sealed class VerifiedChangesCompletionCriteria(
         add(unmet, "build", session.Build);
         add(unmet, "tests", session.Tests);
 
+        if (session.Review is null)
+        {
+            unmet.Add("The code must be reviewed before completion. Use the 'review_code' tool.");
+        }
+        else if (session.Review.Issues.Any(i => i.Severity == ReviewSeverity.Error))
+        {
+            var errorCount = session.Review.Issues.Count(i => i.Severity == ReviewSeverity.Error);
+            unmet.Add($"The code review found {errorCount} error(s) that must be resolved before completion.");
+        }
+
         if (session.Tests == VerificationState.Passed && session.TestCount == 0)
         {
             unmet.Add("The test run must execute at least one test.");

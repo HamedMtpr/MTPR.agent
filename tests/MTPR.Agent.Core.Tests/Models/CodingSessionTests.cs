@@ -75,4 +75,37 @@ public sealed class CodingSessionTests : UnitTest
 
         act.Should().Throw<ArgumentNullException>();
     }
+
+    [Fact]
+    public void SetReview_Should_StoreReviewReport()
+    {
+        var report = new ReviewReport([], "No issues.");
+
+        session.SetReview(report);
+
+        session.Review.Should().BeSameAs(report);
+    }
+
+    [Fact]
+    public void SetReview_Should_Throw_When_ReportIsNull()
+    {
+        var act = () => session.SetReview(null!);
+
+        act.Should().Throw<ArgumentNullException>();
+    }
+
+    [Fact]
+    public void Review_Should_BeNull_Initially()
+    {
+        session.Review.Should().BeNull();
+    }
+
+    [Fact]
+    public void RecordChange_Should_InvalidateReview()
+    {
+        session.SetReview(new ReviewReport([], "Reviewed."));
+        session.RecordChange("Program.cs");
+
+        session.Review.Should().BeNull();
+    }
 }

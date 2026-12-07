@@ -1,6 +1,5 @@
 using MTPR.Agent.Core.Generators;
 using MTPR.Agent.Core.Tests.Tools;
-using Mtpr.TestUtilities;
 
 namespace MTPR.Agent.Core.Tests.Generators;
 
@@ -333,6 +332,19 @@ public sealed partial class CommitMessageGeneratorTests : WorkspaceTestBase
                  2 files changed, 2 insertions(+), 2 deletions(-)
                  """
         };
+        var generator = new CommitMessageGenerator(runner, Root);
+
+        var result = await generator.GenerateAsync(TestContext.Current.CancellationToken);
+
+        result.Should().Be("chore(repo): update 2 files");
+    }
+
+    [Theory]
+    [InlineData("alpha", "alphabet")]
+    [InlineData("alphabet", "alpha")]
+    public async Task GenerateAsync_Should_HandlePathsWhereOneIsPrefixOfAnother(string first, string second)
+    {
+        var runner = new StubCommandRunner { Output = $"{first} | 2 +-\n{second} | 2 +-\n2 files changed, 2 insertions(+), 2 deletions(-)" };
         var generator = new CommitMessageGenerator(runner, Root);
 
         var result = await generator.GenerateAsync(TestContext.Current.CancellationToken);
