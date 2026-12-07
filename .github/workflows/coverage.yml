@@ -1,0 +1,106 @@
+name: Test Coverage
+
+on:
+  push:
+    branches: [main, "M*", "temp/**"]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  coverage:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup .NET
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+
+      - name: Restore
+        run: dotnet restore MTPR.Agent.slnx
+
+      - name: Build
+        run: dotnet build MTPR.Agent.slnx --no-restore --configuration Release
+
+      - name: Test Coverage Gate
+        shell: pwsh
+        run: ./.github/scripts/test-coverage-gate.ps1
+
+      - name: Test with Coverage
+        id: test_result
+        shell: bash
+        run: |
+          set +e
+          dotnet test MTPR.Agent.slnx --no-build --configuration Release --settings coverlet.runsettings \
+            --collect:"XPlat Code Coverage" --logger trx --logger "console;verbosity=minimal" \
+            -- 'DataCollectionRunSettings.DataCollectors.DataCollector.Configuration.Include=[MTPR.Agent.*]*' \
+            'DataCollectionRunSettings.DataCollectors.DataCollector.Configuration.Exclude=[*.Tests]*' \
+            > dotnet-test.log 2>&1
+          test_exit_code=$?
+          set -e
+          echo "exit_code=$test_exit_code" >> "$GITHUB_OUTPUT"
+          cat dotnet-test.log
+
+      - name: Install ReportGenerator
+        if: steps.test_result.outputs.exit_code == '0'
+        run: dotnet tool install -g dotnet-reportgenerator-globaltool
+
+      - name: Generate Coverage Report
+        if: steps.test_result.outputs.exit_code == '0'
+        run: |
+          reportgenerator \
+            '-reports:tests/*.Tests/TestResults/**/coverage.cobertura.xml' \
+            -targetdir:coveragereport \
+            '-assemblyfilters:+MTPR.Agent.*;-*.Tests' \
+            '-reporttypes:Html;TextSummary;Cobertura'
+
+      - name: Organize Test Results
+        if: always()
+        shell: bash
+        run: |
+          mkdir -p TestResults/cobertura TestResults/trx TestResults/coveragereport
+          if [ -f dotnet-test.log ]; then
+            cp dotnet-test.log TestResults/
+          fi
+          if [ -f coveragereport/Summary.txt ]; then
+            cp coveragereport/Summary.txt TestResults/test-summary.txt
+          else
+            printf 'Coverage summary unavailable. See dotnet-test.log and the workflow log.\n' > TestResults/test-summary.txt
+          fi
+          if [ -d coveragereport ]; then
+            cp -r coveragereport/. TestResults/coveragereport/
+          fi
+          for project_dir in tests/*.Tests/; do
+            project=$(basename "$project_dir")
+            xml_file=$(find "${project_dir}TestResults" -name 'coverage.cobertura.xml' 2>/dev/null | head -1 || true)
+            if [ -f "$xml_file" ]; then
+              cp "$xml_file" "TestResults/cobertura/coverage.cobertura-${project}.xml"
+            fi
+          done
+          for project_dir in tests/*/; do
+            project=$(basename "$project_dir")
+            trx_file=$(find "${project_dir}TestResults" -name '*.trx' 2>/dev/null | head -1 || true)
+            if [ -f "$trx_file" ]; then
+              cp "$trx_file" "TestResults/trx/${project}.trx"
+            fi
+          done
+          cat TestResults/test-summary.txt
+
+      - name: Upload TestResults
+        uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: TestResults
+          path: TestResults
+          retention-days: 30
+
+      - name: Enforce Test and Coverage Results
+        if: always()
+        shell: pwsh
+        env:
+          TEST_EXIT_CODE: ${{ steps.test_result.outputs.exit_code }}
+        run: ./.github/scripts/check-coverage-gate.ps1 -TestExitCode "$env:TEST_EXIT_CODE" -CoverageReport 'coveragereport/Cobertura.xml'

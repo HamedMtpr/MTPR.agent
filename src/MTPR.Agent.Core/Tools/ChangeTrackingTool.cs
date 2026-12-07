@@ -8,7 +8,7 @@ namespace MTPR.Agent.Core.Tools;
 /// <summary>
 /// Wraps a tool that changes files and invalidates earlier build and test results unless the user denied the call, because a failed command may still have changed files.
 /// </summary>
-public sealed class ChangeTrackingTool(ITool inner, CodingSession session, string? workspaceRoot = null) : ITool
+public sealed class ChangeTrackingTool(ITool inner, CodingSession session, string? workspaceRoot = null, ICommandRunner? commandRunner = null) : ITool
 {
     /// <inheritdoc />
     public ToolDefinition Definition => inner.Definition;
@@ -22,6 +22,11 @@ public sealed class ChangeTrackingTool(ITool inner, CodingSession session, strin
         var snapshot = !readOnlyGit && path.Length == 0 && workspaceRoot is not null
             ? WorkspaceSnapshot.Capture(workspaceRoot)
             : null;
+
+        if (!readOnlyGit && session.ReviewBaseCommit is null && workspaceRoot is not null && commandRunner is not null)
+        {
+            await captureReviewBaseAsync(cancellationToken);
+        }
 
         try
         {
@@ -42,6 +47,21 @@ public sealed class ChangeTrackingTool(ITool inner, CodingSession session, strin
             }
 
             throw;
+        }
+    }
+
+    private async Task captureReviewBaseAsync(CancellationToken cancellationToken)
+    {
+        try
+        {
+            var result = await commandRunner!.RunAsync("git", ["rev-parse", "--verify", "HEAD"], workspaceRoot!, cancellationToken);
+            var commit = result.Output.Trim();
+            session.SetReviewBaseCommit(result.ExitCode == 0 && (commit.Length == 40 || commit.Length == 64)
+                && commit.All(Uri.IsHexDigit) ? commit : string.Empty);
+        }
+        catch (Exception) when (!cancellationToken.IsCancellationRequested)
+        {
+            session.SetReviewBaseCommit(string.Empty);
         }
     }
 

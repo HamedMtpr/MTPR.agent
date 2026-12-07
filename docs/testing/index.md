@@ -15,7 +15,7 @@ reportgenerator "-reports:TestResultsCoverage/**/coverage.cobertura.xml" "-targe
 
 The second command requires the ReportGenerator .NET tool. Use a fresh results directory for each run so old reports do not inflate coverage. Open `TestResultsCoverage/report/index.html` for the merged report. Merging matters because multiple test projects exercise shared production assemblies; the filter omits the helper library, not production assemblies. Check the report contains all seven production assemblies and nonzero coverable line and branch counts. Generated code is excluded by `coverlet.runsettings`.
 
-Line coverage is the fraction of coverable lines executed; branch coverage is the fraction of instrumented branches taken. Both are useful indicators, not proofs of correctness. CI currently collects coverage but does not enforce a minimum percentage. Historical milestone percentages apply only to their recorded revisions.
+Line coverage is the fraction of coverable lines executed; branch coverage is the fraction of instrumented branches taken. Both are useful indicators, not proofs of correctness. In CI, the coverage workflow fails below 100% line or branch coverage; the cross-platform workflow collects coverage without enforcing a percentage. Historical milestone percentages apply only to their recorded revisions.
 
 ## Table of Contents
 
@@ -26,3 +26,4 @@ Line coverage is the fraction of coverable lines executed; branch coverage is th
 - [M4 — Repository Intelligence](m4_repository_intelligence.md)
 - [M5 — Autonomous Coding](m5_autonomous_coding.md)
 - [M6 — Git Integration](m6_git_integration.md)
+- [M7 — Code Review](m7_code_review.md)

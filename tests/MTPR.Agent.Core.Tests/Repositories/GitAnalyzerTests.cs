@@ -1,4 +1,3 @@
-using MTPR.Agent.Core.Models;
 using Mtpr.TestUtilities;
 using MTPR.Agent.Core.Analyzers;
 using MTPR.Agent.Core.Tests.TestDoubles;
@@ -7,6 +6,16 @@ namespace MTPR.Agent.Core.Tests.Repositories;
 
 public sealed class GitAnalyzerTests : UnitTest
 {
+    [Fact]
+    public async Task AnalyzeAsync_Should_ReportFailedStatus()
+    {
+        var runner = new SequenceCommandRunner(new(0, "main"), new(1, "status unavailable"));
+
+        var action = () => new GitAnalyzer(runner).AnalyzeAsync("/repo", TestContext.Current.CancellationToken);
+
+        await action.Should().ThrowAsync<InvalidOperationException>().WithMessage("*status unavailable*");
+    }
+
     [Fact]
     public async Task AnalyzeAsync_Should_ReadState_When_GitSucceeds()
     {

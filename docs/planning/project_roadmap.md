@@ -220,22 +220,45 @@ The agent can manage its changes safely within a Git workflow.
 
 # M7 — Code Review
 
+Status: complete within the scope and accepted limitations below. All deliverables are implemented and tested with 100% line and branch coverage; CI validates independent review, change capture and policy enforcement on Ubuntu, Windows and macOS.
+
 ### Goal
 
 Add an independent review phase before completing a task.
 
 ### Deliverables
 
-- [ ] Change analysis
-- [ ] Code quality review
-- [ ] Test coverage review
-- [ ] Potential regression detection
-- [ ] Architecture review
-- [ ] Review report
+- [x] Change analysis
+- [x] Code quality review
+- [x] Test coverage review
+- [x] Potential regression detection
+- [x] Architecture review
+- [x] Review report
 
 ### Expected Result
 
 The agent does not simply generate code; it evaluates its own work before declaring completion.
+
+The review gate produces a report and requires a complete review without errors before completion; a new change or test run invalidates the previous report. The current implementation collects Git change content, captures coverage from an isolated test-run directory, and sends task requirements, changes and current coverage evidence to a separate model invocation. Context independence does not imply a different model provider or weights.
+
+### Scope and accepted limitations
+
+1. **Independent substantive review**: a separate model invocation receives the task requirements, change content and verification evidence in a fresh context, without the author's reasoning or first-pass findings. The invocation may use the same model and does not provide independence of provider or weights. Binary changes cannot currently be substantively reviewed and leave the review incomplete. The existing second-pass heuristics do not satisfy this definition.
+
+2. **Change inputs and evidence**: capture the initial Git commit before the first modifying tool, then collect changes committed since that baseline, staged and unstaged patches, and untracked, non-ignored file bytes separately. A second capture detects concurrent changes, and completion checks the captured input again. Missing baselines, unknown or ignored task paths, untracked files larger than 4 MiB and paths through symbolic links prevent complete review. Findings retain actual static-analysis or coverage-report provenance; a category, matching file or repeated heuristic is not independent confirmation. Each test run's TRX result must identify its own coverage attachment; missing or ambiguous attachments prevent review completion.
+
+3. **Incomplete review policy**: completion is blocked when a required input, analysis or the separate review is missing, fails, is truncated or becomes stale. Report the reason and permit retry.
+
+4. **Coverage and end-to-end validation**: coverage is captured from a unique test-run directory and matched to current changes and changed source files. Projects must support the XPlat Code Coverage collector. The end-to-end test uses a real Git repository, build, test process and coverage collector to exercise completion, missing evidence, an incomplete review, a reported regression and changes made after review. A second end-to-end test stages a production file outside the agent tools in a project that the tested target does not reference: the real coverage report omits the file, the review stays incomplete and completion is blocked until a real test covers the file. A third end-to-end test does the same for a file that the report lists without any executed line. A fourth confirms that C# files without executable code, which a coverage report cannot list, need no coverage entry. A fifth runs the whole agent loop as it is assembled in production and shows that completion is rejected until the change is reviewed. The model response is simulated in every test, and the source-membership evaluator in all but the last one; validation with a real model provider remains outstanding and is not an M7 gate. CI's aggregate coverage gate does not establish provider behavior.
+
+### Exit Criteria for M7
+
+- [x] All deliverables implemented and tested
+- [x] 100% line and branch coverage on Core analyzers (100% line/branch/method coverage)
+- [x] CI workflow correctly generates and uploads coverage reports
+- [x] Independent substantive review with complete, current inputs
+- [x] End-to-end validation of the independent review and incomplete-review policy
+- [x] Documentation updated with validated implementation details
 
 ---
 

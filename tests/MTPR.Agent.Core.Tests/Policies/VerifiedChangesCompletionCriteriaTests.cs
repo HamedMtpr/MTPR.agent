@@ -2,12 +2,10 @@ using MTPR.Agent.Core.Abstractions.Repositories;
 using MTPR.Agent.Core.Abstractions.Coding;
 using MTPR.Agent.Core.Models.Coding;
 using MTPR.Agent.Core.Models.Repositories;
-using MTPR.Agent.Core.Parsers;
 using MTPR.Agent.Core.Policies;
 using Mtpr.TestUtilities;
 
 namespace MTPR.Agent.Core.Tests.Policies;
-
 public sealed class VerifiedChangesCompletionCriteriaTests : UnitTest, IDisposable
 {
     private readonly string root = Path.Combine(Path.GetTempPath(), "mtpr-criteria-" + Guid.NewGuid().ToString("N"));
@@ -15,7 +13,6 @@ public sealed class VerifiedChangesCompletionCriteriaTests : UnitTest, IDisposab
     private readonly IProjectParser projectParser = Substitute.For<IProjectParser>();
     private readonly VerifiedChangesCompletionCriteria criteria;
     private readonly CodingSession session = new();
-
     public VerifiedChangesCompletionCriteriaTests()
     {
         projectParser.ParseAsync(Arg.Any<string>(), Arg.Any<string>(), Arg.Any<CancellationToken>()).
@@ -23,11 +20,90 @@ public sealed class VerifiedChangesCompletionCriteriaTests : UnitTest, IDisposab
         criteria = new("/repo", solutionParser, projectParser);
     }
 
+    [Theory]
+    [InlineData("staged")]
+    [InlineData("working")]
+    [InlineData("committed")]
+    [InlineData("untracked")]
+    [InlineData("unchanged")]
+    public async Task GetUnmetAsync_ChecksReviewedWorkspaceState(string changedPart)
+    {
+        var reviewed = new ReviewChangeInput("staged", "working", [new UntrackedReviewFile("file", "YQ==")], "committed");
+        var current = new ReviewChangeInput(
+            changedPart == "staged" ? "different" : "staged",
+            changedPart == "working" ? "different" : "working",
+            [new UntrackedReviewFile("file", changedPart == "untracked" ? "Yg==" : "YQ==")],
+            changedPart == "committed" ? "different" : "committed");
+        var collector = Substitute.For<IReviewChangeInputCollector>();
+        collector.CollectAsync(Arg.Any<string>(), Arg.Any<CancellationToken>()).Returns(current);
+        session.RecordBuild(true);
+        session.RecordTests(true, 1);
+        session.SetReview(new ReviewReport([], "Reviewed.", ChangeInput: reviewed));
+        var sut = new VerifiedChangesCompletionCriteria(root, solutionParser, projectParser, reviewInputCollector: collector);
+
+        var unmet = await sut.GetUnmetAsync(session, TestContext.Current.CancellationToken);
+
+        if (changedPart == "unchanged")
+        {
+            unmet.Should().BeEmpty();
+        }
+        else
+        {
+            unmet.Should().ContainSingle().Which.Should().Contain("differ from the reviewed input");
+        }
+    }
+
+    [Fact]
+    public async Task GetUnmetAsync_WhenReviewInputMissingOrCannotBeRead_BlocksCompletion()
+    {
+        var collector = Substitute.For<IReviewChangeInputCollector>();
+        collector.CollectAsync(Arg.Any<string>(), Arg.Any<CancellationToken>())
+            .Returns(_ => Task.FromException<ReviewChangeInput>(new InvalidOperationException()));
+        session.RecordBuild(true);
+        session.RecordTests(true, 1);
+        var sut = new VerifiedChangesCompletionCriteria(root, solutionParser, projectParser, reviewInputCollector: collector);
+        session.SetReview(new ReviewReport([], "Reviewed."));
+        var missing = await sut.GetUnmetAsync(session, TestContext.Current.CancellationToken);
+        session.SetReview(new ReviewReport([], "Reviewed.", ChangeInput: new ReviewChangeInput("", "", [])));
+        var unavailable = await sut.GetUnmetAsync(session, TestContext.Current.CancellationToken);
+
+        missing.Should().ContainSingle().Which.Should().Contain("does not contain");
+        unavailable.Should().ContainSingle().Which.Should().Contain("could not be verified");
+    }
+
+    [Fact]
+    public async Task GetUnmetAsync_Should_BlockIncompleteReview()
+    {
+        session.RecordBuild(true);
+        session.RecordTests(true, 1);
+        session.SetReview(new ReviewReport([], "Reviewed.", ["Independent reviewer unavailable"]));
+
+        var actual = await criteria.GetUnmetAsync(session, TestContext.Current.CancellationToken);
+
+        actual.Should().ContainSingle().Which.Should().Contain("Independent reviewer unavailable");
+    }
+
+    [Fact]
+    public async Task GetUnmetAsync_Should_ReportErrorsAlongsideIncompleteReview()
+    {
+        session.RecordBuild(true);
+        session.RecordTests(true, 1);
+        session.SetReview(new ReviewReport(
+            [new ReviewIssue(ReviewSeverity.Error, ReviewCategory.CodeQuality, "Error")],
+            "Review incomplete.", ["Missing input"]));
+
+        var actual = await criteria.GetUnmetAsync(session, TestContext.Current.CancellationToken);
+
+        actual.Should().HaveCount(2);
+        actual.Should().Contain(message => message.Contains("Missing input"));
+        actual.Should().Contain(message => message.Contains("1 error"));
+    }
+
     [Fact]
     public async Task GetUnmetAsync_Should_ReturnBuildAndTests_When_NothingRan()
     {
+        session.SetReview(new ReviewReport([], "Reviewed."));
         var actual = await criteria.GetUnmetAsync(session, TestContext.Current.CancellationToken);
-
         actual.Should().HaveCount(2);
         actual[0].Should().Contain("build");
         actual[1].Should().Contain("tests");
@@ -38,9 +114,8 @@ public sealed class VerifiedChangesCompletionCriteriaTests : UnitTest, IDisposab
     {
         session.RecordBuild(true);
         session.RecordTests(true, 1);
-
+        session.SetReview(new ReviewReport([], "Reviewed."));
         var actual = await criteria.GetUnmetAsync(session, TestContext.Current.CancellationToken);
-
         actual.Should().BeEmpty();
     }
 
@@ -49,9 +124,8 @@ public sealed class VerifiedChangesCompletionCriteriaTests : UnitTest, IDisposab
     {
         session.RecordBuild(true);
         session.RecordTests(true, 0);
-
+        session.SetReview(new ReviewReport([], "Reviewed."));
         var actual = await criteria.GetUnmetAsync(session, TestContext.Current.CancellationToken);
-
         actual.Should().ContainSingle().Which.Should().Contain("at least one test");
     }
 
@@ -60,9 +134,8 @@ public sealed class VerifiedChangesCompletionCriteriaTests : UnitTest, IDisposab
     {
         session.RecordBuild(true, "App.csproj");
         session.RecordTests(true, 1, "Other.csproj");
-
+        session.SetReview(new ReviewReport([], "Reviewed."));
         var actual = await criteria.GetUnmetAsync(session, TestContext.Current.CancellationToken);
-
         actual.Should().ContainSingle().Which.Should().Contain("same target");
     }
 
@@ -71,9 +144,8 @@ public sealed class VerifiedChangesCompletionCriteriaTests : UnitTest, IDisposab
     {
         session.RecordBuild(true);
         session.RecordTests(true, 1, "Other.csproj");
-
+        session.SetReview(new ReviewReport([], "Reviewed."));
         var actual = await criteria.GetUnmetAsync(session, TestContext.Current.CancellationToken);
-
         actual.Should().ContainSingle().Which.Should().Contain("same target");
     }
 
@@ -82,9 +154,8 @@ public sealed class VerifiedChangesCompletionCriteriaTests : UnitTest, IDisposab
     {
         session.RecordBuild(true, "App.csproj");
         session.RecordTests(true, 1, "App.csproj");
-
+        session.SetReview(new ReviewReport([], "Reviewed."));
         var actual = await criteria.GetUnmetAsync(session, TestContext.Current.CancellationToken);
-
         actual.Should().BeEmpty();
     }
 
@@ -93,9 +164,8 @@ public sealed class VerifiedChangesCompletionCriteriaTests : UnitTest, IDisposab
     {
         session.RecordBuild(true, "App.csproj");
         session.RecordTests(true, 1);
-
+        session.SetReview(new ReviewReport([], "Reviewed."));
         var actual = await criteria.GetUnmetAsync(session, TestContext.Current.CancellationToken);
-
         actual.Should().ContainSingle().Which.Should().Contain("the whole workspace");
     }
 
@@ -104,9 +174,8 @@ public sealed class VerifiedChangesCompletionCriteriaTests : UnitTest, IDisposab
     {
         session.RecordBuild(true);
         session.RecordTests(false, 1);
-
+        session.SetReview(new ReviewReport([], "Reviewed."));
         var actual = await criteria.GetUnmetAsync(session, TestContext.Current.CancellationToken);
-
         actual.Should().ContainSingle().Which.Should().Contain("tests");
     }
 
@@ -116,9 +185,8 @@ public sealed class VerifiedChangesCompletionCriteriaTests : UnitTest, IDisposab
         session.RecordBuild(true);
         session.RecordTests(true, 1);
         session.RecordChange();
-
+        session.SetReview(new ReviewReport([], "Reviewed."));
         var actual = await criteria.GetUnmetAsync(session, TestContext.Current.CancellationToken);
-
         actual.Should().HaveCount(2);
     }
 
@@ -129,9 +197,8 @@ public sealed class VerifiedChangesCompletionCriteriaTests : UnitTest, IDisposab
         session.RecordChange("src/App");
         session.RecordBuild(true, "src/App/App.csproj");
         session.RecordTests(true, 1, "src/App/App.csproj");
-
+        session.SetReview(new ReviewReport([], "Reviewed."));
         var actual = await criteria.GetUnmetAsync(session, TestContext.Current.CancellationToken);
-
         actual.Should().BeEmpty();
     }
 
@@ -143,9 +210,8 @@ public sealed class VerifiedChangesCompletionCriteriaTests : UnitTest, IDisposab
         session.RecordChange("README.md");
         session.RecordBuild(true, "App.slnx");
         session.RecordTests(true, 1, "App.slnx");
-
+        session.SetReview(new ReviewReport([], "Reviewed."));
         var actual = await criteria.GetUnmetAsync(session, TestContext.Current.CancellationToken);
-
         actual.Should().BeEmpty();
     }
 
@@ -156,9 +222,8 @@ public sealed class VerifiedChangesCompletionCriteriaTests : UnitTest, IDisposab
         session.RecordChange();
         session.RecordBuild(true, "App.slnx");
         session.RecordTests(true, 1, "App.slnx");
-
+        session.SetReview(new ReviewReport([], "Reviewed."));
         var actual = await criteria.GetUnmetAsync(session, TestContext.Current.CancellationToken);
-
         actual.Should().ContainSingle().Which.Should().Contain("(unknown location)");
     }
 
@@ -169,9 +234,8 @@ public sealed class VerifiedChangesCompletionCriteriaTests : UnitTest, IDisposab
         session.RecordChange("src/Other/Program.razor");
         session.RecordBuild(true, "src/App/App.csproj");
         session.RecordTests(true, 1, "src/App/App.csproj");
-
+        session.SetReview(new ReviewReport([], "Reviewed."));
         var actual = await criteria.GetUnmetAsync(session, TestContext.Current.CancellationToken);
-
         actual.Should().ContainSingle().Which.Should().Contain("src/Other/Program.razor").And.NotContain("(unknown");
     }
 
@@ -181,9 +245,8 @@ public sealed class VerifiedChangesCompletionCriteriaTests : UnitTest, IDisposab
         session.RecordChange();
         session.RecordBuild(true, "src/App/App.csproj");
         session.RecordTests(true, 1, "src/App/App.csproj");
-
+        session.SetReview(new ReviewReport([], "Reviewed."));
         var actual = await criteria.GetUnmetAsync(session, TestContext.Current.CancellationToken);
-
         actual.Should().ContainSingle().Which.Should().Contain("(unknown location)");
     }
 
@@ -191,7 +254,6 @@ public sealed class VerifiedChangesCompletionCriteriaTests : UnitTest, IDisposab
     public async Task GetUnmetAsync_Should_Throw_When_SessionIsNull()
     {
         var act = () => criteria.GetUnmetAsync(null!, TestContext.Current.CancellationToken);
-
         await act.Should().ThrowAsync<ArgumentNullException>();
     }
 
@@ -207,10 +269,9 @@ public sealed class VerifiedChangesCompletionCriteriaTests : UnitTest, IDisposab
         session.RecordChange("src/Shared.cs");
         session.RecordBuild(true, "src/App/App.csproj");
         session.RecordTests(true, 1, "src/App/App.csproj");
-
+        session.SetReview(new ReviewReport([], "Reviewed."));
         var actual = await new VerifiedChangesCompletionCriteria(root, solutionParser, projectParser, evaluator).
             GetUnmetAsync(session, TestContext.Current.CancellationToken);
-
         actual.Should().HaveCount(includesFile ? 0 : 1);
     }
 
@@ -222,9 +283,8 @@ public sealed class VerifiedChangesCompletionCriteriaTests : UnitTest, IDisposab
         session.RecordChange("Program.cs");
         session.RecordBuild(true, target);
         session.RecordTests(true, 1, target);
-
+        session.SetReview(new ReviewReport([], "Reviewed."));
         var actual = await criteria.GetUnmetAsync(session, TestContext.Current.CancellationToken);
-
         actual.Should().ContainSingle().Which.Should().Contain("no evaluator is configured");
     }
 
@@ -237,10 +297,9 @@ public sealed class VerifiedChangesCompletionCriteriaTests : UnitTest, IDisposab
         session.RecordChange("Program.cs");
         session.RecordBuild(true, "App.csproj");
         session.RecordTests(true, 1, "App.csproj");
-
+        session.SetReview(new ReviewReport([], "Reviewed."));
         var actual = await new VerifiedChangesCompletionCriteria(root, solutionParser, projectParser, evaluator).
             GetUnmetAsync(session, TestContext.Current.CancellationToken);
-
         actual.Should().ContainSingle().Which.Should().Contain("could not be evaluated");
     }
 
@@ -252,10 +311,9 @@ public sealed class VerifiedChangesCompletionCriteriaTests : UnitTest, IDisposab
         session.RecordChange("Program.cs");
         session.RecordBuild(true, "App.slnx");
         session.RecordTests(true, 1, "App.slnx");
-
+        session.SetReview(new ReviewReport([], "Reviewed."));
         var actual = await new VerifiedChangesCompletionCriteria(root, solutionParser, projectParser, evaluator).
             GetUnmetAsync(session, TestContext.Current.CancellationToken);
-
         actual.Should().ContainSingle().Which.Should().Contain("explicit project");
     }
 
@@ -272,10 +330,9 @@ public sealed class VerifiedChangesCompletionCriteriaTests : UnitTest, IDisposab
         session.RecordChange("Program.cs");
         session.RecordBuild(true, "App.csproj");
         session.RecordTests(true, 1, "App.csproj");
-
+        session.SetReview(new ReviewReport([], "Reviewed."));
         var actual = await new VerifiedChangesCompletionCriteria(root, solutionParser, projectParser, evaluator).
             GetUnmetAsync(session, TestContext.Current.CancellationToken);
-
         actual.Should().ContainSingle().Which.Should().Contain("changed the workspace");
         session.Build.Should().Be(VerificationState.NotRun);
     }
@@ -287,10 +344,9 @@ public sealed class VerifiedChangesCompletionCriteriaTests : UnitTest, IDisposab
         session.RecordChange("Program.cs");
         session.RecordBuild(true, "App.csproj");
         session.RecordTests(true, 1, "App.csproj");
-
+        session.SetReview(new ReviewReport([], "Reviewed."));
         var actual = await new VerifiedChangesCompletionCriteria(root, solutionParser, projectParser, evaluator).
             GetUnmetAsync(session, TestContext.Current.CancellationToken);
-
         actual.Should().ContainSingle().Which.Should().Contain("could not be inspected");
         session.ChangedPaths.Should().Contain(string.Empty);
         session.Build.Should().Be(VerificationState.NotRun);
@@ -309,10 +365,9 @@ public sealed class VerifiedChangesCompletionCriteriaTests : UnitTest, IDisposab
         session.RecordChange("Program.cs");
         session.RecordBuild(true, "App.csproj");
         session.RecordTests(true, 1, "App.csproj");
-
+        session.SetReview(new ReviewReport([], "Reviewed."));
         var actual = await new VerifiedChangesCompletionCriteria(root, solutionParser, projectParser, evaluator).
             GetUnmetAsync(session, TestContext.Current.CancellationToken);
-
         actual.Should().ContainSingle().Which.Should().Contain("changed the workspace");
         session.ChangedPaths.Should().Contain(string.Empty);
         session.Build.Should().Be(VerificationState.NotRun);
@@ -325,9 +380,8 @@ public sealed class VerifiedChangesCompletionCriteriaTests : UnitTest, IDisposab
         session.RecordChange("src/Other/Program.razor");
         session.RecordBuild(true, "App.slnx");
         session.RecordTests(true, 1, "App.slnx");
-
+        session.SetReview(new ReviewReport([], "Reviewed."));
         var actual = await criteria.GetUnmetAsync(session, TestContext.Current.CancellationToken);
-
         actual.Should().ContainSingle().Which.Should().Contain("src/Other/Program.razor");
     }
 
@@ -337,9 +391,8 @@ public sealed class VerifiedChangesCompletionCriteriaTests : UnitTest, IDisposab
         session.RecordChange("src/App/Program.cs");
         session.RecordBuild(true);
         session.RecordTests(true, 1);
-
+        session.SetReview(new ReviewReport([], "Reviewed."));
         var actual = await criteria.GetUnmetAsync(session, TestContext.Current.CancellationToken);
-
         actual.Should().ContainSingle().Which.Should().Contain("ambiguous");
     }
 
@@ -350,10 +403,9 @@ public sealed class VerifiedChangesCompletionCriteriaTests : UnitTest, IDisposab
         session.RecordChange("Program.cs");
         session.RecordBuild(true);
         session.RecordTests(true, 1);
-
+        session.SetReview(new ReviewReport([], "Reviewed."));
         var actual = await new VerifiedChangesCompletionCriteria(root, solutionParser, projectParser).
             GetUnmetAsync(session, TestContext.Current.CancellationToken);
-
         actual.Should().ContainSingle().Which.Should().Contain("ambiguous");
     }
 
@@ -364,10 +416,9 @@ public sealed class VerifiedChangesCompletionCriteriaTests : UnitTest, IDisposab
         session.RecordChange("src/Program.razor");
         session.RecordBuild(true);
         session.RecordTests(true, 1);
-
+        session.SetReview(new ReviewReport([], "Reviewed."));
         var actual = await new VerifiedChangesCompletionCriteria(root, solutionParser, projectParser).
             GetUnmetAsync(session, TestContext.Current.CancellationToken);
-
         actual.Should().BeEmpty();
     }
 
@@ -377,9 +428,7 @@ public sealed class VerifiedChangesCompletionCriteriaTests : UnitTest, IDisposab
         createRootFiles("src/App/App.csproj", "src/App/Tests/Tests.csproj");
         stubCompileRemoves("src/App/Tests/Tests.csproj");
         session.RecordChange("src/App/Tests/CalculatorTests.razor");
-
         var actual = await verifyAsync("src/App/App.csproj");
-
         actual.Should().ContainSingle().Which.Should().Contain("src/App/Tests/CalculatorTests.razor");
     }
 
@@ -388,13 +437,9 @@ public sealed class VerifiedChangesCompletionCriteriaTests : UnitTest, IDisposab
     {
         createRootFiles("src/App/App.csproj", "src/App/Deep/Folder/Program.razor");
         session.RecordChange("src/App/Deep/Folder/Program.razor");
-
         var actual = await verifyAsync("src/App/App.csproj");
-
         actual.Should().BeEmpty();
     }
-
-
 
 
     [Fact]
@@ -402,9 +447,7 @@ public sealed class VerifiedChangesCompletionCriteriaTests : UnitTest, IDisposab
     {
         createRootFiles("src/App/App.csproj", "src/Tests/Tests.csproj");
         session.RecordChange("src/Tests/notes.md");
-
         var actual = await verifyAsync("src/App/App.csproj");
-
         actual.Should().BeEmpty();
     }
 
@@ -413,14 +456,9 @@ public sealed class VerifiedChangesCompletionCriteriaTests : UnitTest, IDisposab
     {
         createRootFiles("src/A.csproj", "src/B.csproj");
         session.RecordChange("src/Program.razor");
-
         var actual = await verifyAsync("src/B.csproj");
-
         actual.Should().BeEmpty();
     }
-
-
-
 
     [Fact]
     public async Task GetUnmetAsync_Should_ReturnUnmet_When_NonCompiledFileBelongsToOtherProject()
@@ -428,12 +466,58 @@ public sealed class VerifiedChangesCompletionCriteriaTests : UnitTest, IDisposab
         createRootFiles("src/Tests/Tests.csproj");
         stubCompileRemoves("src/Tests/Tests.csproj", "**");
         session.RecordChange("src/Tests/View.razor");
-
         var actual = await verifyAsync("src/App/App.csproj");
-
         actual.Should().ContainSingle();
     }
 
+    [Fact]
+    public async Task GetUnmetAsync_Should_ReturnUnmet_When_ReviewNotPerformed()
+    {
+        session.RecordBuild(true);
+        session.RecordTests(true, 1);
+        var actual = await criteria.GetUnmetAsync(session, TestContext.Current.CancellationToken);
+        actual.Should().ContainSingle().Which.Should().Contain("reviewed");
+    }
+
+    [Fact]
+    public async Task GetUnmetAsync_Should_ReturnEmpty_When_ReviewPassedWithNoErrors()
+    {
+        var report = new ReviewReport([], "No issues found.");
+        session.RecordBuild(true);
+        session.RecordTests(true, 1);
+        session.SetReview(report);
+        var actual = await criteria.GetUnmetAsync(session, TestContext.Current.CancellationToken);
+        actual.Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task GetUnmetAsync_Should_ReturnEmpty_When_ReviewHasOnlyWarnings()
+    {
+        var report = new ReviewReport(
+            [new ReviewIssue(ReviewSeverity.Warning, ReviewCategory.CodeQuality, "Warning")],
+            "Found 1 warning(s).");
+        session.RecordBuild(true);
+        session.RecordTests(true, 1);
+        session.SetReview(report);
+        var actual = await criteria.GetUnmetAsync(session, TestContext.Current.CancellationToken);
+        actual.Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task GetUnmetAsync_Should_ReturnUnmet_When_ReviewHasErrors()
+    {
+        var report = new ReviewReport(
+            [
+                new ReviewIssue(ReviewSeverity.Error, ReviewCategory.TestCoverage, "Error 1"),
+                new ReviewIssue(ReviewSeverity.Error, ReviewCategory.CodeQuality, "Error 2")
+            ],
+            "Found 2 error(s).");
+        session.RecordBuild(true);
+        session.RecordTests(true, 1);
+        session.SetReview(report);
+        var actual = await criteria.GetUnmetAsync(session, TestContext.Current.CancellationToken);
+        actual.Should().ContainSingle().Which.Should().Contain("2 error(s)");
+    }
     public void Dispose()
     {
         if (Directory.Exists(root))
@@ -457,7 +541,7 @@ public sealed class VerifiedChangesCompletionCriteriaTests : UnitTest, IDisposab
     {
         session.RecordBuild(true, target);
         session.RecordTests(true, 1, target);
-
+        session.SetReview(new ReviewReport([], "Reviewed."));
         return await new VerifiedChangesCompletionCriteria(root, solutionParser, projectParser).
             GetUnmetAsync(session, TestContext.Current.CancellationToken);
     }

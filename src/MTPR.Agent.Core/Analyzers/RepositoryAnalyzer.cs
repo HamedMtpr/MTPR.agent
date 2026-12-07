@@ -17,6 +17,15 @@ public sealed class RepositoryAnalyzer(
     ICodeAnalyzer codeAnalyzer,
     RepositoryAnalysisOptions options) : IRepositoryAnalyzer
 {
+    /// <summary>
+    /// Gets the git analyzer.
+    /// </summary>
+    public IGitAnalyzer GitAnalyzer { get; } = gitAnalyzer;
+
+    /// <summary>
+    /// Gets the code analyzer.
+    /// </summary>
+    public ICodeAnalyzer CodeAnalyzer { get; } = codeAnalyzer;
     /// <inheritdoc />
     public async Task<RepositoryInfo> AnalyzeAsync(string root, CancellationToken cancellationToken)
     {
@@ -36,8 +45,8 @@ public sealed class RepositoryAnalyzer(
             solutions,
             projects,
             sourceTreeAnalyzer.Analyze(files),
-            await gitAnalyzer.AnalyzeAsync(root, cancellationToken),
-            await codeAnalyzer.AnalyzeAsync(root, sourceFiles, cancellationToken));
+            await GitAnalyzer.AnalyzeAsync(root, cancellationToken),
+            await CodeAnalyzer.AnalyzeAsync(root, sourceFiles, cancellationToken));
     }
 
     private static async Task<IReadOnlyList<T>> parseAllAsync<T>(IEnumerable<string> paths, Func<string, Task<T>> parse)
