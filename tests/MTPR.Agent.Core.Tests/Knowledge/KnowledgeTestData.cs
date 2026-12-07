@@ -19,4 +19,26 @@ internal static class KnowledgeTestData
 
     public static SourceFileSymbols File(string path, params CodeSymbol[] symbols) =>
         new(path, [], [.. symbols.Select(symbol => symbol with { Path = path })]);
+
+    public static ProjectDependencies Project(
+        string path,
+        bool isTestProject = false,
+        string outputType = "Library",
+        int layer = 0,
+        IReadOnlyList<string>? dependencies = null,
+        IReadOnlyList<string>? packages = null,
+        IReadOnlyList<string>? targetFrameworks = null) =>
+        new(
+            path,
+            Path.GetFileNameWithoutExtension(path),
+            isTestProject,
+            outputType,
+            targetFrameworks ?? [],
+            layer,
+            dependencies ?? [],
+            [],
+            [],
+            [],
+            [],
+            packages ?? []);
 }
