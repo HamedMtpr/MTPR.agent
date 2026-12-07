@@ -335,25 +335,57 @@ The generic coding agent gains advanced metadata-driven software engineering cap
 
 # M10 — Advanced Context
 
+Status: complete within the scope and accepted limitations below. All capabilities are implemented and tested with 100% line and branch coverage; CI validates the indexes, the memory, the measured search quality and the end-to-end scenario on Ubuntu, Windows and macOS.
+
 ### Goal
 
 Improve repository and knowledge retrieval.
 
-### Potential Capabilities
+### Capabilities
 
-- [ ] Semantic code search
-- [ ] Symbol indexing
-- [ ] Dependency graph
-- [ ] Documentation indexing
-- [ ] Architecture knowledge
-- [ ] Conversation memory
-- [ ] Optional RAG
+- [x] Semantic code search
+- [x] Symbol indexing
+- [x] Dependency graph
+- [x] Documentation indexing
+- [x] Architecture knowledge
+- [x] Conversation memory
+- [x] Optional RAG
 
 ### Important Principle
 
 RAG should be introduced only where retrieval from large external or project knowledge sources provides measurable value.
 
 Code understanding should remain primarily tool- and structure-driven.
+
+### Expected Result
+
+The agent finds declarations, documentation and dependencies through indexes instead of reading whole files, and a run starts with the structure of the workspace and with what earlier runs left behind.
+
+The host creates the knowledge of a workspace and passes it to the agent, as it does with the extensions of M8. The knowledge adds tools that look up symbols, search code and documentation, and return the dependency graph and the architecture. It adds the architecture, the memory and, when the host enables it, the documentation that matches the task to the instructions of every run. It records the outcome of every run for the runs that follow. Without it the agent works as before.
+
+### Scope and accepted limitations
+
+1. **Indexes**: the symbol index lists the types and members of the C# files with their signature and documentation summary, and the documentation index lists the sections of the Markdown files of the workspace and of knowledge directories outside it. Both are derived from the files on every query and are never stored, so they follow every change; only changed files are processed again. Symbols are read from the syntax without compilation: this works on code that does not build, but names are not resolved, so the index cannot answer who calls a method. Files beyond the limits on number and size are not indexed.
+
+2. **Search**: code and documentation are found by the words of a description or a question, ranked by relevance. Identifiers are split into their words and every word is reduced to its stem, so that an action finds the code that is named after it. The search finds another form of a word but not another word for the same thing, and the stem rules follow English. There are no embeddings and no model is involved; a host can replace the documentation index.
+
+3. **Structure**: the dependency graph is built from the project references as they are written, without evaluating the project files. It gives the build order, the layers, the transitive dependencies and dependents, missing references and one dependency cycle. The architecture adds the namespaces with their size and their imports, which come from the using directives of the files.
+
+4. **Memory**: notes that the agent stores on purpose and the outcome of every run are kept in one file outside the workspace, with a limit on the number of entries. A run starts with the entries that match its task and with the latest ones. A file that cannot be understood is never overwritten. The memory is plain text, there is no tool that removes a note, and it is not safe for concurrent writers. The conversation inside a run is not shortened or summarized.
+
+5. **Retrieval**: adding the documentation that matches the task to the instructions is off by default, because it spends context in every run. The search tool returns the same sections when the model asks for them.
+
+6. **Validation**: the search quality is measured on a fixed workspace with labelled questions that use other word forms than the answers. An end-to-end test runs the coding agent as it is assembled in production on a real project: the model finds code through the indexes, the index follows its change, a note does not invalidate the review, and a second agent starts with the outcome and the note of the first. The model is scripted in every test; validation with a real model provider remains outstanding and is not an M10 gate.
+
+### Exit Criteria for M10
+
+- [x] All capabilities implemented and tested
+- [x] 100% line and branch coverage
+- [x] The knowledge tools answer questions about a workspace through the tool registry and the tool executor of the agent, and the indexes follow the changes of the agent
+- [x] The search quality is measured on labelled questions
+- [x] A later run starts with the outcome and the notes of an earlier run
+- [x] Documentation for hosts
+- [x] Build, tests and coverage gate pass in CI on Ubuntu, Windows and macOS
 
 ---
 
