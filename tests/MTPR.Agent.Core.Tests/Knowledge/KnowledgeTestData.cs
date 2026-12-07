@@ -41,4 +41,10 @@ internal static class KnowledgeTestData
             [],
             [],
             packages ?? []);
+
+    public static MemoryEntry Note(string title, string content, int daysAgo = 0) =>
+        new(MemoryKind.Note, title, content, Today.AddDays(-daysAgo));
+
+    public static MemoryEntry Run(string title, string content, int daysAgo = 0) =>
+        new(MemoryKind.Run, title, content, Today.AddDays(-daysAgo));
 }
