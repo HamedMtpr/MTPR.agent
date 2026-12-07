@@ -21,6 +21,7 @@ Change → Build → Test (coverage captured) → Review → Complete
 - The agent calls `review_code` after a successful `run_tests`, and `complete_task` after the review.
 - Every change and every test run discards the earlier review, so a review always describes the state that was tested last.
 - `complete_task` rejects completion while the review is absent, incomplete, stale or contains an error.
+- The workflow instructions that the model receives name the review as a step of its own between the tests and completion. The gate does not depend on them: a model that skips the review is rejected by `complete_task` and told to review.
 
 ## Review pipeline
 

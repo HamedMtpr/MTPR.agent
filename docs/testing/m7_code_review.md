@@ -20,6 +20,7 @@ How to run the tests and measure coverage is described in the [testing index](in
 - Completion is accepted when the review is complete and contains only warnings or information.
 - Completion is rejected when the workspace differs from the reviewed change input, and when the reviewed input is missing or cannot be read again.
 - A change made after a review discards that review.
+- The workflow instructions for the model place the review between the tests and completion.
 
 ## Change input
 
@@ -86,6 +87,7 @@ How to run the tests and measure coverage is described in the [testing index](in
 - **Changed code that the tests never load.** A production file is added outside the agent tools in a project that the tested target does not reference. The real report does not list it, so the review is incomplete, completion is rejected for that reason alone, and the reviewer is not invoked. After a real test covers the file, completion is accepted.
 - **Changed code that no test executes.** A production file is added outside the agent tools to the tested assembly. The real report lists it without an executed line, so completion is rejected and the reason names the file. After a real test executes it, completion is accepted.
 - **Changes without executable code.** Files that contain only declarations are added outside the agent tools. The real report lists none of them, the review completes, the reviewer is told which files needed no coverage, and completion is accepted.
+- **The whole agent loop.** The agent is assembled exactly as in production, with the real tools, analysis, completion criteria and build evaluation, and a scripted model drives it through a change. An attempt to complete before the review is rejected inside the loop. The review then invokes the reviewer with a fresh context, and the task completes.
 
 ## Coverage
 
