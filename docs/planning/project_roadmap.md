@@ -311,6 +311,8 @@ An extension is a folder with a manifest and assemblies. It is built outside thi
 
 # M9 — MTPR Extension
 
+Status: deferred. The implementation of M9 is postponed until the MTPR project is complete. Development continues with M10, which does not depend on M9. The extension system of M8 remains the place where MTPR is integrated.
+
 ### Goal
 
 Integrate MTPR as the first major agent extension.
