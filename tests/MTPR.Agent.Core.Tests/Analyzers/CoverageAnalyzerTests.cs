@@ -1,8 +1,8 @@
 using MTPR.Agent.Core.Analyzers;
 using Mtpr.TestUtilities;
+using AwesomeAssertions;
 
 namespace MTPR.Agent.Core.Tests.Analyzers;
-
 public sealed class CoverageAnalyzerTests : UnitTest
 {
     [Fact]
@@ -14,9 +14,7 @@ public sealed class CoverageAnalyzerTests : UnitTest
             await File.WriteAllTextAsync(tempFile,
                 "<coverage line-rate=\"invalid\" lines-valid=\"invalid\"><packages><package /><package><classes><class /></classes></package></packages></coverage>",
                 TestContext.Current.CancellationToken);
-
             var result = await new CoverageAnalyzer().AnalyzeAsync(tempFile, TestContext.Current.CancellationToken);
-
             result.Should().NotBeNull();
             result!.LineRate.Should().Be(0);
             result.LinesValid.Should().Be(0);
@@ -39,9 +37,7 @@ public sealed class CoverageAnalyzerTests : UnitTest
         {
             await File.WriteAllTextAsync(tempFile, "<coverage line-rate=\"0.85\" branch-rate=\"0.75\" />", TestContext.Current.CancellationToken);
             System.Globalization.CultureInfo.CurrentCulture = System.Globalization.CultureInfo.GetCultureInfo("fr-FR");
-
             var result = await new CoverageAnalyzer().AnalyzeAsync(tempFile, TestContext.Current.CancellationToken);
-
             result.Should().NotBeNull();
             result!.LineRate.Should().Be(0.85);
             result.BranchRate.Should().Be(0.75);
@@ -53,7 +49,6 @@ public sealed class CoverageAnalyzerTests : UnitTest
             File.Delete(tempFile);
         }
     }
-
     [Fact]
     public async Task AnalyzeAsync_WithWrongRoot_ReturnsNull()
     {
@@ -83,16 +78,12 @@ public sealed class CoverageAnalyzerTests : UnitTest
     </package>
   </packages>
 </coverage>";
-
         var tempFile = Path.GetTempFileName();
         try
         {
             await File.WriteAllTextAsync(tempFile, xml, TestContext.Current.CancellationToken);
-
             var sut = new CoverageAnalyzer();
-
             var coverage = await sut.AnalyzeAsync(tempFile, CancellationToken.None);
-
             coverage.Should().NotBeNull();
             coverage!.LineRate.Should().BeApproximately(0.85, 0.01);
             coverage.BranchRate.Should().BeApproximately(0.75, 0.01);
@@ -106,7 +97,6 @@ public sealed class CoverageAnalyzerTests : UnitTest
             File.Delete(tempFile);
         }
     }
-
     [Fact]
     public async Task AnalyzeAsync_ParsesPackageInformation()
     {
@@ -123,16 +113,12 @@ public sealed class CoverageAnalyzerTests : UnitTest
     </package>
   </packages>
 </coverage>";
-
         var tempFile = Path.GetTempFileName();
         try
         {
             await File.WriteAllTextAsync(tempFile, xml, TestContext.Current.CancellationToken);
-
             var sut = new CoverageAnalyzer();
-
             var coverage = await sut.AnalyzeAsync(tempFile, CancellationToken.None);
-
             coverage.Should().NotBeNull();
             coverage!.Packages.Should().HaveCount(2);
             coverage.Packages[0].Name.Should().Be("MTPR.Agent.Core");
@@ -145,7 +131,6 @@ public sealed class CoverageAnalyzerTests : UnitTest
             File.Delete(tempFile);
         }
     }
-
     [Fact]
     public async Task AnalyzeAsync_ParsesClassInformation()
     {
@@ -162,16 +147,12 @@ public sealed class CoverageAnalyzerTests : UnitTest
     </package>
   </packages>
 </coverage>";
-
         var tempFile = Path.GetTempFileName();
         try
         {
             await File.WriteAllTextAsync(tempFile, xml, TestContext.Current.CancellationToken);
-
             var sut = new CoverageAnalyzer();
-
             var coverage = await sut.AnalyzeAsync(tempFile, CancellationToken.None);
-
             coverage.Should().NotBeNull();
             coverage!.Packages[0].Classes.Should().HaveCount(2);
             coverage.Packages[0].Classes[0].Name.Should().Be("CodeReviewer");
@@ -184,17 +165,13 @@ public sealed class CoverageAnalyzerTests : UnitTest
             File.Delete(tempFile);
         }
     }
-
     [Fact]
     public async Task AnalyzeAsync_WithNonExistentFile_ReturnsNull()
     {
         var sut = new CoverageAnalyzer();
-
         var coverage = await sut.AnalyzeAsync("/nonexistent/file.xml", CancellationToken.None);
-
         coverage.Should().BeNull();
     }
-
     [Fact]
     public async Task AnalyzeAsync_WithInvalidXml_ReturnsNull()
     {
@@ -202,11 +179,8 @@ public sealed class CoverageAnalyzerTests : UnitTest
         try
         {
             await File.WriteAllTextAsync(tempFile, "invalid xml content", TestContext.Current.CancellationToken);
-
             var sut = new CoverageAnalyzer();
-
             var coverage = await sut.AnalyzeAsync(tempFile, CancellationToken.None);
-
             coverage.Should().BeNull();
         }
         finally
@@ -214,7 +188,6 @@ public sealed class CoverageAnalyzerTests : UnitTest
             File.Delete(tempFile);
         }
     }
-
     [Fact]
     public async Task AnalyzeAsync_WithMissingAttributes_UsesDefaultValues()
     {
@@ -229,16 +202,12 @@ public sealed class CoverageAnalyzerTests : UnitTest
     </package>
   </packages>
 </coverage>";
-
         var tempFile = Path.GetTempFileName();
         try
         {
             await File.WriteAllTextAsync(tempFile, xml, TestContext.Current.CancellationToken);
-
             var sut = new CoverageAnalyzer();
-
             var coverage = await sut.AnalyzeAsync(tempFile, CancellationToken.None);
-
             coverage.Should().NotBeNull();
             coverage!.LineRate.Should().Be(0);
             coverage.BranchRate.Should().Be(0);
@@ -250,7 +219,6 @@ public sealed class CoverageAnalyzerTests : UnitTest
             File.Delete(tempFile);
         }
     }
-
     [Fact]
     public async Task AnalyzeAsync_WithEmptyCoverage_ReturnsEmptyPackages()
     {
@@ -259,16 +227,12 @@ public sealed class CoverageAnalyzerTests : UnitTest
   <packages>
   </packages>
 </coverage>";
-
         var tempFile = Path.GetTempFileName();
         try
         {
             await File.WriteAllTextAsync(tempFile, xml, TestContext.Current.CancellationToken);
-
             var sut = new CoverageAnalyzer();
-
             var coverage = await sut.AnalyzeAsync(tempFile, CancellationToken.None);
-
             coverage.Should().NotBeNull();
             coverage!.Packages.Should().BeEmpty();
         }
@@ -277,7 +241,6 @@ public sealed class CoverageAnalyzerTests : UnitTest
             File.Delete(tempFile);
         }
     }
-
     [Fact]
     public async Task AnalyzeAsync_WithComplexReport_ParsesAllData()
     {
@@ -300,16 +263,12 @@ public sealed class CoverageAnalyzerTests : UnitTest
     </package>
   </packages>
 </coverage>";
-
         var tempFile = Path.GetTempFileName();
         try
         {
             await File.WriteAllTextAsync(tempFile, xml, TestContext.Current.CancellationToken);
-
             var sut = new CoverageAnalyzer();
-
             var coverage = await sut.AnalyzeAsync(tempFile, CancellationToken.None);
-
             coverage.Should().NotBeNull();
             coverage!.Packages.Should().HaveCount(2);
             coverage.Packages[0].Classes.Should().HaveCount(2);
@@ -320,7 +279,6 @@ public sealed class CoverageAnalyzerTests : UnitTest
             File.Delete(tempFile);
         }
     }
-
     [Fact]
     public async Task AnalyzeAsync_WithCancellation_ThrowsOperationCanceledException()
     {
@@ -329,18 +287,14 @@ public sealed class CoverageAnalyzerTests : UnitTest
   <packages>
   </packages>
 </coverage>";
-
         var tempFile = Path.GetTempFileName();
         try
         {
             await File.WriteAllTextAsync(tempFile, xml, TestContext.Current.CancellationToken);
-
             var sut = new CoverageAnalyzer();
             var cts = new CancellationTokenSource();
             cts.Cancel();
-
             var act = async () => await sut.AnalyzeAsync(tempFile, cts.Token);
-
             await act.Should().ThrowAsync<OperationCanceledException>();
         }
         finally
@@ -348,5 +302,4 @@ public sealed class CoverageAnalyzerTests : UnitTest
             File.Delete(tempFile);
         }
     }
-
 }

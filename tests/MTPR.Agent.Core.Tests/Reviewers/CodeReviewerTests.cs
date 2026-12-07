@@ -150,8 +150,8 @@ public sealed partial class CodeReviewerTests : UnitTest
     {
         var session = new CodingSession();
         session.RecordChange();
-        var git = NSubstitute.Substitute.For<IGitAnalyzer>();
-        git.AnalyzeAsync(NSubstitute.Arg.Any<string>(), NSubstitute.Arg.Any<CancellationToken>())
+        var git = Substitute.For<IGitAnalyzer>();
+        git.AnalyzeAsync(Arg.Any<string>(), Arg.Any<CancellationToken>())
             .Returns(Task.FromResult(new GitInfo(true, "main", false, [])));
 
         var sut = new CodeReviewer(
@@ -185,8 +185,8 @@ public sealed partial class CodeReviewerTests : UnitTest
     {
         var session = new CodingSession();
         session.RecordChange("src/Class.cs");
-        var git = NSubstitute.Substitute.For<IGitAnalyzer>();
-        git.AnalyzeAsync(NSubstitute.Arg.Any<string>(), NSubstitute.Arg.Any<CancellationToken>())
+        var git = Substitute.For<IGitAnalyzer>();
+        git.AnalyzeAsync(Arg.Any<string>(), Arg.Any<CancellationToken>())
             .Returns(_ => Task.FromException<GitInfo>(new InvalidOperationException()));
 
         var sut = new CodeReviewer(
@@ -210,7 +210,10 @@ public sealed partial class CodeReviewerTests : UnitTest
 
         var report = await createReviewer().ReviewAsync(session, "/workspace", CancellationToken.None);
 
-        report.Issues.Should().BeEmpty();
+        report.Issues.Should().ContainSingle(issue =>
+            issue.Severity == ReviewSeverity.Info
+            && issue.Category == ReviewCategory.TestCoverage
+            && issue.Description.Contains("2 test file(s) changed without any production code changes"));
     }
 
     [Fact]
@@ -237,8 +240,8 @@ public sealed partial class CodeReviewerTests : UnitTest
         session.RecordBuild(true);
         session.RecordTests(true, 5);
         
-        var git = NSubstitute.Substitute.For<IGitAnalyzer>();
-        git.AnalyzeAsync(NSubstitute.Arg.Any<string>(), NSubstitute.Arg.Any<CancellationToken>())
+        var git = Substitute.For<IGitAnalyzer>();
+        git.AnalyzeAsync(Arg.Any<string>(), Arg.Any<CancellationToken>())
             .Returns(Task.FromResult(new GitInfo(false, "", false, [])));
 
         var sut = new CodeReviewer(
@@ -704,5 +707,287 @@ public sealed partial class CodeReviewerTests : UnitTest
         {
             Directory.Delete(tempDir, true);
         }
+    }
+
+    [Fact]
+    public async Task ReviewAsync_WhenAbstractionsModified_ReturnsRegressionWarning()
+    {
+        // Arrange
+        var session = new CodingSession();
+        session.RecordChange("/src/Abstractions/IService.cs");
+        var reviewer = createReviewer();
+
+        // Act
+        var report = await reviewer.ReviewAsync(session, "/workspace", CancellationToken.None);
+
+        // Assert
+        report.Issues
+            .Where(i => i.Category == ReviewCategory.PotentialRegression)
+            .Should().Contain(i => i.Description.Contains("interface", StringComparison.OrdinalIgnoreCase));
+    }
+
+    [Fact]
+    public async Task ReviewAsync_WhenFactoriesModified_ReturnsRegressionWarning()
+    {
+        // Arrange
+        var session = new CodingSession();
+        session.RecordChange("/src/Factories/ServiceFactory.cs");
+        var reviewer = createReviewer();
+
+        // Act
+        var report = await reviewer.ReviewAsync(session, "/workspace", CancellationToken.None);
+
+        // Assert
+        report.Issues
+            .Where(i => i.Category == ReviewCategory.PotentialRegression)
+            .Should().Contain(i => i.Description.Contains("factory", StringComparison.OrdinalIgnoreCase));
+    }
+
+    [Fact]
+    public async Task ReviewAsync_WhenPoliciesModified_ReturnsRegressionInfo()
+    {
+        // Arrange
+        var session = new CodingSession();
+        session.RecordChange("/src/Policies/ReviewPolicy.cs");
+        var reviewer = createReviewer();
+
+        // Act
+        var report = await reviewer.ReviewAsync(session, "/workspace", CancellationToken.None);
+
+        // Assert
+        report.Issues
+            .Where(i => i.Category == ReviewCategory.PotentialRegression && i.Severity == ReviewSeverity.Info)
+            .Should().Contain(i => i.Description.Contains("policy", StringComparison.OrdinalIgnoreCase));
+    }
+
+    [Fact]
+    public async Task ReviewAsync_WhenPublicContractChanged_ReturnsAPIContractWarning()
+    {
+        // Arrange
+        var session = new CodingSession();
+        session.RecordChange("/src/Abstractions/ICoder.cs");
+        session.RecordChange("/src/Implementations/Coder.cs");
+        var reviewer = createReviewer();
+
+        // Act
+        var report = await reviewer.ReviewAsync(session, "/workspace", CancellationToken.None);
+
+        // Assert
+        report.Issues
+            .Where(i => i.Category == ReviewCategory.PotentialRegression)
+            .Should().Contain(i => i.Description.Contains("public contract", StringComparison.OrdinalIgnoreCase));
+    }
+
+    [Fact]
+    public async Task ReviewAsync_WhenModelFilesChanged_ReturnsAPIContractInfo()
+    {
+        // Arrange
+        var session = new CodingSession();
+        session.RecordChange("/src/Models/ReviewReport.cs");
+        var reviewer = createReviewer();
+
+        // Act
+        var report = await reviewer.ReviewAsync(session, "/workspace", CancellationToken.None);
+
+        // Assert
+        report.Issues
+            .Where(i => i.Category == ReviewCategory.PotentialRegression && i.Severity == ReviewSeverity.Info)
+            .Should().Contain(i => i.Description.Contains("model", StringComparison.OrdinalIgnoreCase));
+    }
+
+    [Fact]
+    public async Task ReviewAsync_WhenManyProductionFilesChangedWithoutTests_ReturnsComplexityWarning()
+    {
+        // Arrange
+        var session = new CodingSession();
+        for (int i = 1; i <= 6; i++)
+        {
+            session.RecordChange($"/src/Component{i}/Service{i}.cs");
+        }
+        var reviewer = createReviewer();
+
+        // Act
+        var report = await reviewer.ReviewAsync(session, "/workspace", CancellationToken.None);
+
+        // Assert
+        report.Issues
+            .Where(i => i.Category == ReviewCategory.PotentialRegression)
+            .Should().Contain(i => i.Description.Contains("production file", StringComparison.OrdinalIgnoreCase));
+    }
+
+    [Fact]
+    public async Task ReviewAsync_WhenHighChangeAcrossLayers_ReturnsComplexityWarning()
+    {
+        // Arrange
+        var session = new CodingSession();
+        for (int i = 1; i <= 16; i++)
+        {
+            if (i % 3 == 0)
+            {
+                session.RecordChange($"/src/Abstractions/IService{i}.cs");
+            }
+            else if (i % 3 == 1)
+            {
+                session.RecordChange($"/src/Models/Model{i}.cs");
+            }
+            else
+            {
+                session.RecordChange($"/src/Tools/Tool{i}.cs");
+            }
+        }
+        var reviewer = createReviewer();
+
+        // Act
+        var report = await reviewer.ReviewAsync(session, "/workspace", CancellationToken.None);
+
+        // Assert
+        report.Issues
+            .Where(i => i.Category == ReviewCategory.CodeQuality)
+            .Should().Contain(i => i.Description.Contains("High complexity", StringComparison.OrdinalIgnoreCase));
+    }
+
+    [Fact]
+    public async Task ReviewAsync_WhenProductionChangedWithoutCorrespondingTests_ReturnsTestEffectivenessInfo()
+    {
+        // Arrange
+        var session = new CodingSession();
+        session.RecordChange("/src/Service.cs");
+        session.RecordChange("/src/Handler.cs");
+        var reviewer = createReviewer();
+
+        // Act
+        var report = await reviewer.ReviewAsync(session, "/workspace", CancellationToken.None);
+
+        // Assert
+        report.Issues
+            .Where(i => i.Category == ReviewCategory.TestCoverage && i.Severity == ReviewSeverity.Info)
+            .Should().Contain(i => i.Description.Contains("No test changes", StringComparison.OrdinalIgnoreCase));
+    }
+
+    [Fact]
+    public async Task ReviewAsync_WhenManyProductionFilesChangedWithoutCorrespondingTests_ReturnsTestEffectivenessWarning()
+    {
+        // Arrange
+        var session = new CodingSession();
+        for (int i = 1; i <= 5; i++)
+        {
+            session.RecordChange($"/src/Service{i}.cs");
+        }
+        var reviewer = createReviewer();
+
+        // Act
+        var report = await reviewer.ReviewAsync(session, "/workspace", CancellationToken.None);
+
+        // Assert
+        report.Issues
+            .Where(i => i.Category == ReviewCategory.TestCoverage)
+            .Should().Contain(i => i.Description.Contains("production file", StringComparison.OrdinalIgnoreCase));
+    }
+
+    [Fact]
+    public async Task ReviewAsync_WhenTestOnlyChangesWithoutProduction_ReturnsTestEffectivenessInfo()
+    {
+        // Arrange
+        var session = new CodingSession();
+        session.RecordChange("/tests/ServiceTests.cs");
+        session.RecordTests(true, 5);
+        var reviewer = createReviewer();
+
+        // Act
+        var report = await reviewer.ReviewAsync(session, "/workspace", CancellationToken.None);
+
+        // Assert
+        report.Issues
+            .Where(i => i.Category == ReviewCategory.TestCoverage && i.Severity == ReviewSeverity.Info)
+            .Should().Contain(i => i.Description.Contains("test file", StringComparison.OrdinalIgnoreCase));
+    }
+
+    [Fact]
+    public async Task ReviewAsync_WhenAbstractionsAndImplementationsWithTests_ReturnsMultipleRegressionIssues()
+    {
+        // Arrange
+        var session = new CodingSession();
+        session.RecordChange("/src/Abstractions/IAnalyzer.cs");
+        session.RecordChange("/src/Abstractions/IParser.cs");
+        session.RecordChange("/src/Implementations/Analyzer.cs");
+        session.RecordChange("/tests/AnalyzerTests.cs");
+        var reviewer = createReviewer();
+
+        // Act
+        var report = await reviewer.ReviewAsync(session, "/workspace", CancellationToken.None);
+
+        // Assert
+        var regressionIssues = report.Issues
+            .Where(i => i.Category == ReviewCategory.PotentialRegression)
+            .ToList();
+        regressionIssues.Should().HaveCountGreaterThan(1);
+        regressionIssues.Should().Contain(i => i.Description.Contains("interface", StringComparison.OrdinalIgnoreCase));
+    }
+
+    [Fact]
+    public async Task ReviewAsync_WhenCorrespondingTestFileExists_NoTestEffectivenessWarning()
+    {
+        // Arrange
+        var session = new CodingSession();
+        session.RecordChange("/src/Service.cs");
+        session.RecordChange("/tests/ServiceTests.cs");
+        var reviewer = createReviewer();
+
+        // Act
+        var report = await reviewer.ReviewAsync(session, "/workspace", CancellationToken.None);
+
+        // Assert
+        report.Issues
+            .Where(i => i.Category == ReviewCategory.TestCoverage && i.Severity == ReviewSeverity.Info)
+            .Should().NotContain(i => i.Description.Contains("No test changes", StringComparison.OrdinalIgnoreCase));
+    }
+
+    [Fact]
+    public async Task ReviewAsync_WhenManyProductionFilesHaveTests_DoesNotReportMissingTests()
+    {
+        var session = new CodingSession();
+        for (var index = 1; index <= 6; index++)
+        {
+            session.RecordChange($"src/Service{index}.cs");
+            session.RecordChange($"tests/Service{index}Tests.cs");
+        }
+
+        var report = await createReviewer().ReviewAsync(session, "/workspace", CancellationToken.None);
+
+        report.Issues.Should().NotContain(issue =>
+            issue.Category == ReviewCategory.PotentialRegression
+            && issue.Description.Contains("no test files were added"));
+    }
+
+    [Fact]
+    public async Task ReviewAsync_WhenManyFilesChangeInOneLayer_DoesNotReportCrossLayerComplexity()
+    {
+        var session = new CodingSession();
+        for (var index = 1; index <= 16; index++)
+        {
+            session.RecordChange($"src/Models/Model{index}.cs");
+        }
+
+        var report = await createReviewer().ReviewAsync(session, "/workspace", CancellationToken.None);
+
+        report.Issues.Should().NotContain(issue => issue.Description.Contains("High complexity"));
+    }
+
+    [Fact]
+    public async Task ReviewAsync_WhenUnrelatedTestsChange_ReportsTestOnlyChanges()
+    {
+        var session = new CodingSession();
+        session.RecordChange("src/Service.cs");
+        session.RecordChange("tests/ServiceTests.cs");
+        session.RecordChange("tests/OtherTests.cs");
+        session.RecordChange("tests/");
+        session.RecordTests(true, 3);
+
+        var report = await createReviewer().ReviewAsync(session, "/workspace", CancellationToken.None);
+
+        report.Issues.Should().Contain(issue =>
+            issue.Severity == ReviewSeverity.Info
+            && issue.Category == ReviewCategory.TestCoverage
+            && issue.Description.Contains("2 test file(s) changed without corresponding production changes"));
     }
 }

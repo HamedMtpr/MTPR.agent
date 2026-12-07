@@ -30,12 +30,24 @@ jobs:
           --collect:"XPlat Code Coverage" --logger trx --logger "console;verbosity=minimal"
           -- 'DataCollectionRunSettings.DataCollectors.DataCollector.Configuration.Include=[MTPR.Agent.*]*'
           'DataCollectionRunSettings.DataCollectors.DataCollector.Configuration.Exclude=[*.Tests]*'
-          > dotnet-test.log 2>&1
+          > dotnet-test.log 2>&1 || true
+
+      - name: Check Test Result
+        id: test_result
+        run: |
+          if grep -q "Failed:[[:space:]]*[1-9]" dotnet-test.log || grep -q "Error Message:" dotnet-test.log; then
+            echo "test_failed=true" >> $GITHUB_OUTPUT
+            echo "Tests failed. Creating failure report..."
+          else
+            echo "test_failed=false" >> $GITHUB_OUTPUT
+          fi
 
       - name: Install ReportGenerator
+        if: steps.test_result.outputs.test_failed == 'false'
         run: dotnet tool install -g dotnet-reportgenerator-globaltool
 
       - name: Generate Coverage Report
+        if: steps.test_result.outputs.test_failed == 'false'
         run: |
           reportgenerator \
             '-reports:tests/*.Tests/TestResults/**/coverage.cobertura.xml' \
@@ -44,22 +56,42 @@ jobs:
             -reporttypes:"Html;TextSummary"
 
       - name: Create Test Summary
+        if: steps.test_result.outputs.test_failed == 'false'
         run: cat coveragereport/Summary.txt > test-summary.txt
 
       - name: Organize Test Results
         run: |
           mkdir -p TestResults/cobertura TestResults/trx TestResults/coveragereport
           
-          # Copy Cobertura XML files from test projects
-          for project_dir in tests/*.Tests/; do
-            project=$(basename "$project_dir")
-            xml_file=$(find "${project_dir}TestResults" -name "coverage.cobertura.xml" 2>/dev/null | head -1)
-            if [ -f "$xml_file" ]; then
-              cp "$xml_file" "TestResults/cobertura/coverage.cobertura-${project}.xml"
-            fi
-          done
+          # Copy test log always
+          cp dotnet-test.log TestResults/
           
-          # Copy TRX files with project names from all test projects
+          # If tests failed, extract error details
+          if [ "${{ steps.test_result.outputs.test_failed }}" = "true" ]; then
+            echo "Test Execution Failed" > TestResults/test-summary.txt
+            echo "" >> TestResults/test-summary.txt
+            echo "See dotnet-test.log for details" >> TestResults/test-summary.txt
+            echo "" >> TestResults/test-summary.txt
+            grep -A 50 "Failed!" dotnet-test.log >> TestResults/test-summary.txt || true
+            grep -A 10 "Error Message:" dotnet-test.log >> TestResults/test-summary.txt || true
+          else
+            # Copy Cobertura XML files from test projects
+            for project_dir in tests/*.Tests/; do
+              project=$(basename "$project_dir")
+              xml_file=$(find "${project_dir}TestResults" -name "coverage.cobertura.xml" 2>/dev/null | head -1)
+              if [ -f "$xml_file" ]; then
+                cp "$xml_file" "TestResults/cobertura/coverage.cobertura-${project}.xml"
+              fi
+            done
+            
+            # Copy summary
+            cp test-summary.txt TestResults/
+            
+            # Copy coverage HTML report
+            cp -r coveragereport/* TestResults/coveragereport/
+          fi
+          
+          # Copy TRX files with project names from all test projects (always)
           for project_dir in tests/*/; do
             project=$(basename "$project_dir")
             trx_file=$(find "${project_dir}TestResults" -name "*.trx" 2>/dev/null | head -1)
@@ -67,16 +99,9 @@ jobs:
               cp "$trx_file" "TestResults/trx/${project}.trx"
             fi
           done
-          
-          # Copy summary and log to root of TestResults
-          cp test-summary.txt TestResults/
-          cp dotnet-test.log TestResults/
-          
-          # Copy coverage HTML report
-          cp -r coveragereport/* TestResults/coveragereport/
 
-      - name: Display Coverage Summary
-        run: cat test-summary.txt
+      - name: Display Summary
+        run: cat TestResults/test-summary.txt
 
       - name: Upload TestResults
         uses: actions/upload-artifact@v4
