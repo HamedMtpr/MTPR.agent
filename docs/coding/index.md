@@ -15,3 +15,4 @@ This document describes how to contribute code to the project.
 - [M6 — Git Integration](m6_git_integration.md)
 - [M7 — Code Review](m7_code_review.md)
 - [M8 — Extension System](m8_extension_system.md)
+- [M10 — Advanced Context](m10_advanced_context.md)
