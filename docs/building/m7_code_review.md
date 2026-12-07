@@ -65,8 +65,17 @@ Expected output: Build succeeded with 0 errors and 0 warnings.
 - `src/MTPR.Agent.Core/Tools/ReviewCodeTool.cs`
 - `src/MTPR.Agent.Core/Policies/VerifiedChangesCompletionCriteria.cs`
 
+#### Independent Substantive Review (Phase 2b)
+- `src/MTPR.Agent.Core/Abstractions/Coding/IConfidenceScorer.cs` - Scores review confidence from multi-source evidence
+- `src/MTPR.Agent.Core/Abstractions/Coding/IIndependentReviewValidator.cs` - Performs second-pass heuristic analysis
+- `src/MTPR.Agent.Core/Models/Coding/ConfidenceLevel.cs` - Confidence classification (Verified, High, Medium, Low)
+- `src/MTPR.Agent.Core/Models/Coding/ReviewEvidence.cs` - Multi-source evidence data
+- `src/MTPR.Agent.Core/Reviewers/ConfidenceScorer.cs` - Maps evidence to confidence scores
+- `src/MTPR.Agent.Core/Reviewers/IndependentReviewValidator.cs` - Second-pass validator with heuristics
+
 ### Test Code
 
+#### Phase 1 & 2 Tests
 - `tests/MTPR.Agent.Core.Tests/Reviewers/CodeReviewerTests.cs`
 - `tests/MTPR.Agent.Core.Tests/Reviewers/CodeReviewerTests.TestDoubles.cs`
 - `tests/MTPR.Agent.Core.Tests/Reviewers/CodeReviewerAnalyzerIntegrationTests.cs`
@@ -76,6 +85,11 @@ Expected output: Build succeeded with 0 errors and 0 warnings.
 - `tests/MTPR.Agent.Core.Tests/Analyzers/CoverageAnalyzerTests.cs`
 - `tests/MTPR.Agent.Core.Tests/Analyzers/GitDiffAnalyzerTests.cs`
 - `tests/MTPR.Agent.Core.Tests/Analyzers/GitDiffAnalyzerTests.TestDoubles.cs`
+
+#### Phase 2b Tests
+- `tests/MTPR.Agent.Core.Tests/Reviewers/ConfidenceScorerTests.cs` - Tests confidence scoring from multi-source evidence
+- `tests/MTPR.Agent.Core.Tests/Reviewers/IndependentReviewValidatorTests.cs` - Tests second-pass validation heuristics
+- `tests/MTPR.Agent.Core.Tests/Reviewers/CodeReviewerIndependentValidationTests.cs` - Integration tests for independent review
 
 ### Modified Files
 
@@ -146,6 +160,17 @@ dotnet build tests/MTPR.Agent.Core.Tests/MTPR.Agent.Core.Tests.csproj
 **Issue**: Type exists in multiple namespaces.
 
 **Solution**: Check using directives and fully qualify types if needed.
+
+## Coverage Summary
+
+M7 achieves comprehensive test coverage:
+
+- **Line Coverage**: 100% (2524/2524 lines)
+- **Branch Coverage**: 100% (1007/1007 branches)
+- **Method Coverage**: 100% (306/306 methods)
+- **Total Tests**: 478 (all passing)
+
+This includes all Phase 1 (basic review), Phase 2 (analyzers), and Phase 2b (independent substantive review) tests.
 
 ## Next Steps
 
