@@ -21,7 +21,16 @@ public sealed class ToolExecutor(IToolRegistry registry, IJsonSchemaValidator va
             return failed(call, $"Unknown tool '{call.Name}'.");
         }
 
-        var validation = validator.Validate(tool.Definition.ParametersSchema, call.Arguments);
+        SchemaValidationResult validation;
+
+        try
+        {
+            validation = validator.Validate(tool.Definition.ParametersSchema, call.Arguments);
+        }
+        catch (Exception exception)
+        {
+            return failed(call, $"Tool '{call.Name}' has a parameters schema that is not supported: {exception.Message}");
+        }
 
         if (!validation.IsValid)
         {

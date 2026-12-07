@@ -1,4 +1,5 @@
 using MTPR.Agent.Core.Abstractions;
+using MTPR.Agent.Core.Abstractions.Agents;
 using MTPR.Agent.Core.Abstractions.Coding;
 using MTPR.Agent.Core.Builders;
 using MTPR.Agent.Core.Executors;
@@ -158,6 +159,92 @@ public sealed class AgentRunnerTests : UnitTest
         logger.Events.Count(e => e.Kind == AgentEventKind.Warning).Should().Be(2);
     }
 
+    [Fact]
+    public async Task RunAsync_Should_AppendContextToInstructions_When_ContextBuilderProvidesIt()
+    {
+        var task = new AgentTask("task");
+        var model = new StubLanguageModel(respond("Done."));
+        var builder = Substitute.For<IContextBuilder>();
+        builder.BuildAsync(task, Arg.Any<CancellationToken>()).Returns("Extension context.");
+        var runner = createRunner(new StubTool("read_file"), model, contextBuilder: builder);
+
+        var actual = await runner.RunAsync(task, CancellationToken.None);
+
+        var instructions = model.Conversations[0][0];
+
+        actual.Status.Should().Be(AgentStatus.Succeeded);
+        instructions.Role.Should().Be(ChatRole.System);
+        instructions.Content.Should().Be(
+            $"{new SystemPromptBuilder().Build([new StubTool("read_file").Definition])}{Environment.NewLine}{Environment.NewLine}Extension context.");
+        model.Conversations[0][1].Should().Be(new ChatMessage(ChatRole.User, "task"));
+    }
+
+    [Fact]
+    public async Task RunAsync_Should_KeepInstructions_When_ContextBuilderProvidesNothing()
+    {
+        var model = new StubLanguageModel(respond("Done."));
+        var builder = Substitute.For<IContextBuilder>();
+        builder.BuildAsync(Arg.Any<IAgentTask>(), Arg.Any<CancellationToken>()).Returns(string.Empty);
+        var runner = createRunner(new StubTool("read_file"), model, contextBuilder: builder);
+
+        await runner.RunAsync(new AgentTask("task"), CancellationToken.None);
+
+        model.Conversations[0][0].Content.Should().Be(new SystemPromptBuilder().Build([new StubTool("read_file").Definition]));
+    }
+
+    [Fact]
+    public async Task RunAsync_Should_BuildContext_AfterTheRunStarted()
+    {
+        List<AgentEventKind> eventsBeforeContext = [];
+        var builder = Substitute.For<IContextBuilder>();
+        builder.BuildAsync(Arg.Any<IAgentTask>(), Arg.Any<CancellationToken>()).Returns(_ =>
+        {
+            eventsBeforeContext.AddRange(logger.Events.Select(e => e.Kind));
+
+            return string.Empty;
+        });
+        var runner = createRunner(new StubTool("read_file"), new StubLanguageModel(respond("Done.")), contextBuilder: builder);
+
+        await runner.RunAsync(new AgentTask("task"), CancellationToken.None);
+
+        eventsBeforeContext.Should().Equal(AgentEventKind.RunStarted);
+        logger.Events[0].Should().Be(new AgentEvent(AgentEventKind.RunStarted, 0, "task"));
+    }
+
+    [Fact]
+    public async Task RunAsync_Should_ReturnCancelled_When_TokenIsCancelledWhileContextIsBuilt()
+    {
+        using var source = new CancellationTokenSource();
+        var model = new StubLanguageModel(respond("Done."));
+        var builder = Substitute.For<IContextBuilder>();
+        builder.BuildAsync(Arg.Any<IAgentTask>(), Arg.Any<CancellationToken>()).Returns<Task<string>>(async _ =>
+        {
+            await source.CancelAsync();
+            source.Token.ThrowIfCancellationRequested();
+
+            return "never";
+        });
+        var runner = createRunner(new StubTool("read_file"), model, contextBuilder: builder);
+
+        var actual = await runner.RunAsync(new AgentTask("task"), source.Token);
+
+        actual.Status.Should().Be(AgentStatus.Cancelled);
+        model.RequestCount.Should().Be(0);
+    }
+
+    [Fact]
+    public async Task RunAsync_Should_PassFailureOfContextBuilderOn()
+    {
+        var builder = Substitute.For<IContextBuilder>();
+        builder.BuildAsync(Arg.Any<IAgentTask>(), Arg.Any<CancellationToken>())
+            .Returns<Task<string>>(_ => throw new OperationCanceledException("cancelled by the builder"));
+        var runner = createRunner(new StubTool("read_file"), new StubLanguageModel(respond("Done.")), contextBuilder: builder);
+
+        var act = () => runner.RunAsync(new AgentTask("task"), CancellationToken.None);
+
+        await act.Should().ThrowAsync<OperationCanceledException>().WithMessage("cancelled by the builder");
+    }
+
     private static LanguageModelResponse respond(string content) =>
         new(content, FinishReason.Stop, new TokenUsage(1, 1));
 
@@ -166,7 +253,8 @@ public sealed class AgentRunnerTests : UnitTest
 
     private AgentRunner createRunner(ITool tool, ILanguageModel model,
         int maxIterations = 25,
-        ICompletionCriteria? criteria = null)
+        ICompletionCriteria? criteria = null,
+        IContextBuilder? contextBuilder = null)
     {
         var registry = new ToolRegistry([tool]);
         var executor = new ToolExecutor(registry, new JsonSchemaValidator());
@@ -181,6 +269,7 @@ public sealed class AgentRunnerTests : UnitTest
             logger,
             new AgentOptions("m", maxIterations),
             criteria ?? new StubCompletionCriteria(),
-            new CodingSession());
+            new CodingSession(),
+            contextBuilder);
     }
 }

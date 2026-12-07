@@ -321,4 +321,45 @@ public sealed class ChangeTrackingToolTests : UnitTest
         await act.Should().ThrowAsync<PolicyViolationException>();
         session.Build.Should().Be(VerificationState.Passed);
     }
+
+    [Fact]
+    public async Task ExecuteAsync_Should_FindChangesInWorkspace_When_PathArgumentIsNotUsed()
+    {
+        var root = Path.Combine(Path.GetTempPath(), "mtpr-snapshot-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(root);
+        try
+        {
+            File.WriteAllText(Path.Combine(root, "template.txt"), "template");
+            var inner = new WorkspaceChangingStubTool(
+                "sample__generate",
+                () => File.WriteAllText(Path.Combine(root, "Generated.cs"), "public sealed class Generated;"));
+            var tool = new ChangeTrackingTool(inner, session, root, usePathArgument: false);
+
+            await tool.ExecuteAsync(
+                new("call-1", "sample__generate", JsonTestData.Parse("""{ "path": "template.txt" }""")),
+                TestContext.Current.CancellationToken);
+
+            // The path argument names the input of the tool. The change is the file that the tool wrote.
+            session.ChangedPaths.Should().Equal("Generated.cs");
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task ExecuteAsync_Should_AcceptAnyPathArgument_When_PathArgumentIsNotUsed()
+    {
+        session.RecordBuild(true);
+        var tool = new ChangeTrackingTool(new StubTool("sample__generate"), session, usePathArgument: false);
+
+        var actual = await tool.ExecuteAsync(
+            new("call-1", "sample__generate", JsonTestData.Parse("""{ "path": ["a.txt", "b.txt"] }""")),
+            TestContext.Current.CancellationToken);
+
+        actual.Status.Should().Be(ToolStatus.Succeeded);
+        session.Build.Should().Be(VerificationState.NotRun);
+        session.ChangedPaths.Should().Equal(string.Empty);
+    }
 }

@@ -45,6 +45,22 @@ public sealed class ToolExecutorTests : UnitTest
         tool.ExecutionCount.Should().Be(0);
     }
 
+    [Theory]
+    [InlineData("[]")]
+    [InlineData("""{ "type": "text" }""")]
+    [InlineData("""{ "required": 5 }""")]
+    public async Task ExecuteAsync_Should_ReturnFailedWithoutInvoking_When_SchemaOfToolIsNotSupported(string schema)
+    {
+        var tool = new StubTool("file_read", schema);
+        var executor = createExecutor(tool);
+
+        var actual = await executor.ExecuteAsync(createCall("file_read", "{}"), CancellationToken.None);
+
+        actual.Status.Should().Be(ToolStatus.Failed);
+        actual.Content.Should().StartWith("Tool 'file_read' has a parameters schema that is not supported:");
+        tool.ExecutionCount.Should().Be(0);
+    }
+
     [Fact]
     public async Task ExecuteAsync_Should_InvokeTool_When_ArgumentsAreValid()
     {

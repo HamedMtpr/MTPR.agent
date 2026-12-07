@@ -1,4 +1,5 @@
 using System.Text.Json;
+using MTPR.Agent.Core.Abstractions.Extensions;
 using MTPR.Agent.Core.Executors;
 using MTPR.Agent.Core.Factories;
 using MTPR.Agent.Core.Models;
@@ -110,20 +111,82 @@ public sealed class AgentToolRegistryFactoryTests : WorkspaceTestBase
         actual.Find("analyze_repository").Should().NotBeOfType<ChangeTrackingTool>();
     }
 
-    private ToolRegistry createCodingRegistry() =>
+    [Fact]
+    public void Create_Should_AddToolsOfExtensions_AfterBuiltInTools()
+    {
+        var tool = new StubTool("sample__greet");
+
+        var actual = createRegistry(extensions: new StubExtensionCatalog([tool]));
+
+        actual.Find("sample__greet").Should().BeSameAs(tool);
+        actual.Definitions.Select(definition => definition.Name).Should().Contain("read_file").And.EndWith("sample__greet");
+    }
+
+    [Fact]
+    public void CreateForCoding_Should_AddToolsOfExtensions_AfterCodingTools()
+    {
+        var read = new StubTool("sample__read");
+        var write = new StubTool("sample__write");
+
+        var actual = createCodingRegistry(new CodingSession(), new StubExtensionCatalog([read, write], ["sample__write"]));
+
+        actual.Definitions.Select(definition => definition.Name).Should().Contain("complete_task").And.EndWith(["sample__read", "sample__write"]);
+
+        // Only the tool that can change workspace files is wrapped; a read-only tool keeps the verification results.
+        actual.Find("sample__read").Should().BeSameAs(read);
+        actual.Find("sample__write").Should().BeOfType<ChangeTrackingTool>();
+    }
+
+    [Fact]
+    public async Task CreateForCoding_Should_DiscardVerification_When_ExtensionToolChangesWorkspace()
+    {
+        var session = new CodingSession();
+        var read = new StubTool("sample__read");
+        var write = new WorkspaceChangingStubTool(
+            "sample__write",
+            () => File.WriteAllText(PathOf("Generated.cs"), "public sealed class Generated;"));
+        var registry = createCodingRegistry(session, new StubExtensionCatalog([read, write], ["sample__write"]));
+
+        session.RecordBuild(true);
+        await registry.Find("sample__read")!.ExecuteAsync(CreateCall("sample__read", "{}"), TestContext.Current.CancellationToken);
+        session.Build.Should().Be(VerificationState.Passed);
+
+        // The path argument of an extension tool does not name the change. The change is found in the workspace.
+        await registry.Find("sample__write")!.ExecuteAsync(
+            CreateCall("sample__write", """{ "path": "template.txt" }"""),
+            TestContext.Current.CancellationToken);
+
+        session.Build.Should().Be(VerificationState.NotRun);
+        session.ChangedPaths.Should().Equal("Generated.cs");
+    }
+
+    [Fact]
+    public void BuiltInTools_Should_NotUseNamespaceSeparatorOfExtensionTools()
+    {
+        var names = createRegistry().Definitions.Concat(createCodingRegistry().Definitions).Select(definition => definition.Name);
+
+        // An extension tool is named '<extension>__<tool>', so it can never take the name of a built-in tool.
+        names.Should().NotContain(name => name.Contains(ExtensionNameValidator.ToolNamespaceSeparator));
+    }
+
+    private ToolRegistry createCodingRegistry() => createCodingRegistry(new CodingSession(), extensions: null);
+
+    private ToolRegistry createCodingRegistry(CodingSession session, IExtensionCatalog? extensions) =>
         AgentToolRegistryFactory.CreateForCoding(
             Root,
             new StubCommandRunner(),
             new CommandAllowListPolicy(["git"]),
             new StubApprovalService(approved: true),
-            new CodingSession(),
-            new VerifiedChangesCompletionCriteria(Root, new SolutionParser(), new ProjectParser()));
+            session,
+            new VerifiedChangesCompletionCriteria(Root, new SolutionParser(), new ProjectParser()),
+            extensions: extensions);
 
-    private ToolRegistry createRegistry(RepositoryAnalysisOptions? options = null) =>
+    private ToolRegistry createRegistry(RepositoryAnalysisOptions? options = null, IExtensionCatalog? extensions = null) =>
         AgentToolRegistryFactory.Create(
             Root,
             new StubCommandRunner(exitCode: 1),
             new CommandAllowListPolicy(["git"]),
             new StubApprovalService(approved: true),
-            options);
+            options,
+            extensions);
 }

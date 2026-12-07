@@ -8,7 +8,20 @@ namespace MTPR.Agent.Core.Tools;
 /// <summary>
 /// Wraps a tool that changes files and invalidates earlier build and test results unless the user denied the call, because a failed command may still have changed files.
 /// </summary>
-public sealed class ChangeTrackingTool(ITool inner, CodingSession session, string? workspaceRoot = null, ICommandRunner? commandRunner = null) : ITool
+/// <param name="inner">The tool that can change files.</param>
+/// <param name="session">Receives the changes and loses its verification results.</param>
+/// <param name="workspaceRoot">The workspace root; changes are found by comparing its content before and after a call.</param>
+/// <param name="commandRunner">Reads the Git baseline of the task before the first change.</param>
+/// <param name="usePathArgument">
+/// Whether a <c>path</c> argument of the call names the changed file. Set it to <see langword="false"/> for a tool
+/// whose arguments have another meaning, so that its changes are always found by comparing the workspace content.
+/// </param>
+public sealed class ChangeTrackingTool(
+    ITool inner,
+    CodingSession session,
+    string? workspaceRoot = null,
+    ICommandRunner? commandRunner = null,
+    bool usePathArgument = true) : ITool
 {
     /// <inheritdoc />
     public ToolDefinition Definition => inner.Definition;
@@ -16,7 +29,7 @@ public sealed class ChangeTrackingTool(ITool inner, CodingSession session, strin
     /// <inheritdoc />
     public async Task<ToolResult> ExecuteAsync(ToolCall call, CancellationToken cancellationToken)
     {
-        var path = ToolJson.GetOptionalString(call.Arguments, "path", string.Empty);
+        var path = usePathArgument ? ToolJson.GetOptionalString(call.Arguments, "path", string.Empty) : string.Empty;
         var readOnlyGit = inner.Definition.Name == "git"
             && GitTool.ReadOnlyOperations.Contains(ToolJson.GetOptionalString(call.Arguments, "operation", string.Empty));
         var snapshot = !readOnlyGit && path.Length == 0 && workspaceRoot is not null
