@@ -154,15 +154,20 @@ public sealed class CodeQualityAnalyzer : ICodeQualityAnalyzer
                 var value = literal.Token.ValueText;
                 if (value != "0" && value != "1" && value != "-1")
                 {
-                    // Check if it's not in a const declaration or enum
                     var parent = literal.Parent;
-                    var isConstant = parent?.AncestorsAndSelf()
-                        .OfType<VariableDeclarationSyntax>()
-                        .Any(v => v.Parent is FieldDeclarationSyntax field && field.Modifiers.Any(m => m.IsKind(SyntaxKind.ConstKeyword)));
+                    var isConstant = false;
+                    var isEnum = false;
 
-                    var isEnum = parent?.AncestorsAndSelf().OfType<EnumMemberDeclarationSyntax>().Any();
+                    if (parent is not null)
+                    {
+                        isConstant = parent.AncestorsAndSelf()
+                            .OfType<VariableDeclarationSyntax>()
+                            .Any(v => v.Parent is FieldDeclarationSyntax field && field.Modifiers.Any(m => m.IsKind(SyntaxKind.ConstKeyword)));
 
-                    if (isConstant != true && isEnum != true)
+                        isEnum = parent.AncestorsAndSelf().OfType<EnumMemberDeclarationSyntax>().Any();
+                    }
+
+                    if (!isConstant && !isEnum)
                     {
                         var lineSpan = literal.GetLocation().GetLineSpan();
                         issues.Add(

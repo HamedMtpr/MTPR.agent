@@ -432,4 +432,132 @@ namespace Test
             File.Delete(tempFile);
         }
     }
+
+    [Fact]
+    public async Task AnalyzeAsync_WithMagicNumberInArrayInitializer_ReportsIssue()
+    {
+        var code = @"
+using System;
+namespace Test
+{
+    public class MyClass
+    {
+        private int[] values = { 42, 100, 200 };
+    }
+}";
+        var tempFile = Path.GetTempFileName() + ".cs";
+        try
+        {
+            await File.WriteAllTextAsync(tempFile, code, TestContext.Current.CancellationToken);
+
+            var sut = new CodeQualityAnalyzer();
+
+            var issues = await sut.AnalyzeAsync(Path.GetTempPath(), new[] { tempFile }, CancellationToken.None);
+
+            issues.Should().Contain(i => 
+                i.Description.Contains("magic number", StringComparison.OrdinalIgnoreCase));
+        }
+        finally
+        {
+            File.Delete(tempFile);
+        }
+    }
+
+    [Fact]
+    public async Task AnalyzeAsync_WithMagicNumberInAttributeArgument_ReportsIssue()
+    {
+        var code = @"
+using System;
+using System.ComponentModel.DataAnnotations;
+
+namespace Test
+{
+    public class MyClass
+    {
+        [Range(1, 100)]
+        public int Value { get; set; }
+    }
+}";
+        var tempFile = Path.GetTempFileName() + ".cs";
+        try
+        {
+            await File.WriteAllTextAsync(tempFile, code, TestContext.Current.CancellationToken);
+
+            var sut = new CodeQualityAnalyzer();
+
+            var issues = await sut.AnalyzeAsync(Path.GetTempPath(), new[] { tempFile }, CancellationToken.None);
+
+            issues.Should().Contain(i => 
+                i.Description.Contains("magic number", StringComparison.OrdinalIgnoreCase));
+        }
+        finally
+        {
+            File.Delete(tempFile);
+        }
+    }
+
+    [Fact]
+    public async Task AnalyzeAsync_WithMagicNumberInReturnStatement_ReportsIssue()
+    {
+        var code = @"
+using System;
+namespace Test
+{
+    public class MyClass
+    {
+        public int GetValue()
+        {
+            return 42;
+        }
+    }
+}";
+        var tempFile = Path.GetTempFileName() + ".cs";
+        try
+        {
+            await File.WriteAllTextAsync(tempFile, code, TestContext.Current.CancellationToken);
+
+            var sut = new CodeQualityAnalyzer();
+
+            var issues = await sut.AnalyzeAsync(Path.GetTempPath(), new[] { tempFile }, CancellationToken.None);
+
+            issues.Should().Contain(i => 
+                i.Description.Contains("magic number", StringComparison.OrdinalIgnoreCase));
+        }
+        finally
+        {
+            File.Delete(tempFile);
+        }
+    }
+
+    [Fact]
+    public async Task AnalyzeAsync_WithMagicNumberInEnumMember_DoesNotReportMagicNumber()
+    {
+        var code = @"
+using System;
+namespace Test
+{
+    public enum Status
+    {
+        Active = 1,
+        Inactive = 2,
+        Pending = 3
+    }
+}";
+        var tempFile = Path.GetTempFileName() + ".cs";
+        try
+        {
+            await File.WriteAllTextAsync(tempFile, code, TestContext.Current.CancellationToken);
+
+            var sut = new CodeQualityAnalyzer();
+
+            var issues = await sut.AnalyzeAsync(Path.GetTempPath(), new[] { tempFile }, CancellationToken.None);
+
+            issues.Should().NotContain(i => 
+                i.Description.Contains("magic number", StringComparison.OrdinalIgnoreCase));
+        }
+        finally
+        {
+            File.Delete(tempFile);
+        }
+    }
 }

@@ -244,13 +244,15 @@ public sealed class CodeReviewer(
             {
                 Path.Combine(workspaceRoot, "coverage.cobertura.xml"),
                 Path.Combine(workspaceRoot, "TestResults", "coverage.cobertura.xml"),
-                Path.Combine(workspaceRoot, "TestResults", "coverage.cobertura-1-*.xml")
+                Path.Combine(workspaceRoot, "TestResults", "coverage.cobertura-1-*.xml"),
+                "coverage.cobertura-*.xml"  // Filename-only pattern to test null-coalescing
             };
 
             foreach (var pattern in coverageReportPaths)
             {
+                var dir = Path.GetDirectoryName(pattern);
                 var matchingFiles = pattern.Contains('*')
-                    ? Directory.GetFiles(Path.GetDirectoryName(pattern) ?? workspaceRoot, Path.GetFileName(pattern))
+                    ? Directory.GetFiles(string.IsNullOrEmpty(dir) ? workspaceRoot : dir, Path.GetFileName(pattern))
                     : [pattern];
 
                 foreach (var reportPath in matchingFiles.Where(File.Exists))

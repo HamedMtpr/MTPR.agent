@@ -348,4 +348,5 @@ public sealed class CoverageAnalyzerTests : UnitTest
             File.Delete(tempFile);
         }
     }
+
 }
