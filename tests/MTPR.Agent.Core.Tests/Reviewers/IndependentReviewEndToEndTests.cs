@@ -17,7 +17,7 @@ using MTPR.Agent.Core.Tools;
 
 namespace MTPR.Agent.Core.Tests.Reviewers;
 
-public sealed class IndependentReviewEndToEndTests : WorkspaceTestBase, IDisposable
+public sealed partial class IndependentReviewEndToEndTests : WorkspaceTestBase, IDisposable
 {
     public new void Dispose()
     {

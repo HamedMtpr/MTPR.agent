@@ -355,7 +355,7 @@ public class CompositeReviewer : ICodeReviewer
 
 ### Unit Tests
 
-1. **CodeReviewerTests**: Tests all review rules and edge cases (Phase 1 & 2) — 35 tests
+1. **CodeReviewerTests**: Tests all review rules and edge cases (Phase 1 & 2) — 42 tests
 2. **ReviewCodeToolTests**: Tests tool execution and formatting
 3. **GitDiffAnalyzerTests**: Tests diff parsing and change detection
 4. **CodeQualityAnalyzerTests**: Tests Roslyn analysis and rule application
@@ -370,7 +370,7 @@ public class CompositeReviewer : ICodeReviewer
    - All confidence level boundaries
    - Edge cases (no evidence, all evidence)
 
-2. **IndependentReviewValidatorTests**: 13 tests covering validation logic
+2. **IndependentReviewValidatorTests**: 23 tests covering validation logic
    - Second-pass heuristics (test pattern, large additions, low test count)
    - Confidence score mapping
    - Issue resolution across passes
@@ -384,16 +384,77 @@ public class CompositeReviewer : ICodeReviewer
 
 ### Test Coverage
 
-- **Line Coverage**: 100% (2524/2524 lines)
-- **Branch Coverage**: 100% (1007/1007 branches)
-- **Method Coverage**: 100% (306/306 methods)
-- **Total Tests**: 478 (all passing)
+- **Line Coverage**: 100% (2857/2857 lines)
+- **Branch Coverage**: 100% (1317/1317 branches)
+- **Method Coverage**: 100% (328/328 methods)
+- **Total Tests**: 673 (all passing)
 - All severity levels and categories
 - Null/invalid input handling
 - Edge cases (no changes, no tests, empty diffs, etc.)
 - Integration with completion criteria
 - Analyzer failure resilience
 - Independent validation scenarios
+- End-to-end validation with real infrastructure
+
+### End-to-End Validation
+
+Two end-to-end tests validate the complete review workflow using real infrastructure:
+
+**Full Workflow Validation** (`RealChangesAndCoverage_GateIndependentReviewAndCompletion`)
+
+Tests the complete review process from start to finish:
+- Creates a real Git repository in a temporary directory
+- Adds a simple .NET project with production and test code (Calculator.Add with intentional bug)
+- Commits baseline, then fixes Calculator.cs (a - b → a + b)
+- Executes real `dotnet build` and `dotnet test` commands with coverage
+- Generates actual Cobertura coverage reports
+- Verifies that missing TestCoverage blocks completion (session.SetTestCoverage(null) → CompleteTaskTool fails)
+- Verifies that restored coverage enables independent review and completion
+- Tests multiple review scenarios: incomplete review, issues detected, stale changes
+- Simulates LLM responses for deterministic testing
+
+This test confirms that all infrastructure components work together correctly and that coverage evidence gates task completion.
+
+**Missing Coverage Detection** (`RealChangeMissingFromCoverage_BlocksIndependentReviewAndCompletion`)
+
+End-to-end validation of coverage gap detection, using the scenario of the unit test `Format_ThrowsWhen_ChangedFileNotInCoverage`:
+- Creates a real Git repository with a .NET project (`src/Calculator.cs`) and a passing test project, committed as the baseline
+- Adds the production project `extras/` (`Multiplier.cs`) outside the agent tools and stages it; `session.ChangedPaths` stays empty, so only the Git diff reveals the change
+- The tested target does not reference `extras/`, so the real Cobertura report of the test run has no entry for `Multiplier.cs`
+- Executes real `dotnet build` and `dotnet test` with coverage; both pass
+- Confirms `Review.IncompleteReasons` contains "Current-run coverage is unavailable: Coverage is missing for one or more changed production files."
+- Verifies that `CompleteTaskTool` fails and that the incomplete review is its only unmet criterion
+- Confirms LLM is not invoked for substantive review while coverage is missing
+- Covers the same file with a real test (project reference plus `MultiplierTests.cs`), reruns build and tests, and verifies that the review completes, the reviewer receives the coverage of `Multiplier.cs`, and `CompleteTaskTool` succeeds
+
+This test proves that the missing coverage, and nothing else, blocks completion, and that supplying coverage for the same file removes the block.
+
+**Coverage Gap Protection:**
+
+The system protects against coverage gaps through multiple mechanisms:
+
+1. **Git Diff Analysis**: `ReviewChangeInputCollector` uses Git diff as the authoritative source, capturing ALL modified files regardless of how they were changed
+
+2. **Missing Coverage Detection**: `CurrentCoverageEvidence.Format()` validates that every changed production file has an entry in the coverage reports of the current test run:
+   - Extracts changed files from staged, working tree, and committed diffs
+   - Filters to production source files (`.cs`, `.fs`, `.vb` excluding test paths)
+   - Cross-references with Cobertura coverage XML reports
+   - Throws `InvalidOperationException` if any changed production file has no class entry in those reports
+   - A changed file that is instrumented but never executed is present with zero hits; it is not treated as missing, and its line data is passed to the independent reviewer as evidence
+
+3. **Unit Test Coverage**: `CurrentCoverageEvidenceTests.Format_ThrowsWhen_ChangedFileNotInCoverage` validates this protection:
+   - Creates a file that appears only in Git diff (not in `session.ChangedPaths`)
+   - Provides coverage XML that excludes this file
+   - Confirms exception is thrown: "Coverage is missing for one or more changed production files."
+
+4. **End-to-End Validation**: `RealChangeMissingFromCoverage_BlocksIndependentReviewAndCompletion` confirms the complete workflow:
+   - Stages a production file, outside the agent tools, in a project that the tested target does not reference
+   - Runs real dotnet build and test with coverage collection; the real report has no entry for the file
+   - Verifies that review detects the gap and that it alone blocks completion
+   - Confirms LLM is not invoked while coverage is missing
+   - Verifies that completion is accepted once a real test covers the same file
+
+This multi-layer approach ensures comprehensive change detection and coverage validation.
 
 ## Future Enhancements
 

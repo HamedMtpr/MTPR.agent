@@ -4,9 +4,11 @@
 
 M7 includes comprehensive tests across three phases:
 
-- **Phase 1 & 2 Tests**: CodeReviewerTests (35 tests), ReviewCodeToolTests, analyzer tests, session/criteria tests
-- **Phase 2b Tests**: ConfidenceScorerTests (8 tests), IndependentReviewValidatorTests (13 tests), CodeReviewerIndependentValidationTests (4 integration tests)
-- **Total Coverage**: 478 M7-specific test methods
+- **Phase 1 & 2 Tests**: CodeReviewerTests (42 tests), ReviewCodeToolTests, analyzer tests, session/criteria tests
+- **Phase 2b Tests**: ConfidenceScorerTests (8 tests), IndependentReviewValidatorTests (23 tests), CodeReviewerIndependentValidationTests (4 integration tests)
+- **Coverage Evidence Tests**: CurrentCoverageEvidenceTests (9 tests) validating Git path parsing and coverage validation
+- **End-to-End Tests**: IndependentReviewEndToEndTests (2 tests) validating the complete review workflow and the missing-coverage gate with real infrastructure
+- **Total Tests**: 673 (582 Core + 91 Provider tests)
 - **Coverage Metrics**: 100% line, 100% branch, 100% method coverage
 
 
@@ -31,6 +33,13 @@ dotnet test --filter "FullyQualifiedName~IndependentReviewValidatorTests"
 dotnet test --filter "FullyQualifiedName~CodeReviewerIndependentValidationTests"
 ```
 
+### Run End-to-End Tests
+
+```bash
+# Real git, dotnet build, dotnet test and coverage collection; each test takes tens of seconds
+dotnet test --filter "FullyQualifiedName~IndependentReviewEndToEndTests"
+```
+
 ### Run with Coverage
 
 ```bash
@@ -41,7 +50,7 @@ dotnet test MTPR.Agent.slnx --settings coverlet.runsettings --collect:"XPlat Cod
 
 ### Phase 1 & 2 Tests
 
-#### CodeReviewerTests (35 tests)
+#### CodeReviewerTests (42 tests)
 
 Tests the core review logic (Phase 1 & 2):
 
@@ -61,7 +70,7 @@ Tests the core review logic (Phase 1 & 2):
 14. ReviewAsync_WhenNotGitRepository_SkipsGitChecks
 15. ReviewAsync_GeneratesCorrectSummaryWithMixedSeverities
 
-Plus 20 additional edge cases and integration scenarios.
+Plus 27 additional edge cases and integration scenarios.
 
 **Test Doubles:**
 - `StubGitAnalyzer`: Provides controlled git status responses
@@ -103,47 +112,121 @@ Tests review integration with completion criteria:
 - CoverageAnalyzerTests
 - GitDiffAnalyzerTests (with TestDoubles)
 
+### End-to-End Tests
+
+#### IndependentReviewEndToEndTests (2 tests)
+
+Tests complete review workflow using real infrastructure:
+
+**RealChangesAndCoverage_GateIndependentReviewAndCompletion**
+
+End-to-end validation with real Git repository, build, test runner, and coverage collector:
+- Creates temporary Git repository with real .NET project
+- Commits Calculator.cs change with intentional bug, then fixes it
+- Executes actual dotnet build and test commands with coverage
+- Generates real Cobertura coverage reports
+- Verifies that missing TestCoverage (null) blocks completion
+- Tests multiple review scenarios: incomplete review, issues detected, stale changes
+- Simulates LLM response for deterministic testing
+
+**RealChangeMissingFromCoverage_BlocksIndependentReviewAndCompletion**
+
+End-to-end proof that a changed production file missing from the current-run coverage report blocks completion. It is the same scenario as the unit test `Format_ThrowsWhen_ChangedFileNotInCoverage`, run through the real tools:
+- Creates temporary Git repository with a real .NET project (`src/Calculator.cs`) and a passing test project, and commits it as the baseline
+- Adds the production project `extras/` (`Multiplier.cs`) outside the agent tools and stages it, so `session.ChangedPaths` stays empty and only Git reveals the change
+- The tested target `tests/App.Tests.csproj` does not reference `extras/`, so the real Cobertura report of the test run has no entry for `Multiplier.cs`
+- Executes actual dotnet build and test commands with coverage; both pass
+- Verifies that `review_code` reports "Current-run coverage is unavailable: Coverage is missing for one or more changed production files."
+- Verifies that `complete_task` fails and that the incomplete review is its only unmet criterion
+- Verifies that LLM is not called for substantive review while coverage is missing
+- Then covers the same file with a real test (project reference plus `MultiplierTests.cs`), reruns build and tests, and verifies that the review completes, the reviewer receives the coverage of `Multiplier.cs`, and `complete_task` succeeds
+
+"Missing" means that the report has no class entry for the file. A changed file that is instrumented but never executed is present in the report with zero hits; it is not reported as missing, and its line data is passed to the independent reviewer as evidence.
+
+**Test Infrastructure:**
+- Real Git repository in temporary directory
+- Actual dotnet build/test execution
+- Real coverage report generation
+- Simulated LLM for deterministic assertions; the source-membership evaluator is simulated in the first test and not needed in the second
+- Verifies file content appears in model request
+
+### CurrentCoverageEvidence Tests
+
+#### CurrentCoverageEvidenceTests
+
+Tests coverage evidence extraction and validation:
+
+**Git Path Parsing:**
+1. `ExtractChangedFiles_DecodesTabEscape` - Paths with tab characters (\t)
+2. `ExtractChangedFiles_DecodesNewlineEscape` - Paths with newline characters (\n)
+3. `ExtractChangedFiles_DecodesCarriageReturnEscape` - Paths with carriage return (\r)
+4. `ExtractChangedFiles_DecodesQuoteEscape` - Paths with embedded quotes
+5. `ExtractChangedFiles_DecodesBackslashEscape` - Paths with backslashes
+6. `ExtractChangedFiles_DecodesOctalEscape` - Paths with non-ASCII chars (octal encoded)
+7. `ExtractChangedFiles_HandlesDirectUtf8Characters` - Paths with UTF-8 chars (core.quotePath=false)
+8. `ExtractChangedFiles_HandlesSurrogatePairs` - Paths with emoji/non-BMP Unicode characters
+
+**Coverage Validation:**
+9. `Format_ThrowsWhen_ChangedFileNotInCoverage` - Detects missing coverage for changed files
+
+This test validates the critical protection against coverage gaps:
+- Creates a file changed only in Git diff (not in `session.ChangedPaths`)
+- Provides coverage XML that excludes this file
+- Verifies `Format()` throws: "Coverage is missing for one or more changed production files."
+- Confirms the system detects and prevents gaps in coverage validation
+
+The end-to-end test `RealChangeMissingFromCoverage_BlocksIndependentReviewAndCompletion` proves the same scenario with a real coverage report and shows that it blocks `complete_task`.
+
 ### Phase 2b Tests
 
 #### ConfidenceScorerTests (8 tests)
 
 Tests confidence scoring from multi-source evidence:
 
-1. ScoreAsync_WithAllEvidence_ReturnsMaxScore
-2. ScoreAsync_WithStaticAndCoverageEvidence_ReturnsHighScore
-3. ScoreAsync_WithMinimalEvidence_ReturnsLowScore
-4. ScoreAsync_WithNoEvidence_ReturnsVeryLowScore
-5. ScoreAsync_NormalizesMultipleSourcesCorrectly
-6. ScoreAsync_HandlesEdgeCases
-7. ScoreAsync_ProducesConsistentResults
-8. ScoreAsync_DocumentsEvidenceChain
+1. ScoreIssue_WithNoEvidence_ReturnsLowConfidence
+2. ScoreIssue_WithStaticAnalysis_ReturnsMediumConfidence
+3. ScoreIssue_WithMultipleSources_ReturnsHighConfidence
+4. ScoreIssue_WithVerification_ReturnsVerifiedConfidence
+5. ScoreIssue_WithLocationButNoLineNumber_IncreasesScore
+6. ScoreIssue_NullIssue_ThrowsArgumentNullException
+7. ScoreIssue_NullEvidence_ThrowsArgumentNullException
+8. ScoreIssue_WithLocationAndLineNumber_GivesHigherScoreThanLocationOnly
 
-#### IndependentReviewValidatorTests (13 tests)
+#### IndependentReviewValidatorTests (23 tests)
 
-Tests second-pass validation heuristics:
+Tests second-pass validation heuristics (22 test methods; the theory runs two cases):
 
-1. ValidateAsync_DetectsLargeAdditions
-2. ValidateAsync_ChecksTestFilePattern
-3. ValidateAsync_CalculatesTestCoverage
-4. ValidateAsync_NormalizesIssueDescriptions
-5. ValidateAsync_MapsToConfidenceLevel
-6. ValidateAsync_HandlesMissingAnalyzers
-7. ValidateAsync_ResolvesConflictingIssues
-8. ValidateAsync_AppliesHeuristicsConsistently
-9. ValidateAsync_DocumentsValidationReasoning
-10. ValidateAsync_EdgeCase_EmptyChanges
-11. ValidateAsync_EdgeCase_AllTestChanges
-12. ValidateAsync_EdgeCase_MultipleLanguages
-13. ValidateAsync_EdgeCase_LargeRepositories
+1. ValidateAsync_WithNoIssues_ReturnsEmptyList
+2. ValidateAsync_WithSingleIssue_AddsConfidenceScore
+3. ValidateAsync_WithRepeatedHeuristic_DoesNotIncreaseConfidence
+4. ValidateAsync_WhenDescriptionsContainOneAnother_DoesNotConfirmIssue (theory, 2 cases)
+5. ValidateAsync_WhenIssueIsAddedDuringAnalysis_UsesEmptyEvidence
+6. ValidateAsync_NullIssues_ThrowsArgumentNullException
+7. ValidateAsync_NullSession_ThrowsArgumentNullException
+8. ValidateAsync_EmptyWorkspaceRoot_ThrowsArgumentException
+9. ValidateAsync_WithDiffFileMatch_DoesNotClaimCorroboration
+10. ValidateAsync_WithCodeQualityMatch_EnhancesEvidence
+11. ValidateAsync_SameLocationDifferentFinding_IsNotEvidence
+12. ValidateAsync_SecondPassFindsNewIssue_AddsToResults
+13. ValidateAsync_WithNonCsFiles_SkipsCodeQualityAnalysis
+14. ValidateAsync_WithCodeQualityAnalyzerFailure_ReportsFailure
+15. ValidateAsync_WithLargeFileAdditions_DetectsInSecondPass
+16. ValidateAsync_WithGitDiffAnalyzerFailure_ReportsFailure
+17. ValidateAsync_WithCancellation_ThrowsOperationCanceledException
+18. ValidateAsync_WithIssuesHavingSimilarDescriptions_MatchesCorrectly
+19. ValidateAsync_WithLocationContainingLineAndSpace_ExtractsLineNumber
+20. ValidateAsync_WithLocationWithoutColon_ExtractsFileOnly
+21. ValidateAsync_WithLocationWithInvalidLineNumber_HandlesGracefully
+22. ValidateAsync_WithEmptyLocation_HandlesGracefully
 
 #### CodeReviewerIndependentValidationTests (4 integration tests)
 
-Tests end-to-end independent review integration:
+Tests independent validation integrated into `CodeReviewer`:
 
-1. ReviewAsync_WithIndependentValidator_AppliesConfidenceScores
-2. ReviewAsync_WithValidatorDisabled_UsesOriginalReview
-3. ReviewAsync_ValidatorCatchesRegressions
-4. ReviewAsync_ValidatorImprovesReviewQuality
+1. ReviewAsync_WithIndependentValidator_AddsConfidenceScores
+2. ReviewAsync_WithoutIndependentValidator_UsesDefaultConfidence
+3. ReviewAsync_WithSecondPass_DoesNotClaimIndependentConfirmation
+4. ReviewAsync_WithIndependentValidator_DetectsLowConfidenceIssues
 
 ## Coverage Requirements
 
@@ -161,17 +244,17 @@ Target: 100% line and branch coverage for each production assembly in its corres
 All tests should pass with zero failures:
 
 ```
-Total Tests: 478
-Passed: 478
+Total Tests: 673
+Passed: 673
 Failed: 0
 Skipped: 0
 
-Line Coverage: 100% (2524/2524 lines)
-Branch Coverage: 100% (1007/1007 branches)
-Method Coverage: 100% (306/306 methods)
+Line Coverage: 100% (2857/2857 lines)
+Branch Coverage: 100% (1317/1317 branches)
+Method Coverage: 100% (328/328 methods)
 ```
 
-This includes all Phase 1, Phase 2, and Phase 2b tests for code review functionality.
+This includes all Phase 1, Phase 2, Phase 2b, coverage evidence, and end-to-end tests for code review functionality.
 
 ## Troubleshooting
 
@@ -228,6 +311,8 @@ Review tests should execute quickly:
 - Full M7 test suite: <2 seconds
 
 Slower tests may indicate I/O operations that should be mocked.
+
+The two `RealDotnet` end-to-end tests are the exception: they run real `git`, `dotnet build` and `dotnet test` processes and each takes tens of seconds.
 
 ## Next Steps
 
