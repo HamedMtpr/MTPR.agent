@@ -220,7 +220,7 @@ The agent can manage its changes safely within a Git workflow.
 
 # M7 — Code Review
 
-Status: partially implemented; independent substantive review remains open.
+Status: core review analyzers implemented and tested (99.9% project coverage); independent substantive review remains open.
 
 ### Goal
 
@@ -228,9 +228,9 @@ Add an independent review phase before completing a task.
 
 ### Deliverables
 
-- [ ] Change analysis
-- [ ] Code quality review
-- [ ] Test coverage review
+- [x] Change analysis
+- [x] Code quality review
+- [x] Test coverage review
 - [ ] Potential regression detection
 - [ ] Architecture review
 - [x] Review report

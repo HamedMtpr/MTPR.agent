@@ -1,0 +1,81 @@
+name: Test Coverage
+
+on:
+  push:
+    branches: [temp/M7_Code_Review_Temp]
+
+permissions:
+  contents: read
+
+jobs:
+  coverage:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup .NET
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+
+      - name: Restore
+        run: dotnet restore MTPR.Agent.slnx
+
+      - name: Build
+        run: dotnet build MTPR.Agent.slnx --no-restore --configuration Release
+
+      - name: Test with Coverage
+        run: dotnet test MTPR.Agent.slnx --no-build --configuration Release --settings coverlet.runsettings --collect:"XPlat Code Coverage" --logger trx --logger console;verbosity=minimal > dotnet-test.log 2>&1
+
+      - name: Install ReportGenerator
+        run: dotnet tool install -g dotnet-reportgenerator-globaltool
+
+      - name: Generate Coverage Report
+        run: |
+          reportgenerator \
+            -reports:tests/**/coverage.cobertura.xml \
+            -targetdir:coveragereport \
+            -reporttypes:"Html;TextSummary"
+
+      - name: Create Test Summary
+        run: cat coveragereport/Summary.txt > test-summary.txt
+
+      - name: Organize Test Results
+        run: |
+          mkdir -p TestResults/cobertura TestResults/trx TestResults/coveragereport
+          
+          # Copy Cobertura XML files with project names from all test projects
+          for project_dir in tests/*/; do
+            project=$(basename "$project_dir")
+            xml_file=$(find "${project_dir}TestResults" -name "coverage.cobertura.xml" 2>/dev/null | head -1)
+            if [ -f "$xml_file" ]; then
+              cp "$xml_file" "TestResults/cobertura/coverage.cobertura-${project}.xml"
+            fi
+          done
+          
+          # Copy TRX files with project names from all test projects
+          for project_dir in tests/*/; do
+            project=$(basename "$project_dir")
+            trx_file=$(find "${project_dir}TestResults" -name "*.trx" 2>/dev/null | head -1)
+            if [ -f "$trx_file" ]; then
+              cp "$trx_file" "TestResults/trx/${project}.trx"
+            fi
+          done
+          
+          # Copy summary and log to root of TestResults
+          cp test-summary.txt TestResults/
+          cp dotnet-test.log TestResults/
+          
+          # Copy coverage HTML report
+          cp -r coveragereport/* TestResults/coveragereport/
+
+      - name: Display Coverage Summary
+        run: cat test-summary.txt
+
+      - name: Upload TestResults
+        uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: TestResults
+          path: TestResults
+          retention-days: 30
