@@ -12,7 +12,7 @@ The agent is delivered as a cross-platform desktop application for Windows, macO
 
 - [About MTPR Agent ](docs/planning/about_mtpr_agent.md)
 - [Project roadmap](docs/planning/project_roadmap.md)
-- [M7 Build guide](docs/building/m7_code_review.md)
+- [M8 Build guide](docs/building/m8_extension_system.md)
 
 ## Documentation
 
