@@ -6,9 +6,9 @@ M7 includes comprehensive tests across three phases:
 
 - **Phase 1 & 2 Tests**: CodeReviewerTests (42 tests), ReviewCodeToolTests, analyzer tests, session/criteria tests
 - **Phase 2b Tests**: ConfidenceScorerTests (8 tests), IndependentReviewValidatorTests (23 tests), CodeReviewerIndependentValidationTests (4 integration tests)
-- **Coverage Evidence Tests**: CurrentCoverageEvidenceTests (9 tests) validating Git path parsing and coverage validation
-- **End-to-End Tests**: IndependentReviewEndToEndTests (2 tests) validating the complete review workflow and the missing-coverage gate with real infrastructure
-- **Total Tests**: 673 (582 Core + 91 Provider tests)
+- **Coverage Evidence Tests**: CurrentCoverageEvidenceTests (9 tests) validating Git path parsing and coverage validation, CurrentCoverageExecutionTests (10 tests) validating executed lines and linked workspaces, and ExecutableCodeTests (49 tests) with CurrentCoverageDeclarationTests (7 tests) validating which files need no coverage entry
+- **End-to-End Tests**: IndependentReviewEndToEndTests (4 tests) validating the complete review workflow, both coverage gates and files without executable code with real infrastructure
+- **Total Tests**: 742 (651 Core + 91 Provider tests)
 - **Coverage Metrics**: 100% line, 100% branch, 100% method coverage
 
 
@@ -114,7 +114,7 @@ Tests review integration with completion criteria:
 
 ### End-to-End Tests
 
-#### IndependentReviewEndToEndTests (2 tests)
+#### IndependentReviewEndToEndTests (4 tests)
 
 Tests complete review workflow using real infrastructure:
 
@@ -141,13 +141,34 @@ End-to-end proof that a changed production file missing from the current-run cov
 - Verifies that LLM is not called for substantive review while coverage is missing
 - Then covers the same file with a real test (project reference plus `MultiplierTests.cs`), reruns build and tests, and verifies that the review completes, the reviewer receives the coverage of `Multiplier.cs`, and `complete_task` succeeds
 
-"Missing" means that the report has no class entry for the file. A changed file that is instrumented but never executed is present in the report with zero hits; it is not reported as missing, and its line data is passed to the independent reviewer as evidence.
+**RealChangeNotExecutedByTests_BlocksIndependentReviewAndCompletion**
+
+End-to-end proof that a changed production file that no test executes blocks completion:
+- Uses the same baseline repository and tools as the previous test
+- Adds `src/Subtractor.cs` outside the agent tools and stages it; it is compiled into the tested assembly, so the real Cobertura report lists it with zero hits
+- Executes actual dotnet build and test commands with coverage; both pass
+- Verifies that `review_code` reports "Current-run coverage is unavailable: The tests did not execute any line of the changed production files: src/Subtractor.cs. Add tests that execute them."
+- Verifies that `complete_task` fails, that the incomplete review is its only unmet criterion, and that LLM is not called
+- Then adds a real test that executes the file (`SubtractorTests.cs`), reruns build and tests, and verifies that the review completes, the reviewer receives the coverage of `Subtractor.cs`, and `complete_task` succeeds
+
+The two tests cover both ways in which a change can lack coverage. "Missing" means that the report has no class entry for a file that declares executable code. "Not executed" means that the report lists coverable lines of the file but the test run executed none of them. A changed file with at least one executed line passes both checks; its line data is passed to the independent reviewer as evidence.
+
+**RealChangeWithoutExecutableCode_PassesIndependentReviewAndCompletion**
+
+End-to-end proof that C# files without executable code need no coverage entry:
+- Uses the same baseline repository and tools as the previous tests
+- Adds eighteen files outside the agent tools and stages them: interfaces, an enum, a delegate, empty and abstract types, constants, fields without initializers, a field-like event, extern and partial declarations, empty records, global usings and assembly attributes
+- Executes actual dotnet build and test commands with coverage; both pass
+- Verifies for every file that `ExecutableCode.IsDeclaredIn` returns false and that the real Cobertura report does not list it
+- Verifies that the review completes, that `complete_task` succeeds, and that the reviewer receives the files in `changedFilesWithoutExecutableCode`
+
+A coverage report cannot list such a file and no test can change that, so requiring an entry would block completion permanently. The test ties the syntax rule to the behavior of the real coverage collector on every CI platform.
 
 **Test Infrastructure:**
 - Real Git repository in temporary directory
 - Actual dotnet build/test execution
 - Real coverage report generation
-- Simulated LLM for deterministic assertions; the source-membership evaluator is simulated in the first test and not needed in the second
+- Simulated LLM for deterministic assertions; the source-membership evaluator is simulated in the first test and not needed in the other three
 - Verifies file content appears in model request
 
 ### CurrentCoverageEvidence Tests
@@ -176,6 +197,33 @@ This test validates the critical protection against coverage gaps:
 - Confirms the system detects and prevents gaps in coverage validation
 
 The end-to-end test `RealChangeMissingFromCoverage_BlocksIndependentReviewAndCompletion` proves the same scenario with a real coverage report and shows that it blocks `complete_task`.
+
+#### CurrentCoverageExecutionTests (10 tests)
+
+Tests that a changed production file needs an executed line, and that coverage paths are matched for linked workspaces:
+
+1. `Format_ThrowsWhen_NoLineOfChangedFileIsExecuted` (theory, 4 cases) - Zero, malformed, negative and missing `hits` values
+2. `Format_NamesOnlyUnexecutedFilesWhen_OtherChangedFilesAreExecuted` - The message lists only the files without an executed line
+3. `Format_ReturnsEvidenceWhen_AnotherClassExecutesChangedFile` - Hits are combined across the classes of a file
+4. `Format_ReturnsEvidenceWhen_AnotherReportExecutesChangedFile` - Hits are combined across the reports of a test run
+5. `Format_ReturnsEvidenceWhen_ChangedFileHasNoCoverableLine` - A class entry without coverable lines is not blocked
+6. `Format_ReturnsEvidenceWhen_CoverageUsesPhysicalPathOfLinkedWorkspace` - A workspace reached through a symbolic link or junction, such as a temporary directory on macOS
+7. `Format_ReturnsEvidenceWhen_WorkspaceDoesNotExist` - A removed workspace does not fail path resolution
+
+#### ExecutableCodeTests (49 tests)
+
+Tests the syntax rule that decides whether a C# file can have coverable lines:
+
+1. `IsDeclaredIn_ReturnsFalseWhen_SourceDeclaresNoExecutableCode` (theory, 21 cases) - Empty files, global usings, assembly attributes, enums, delegates, interfaces, empty types, constants, fields without initializers, field-like events, and abstract, extern and partial members without a body
+2. `IsDeclaredIn_ReturnsTrueWhen_SourceMayDeclareExecutableCode` (theory, 28 cases) - Bodies of methods, constructors, operators and accessors, auto-implemented properties, initializers, primary constructors, positional records, top-level statements, invalid syntax and `#if` directives
+
+#### CurrentCoverageDeclarationTests (7 tests)
+
+Tests which uncovered changed files need a coverage entry:
+
+1. `Format_ReturnsEvidenceWhen_UncoveredChangedFilesDeclareNoExecutableCode` - Files without executable code pass and are named in `changedFilesWithoutExecutableCode`
+2. `Format_ListsNoFileWithoutExecutableCodeWhen_EveryChangedFileIsCovered` - The list is empty when every changed file is covered
+3. `Format_ThrowsWhen_UncoveredChangedFileMayDeclareExecutableCode` (theory, 5 cases) - Executable code, invalid syntax, conditional compilation, F# and Visual Basic files stay blocked, even next to a file that needs no coverage
 
 ### Phase 2b Tests
 
@@ -232,6 +280,8 @@ Tests independent validation integrated into `CodeReviewer`:
 
 Target: 100% line and branch coverage for each production assembly in its corresponding test report, using the repository coverage settings. Coverage measures executed paths, not the substantive quality of the review.
 
+The `CI` workflow runs the full suite on Ubuntu, Windows and macOS for pushes to `main`, `M*` and `temp/**` branches. The `Test Coverage` workflow enforces the 100% gate on Ubuntu for the M7 working branch.
+
 ### Key Coverage Areas
 
 1. **All severity levels**: Info, Warning, Error
@@ -244,14 +294,14 @@ Target: 100% line and branch coverage for each production assembly in its corres
 All tests should pass with zero failures:
 
 ```
-Total Tests: 673
-Passed: 673
+Total Tests: 742
+Passed: 742
 Failed: 0
 Skipped: 0
 
-Line Coverage: 100% (2857/2857 lines)
-Branch Coverage: 100% (1317/1317 branches)
-Method Coverage: 100% (328/328 methods)
+Line Coverage: 100% (2917/2917 lines)
+Branch Coverage: 100% (1375/1375 branches)
+Method Coverage: 100% (334/334 methods)
 ```
 
 This includes all Phase 1, Phase 2, Phase 2b, coverage evidence, and end-to-end tests for code review functionality.
@@ -312,7 +362,7 @@ Review tests should execute quickly:
 
 Slower tests may indicate I/O operations that should be mocked.
 
-The two `RealDotnet` end-to-end tests are the exception: they run real `git`, `dotnet build` and `dotnet test` processes and each takes tens of seconds.
+The four `RealDotnet` end-to-end tests are the exception: they run real `git`, `dotnet build` and `dotnet test` processes and each takes tens of seconds.
 
 ## Next Steps
 

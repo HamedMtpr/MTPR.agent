@@ -1,7 +1,9 @@
+using System.Globalization;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using System.Xml.Linq;
 using MTPR.Agent.Core.Models.Coding;
+using MTPR.Agent.Core.Paths;
 
 namespace MTPR.Agent.Core.Reviewers;
 
@@ -46,7 +48,10 @@ internal static partial class CurrentCoverageEvidence
             .Select(path => Path.GetFullPath(path, root))
             .Where(File.Exists)
             .ToList();
+        var physicalRoot = resolveLinks(Path.GetFullPath(root));
         var matched = new List<string>();
+        var coverable = new List<string>();
+        var executed = new List<string>();
         var reports = new List<object>();
         foreach (var xml in evidence.Reports)
         {
@@ -68,17 +73,29 @@ internal static partial class CurrentCoverageEvidence
                     continue;
                 }
 
-                var candidates = sources.Prepend(root).Select(source => Path.GetFullPath(filename, Path.GetFullPath(source, root)));
+                // The compiler records the physical location of a source file. It differs from the workspace path when a
+                // directory above the workspace is a link, so a path below the physical root is also tried below the workspace root.
+                var candidates = sources.Prepend(root)
+                    .Select(source => Path.GetFullPath(filename, Path.GetFullPath(source, root)))
+                    .SelectMany(candidate => new[] { candidate, Path.GetFullPath(Path.GetRelativePath(physicalRoot, candidate), root) });
                 foreach (var candidate in candidates)
                 {
                     if (changedSources.Any(path => Path.GetRelativePath(path, candidate) == "."))
                     {
-                        if (element.Element("lines") is null)
+                        var lines = element.Element("lines")
+                            ?? throw new InvalidOperationException("Coverage for a changed file has no line data.");
+                        var hits = lines.Elements("line").Select(line => (string?)line.Attribute("hits")).ToList();
+                        matched.Add(candidate);
+                        if (hits.Count > 0)
                         {
-                            throw new InvalidOperationException("Coverage for a changed file has no line data.");
+                            coverable.Add(candidate);
                         }
 
-                        matched.Add(candidate);
+                        if (hits.Any(isExecuted))
+                        {
+                            executed.Add(candidate);
+                        }
+
                         classes.Add(element.ToString(SaveOptions.DisableFormatting));
                         break;
                     }
@@ -88,12 +105,36 @@ internal static partial class CurrentCoverageEvidence
             reports.Add(new { summary = coverage.Attributes().ToDictionary(attribute => attribute.Name.LocalName, attribute => attribute.Value), classes });
         }
 
-        if (changedSources.Any(path => matched.All(candidate => Path.GetRelativePath(path, candidate) != ".")))
+        // A C# file that declares no executable code cannot have an entry in a coverage report, so it needs none.
+        var uncovered = changedSources.Where(path => matched.All(candidate => Path.GetRelativePath(path, candidate) != ".")).ToList();
+        var declarations = uncovered
+            .Where(path => Path.GetExtension(path) == ".cs" && !ExecutableCode.IsDeclaredIn(File.ReadAllText(path)))
+            .ToList();
+        if (declarations.Count != uncovered.Count)
         {
             throw new InvalidOperationException("Coverage is missing for one or more changed production files.");
         }
 
-        var result = JsonSerializer.Serialize(reports, jsonOptions);
+        // A changed file is covered only when the current test run executed at least one of its coverable lines.
+        var unexecuted = coverable
+            .Where(candidate => executed.All(other => Path.GetRelativePath(candidate, other) != "."))
+            .Select(candidate => RepositoryPath.ToRelative(root, candidate))
+            .Distinct(StringComparer.Ordinal)
+            .Order(StringComparer.Ordinal)
+            .ToList();
+        if (unexecuted.Count > 0)
+        {
+            throw new InvalidOperationException(
+                $"The tests did not execute any line of the changed production files: {string.Join(", ", unexecuted)}. Add tests that execute them.");
+        }
+
+        var result = JsonSerializer.Serialize(
+            new
+            {
+                reports,
+                changedFilesWithoutExecutableCode = declarations.Select(path => RepositoryPath.ToRelative(root, path)).Order(StringComparer.Ordinal)
+            },
+            jsonOptions);
         if (result.Length > 1024 * 1024)
         {
             throw new InvalidOperationException("Current-run coverage evidence exceeds the review input size limit.");
@@ -107,6 +148,24 @@ internal static partial class CurrentCoverageEvidence
             segment.Equals("test", StringComparison.OrdinalIgnoreCase)
             || segment.Equals("tests", StringComparison.OrdinalIgnoreCase)
             || segment.EndsWith(".Tests", StringComparison.OrdinalIgnoreCase));
+
+    private static string resolveLinks(string directory)
+    {
+        var resolved = Path.GetPathRoot(directory)!;
+        foreach (var segment in directory[resolved.Length..].Split(Path.DirectorySeparatorChar, StringSplitOptions.RemoveEmptyEntries))
+        {
+            resolved = Path.Combine(resolved, segment);
+            if (Directory.Exists(resolved) && Directory.ResolveLinkTarget(resolved, returnFinalTarget: true) is { } target)
+            {
+                resolved = target.FullName;
+            }
+        }
+
+        return resolved;
+    }
+
+    private static bool isExecuted(string? hits) =>
+        long.TryParse(hits, NumberStyles.None, CultureInfo.InvariantCulture, out var count) && count > 0;
 
     private static bool validCounts(XElement coverage, string prefix) =>
         int.TryParse((string?)coverage.Attribute($"{prefix}-valid"), out var valid) && valid >= 0

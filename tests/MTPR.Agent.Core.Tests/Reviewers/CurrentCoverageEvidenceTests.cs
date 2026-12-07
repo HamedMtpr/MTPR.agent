@@ -124,7 +124,7 @@ index 1234567..abcdefg 100644";
             var srcDir = Path.Combine(tempDir, "src");
             Directory.CreateDirectory(srcDir);
             var calculatorPath = Path.Combine(srcDir, "Calculator.cs");
-            File.WriteAllText(calculatorPath, "public static class Calculator { }");
+            File.WriteAllText(calculatorPath, "public static class Calculator { public static int Add(int a, int b) => a + b; }");
             
             // Create coverage XML without Calculator.cs
             var coverageXml = "<?xml version=\"1.0\"?>" +
@@ -156,7 +156,7 @@ index 1234567..abcdefg 100644";
                 "--- /dev/null\n" +
                 "+++ b/src/Calculator.cs\n" +
                 "@@ -0,0 +1,1 @@\n" +
-                "+public static class Calculator { }\n";
+                "+public static class Calculator { public static int Add(int a, int b) => a + b; }\n";
             
             var changes = new MTPR.Agent.Core.Models.Coding.ReviewChangeInput(
                 stagedDiff,

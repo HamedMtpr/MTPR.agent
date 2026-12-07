@@ -384,10 +384,10 @@ public class CompositeReviewer : ICodeReviewer
 
 ### Test Coverage
 
-- **Line Coverage**: 100% (2857/2857 lines)
-- **Branch Coverage**: 100% (1317/1317 branches)
-- **Method Coverage**: 100% (328/328 methods)
-- **Total Tests**: 673 (all passing)
+- **Line Coverage**: 100% (2917/2917 lines)
+- **Branch Coverage**: 100% (1375/1375 branches)
+- **Method Coverage**: 100% (334/334 methods)
+- **Total Tests**: 742 (all passing)
 - All severity levels and categories
 - Null/invalid input handling
 - Edge cases (no changes, no tests, empty diffs, etc.)
@@ -398,7 +398,7 @@ public class CompositeReviewer : ICodeReviewer
 
 ### End-to-End Validation
 
-Two end-to-end tests validate the complete review workflow using real infrastructure:
+Four end-to-end tests validate the complete review workflow using real infrastructure:
 
 **Full Workflow Validation** (`RealChangesAndCoverage_GateIndependentReviewAndCompletion`)
 
@@ -429,23 +429,54 @@ End-to-end validation of coverage gap detection, using the scenario of the unit 
 
 This test proves that the missing coverage, and nothing else, blocks completion, and that supplying coverage for the same file removes the block.
 
+**Unexecuted Change Detection** (`RealChangeNotExecutedByTests_BlocksIndependentReviewAndCompletion`)
+
+End-to-end validation that a changed production file needs an executed line:
+- Uses the same baseline repository and tools as the previous test
+- Adds `src/Subtractor.cs` outside the agent tools and stages it; it is compiled into the tested assembly, so the real Cobertura report lists it with zero hits
+- Executes real `dotnet build` and `dotnet test` with coverage; both pass
+- Confirms `Review.IncompleteReasons` contains "Current-run coverage is unavailable: The tests did not execute any line of the changed production files: src/Subtractor.cs. Add tests that execute them."
+- Verifies that `CompleteTaskTool` fails, that the incomplete review is its only unmet criterion, and that LLM is not invoked
+- Adds a real test that executes the file, reruns build and tests, and verifies that the review completes and `CompleteTaskTool` succeeds
+
+This test proves that a file listed in the report without any executed line blocks completion until a test executes it.
+
+**Declaration-Only Change** (`RealChangeWithoutExecutableCode_PassesIndependentReviewAndCompletion`)
+
+End-to-end validation that files without executable code need no coverage entry:
+- Uses the same baseline repository and tools as the previous tests
+- Adds eighteen C# files outside the agent tools and stages them: interfaces, an enum, a delegate, empty and abstract types, constants, fields without initializers, a field-like event, extern and partial declarations, empty records, global usings and assembly attributes
+- Executes real `dotnet build` and `dotnet test` with coverage; both pass
+- Confirms for every file that `ExecutableCode.IsDeclaredIn()` returns false and that the real Cobertura report does not list it
+- Verifies that the review completes, `CompleteTaskTool` succeeds, and the reviewer receives the files in `changedFilesWithoutExecutableCode`
+
+This test ties the syntax rule to the behavior of the real coverage collector on every CI platform.
+
 **Coverage Gap Protection:**
 
 The system protects against coverage gaps through multiple mechanisms:
 
 1. **Git Diff Analysis**: `ReviewChangeInputCollector` uses Git diff as the authoritative source, capturing ALL modified files regardless of how they were changed
 
-2. **Missing Coverage Detection**: `CurrentCoverageEvidence.Format()` validates that every changed production file has an entry in the coverage reports of the current test run:
+2. **Missing Coverage Detection**: `CurrentCoverageEvidence.Format()` validates that every changed production file that declares executable code has an entry in the coverage reports of the current test run:
    - Extracts changed files from staged, working tree, and committed diffs
    - Filters to production source files (`.cs`, `.fs`, `.vb` excluding test paths)
    - Cross-references with Cobertura coverage XML reports
-   - Throws `InvalidOperationException` if any changed production file has no class entry in those reports
-   - A changed file that is instrumented but never executed is present with zero hits; it is not treated as missing, and its line data is passed to the independent reviewer as evidence
+   - Throws `InvalidOperationException` if any changed production file has no class entry in those reports, unless it is a C# file without executable code
+   - `ExecutableCode.IsDeclaredIn()` decides that from syntax alone: enums, delegates, members without a body, constants, fields without an initializer and field-like events compile to no coverable line, so a report cannot list such a file and no test can change that
+   - Bodies, initializers, auto-implemented properties and primary constructors count as executable code; so do invalid syntax and `#if` directives, and F# and Visual Basic files are never exempt
+   - Names the exempt files to the independent reviewer in `changedFilesWithoutExecutableCode`
+   - Throws `InvalidOperationException` naming the files if the reports list coverable lines for a changed production file but the current test run executed none of them
+   - Combines hits across all classes and reports of the run; a class entry without coverable lines is not blocked
+   - Also matches paths that the compiler recorded below the physical location of a workspace reached through a symbolic link or junction, such as a temporary directory on macOS
+   - A changed file with at least one executed line passes; its line data is passed to the independent reviewer as evidence
 
 3. **Unit Test Coverage**: `CurrentCoverageEvidenceTests.Format_ThrowsWhen_ChangedFileNotInCoverage` validates this protection:
    - Creates a file that appears only in Git diff (not in `session.ChangedPaths`)
    - Provides coverage XML that excludes this file
    - Confirms exception is thrown: "Coverage is missing for one or more changed production files."
+   - `CurrentCoverageExecutionTests` validates the executed-line rule, the combination of hits across classes and reports, and linked workspaces
+   - `ExecutableCodeTests` and `CurrentCoverageDeclarationTests` validate which files need no coverage entry
 
 4. **End-to-End Validation**: `RealChangeMissingFromCoverage_BlocksIndependentReviewAndCompletion` confirms the complete workflow:
    - Stages a production file, outside the agent tools, in a project that the tested target does not reference
@@ -453,6 +484,8 @@ The system protects against coverage gaps through multiple mechanisms:
    - Verifies that review detects the gap and that it alone blocks completion
    - Confirms LLM is not invoked while coverage is missing
    - Verifies that completion is accepted once a real test covers the same file
+   - `RealChangeNotExecutedByTests_BlocksIndependentReviewAndCompletion` repeats the workflow for a file that the report lists with zero hits
+   - `RealChangeWithoutExecutableCode_PassesIndependentReviewAndCompletion` confirms that the real report lists no file without executable code and that such files do not block completion
 
 This multi-layer approach ensures comprehensive change detection and coverage validation.
 

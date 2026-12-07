@@ -24,17 +24,18 @@ public sealed class CurrentCoverageReviewTests : WorkspaceTestBase
     [InlineData("invalid-counts")]
     [InlineData("oversized")]
     [InlineData("no-filename")]
+    [InlineData("unexecuted")]
     public async Task Review_UsesOnlyCurrentCoverageForChangedSource(string scenario)
     {
         Directory.CreateDirectory(PathOf("src"));
-        await File.WriteAllTextAsync(PathOf("src/A.cs"), "class A {}", TestContext.Current.CancellationToken);
+        await File.WriteAllTextAsync(PathOf("src/A.cs"), "class A { int F() => 1; }", TestContext.Current.CancellationToken);
         var changes = new ReviewChangeInput("patch", "", []);
         var session = new CodingSession();
         session.SetTaskRequirements("Change A");
         session.RecordChange("src/A.cs");
         session.RecordTests(true, 3);
         var className = scenario == "missing" ? "src/Other.cs" : scenario == "no-filename" ? "" : "src/A.cs";
-        var lines = scenario == "missing-lines" ? "" : "<lines><line number=\"1\" hits=\"1\" /></lines>";
+        var lines = scenario == "missing-lines" ? "" : $"<lines><line number=\"1\" hits=\"{(scenario == "unexecuted" ? 0 : 1)}\" /></lines>";
         var padding = scenario == "oversized" ? new string('a', 1024 * 1024) : "";
         var validLines = scenario == "invalid-counts" ? "-1" : "1";
         var sources = scenario == "valid-sources" ? $"<sources><source>{Root}</source></sources>" : "";
