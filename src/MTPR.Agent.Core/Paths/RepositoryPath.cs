@@ -9,6 +9,8 @@ internal static class RepositoryPath
 
     private static readonly string[] solutionExtensions = [".slnx", ".sln"];
 
+    private static readonly string[] markdownExtensions = [".md", ".markdown"];
+
     public static string ToRelative(string root, string fullPath) =>
         Path.GetRelativePath(root, fullPath).Replace('\\', '/');
 
@@ -29,6 +31,8 @@ internal static class RepositoryPath
     public static bool IsSolution(string path) => hasExtension(path, solutionExtensions);
 
     public static bool IsCSharpSource(string path) => hasExtension(path, [".cs"]);
+
+    public static bool IsMarkdown(string path) => hasExtension(path, markdownExtensions);
 
     /// <summary>
     /// Determines whether a file lies in a directory of test code: a directory named <c>test</c> or <c>tests</c>, or one that ends with <c>.Tests</c>.
