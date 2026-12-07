@@ -2,6 +2,40 @@
 
 - [Back to index](index.md)
 
+## M7 — Code Review
+
+### Added
+
+- Review phase before completion: the `review_code` tool reviews the changes of a task and reports findings, a summary by severity and the reasons for an incomplete review.
+- Change input read from Git: commits since the task baseline, staged changes, unstaged changes and untracked files, captured twice to detect concurrent changes.
+- Deterministic checks for change size, code quality, test coverage, architecture, regression risk and test effectiveness.
+- Coverage evidence bound to the test run: `run_tests` collects coverage into a directory of its own, and the review requires that the run executed every changed production file.
+- Changed C# files without executable code need no coverage entry; this is decided from their syntax.
+- Independent substantive review by a separate model invocation that receives only the task requirements, the changes and the verification evidence.
+- Secondary analysis that attaches the supporting evidence and a confidence level to each finding.
+- Coverage workflow in CI that fails below 100% line or branch coverage and uploads the test results and the coverage report.
+- End-to-end tests with a real Git repository, build, test runner and coverage collector, including the whole agent loop assembled as in production.
+
+### Changed
+
+- `complete_task` and the final answer also require a complete review without errors of the current workspace state. A change or a test run discards an earlier review.
+- The coding workflow instructions include the review as a step between the tests and completion.
+- The cross-platform CI workflow also runs for `temp/**` branches.
+
+### Known limitations
+
+- The independent reviewer may be the same model as the author, and behavior with a real model provider is not validated.
+- The deterministic checks rely on naming conventions and on the changes that the agent tools recorded.
+- Coverage is checked per changed file, not per changed line.
+- Binary changes cannot be reviewed, and a file in another language than C# always needs a coverage entry.
+- Projects must support the cross-platform coverage collector.
+
+### Documentation
+
+- [Implementation details](../coding/m7_code_review.md)
+- [Build guide](../building/m7_code_review.md)
+- [Testing](../testing/m7_code_review.md)
+
 ## M6 — Git Integration
 
 ### Added

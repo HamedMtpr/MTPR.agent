@@ -33,7 +33,7 @@ Two workflows build the solution with the same two commands, in the Release conf
 | Workflow | Runs on | Triggers |
 |----------|---------|----------|
 | Cross-platform build and test (`.github/workflows/ci.yml`) | Ubuntu, Windows and macOS | Pushes to `main`, `M*` and `temp/**` branches, and pull requests to `main` |
-| Coverage gate (`.github/workflows/coverage.yml`) | Ubuntu | Pushes to the M7 working branch |
+| Coverage gate (`.github/workflows/coverage.yml`) | Ubuntu | The same pushes and pull requests |
 
 Each job checks out the repository, installs the .NET SDK, restores and builds. A failed build fails the job before any test runs.
 

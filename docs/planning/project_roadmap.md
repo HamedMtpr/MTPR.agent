@@ -220,7 +220,7 @@ The agent can manage its changes safely within a Git workflow.
 
 # M7 — Code Review
 
-Status: complete. All deliverables implemented and tested with 100% coverage; CI workflow validates independent review, change capture, and policy enforcement.
+Status: complete within the scope and accepted limitations below. All deliverables are implemented and tested with 100% line and branch coverage; CI validates independent review, change capture and policy enforcement on Ubuntu, Windows and macOS.
 
 ### Goal
 
@@ -241,7 +241,7 @@ The agent does not simply generate code; it evaluates its own work before declar
 
 The review gate produces a report and requires a complete review without errors before completion; a new change or test run invalidates the previous report. The current implementation collects Git change content, captures coverage from an isolated test-run directory, and sends task requirements, changes and current coverage evidence to a separate model invocation. Context independence does not imply a different model provider or weights.
 
-### Outstanding Items
+### Scope and accepted limitations
 
 1. **Independent substantive review**: a separate model invocation receives the task requirements, change content and verification evidence in a fresh context, without the author's reasoning or first-pass findings. The invocation may use the same model and does not provide independence of provider or weights. Binary changes cannot currently be substantively reviewed and leave the review incomplete. The existing second-pass heuristics do not satisfy this definition.
 
@@ -249,7 +249,7 @@ The review gate produces a report and requires a complete review without errors 
 
 3. **Incomplete review policy**: completion is blocked when a required input, analysis or the separate review is missing, fails, is truncated or becomes stale. Report the reason and permit retry.
 
-4. **Coverage and end-to-end validation**: coverage is captured from a unique test-run directory and matched to current changes and changed source files. Projects must support the XPlat Code Coverage collector. The end-to-end test uses a real Git repository, build, test process and coverage collector to exercise completion, missing evidence, an incomplete review, a reported regression and changes made after review. A second end-to-end test stages a production file outside the agent tools in a project that the tested target does not reference: the real coverage report omits the file, the review stays incomplete and completion is blocked until a real test covers the file. A third end-to-end test does the same for a file that the report lists without any executed line. A fourth confirms that C# files without executable code, which a coverage report cannot list, need no coverage entry. The model response and source-membership evaluator are simulated; validation with a real model provider remains outstanding. CI's aggregate coverage gate does not establish provider behavior.
+4. **Coverage and end-to-end validation**: coverage is captured from a unique test-run directory and matched to current changes and changed source files. Projects must support the XPlat Code Coverage collector. The end-to-end test uses a real Git repository, build, test process and coverage collector to exercise completion, missing evidence, an incomplete review, a reported regression and changes made after review. A second end-to-end test stages a production file outside the agent tools in a project that the tested target does not reference: the real coverage report omits the file, the review stays incomplete and completion is blocked until a real test covers the file. A third end-to-end test does the same for a file that the report lists without any executed line. A fourth confirms that C# files without executable code, which a coverage report cannot list, need no coverage entry. A fifth runs the whole agent loop as it is assembled in production and shows that completion is rejected until the change is reviewed. The model response is simulated in every test, and the source-membership evaluator in all but the last one; validation with a real model provider remains outstanding and is not an M7 gate. CI's aggregate coverage gate does not establish provider behavior.
 
 ### Exit Criteria for M7
 

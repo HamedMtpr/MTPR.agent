@@ -2,7 +2,9 @@ name: Test Coverage
 
 on:
   push:
-    branches: [temp/M7_Code_Review_Temp]
+    branches: [main, "M*", "temp/**"]
+  pull_request:
+    branches: [main]
 
 permissions:
   contents: read
