@@ -59,7 +59,7 @@ public sealed class CodeReviewerIndependentValidationTests : IntegrationTest
     }
 
     [Fact]
-    public async Task ReviewAsync_WithIndependentValidator_ConfirmsIssuesInSecondPass()
+    public async Task ReviewAsync_WithSecondPass_DoesNotClaimIndependentConfirmation()
     {
         var gitAnalyzer = new MockGitAnalyzer { IsRepository = true, IsClean = false };
         var gitDiffAnalyzer = new MockGitDiffAnalyzer();
@@ -85,7 +85,7 @@ public sealed class CodeReviewerIndependentValidationTests : IntegrationTest
             .Where(i => i.Category == ReviewCategory.TestCoverage)
             .ToList();
         Assert.NotEmpty(testCoverageIssues);
-        Assert.Contains(testCoverageIssues, i => i.Confidence >= ConfidenceLevel.Medium);
+        Assert.All(testCoverageIssues, issue => Assert.Equal(ConfidenceLevel.Low, issue.Confidence));
     }
 
     [Fact]

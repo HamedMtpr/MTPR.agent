@@ -37,18 +37,11 @@ public sealed class CodeQualityAnalyzer : ICodeQualityAnalyzer
                 continue;
             }
 
-            try
-            {
-                var source = await File.ReadAllTextAsync(fullPath, cancellationToken);
-                var tree = CSharpSyntaxTree.ParseText(source, cancellationToken: cancellationToken);
-                var rootNode = await tree.GetRootAsync(cancellationToken);
+            var source = await File.ReadAllTextAsync(fullPath, cancellationToken);
+            var tree = CSharpSyntaxTree.ParseText(source, cancellationToken: cancellationToken);
+            var rootNode = await tree.GetRootAsync(cancellationToken);
 
-                analyzeTree(relativePath, rootNode, issues);
-            }
-            catch (Exception) when (!cancellationToken.IsCancellationRequested)
-            {
-                // Skip files that cannot be parsed
-            }
+            analyzeTree(relativePath, rootNode, issues);
         }
 
         return issues;

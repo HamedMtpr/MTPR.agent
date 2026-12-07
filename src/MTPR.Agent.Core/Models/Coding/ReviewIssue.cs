@@ -8,9 +8,11 @@ namespace MTPR.Agent.Core.Models.Coding;
 /// <param name="Description">What the issue is.</param>
 /// <param name="Location">Where the issue was found; empty when not specific to a file.</param>
 /// <param name="Confidence">Confidence level in this detection.</param>
+/// <param name="Evidence">Analysis evidence supporting the finding, when available.</param>
 public sealed record ReviewIssue(
     ReviewSeverity Severity,
     ReviewCategory Category,
     string Description,
     string Location = "",
-    ConfidenceLevel Confidence = ConfidenceLevel.Medium);
+    ConfidenceLevel Confidence = ConfidenceLevel.Medium,
+    ReviewEvidence? Evidence = null);

@@ -8,6 +8,20 @@ namespace MTPR.Agent.Core.Tests.Tools;
 public sealed partial class ReviewCodeToolTests : UnitTest
 {
     [Fact]
+    public async Task ExecuteAsync_ReportsIncompleteReasons()
+    {
+        var reviewer = Substitute.For<MTPR.Agent.Core.Abstractions.Coding.ICodeReviewer>();
+        reviewer.ReviewAsync(Arg.Any<CodingSession>(), Arg.Any<string>(), Arg.Any<CancellationToken>())
+            .Returns(new ReviewReport([], "Review attempted.", ["Independent reviewer unavailable"]));
+        var tool = new ReviewCodeTool(new CodingSession(), reviewer, "/workspace");
+        var call = new ToolCall("1", "review_code", System.Text.Json.JsonSerializer.SerializeToElement(new { }));
+
+        var result = await tool.ExecuteAsync(call, CancellationToken.None);
+
+        result.Content.Should().Contain("Review incomplete:").And.Contain("Independent reviewer unavailable");
+    }
+
+    [Fact]
     public async Task ExecuteAsync_RecordsReviewInSession()
     {
         var session = new CodingSession();

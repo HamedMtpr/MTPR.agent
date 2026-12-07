@@ -1,4 +1,5 @@
 using MTPR.Agent.Core.Abstractions.Repositories;
+using MTPR.Agent.Core.Abstractions.Coding;
 using MTPR.Agent.Core.Models.Coding;
 using MTPR.Agent.Core.Models.Repositories;
 using MTPR.Agent.Core.Reviewers;
@@ -14,6 +15,58 @@ public sealed partial class CodeReviewerTests : UnitTest
             new StubGitDiffAnalyzer(),
             new StubCodeQualityAnalyzer(),
             new StubCoverageAnalyzer());
+
+    [Fact]
+    public async Task ReviewAsync_WithoutSeparateReviewer_IsIncomplete()
+    {
+        var report = await createReviewer().ReviewAsync(new CodingSession(), "/workspace", CancellationToken.None);
+
+        report.IncompleteReasons.Should().Contain(reason => reason.Contains("separate substantive reviewer"));
+    }
+
+    [Fact]
+    public async Task ReviewAsync_InvokesSeparateReviewerWithTaskAndChanges()
+    {
+        var session = new CodingSession();
+        session.SetTaskRequirements("Implement the requirement");
+        session.RecordTests(true, 5);
+        var changes = new ReviewChangeInput("staged patch", "", []);
+        session.SetTestCoverage(new CoverageEvidence(changes, ["<coverage lines-valid=\"1\" lines-covered=\"1\" branches-valid=\"0\" branches-covered=\"0\"><packages /></coverage>"]));
+        var collector = Substitute.For<IReviewChangeInputCollector>();
+        collector.CollectAsync(Arg.Any<string>(), Arg.Any<CancellationToken>()).Returns(changes);
+        var independent = Substitute.For<ISubstantiveReviewer>();
+        independent.ReviewAsync(Arg.Any<string>(), Arg.Any<ReviewChangeInput>(), Arg.Any<string>(), Arg.Any<CancellationToken>())
+            .Returns([new ReviewIssue(ReviewSeverity.Error, ReviewCategory.PotentialRegression, "Broken behavior")]);
+        var reviewer = new CodeReviewer(new StubGitAnalyzer(), new StubGitDiffAnalyzer(), new StubCodeQualityAnalyzer(), new StubCoverageAnalyzer(),
+            changeInputCollector: collector, substantiveReviewer: independent);
+
+        var report = await reviewer.ReviewAsync(session, "/workspace", CancellationToken.None);
+
+        report.Issues.Should().Contain(issue => issue.Description == "Broken behavior" && issue.Severity == ReviewSeverity.Error);
+        report.IncompleteReasons.Should().NotContain(reason => reason.Contains("coverage", StringComparison.OrdinalIgnoreCase));
+        await independent.Received(1).ReviewAsync("Implement the requirement", changes, Arg.Is<string>(evidence => evidence.Contains("executed tests: 5")), Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task ReviewAsync_WhenSeparateReviewerFails_StaysIncomplete()
+    {
+        var session = new CodingSession();
+        session.SetTaskRequirements("Implement the requirement");
+        session.RecordTests(true, 5);
+        var changes = new ReviewChangeInput("", "", []);
+        session.SetTestCoverage(new CoverageEvidence(changes, ["<coverage lines-valid=\"1\" lines-covered=\"1\" branches-valid=\"0\" branches-covered=\"0\"><packages /></coverage>"]));
+        var collector = Substitute.For<IReviewChangeInputCollector>();
+        collector.CollectAsync(Arg.Any<string>(), Arg.Any<CancellationToken>()).Returns(changes);
+        var independent = Substitute.For<ISubstantiveReviewer>();
+        independent.ReviewAsync(Arg.Any<string>(), Arg.Any<ReviewChangeInput>(), Arg.Any<string>(), Arg.Any<CancellationToken>())
+            .Returns(_ => Task.FromException<IReadOnlyList<ReviewIssue>>(new InvalidOperationException("unavailable")));
+        var reviewer = new CodeReviewer(new StubGitAnalyzer(), new StubGitDiffAnalyzer(), new StubCodeQualityAnalyzer(), new StubCoverageAnalyzer(),
+            changeInputCollector: collector, substantiveReviewer: independent);
+
+        var report = await reviewer.ReviewAsync(session, "/workspace", CancellationToken.None);
+
+        report.IncompleteReasons.Should().Contain(reason => reason.Contains("independent review failed") && reason.Contains("unavailable"));
+    }
 
     [Fact]
     public async Task ReviewAsync_WhenNoChanges_ReturnsWarning()

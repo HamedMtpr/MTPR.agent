@@ -30,6 +30,8 @@ public sealed class AgentRunner(
     {
         ArgumentNullException.ThrowIfNull(task);
 
+        session.SetTaskRequirements(task.Description);
+
         var state = new AgentExecutionState(new Conversation(promptBuilder.Build(registry.Definitions)));
 
         state.Conversation.AddUserMessage(task.Description);

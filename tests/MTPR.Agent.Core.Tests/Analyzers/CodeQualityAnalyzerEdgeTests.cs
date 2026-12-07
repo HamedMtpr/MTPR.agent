@@ -6,15 +6,15 @@ namespace MTPR.Agent.Core.Tests.Analyzers;
 public sealed class CodeQualityAnalyzerEdgeTests : WorkspaceTestBase
 {
     [Fact]
-    public async Task AnalyzeAsync_SkipsUnreadableFiles()
+    public async Task AnalyzeAsync_ReportsUnreadableFiles()
     {
         var file = PathOf("Locked.cs");
         await File.WriteAllTextAsync(file, "class Locked {}", TestContext.Current.CancellationToken);
         using var locked = new FileStream(file, FileMode.Open, FileAccess.ReadWrite, FileShare.None);
 
-        var issues = await new CodeQualityAnalyzer().AnalyzeAsync(Root, ["Locked.cs"], TestContext.Current.CancellationToken);
+        var action = () => new CodeQualityAnalyzer().AnalyzeAsync(Root, ["Locked.cs"], TestContext.Current.CancellationToken);
 
-        issues.Should().BeEmpty();
+        await action.Should().ThrowAsync<IOException>();
     }
 
     [Fact]

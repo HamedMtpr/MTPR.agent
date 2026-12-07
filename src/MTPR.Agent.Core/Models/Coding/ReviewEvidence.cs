@@ -21,6 +21,11 @@ public sealed record ReviewEvidence
     public bool HasCoverageData { get; init; }
 
     /// <summary>
+    /// Coverage report that produced the finding, without implying it belongs to the current test run.
+    /// </summary>
+    public string? CoverageReportPath { get; init; }
+
+    /// <summary>
     /// Whether the issue was detected through diff analysis.
     /// </summary>
     public bool HasDiffAnalysis { get; init; }

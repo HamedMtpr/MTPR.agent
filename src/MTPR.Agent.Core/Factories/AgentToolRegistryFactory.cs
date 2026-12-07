@@ -48,6 +48,7 @@ public static class AgentToolRegistryFactory
     /// <param name="session">Receives the plan and the build and test results of the task.</param>
     /// <param name="criteria">Decides when the task may be completed.</param>
     /// <param name="analysisOptions">Limits applied to repository analysis.</param>
+    /// <param name="substantiveReviewer">Separate reviewer for substantive independent review.</param>
     /// <returns>An immutable tool registry.</returns>
     public static ToolRegistry CreateForCoding(
         string workspaceRoot,
@@ -56,18 +57,19 @@ public static class AgentToolRegistryFactory
         IApprovalService approvalService,
         CodingSession session,
         ICompletionCriteria criteria,
-        RepositoryAnalysisOptions? analysisOptions = null)
+        RepositoryAnalysisOptions? analysisOptions = null,
+        ISubstantiveReviewer? substantiveReviewer = null)
     {
         var pathPolicy = new WorkspacePathPolicy(workspaceRoot);
         var buildParser = new BuildDiagnosticParser();
         var tools = createTools(workspaceRoot, commandRunner, commandPolicy, approvalService, analysisOptions)
-            .Select(ITool (tool) => changingTools.Contains(tool.Definition.Name) ? new ChangeTrackingTool(tool, session, workspaceRoot) : tool)
+            .Select(ITool (tool) => changingTools.Contains(tool.Definition.Name) ? new ChangeTrackingTool(tool, session, workspaceRoot, commandRunner) : tool)
             .ToList();
 
         var repositoryAnalyzer =
             createRepositoryAnalyzer(commandRunner, analysisOptions ?? new());
 
-        var codeReviewer = createCodeReviewer(commandRunner);
+        var codeReviewer = createCodeReviewer(commandRunner, session, substantiveReviewer);
 
         tools.Add(new UpdatePlanTool(session));
         tools.Add(new BuildProjectTool(pathPolicy, commandRunner, approvalService, workspaceRoot, session, buildParser));
@@ -79,7 +81,8 @@ public static class AgentToolRegistryFactory
                 workspaceRoot,
                 session,
                 new TestFailureParser(),
-                buildParser));
+                buildParser,
+                new Reviewers.ReviewChangeInputCollector(commandRunner, session)));
         tools.Add(new ReviewCodeTool(session, codeReviewer, workspaceRoot));
         tools.Add(new CompleteTaskTool(session, criteria));
 
@@ -121,7 +124,7 @@ public static class AgentToolRegistryFactory
             new RoslynCodeAnalyzer(),
             options);
 
-    private static Reviewers.CodeReviewer createCodeReviewer(ICommandRunner commandRunner)
+    private static Reviewers.CodeReviewer createCodeReviewer(ICommandRunner commandRunner, CodingSession session, ISubstantiveReviewer? substantiveReviewer)
     {
         var gitAnalyzer = new GitAnalyzer(commandRunner);
         var gitDiffAnalyzer = new GitDiffAnalyzer(commandRunner);
@@ -138,6 +141,8 @@ public static class AgentToolRegistryFactory
             gitDiffAnalyzer,
             codeQualityAnalyzer,
             coverageAnalyzer,
-            independentValidator);
+            independentValidator,
+            new Reviewers.ReviewChangeInputCollector(commandRunner, session),
+            substantiveReviewer);
     }
 }

@@ -26,6 +26,10 @@ public sealed class GitAnalyzer(ICommandRunner commandRunner) : IGitAnalyzer
             }
 
             var status = await runAsync(root, ["status", "--porcelain"], cancellationToken);
+            if (status.ExitCode != 0)
+            {
+                throw new InvalidOperationException($"Git status failed: {status.Output}");
+            }
             var log = await runAsync(root, ["log", "--oneline", "-n", recentCommitCount], cancellationToken);
 
             return new(true, branch.Output.Trim(), status.Output.Trim().Length == 0, readCommits(log));
