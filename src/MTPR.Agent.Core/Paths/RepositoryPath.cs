@@ -15,6 +15,15 @@ internal static class RepositoryPath
     public static string Resolve(string root, string directory, string reference) =>
         ToRelative(root, Path.GetFullPath(Path.Combine(directory, reference.Replace('\\', '/'))));
 
+    public static bool IsInside(string root, string path)
+    {
+        var relative = Path.GetRelativePath(Path.GetFullPath(root), Path.GetFullPath(path));
+
+        return relative != ".."
+            && !relative.StartsWith(".." + Path.DirectorySeparatorChar, StringComparison.Ordinal)
+            && !Path.IsPathRooted(relative);
+    }
+
     public static bool IsProject(string path) => hasExtension(path, projectExtensions);
 
     public static bool IsSolution(string path) => hasExtension(path, solutionExtensions);

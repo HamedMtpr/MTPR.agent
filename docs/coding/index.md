@@ -14,3 +14,4 @@ This document describes how to contribute code to the project.
 - [M5 — Autonomous Coding](m5_autonomous_coding.md)
 - [M6 — Git Integration](m6_git_integration.md)
 - [M7 — Code Review](m7_code_review.md)
+- [M8 — Extension System](m8_extension_system.md)

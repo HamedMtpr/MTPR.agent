@@ -12,6 +12,7 @@ namespace MTPR.Agent.Core.Runners;
 /// <summary>
 /// Runs the agent loop: the language model reasons, requests tools, observes their results,
 /// and reasons again until it gives a final answer or a limit is reached.
+/// When a context builder is given, its context for the task is appended to the instructions of every run.
 /// </summary>
 public sealed class AgentRunner(
     ILanguageModel languageModel,
@@ -23,7 +24,8 @@ public sealed class AgentRunner(
     IAgentLogger logger,
     AgentOptions options,
     ICompletionCriteria completionCriteria,
-    CodingSession session) : IAgentRunner
+    CodingSession session,
+    IContextBuilder? contextBuilder = null) : IAgentRunner
 {
     /// <inheritdoc />
     public async Task<AgentResult> RunAsync(IAgentTask task, CancellationToken cancellationToken)
@@ -31,17 +33,41 @@ public sealed class AgentRunner(
         ArgumentNullException.ThrowIfNull(task);
 
         session.SetTaskRequirements(task.Description);
+        logger.Log(new(AgentEventKind.RunStarted, 0, task.Description));
 
-        var state = new AgentExecutionState(new Conversation(promptBuilder.Build(registry.Definitions)));
+        var state = new AgentExecutionState(new Conversation(await buildInstructionsAsync(task, cancellationToken)));
 
         state.Conversation.AddUserMessage(task.Description);
-        log(state, AgentEventKind.RunStarted, task.Description);
 
         var result = await runLoopAsync(state, cancellationToken);
 
         log(state, AgentEventKind.RunCompleted, $"{result.Status}: {result.Summary}");
 
         return result;
+    }
+
+    private async Task<string> buildInstructionsAsync(IAgentTask task, CancellationToken cancellationToken)
+    {
+        var instructions = promptBuilder.Build(registry.Definitions);
+
+        if (contextBuilder is null)
+        {
+            return instructions;
+        }
+
+        try
+        {
+            var context = await contextBuilder.BuildAsync(task, cancellationToken);
+
+            return context.Length == 0
+                ? instructions
+                : $"{instructions}{Environment.NewLine}{Environment.NewLine}{context}";
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            // The loop reports the cancellation as the outcome of the run.
+            return instructions;
+        }
     }
 
     private async Task<AgentResult> runLoopAsync(AgentExecutionState state, CancellationToken cancellationToken)

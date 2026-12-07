@@ -1,5 +1,6 @@
 using MTPR.Agent.Core.Abstractions;
 using MTPR.Agent.Core.Abstractions.Agents;
+using MTPR.Agent.Core.Abstractions.Extensions;
 using MTPR.Agent.Core.Builders;
 using MTPR.Agent.Core.Executors;
 using MTPR.Agent.Core.Formatters;
@@ -28,6 +29,9 @@ public static class AgentRunnerFactory
     /// <param name="approvalService">Asks the user before changing operations.</param>
     /// <param name="logger">Receives the events of the run.</param>
     /// <param name="options">Limits and model settings of the run.</param>
+    /// <param name="extensions">
+    /// The active extensions. Their tools are added to the built-in tools and their context is added to the instructions of every run.
+    /// </param>
     /// <returns>A runner bound to a new coding session.</returns>
     public static AgentRunner CreateForCoding(
         ILanguageModel languageModel,
@@ -36,7 +40,8 @@ public static class AgentRunnerFactory
         ICommandPolicy commandPolicy,
         IApprovalService approvalService,
         IAgentLogger logger,
-        AgentOptions options)
+        AgentOptions options,
+        IExtensionCatalog? extensions = null)
     {
         var session = new CodingSession();
         var criteria = new VerifiedChangesCompletionCriteria(
@@ -53,7 +58,8 @@ public static class AgentRunnerFactory
             session,
             criteria,
             substantiveReviewer:
-                new SubstantiveReviewer(languageModel, options));
+                new SubstantiveReviewer(languageModel, options),
+            extensions: extensions);
 
         return new AgentRunner(
             languageModel,
@@ -65,6 +71,7 @@ public static class AgentRunnerFactory
             logger,
             options,
             criteria,
-            session);
+            session,
+            extensions is null ? null : new ExtensionContextBuilder(extensions));
     }
 }
