@@ -64,4 +64,13 @@ public enum AgentEventKind
 
     /// <summary>The state of a task could not be saved.</summary>
     CheckpointFailed,
+
+    /// <summary>An engineering task started.</summary>
+    TaskStarted,
+
+    /// <summary>An engineering task was continued from its checkpoint.</summary>
+    TaskResumed,
+
+    /// <summary>The tests ran before the first change of an engineering task.</summary>
+    BaselineCompleted,
 }
