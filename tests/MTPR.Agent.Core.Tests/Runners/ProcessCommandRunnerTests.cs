@@ -89,4 +89,38 @@ public sealed class ProcessCommandRunnerTests : UnitTest
             directory.Delete(recursive: true);
         }
     }
+
+    [Fact]
+    public async Task RunAsync_Should_DisableProfilers_When_CommandRuns()
+    {
+        var directory = Directory.CreateTempSubdirectory();
+        var project = Path.Combine(directory.FullName, "probe.proj");
+        await File.WriteAllTextAsync(
+            project,
+            """
+            <Project>
+              <PropertyGroup>
+                <Profiling>$(DOTNET_ENABLE_PROFILING)/$(CORECLR_ENABLE_PROFILING)/$(COR_ENABLE_PROFILING)</Profiling>
+                <Notification>$(DOTNET_ENABLE_NOTIFICATION_PROFILERS)/$(CORECLR_ENABLE_NOTIFICATION_PROFILERS)</Notification>
+                <Probe>$(Profiling)/$(Notification)</Probe>
+              </PropertyGroup>
+            </Project>
+            """,
+            TestContext.Current.CancellationToken);
+
+        try
+        {
+            var actual = await runner.RunAsync(
+                "dotnet",
+                ["msbuild", project, "-nologo", "-getProperty:Probe"],
+                directory.FullName,
+                TestContext.Current.CancellationToken);
+
+            actual.Output.Trim().Should().Be("0/0/0/0/0");
+        }
+        finally
+        {
+            directory.Delete(recursive: true);
+        }
+    }
 }
