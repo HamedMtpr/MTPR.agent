@@ -13,6 +13,25 @@ public sealed class AgentOptionsTests : UnitTest
         actual.Model.Should().Be("m");
         actual.MaxIterations.Should().Be(AgentOptions.DefaultMaxIterations);
         actual.MaxConsecutiveFailures.Should().Be(AgentOptions.DefaultMaxConsecutiveFailures);
+        actual.MaxConversationCharacters.Should().BeNull();
+    }
+
+    [Fact]
+    public void Constructor_Should_KeepTheLimitOfTheConversation()
+    {
+        var actual = new AgentOptions("m", maxConversationCharacters: 120_000);
+
+        actual.MaxConversationCharacters.Should().Be(120_000);
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(-5)]
+    public void Constructor_Should_Throw_When_TheLimitOfTheConversationIsNotPositive(int limit)
+    {
+        var act = () => new AgentOptions("m", maxConversationCharacters: limit);
+
+        act.Should().Throw<ArgumentOutOfRangeException>();
     }
 
     [Fact]

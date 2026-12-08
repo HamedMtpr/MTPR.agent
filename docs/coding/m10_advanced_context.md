@@ -228,13 +228,13 @@ var runner = AgentRunnerFactory.CreateForCoding(
 - The search compares words. It finds another form of a word but not another word for the same thing: a question about communicating does not find a section about talking. A host that needs this replaces the documentation index.
 - The stem rules follow English. Words of other languages are compared as they are written.
 - Symbols are indexed for C# only, and documentation for Markdown only.
-- The symbol index does not resolve names. It cannot answer who calls a method or which type a name refers to; text search remains the tool for that.
+- The symbol index does not resolve names. It cannot answer who calls a method or which type a name refers to; text search remains the tool for that. [M11](m11_autonomous_software_engineering.md#investigating) adds a tool that lists the places where a name is used, still without resolving it.
 - The imports of a namespace come from the using directives of its files. Implicit usings of a project and names that are written in full are not seen, and a global using directive counts only for the file that contains it.
 - Project files are read as they are written. Conditions, imported files and properties are not evaluated.
 - Only one dependency cycle is reported, even when the references contain several.
 - Every query lists and reads the indexed files again. On this repository a symbol lookup takes about 0.3 seconds and a search up to about one second. The limits bound this cost; documentation files beyond the file limit are left out without a note.
 - The indexes and the memory are not safe for concurrent use. One knowledge instance serves one run at a time, and two processes that write the same memory file can lose an entry.
 - The memory is a plain text file. There is no tool that removes a note; the user edits the file, and the oldest entries are dropped at the limit.
-- The conversation inside a run is not shortened or summarized. A long run can still exceed the context window of the model.
+- The conversation inside a run is not shortened or summarized. A long run can still exceed the context window of the model. [M11](m11_autonomous_software_engineering.md#long-running-tasks) adds a limit that shortens old messages.
 - The knowledge context is collected at the start of a run and is not refreshed during the run. The independent reviewer of M7 does not receive it.
 - Behavior with a real model provider is not validated. All tests use a scripted model.

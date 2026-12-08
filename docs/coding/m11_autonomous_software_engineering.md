@@ -1,0 +1,303 @@
+# M11 — Autonomous Software Engineering: Coding
+
+- [Back to index](index.md)
+
+## Scope
+
+M11 lets the agent work on engineering tasks instead of single coding tasks: work that spans several files and many iterations, and that has to show more than a successful build and test run. The coding agent of M5 to M10 stays as it is. An engineering task adds four things to it:
+
+- **A kind** that names the engineering work: a feature, a refactoring, a bug fix, a regression fix, test generation, a migration or a dependency upgrade. The kind selects the workflow that the agent follows and the evidence that completion needs.
+- **Evidence** that the tools record while the agent works: which tests ran and which failed, which packages changed, what the plan and the progress notes say. Completion is decided on this evidence, never on what the model says.
+- **Tools** for the work of an engineer: edits of a part of a file, moving and deleting files, the history of the code, the uses of a name, the code that no test executes, the packages of the workspace and the description of a pull request.
+- **A checkpoint** that keeps the state of the task after every iteration. A task that was interrupted, or that reached a limit, is continued by a later run.
+
+| Roadmap capability | Design |
+|--------------------|--------|
+| Multi-file feature implementation | A workflow that plans the feature as steps in dependency order, exact edits of parts of files, and a completion that needs every step of the plan to be done; see [Kinds of tasks](#kinds-of-tasks) and [Changing files](#changing-files) |
+| Refactoring | The tests from before the first change as a baseline, the uses of a name, moving and deleting files, and a completion that loses no test; see [Baseline](#baseline) |
+| Bug investigation | Reproduction first: a test that failed during the task must pass at the end, and the cause must be recorded. Filtered test runs and the history of the code support the search; see [Reproduction](#reproduction) and [Investigating](#investigating) |
+| Regression fixing | The evidence of a bug fix, and the history tools that find the change that broke the behavior |
+| Test generation | The lines that the last test run did not execute, and a completion that needs more tests than the baseline; see [Untested code](#untested-code) |
+| Migration assistance | A plan with one step per project in dependency order, a baseline, and the packages of the workspace |
+| Dependency upgrades | The packages with their versions and the files that define them, a version change in place that is recorded, and a baseline; see [Packages](#packages) |
+| Pull request preparation | A branch for the task, and a description that is composed from the evidence of the task and from Git; see [Pull request](#pull-request) |
+| Long-running tasks | A limit on the conversation that shortens old messages, progress notes that outlive the conversation, and continuation after a limit; see [Long-running tasks](#long-running-tasks) |
+| Task checkpoints | The state of the task in a file after every iteration, and a new run that continues from it; see [Checkpoints](#checkpoints) |
+
+## Concepts
+
+- **Engineering task**: a description, a kind, an optional target and an identifier. The identifier names the checkpoint of the task; one is created when the host gives none.
+- **Kind**: the kind of engineering work. The host names it. The agent does not guess it from the description.
+- **Target**: the solution or project that is built and tested for the task. Without one the task works on the whole workspace.
+- **Evidence**: what the tools recorded about the task while it was worked on.
+- **Baseline**: the run of every test of the target from before the first change of the task.
+- **Progress notes**: what the agent writes down about what it did, what it found out and what remains.
+- **Checkpoint**: the saved state of a task, enough to continue it without the conversation of the earlier run.
+
+## Kinds of tasks
+
+| Kind | The workflow tells the agent to | Completion also needs |
+|------|---------------------------------|-----------------------|
+| General | — | — |
+| Feature | Find the place of the feature, plan it as small steps in dependency order, and implement one step at a time together with its tests | A plan whose steps are all done |
+| Refactoring | Find every use of what changes, change the structure in small steps and build after each one | A baseline of passing tests, and a run of the same tests after the last change that passes with at least as many tests |
+| Bug fix | Reproduce the bug with a failing test first, find the cause and record it, and fix the cause with the smallest change | A test that failed during the task and passes at the end, and progress notes |
+| Regression fix | Reproduce it, find the change that broke it in the history, and fix the cause without undoing what that change was made for | The same as for a bug fix |
+| Test generation | Find what is not tested, write tests for behavior, and leave production code alone | A baseline of passing tests, and a run of the same tests after the last change with more tests |
+| Migration | Take stock of what has to move, plan one step per project in dependency order, and migrate one step at a time | A plan whose steps are all done, and what a refactoring needs |
+| Dependency upgrade | List the packages, change one package at a time, and adapt the code to what the new version breaks | A version change that the package tool recorded, and what a refactoring needs |
+
+- The workflow of the kind is added to the instructions of the run. It follows the coding workflow of M5 and precedes the knowledge of M10 and the context of the extensions. A general task gets no workflow, so its instructions are those of a coding task.
+- The evidence is required in addition to the criteria of M5 and M7: a successful build, a successful test run, a review, and a target that covers the changes. The completion tool and the final answer use the same check, so the agent learns what is missing as soon as it asks.
+- A workflow names knowledge tools of M10. An agent without knowledge does not have them, so every workflow ends with the rule that a tool that is not listed is not available, and that text search takes its place.
+
+## Evidence
+
+- **The tools write the evidence.** A test run, a changed file, a changed package version and a prepared pull request are recorded by the tool that did the work. The model can record a plan and progress notes, and nothing else.
+- **Test runs.** Every test run of the task is kept with the number of changes that the task had made when the run started, its target, its filter, whether it passed, the number of executed tests and the names of the failed tests. A run before the first change that executed every test of its target is a baseline.
+- **Names of tests.** The names come from the result files that the test runner writes, which name every test with its outcome and name a theory with its arguments. Without result files the failed tests are read from the output. A run keeps at most 200 failed names.
+- **The code as it is now.** A change discards the build, test and review results, as in M5. It does not discard the evidence: the runs before the change stay part of the task, but only the runs of every test since the last change describe the code as it is now.
+
+### Baseline
+
+A refactoring, a migration, a dependency upgrade and test generation start from tests that pass. Without them the task cannot show what it kept working.
+
+- **Before the first iteration.** The tests of the target run before the model is asked anything. The run goes through the test tool like every other test run: the user approves it, coverage is collected, and the run is recorded.
+- **Tests that do not pass.** The task is not started when a test fails, when the user denies the run, or when no test ran. It ends as failed with the output of the test run. The outcome is saved, and the task can be continued after the tests were repaired; the baseline is then tried again.
+- **Without the first run.** A host can turn the run off. The agent then has to run every test before its first change itself. A baseline cannot be established after a change, so a task without one cannot be completed.
+- **Comparison.** At completion the baseline is compared with the latest run of the same target since the last change. Only a run of the same tests can be compared, and only a run since the last change describes the code as it is now. That run must pass. It must execute at least as many tests as the baseline, and more for test generation.
+- **Another target.** The criteria of M5 can require a build and a test run of a project. A later run of another target does not replace the comparison, so both requirements can be met.
+- **Writing a target.** A target is a path that a caller wrote. Separators, case and a leading `./` do not make two targets different.
+
+### Reproduction
+
+- A bug counts as reproduced when a test failed during the task, in a run of every test or in a filtered run.
+- It counts as fixed when one of those tests is among the tests that passed in the latest run of every test since the last change. The reproducing test has to stay and has to pass.
+- A test run that does not name its tests cannot show this, so the fix is rejected until a run reports the names.
+- The cause has to be recorded in the progress notes. A fix without a known cause is a change that made a test pass.
+
+### Plan, package versions and pull request
+
+- A feature and a migration need a plan, and every step of it has to be done. A step that is no longer needed is removed from the plan.
+- A dependency upgrade needs a version change that the package tool recorded. A version that was changed by editing the file is a change like any other and is not an upgrade.
+- A host can require a prepared pull request for every task. It is checked last, because a pull request is only prepared for changes that are verified.
+
+## Tools
+
+| Tool | Does |
+|------|------|
+| `edit_file` | Replaces exact parts of a text file |
+| `move_file` | Moves or renames a file |
+| `delete_file` | Deletes a file |
+| `run_tests` | Now also runs the tests that match a filter |
+| `git` | Now also shows a commit, names the commit of every line of a file, compares with a revision, and creates a branch |
+| `find_references` | Lists where a name is declared and used |
+| `find_untested_code` | Lists the code that the last test run did not execute |
+| `list_packages` | Lists the packages with their versions and the files that define them |
+| `update_package` | Changes the version of a package where it is defined |
+| `record_progress` | Replaces the progress notes of the task |
+| `prepare_pull_request` | Composes the title and the description of a pull request |
+
+The three file tools belong to the built-in tools of M2. `find_references` is a knowledge tool of M10 and exists when the host passes the knowledge of the workspace. The other new tools belong to the coding tools of M5, so a coding task has them as well.
+
+## Changing files
+
+- **Exact text.** An edit replaces a text that occurs exactly once in the file. A text that is missing or that occurs several times is rejected with the number of occurrences, unless the edit asks for every occurrence. The model has to read what it changes, and a wrong edit fails instead of changing another place.
+- **All or nothing.** A call can contain several edits of one file. They are applied in their order to the result of the edit before, and the file is written only when every edit could be applied.
+- **The form of the file.** A file with Windows line endings is matched and changed with its own line endings, although the model writes line feeds. A byte order mark is kept. A file that is not UTF-8 text is rejected.
+- **Moving and deleting.** A move never overwrites an existing file and creates missing directories. Only files are deleted, never directories. What refers to a moved file, such as a namespace, is not changed.
+- **Approval and tracking.** Every change needs the approval of the user. It is recorded as a change of the task, which discards the build, test and review results. A move records both paths.
+
+### Changes that the target verifies
+
+M5 requires that the build and test target covers every changed path. M11 changes files in ways that this rule did not know:
+
+- **A deleted or moved source file** is not compiled any more, so it is in no compile item of the target. Its removal is verified by a target that still builds the project that owned the file.
+- **A file of a referenced project**, such as its project file with a package version, is verified by a target that compiles the sources of that project.
+- **A file that projects inherit**, `Directory.Build.props`, `Directory.Build.targets` or `Directory.Packages.props`, is verified by a target with a project in or below the folder of the file. MSBuild imports these files into every such project.
+
+## Investigating
+
+- **Filtered test runs.** A test filter runs single tests, for example the one that reproduces a bug. The run is kept as evidence with the names of its tests. It verifies nothing: the test result of the task stays as it was, and no coverage is collected.
+- **History.** The log and the diff accept a revision or a range. A commit is shown as a summary of its files, or in full for the paths that are named. The blame of a file names the commit of every line, for a range of lines and for an earlier revision when asked. These operations only read, so they need no approval and keep the build and test results. A revision is checked before it is passed on, so that it cannot be read as an option.
+- **References.** The places where a name is declared and used are found in the syntax of the C# files. Each place has its role: declaration, call, creation, use as a type, or other use. It also has the member that contains it and its source line. Names in the references of documentation comments are found as well; comments and strings are not searched. The files are read on every query, as the indexes of M10 are, and only a file that contains the name is parsed. Declarations come first, and production code comes before test code.
+
+## Untested code
+
+- The review of M7 already needs the coverage of the test run. The same reports answer where tests are missing.
+- For every file the result names how many of its executable lines no test executed, as ranges of lines, and the executed lines with a condition of which not every outcome was taken. The least tested files come first.
+- A range ends only at an executed line. The lines between two reported lines are braces, comments and declarations, so they belong to the same gap.
+- Several reports and several types can describe one file. A line counts as executed when any of them executed it.
+- A report names a file relative to one of its source directories or by its full path. The path is resolved to a file of the workspace, also when the compiler recorded the physical location of a workspace that is reached through a link. Files outside the workspace and test code are left out.
+- The coverage belongs to the code as it is. Without a passing run of every test since the last change the tool says that such a run is needed.
+
+## Packages
+
+- **Listing.** Every package is listed with its versions and the files that define them: project files, files with central versions and other MSBuild files that projects import. A reference without a version is listed with the projects that use it. A version that is the value of a property is shown as it is written.
+- **Changing a version.** The version is changed in every file that defines it, or only below a path. Only the version itself is rewritten, so the file keeps its formatting, its line endings and its byte order mark.
+- **Where a version is written.** As an attribute, as an override of a central version, or as a child element in the form of older projects.
+- **What is left alone.** A version that is the value of a property is not changed, and the result says so. When a version is written in a form that cannot be changed in place, such as inside a comment or behind a condition, no file is changed and the agent is sent to the edit tool.
+- **Validation.** The new version has to be a version or a version range. An expression is rejected.
+- **Approval and record.** The user approves once and sees the package, the versions and the files. The change is recorded with the package and its versions before and after. This record is the evidence of an upgrade.
+- **No package source.** The tool does not ask which versions exist. The build shows whether a version can be restored and whether the code works with it.
+
+## Pull request
+
+- **Branch.** The agent creates a branch for the task and switches to it after the user approved. The commit and the files stay as they are, so nothing has to be verified again. Staging and committing are the Git operations of M6.
+- **Description.** The agent gives a title and a summary of what changed and why. Everything else is added from the evidence of the task and from Git: the task and its kind, the branch, the commits since the first change, the changed files with what happened to them, the size of the change, the plan, the results of the build and the tests, the baseline, the tests that failed during the task and pass now, the package upgrades, the result of the review and the progress notes.
+- **Verified changes only.** A description is prepared when the task changed something, the build and the tests passed since the last change, and the commit from before the first change is known.
+- **Uncommitted work.** When files have changes that are not committed, the description says so.
+- **Kept with the task.** The description is kept with the task and in its checkpoint. A later change or test run discards it, because it would describe another state.
+- **Nothing leaves the machine.** Nothing is pushed and no pull request is opened. The host decides what happens with the description.
+
+## Long-running tasks
+
+- **Iterations.** The limit on iterations is a setting of the host, as before. An engineering task usually needs more than the default.
+- **Conversation.** A host can limit the characters of the instructions and the conversation. Before a model call that would exceed the limit, the oldest long messages are shortened to their first 300 characters and a note that says how much was removed. The instructions, the task and the four latest messages are kept in full, and a message is shortened once.
+- **Nothing is summarized.** The shortening is deterministic and needs no model call. What a shortened message said can be read again with a tool.
+- **Progress notes.** The agent replaces its notes as the task proceeds, up to 4,000 characters. They are what remains when the conversation is shortened or gone: they are part of the checkpoint and of the pull request description.
+- **After a limit.** A task that used its iterations is not lost. It is continued from its checkpoint.
+
+## Checkpoints
+
+- **Content.** The identifier, the description, the kind and the target of the task, how the latest run ended, the number of runs and iterations, the plan, the progress notes, the changed paths, the commit from before the first change, the test runs, the package upgrades and the pull request.
+- **When it is saved.** When the task starts, so that a task that is interrupted at once can be continued. After every iteration. At the end of a run with its outcome, also when the run was cancelled.
+- **Failures.** A checkpoint that cannot be written during a run is logged. It never stops the work and never changes the outcome. Only the first checkpoint is required: a task whose state cannot be saved at all is not started.
+- **Storage.** One JSON file per task in a directory that the host names. A file is replaced as a whole through a temporary file, so an interrupted write leaves the earlier checkpoint.
+- **Outside the workspace.** A checkpoint directory inside the workspace is rejected, as the memory file of M10 is. Every file of the workspace is part of the changes of a task.
+
+```json
+{
+  "version": 1,
+  "task": {
+    "id": "discount-bug",
+    "description": "Two items of 100 with a discount of 10 percent cost 160. They must cost 180.",
+    "kind": "BugFix",
+    "target": "tests/App.Tests.csproj",
+    "status": "IterationLimitReached",
+    "summary": "Stopped after 5 iterations without completing the task.",
+    "runs": 1,
+    "iterations": 5,
+    "createdAt": "2026-12-08T09:00:00+00:00",
+    "updatedAt": "2026-12-08T09:04:10+00:00",
+    "plan": [
+      { "description": "Reproduce the bug", "status": "Done" },
+      { "description": "Fix the cause", "status": "Pending" }
+    ],
+    "progressNotes": "PriceCalculator.Total subtracts the discount twice.",
+    "changedPaths": [ "tests/PriceCalculatorTests.cs" ],
+    "reviewBaseCommit": "5f2c1d0a9b8e7f6a5d4c3b2a1908f7e6d5c4b3a2",
+    "testRuns": [
+      {
+        "changesBefore": 1,
+        "target": "tests/App.Tests.csproj",
+        "filter": "FullyQualifiedName~Total_Should_ApplyTheDiscountOnce",
+        "succeeded": false,
+        "testCount": 1,
+        "failedTests": [ "App.Tests.PriceCalculatorTests.Total_Should_ApplyTheDiscountOnce" ]
+      }
+    ],
+    "packageUpgrades": [],
+    "pullRequest": null
+  }
+}
+```
+
+### Continuing a task
+
+- **What is restored.** The plan, the progress notes, the changed paths, the commit from before the first change, the test runs and the package upgrades. The evidence of the earlier runs counts: a test that failed in the first run can be the test that passes in the second.
+- **What is not restored.** The build, test and review results, the names of the passed tests and the pull request. The files may have changed since the earlier run, so they are established again. The conversation is not kept at all.
+- **The new run.** Its task is the original description. Its instructions say that the task is continued, how the earlier run ended, and what it left: the plan, the notes, the changed files, the tests that failed and the changed package versions. They advise to look at the state of the files before continuing.
+- **Counting.** The checkpoint counts the runs of the task and adds up their iterations.
+- **Baseline.** A continued task keeps the baseline of its first run. When the earlier run stopped before the baseline and changed nothing, the baseline is established now.
+- **Rules.** A new task cannot use the identifier of a task that has a checkpoint. A task that is complete cannot be continued. A checkpoint that cannot be understood stops the continuation and is left as it is. A runner works on one task: another task, and the continuation of a task, need a new runner.
+- **The files are not part of it.** A checkpoint describes the task, not the workspace. The files are where the earlier run left them, and nothing is rolled back.
+
+## Observability
+
+| Event | When |
+|-------|------|
+| `TaskStarted` | An engineering task started; the message names its identifier and its kind |
+| `TaskResumed` | A task was continued from its checkpoint |
+| `BaselineCompleted` | The tests ran before the first change; the message says how many passed, or that they did not pass |
+| `CheckpointSaved` | The state of the task was saved at the end of a run |
+| `CheckpointFailed` | The state of the task could not be saved |
+| `ConversationCompacted` | Earlier messages were shortened; the message gives their number and the limit |
+
+The saves after the iterations are not logged one by one, only their failures. The calls of the new tools appear in the log like all other tool calls.
+
+## Composition
+
+The host creates a runner for one task and gives it the task:
+
+```csharp
+var runner = AgentRunnerFactory.CreateForEngineering(
+    languageModel, workspaceRoot, commandRunner, commandPolicy, approvalService, logger,
+    new AgentOptions(model, maxIterations: 60, maxConversationCharacters: 200_000),
+    new EngineeringOptions(checkpointDirectory, requirePullRequest: true),
+    extensions, knowledge);
+
+var result = await runner.RunAsync(
+    new EngineeringTask(
+        "Orders with a discount get the wrong total.",
+        EngineeringTaskKind.BugFix,
+        target: "tests/Shop.Tests/Shop.Tests.csproj",
+        id: "discount-bug"),
+    cancellationToken);
+```
+
+A task that did not complete is continued by a new runner, also in another process. The checkpoint of a finished task holds the pull request:
+
+```csharp
+var result = await AgentRunnerFactory
+    .CreateForEngineering(languageModel, workspaceRoot, commandRunner, commandPolicy, approvalService, logger, options, engineeringOptions)
+    .ResumeAsync("discount-bug", cancellationToken);
+
+var checkpoint = await new FileTaskCheckpointStore(checkpointDirectory).FindAsync("discount-bug", cancellationToken);
+```
+
+- The runner is the coding runner of M5 with the engineering parts added: the criteria are wrapped by the evidence of the kind, the workflow is the first context of the instructions, and the checkpoint is saved by the agent loop.
+- The agent loop accepts a checkpointer. It calls it after every iteration and at the end of the run, without the cancellation of the run.
+- The new coding tools are registered after the coding tools of M5 and before the knowledge tools. The package tool is tracked like the tools of extensions: its path limits where the version changes, so its changes are found in the workspace.
+- The extensions and the knowledge are passed as before.
+
+| A host uses | For |
+|-------------|-----|
+| `AgentRunnerFactory.CreateForEngineering` | Creating the runner of one engineering task |
+| `EngineeringTask`, `EngineeringTaskKind` | Describing the task: what to do, what kind of work it is, which target verifies it, and under which identifier it is kept |
+| `EngineeringOptions` | The checkpoint directory, the baseline run, the required pull request and the clock |
+| `EngineeringTaskRunner` | Starting a task and continuing a task |
+| `AgentOptions` | The iteration limit and the limit of the conversation |
+| `FileTaskCheckpointStore`, `TaskCheckpoint` | Listing the tasks that can be continued, and reading the state and the pull request of a task |
+| `ITaskCheckpointStore`, `IRunCheckpointer` | Keeping the checkpoints somewhere else, or saving the state of a run in another way |
+
+## Design decisions
+
+- **Evidence, not claims.** A model that says that it reproduced a bug, or that a refactoring kept the behavior, may be wrong. A failed test in the record of the task and a test count cannot be. The evidence gates extend the principle of M5, which accepts a build and a test run and not the word of the model.
+- **The host names the kind.** A wrong guess would apply the wrong evidence: a bug fix that is taken for a feature would need no reproduction. The kind is cheap for a host to provide and expensive for the agent to get wrong.
+- **A general task is unchanged.** The engineering parts add to a task that asks for them. A task without a kind runs as a coding task with the same instructions and the same criteria.
+- **The runner establishes the baseline, not the model.** A baseline exists only before the first change. Leaving it to the model would make a single forgotten step fatal for the whole task.
+- **Only equal runs are compared.** The number of tests of a solution and of one of its projects cannot be compared. Comparing the baseline with the latest run of the same target avoids both a false alarm and a missed loss.
+- **Exact text instead of line numbers or patches.** Line numbers move with every edit, and a patch that does not apply is hard for a model to repair. A text that must occur exactly once either changes the intended place or fails with a reason.
+- **A checkpoint keeps the task, not the conversation.** A conversation grows with every tool result and cannot be continued in a new context window. What matters about a task is its plan, its notes and its evidence, and these are small. The model is made to write down what matters, which also survives the shortening of a long conversation.
+- **No rollback.** The workspace belongs to the user and to Git. A checkpoint that restored files could destroy work that was done between two runs.
+- **Shortening instead of summarizing.** A summary needs a model call and can invent or lose facts. Shortening is predictable, and the tools can bring back what was removed.
+- **The pull request reports what was verified.** Its description is built from the record of the task, so it cannot say that the tests pass when they do not. Opening a pull request needs credentials and a decision of the user, so it stays with the host.
+- **Versions are edited in place.** The package tool does not run a package command: it needs no network, works with central versions, keeps the form of the file, and changes the version in every file that defines it in one approved step.
+- **References come from the syntax.** As the symbol index of M10, the search works on code that does not build, which is the state of the code in the middle of a refactoring.
+
+## Limitations
+
+- The kind of a task is not derived from its description. A host that does not know it starts a general task.
+- References are found by name. Names are not resolved, so two symbols with the same name are both listed, and only C# is searched.
+- Untested code is known only after a passing run of every test, and at the level of lines. Conditions are judged by what one report says about a line.
+- The package tools know nothing about the versions that exist, about vulnerabilities and about lock files. A version that is the value of a property is not followed to the property.
+- A baseline needs a target whose tests pass. Tests that fail at random can stop a task before it starts, or block its completion.
+- A lost test is noticed by the number of tests, not by their names. A test that is replaced by another one is not noticed.
+- A reproduction is a test that failed. The agent cannot know that it failed because of the bug, and a reproducing test that is renamed is no longer recognized.
+- A checkpoint does not contain the files and does not roll them back. Changes between two runs are not detected; the new run is told to look at the files first.
+- The checkpoints are not safe for concurrent use. One process works on a task at a time.
+- The conversation is limited by characters, not by tokens, and the shortening removes text without summarizing it.
+- A pull request is described, not opened. Nothing is pushed.
+- A migration has a workflow and a plan, but no knowledge of a specific framework or library.
+- Behavior with a real model provider is not validated. All tests use a scripted model.

@@ -1,4 +1,5 @@
 using MTPR.Agent.Core.Models.Coding;
+using MTPR.Agent.Core.Models.Engineering;
 using Mtpr.TestUtilities;
 using AwesomeAssertions;
 
@@ -84,5 +85,204 @@ public sealed class CodingSessionTests : UnitTest
         session.SetReview(new ReviewReport([], "Reviewed."));
         session.RecordChange("Program.cs");
         session.Review.Should().BeNull();
+    }
+
+    [Fact]
+    public void NewSession_Should_BeAGeneralTaskWithoutEvidence()
+    {
+        session.TaskKind.Should().Be(EngineeringTaskKind.General);
+        session.ProgressNotes.Should().BeEmpty();
+        session.TestRuns.Should().BeEmpty();
+        session.PassedTests.Should().BeEmpty();
+        session.PackageUpgrades.Should().BeEmpty();
+        session.PullRequest.Should().BeNull();
+    }
+
+    [Fact]
+    public void SetTaskKind_Should_StoreTheKind()
+    {
+        session.SetTaskKind(EngineeringTaskKind.Refactoring);
+
+        session.TaskKind.Should().Be(EngineeringTaskKind.Refactoring);
+    }
+
+    [Fact]
+    public void SetProgressNotes_Should_ReplaceTheNotes()
+    {
+        session.SetProgressNotes("first");
+        session.SetProgressNotes("second");
+
+        session.ProgressNotes.Should().Be("second");
+    }
+
+    [Fact]
+    public void SetProgressNotes_Should_Throw_When_NotesAreNull()
+    {
+        var act = () => session.SetProgressNotes(null!);
+
+        act.Should().Throw<ArgumentNullException>();
+    }
+
+    [Fact]
+    public void RecordTestRun_Should_KeepEveryRun_AndThePassedTestsOfTheLatestCompleteRun()
+    {
+        var complete = new TestRunRecord(0, "T.csproj", string.Empty, true, 2, []);
+        var filtered = new TestRunRecord(0, "T.csproj", "Name~Pays", false, 1, ["Pays"]);
+
+        session.RecordTestRun(complete, ["Pays", "Refunds"]);
+        session.RecordTestRun(filtered, []);
+
+        session.TestRuns.Should().Equal(complete, filtered);
+
+        // A filtered run says nothing about the tests that it did not run.
+        session.PassedTests.Should().BeEquivalentTo("Pays", "Refunds");
+        session.RunsSinceLastChange.Should().Equal(complete);
+    }
+
+    [Fact]
+    public void RunsSinceLastChange_Should_KeepTheCompleteRunsOfTheCodeAsItIsNow()
+    {
+        var before = new TestRunRecord(0, "A.csproj", string.Empty, true, 2, []);
+        var first = new TestRunRecord(1, "A.csproj", string.Empty, false, 2, ["Pays"]);
+        var second = new TestRunRecord(1, "B.csproj", string.Empty, true, 3, []);
+
+        session.RecordTestRun(before, []);
+        session.RecordChange("Order.cs");
+        session.RecordTestRun(first, []);
+
+        // Another test run replaces the verification results, but both runs describe the same code.
+        session.RecordTests(true, 3, "B.csproj");
+        session.RecordTestRun(second, []);
+
+        session.RunsSinceLastChange.Should().Equal(first, second);
+        session.TestRuns.Should().Equal(before, first, second);
+    }
+
+    [Fact]
+    public void RecordTestRun_Should_Throw_When_ArgumentIsNull()
+    {
+        var withoutRun = () => session.RecordTestRun(null!, []);
+        var withoutTests = () => session.RecordTestRun(new TestRunRecord(0, string.Empty, string.Empty, true, 1, []), null!);
+
+        withoutRun.Should().Throw<ArgumentNullException>();
+        withoutTests.Should().Throw<ArgumentNullException>();
+    }
+
+    [Theory]
+    [InlineData(0, "", true)]
+    [InlineData(1, "", false)]
+    [InlineData(0, "Name~Pays", false)]
+    public void IsBaseline_Should_BeTrue_OnlyForACompleteRunBeforeTheFirstChange(int changesBefore, string filter, bool expected)
+    {
+        var run = new TestRunRecord(changesBefore, string.Empty, filter, true, 1, []);
+
+        run.IsBaseline.Should().Be(expected);
+    }
+
+    [Fact]
+    public void RecordChange_Should_ForgetThePassedTestsAndThePullRequest_AndKeepTheEvidence()
+    {
+        var run = new TestRunRecord(0, string.Empty, string.Empty, true, 1, []);
+        session.RecordTestRun(run, ["Pays"]);
+        session.SetPullRequest(new PullRequestDraft("Title", "Body"));
+        session.RecordPackageUpgrade(new PackageUpgrade("Serilog", "3.0.0", "4.0.0"));
+        session.SetProgressNotes("notes");
+
+        session.RecordChange("Order.cs");
+
+        session.PassedTests.Should().BeEmpty();
+        session.PullRequest.Should().BeNull();
+        session.TestRuns.Should().Equal(run);
+        session.PackageUpgrades.Should().Equal(new PackageUpgrade("Serilog", "3.0.0", "4.0.0"));
+        session.ProgressNotes.Should().Be("notes");
+    }
+
+    [Fact]
+    public void RecordTests_Should_ForgetThePassedTestsAndThePullRequest()
+    {
+        session.RecordTestRun(new TestRunRecord(0, string.Empty, string.Empty, true, 1, []), ["Pays"]);
+        session.SetPullRequest(new PullRequestDraft("Title", "Body"));
+
+        session.RecordTests(true, 1);
+
+        session.PassedTests.Should().BeEmpty();
+        session.PullRequest.Should().BeNull();
+    }
+
+    [Fact]
+    public void SetPullRequest_Should_StoreTheDraft()
+    {
+        var draft = new PullRequestDraft("Title", "Body");
+
+        session.SetPullRequest(draft);
+
+        session.PullRequest.Should().BeSameAs(draft);
+    }
+
+    [Fact]
+    public void SetPullRequest_And_RecordPackageUpgrade_Should_Throw_When_ArgumentIsNull()
+    {
+        var withoutDraft = () => session.SetPullRequest(null!);
+        var withoutUpgrade = () => session.RecordPackageUpgrade(null!);
+
+        withoutDraft.Should().Throw<ArgumentNullException>();
+        withoutUpgrade.Should().Throw<ArgumentNullException>();
+    }
+
+    [Fact]
+    public void Restore_Should_BringBackTheStateOfTheTask_WithoutItsVerification()
+    {
+        PlanStep[] plan = [new("Write code", PlanStepStatus.Done), new("Write tests", PlanStepStatus.InProgress)];
+        var run = new TestRunRecord(0, string.Empty, string.Empty, true, 3, []);
+        var upgrade = new PackageUpgrade("Serilog", "3.0.0", "4.0.0");
+
+        session.Restore(plan, "half done", ["src/Order.cs", "tests/OrderTests.cs"], "abc123", [run], [upgrade], "It reached the iteration limit.");
+
+        session.EarlierOutcome.Should().Be("It reached the iteration limit.");
+        session.Plan.Should().Equal(plan);
+        session.ProgressNotes.Should().Be("half done");
+        session.ChangedPaths.Should().Equal("src/Order.cs", "tests/OrderTests.cs");
+        session.ReviewBaseCommit.Should().Be("abc123");
+        session.TestRuns.Should().Equal(run);
+        session.PackageUpgrades.Should().Equal(upgrade);
+
+        // The workspace may have changed since the earlier run, so nothing counts as verified.
+        session.Build.Should().Be(VerificationState.NotRun);
+        session.Tests.Should().Be(VerificationState.NotRun);
+        session.PassedTests.Should().BeEmpty();
+        session.RunsSinceLastChange.Should().BeEmpty();
+    }
+
+    [Fact]
+    public void Restore_Should_LeaveTheBaselineOpen_When_TheEarlierRunMadeNoChange()
+    {
+        session.Restore([], string.Empty, [], reviewBaseCommit: null, [], [], "It was interrupted.");
+        session.SetReviewBaseCommit("def456");
+
+        session.ReviewBaseCommit.Should().Be("def456");
+    }
+
+    [Fact]
+    public void EarlierOutcome_Should_BeNull_When_TheTaskStartsNow()
+    {
+        session.EarlierOutcome.Should().BeNull();
+    }
+
+    [Fact]
+    public void Restore_Should_Throw_When_ArgumentIsNull()
+    {
+        var withoutPlan = () => session.Restore(null!, string.Empty, [], null, [], [], "outcome");
+        var withoutNotes = () => session.Restore([], null!, [], null, [], [], "outcome");
+        var withoutChanges = () => session.Restore([], string.Empty, null!, null, [], [], "outcome");
+        var withoutRuns = () => session.Restore([], string.Empty, [], null, null!, [], "outcome");
+        var withoutUpgrades = () => session.Restore([], string.Empty, [], null, [], null!, "outcome");
+        var withoutOutcome = () => session.Restore([], string.Empty, [], null, [], [], " ");
+
+        withoutPlan.Should().Throw<ArgumentNullException>();
+        withoutNotes.Should().Throw<ArgumentNullException>();
+        withoutChanges.Should().Throw<ArgumentNullException>();
+        withoutRuns.Should().Throw<ArgumentNullException>();
+        withoutUpgrades.Should().Throw<ArgumentNullException>();
+        withoutOutcome.Should().Throw<ArgumentException>();
     }
 }

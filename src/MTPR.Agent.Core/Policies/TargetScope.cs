@@ -27,6 +27,8 @@ internal sealed class TargetScope(
 
     private static readonly string[] compiledExtensions = [".cs", ".fs", ".vb"];
 
+    private static readonly string[] inheritedFiles = ["Directory.Build.props", "Directory.Build.targets", "Directory.Packages.props"];
+
     public Task<IReadOnlyList<string>> FindUncoveredAsync(
         IEnumerable<string> paths,
         CancellationToken cancellationToken)
@@ -54,7 +56,11 @@ internal sealed class TargetScope(
 
         if (compiledSources is not null && compiledExtensions.Contains(Path.GetExtension(path), StringComparer.OrdinalIgnoreCase))
         {
-            return compiledSources.Contains(path.Replace('\\', '/'));
+            var source = path.Replace('\\', '/');
+
+            // A source file that was deleted or moved away cannot be compiled any more. A target that still compiles
+            // the project that owned the file verifies that the code works without it.
+            return compiledSources.Contains(source) || (!File.Exists(Path.Combine(workspaceRoot, source)) && isOwnedByBuiltProject(source));
         }
 
         if (!verifiedExtensions.Contains(Path.GetExtension(path), StringComparer.OrdinalIgnoreCase))
@@ -62,13 +68,33 @@ internal sealed class TargetScope(
             return true;
         }
 
-        var owners = findOwners(path);
-        if (owners.Count == 0)
-        {
-            return coversByFolder(path);
-        }
+        return isInheritedByCoveredProject(path) || isOwnedByBuiltProject(path);
+    }
 
-        return owners.Any(owner => coveredProjects.Contains(owner, StringComparer.OrdinalIgnoreCase));
+    // MSBuild imports these files into every project in or below their folder, so a project of the target that lies there is built with them.
+    private bool isInheritedByCoveredProject(string path) =>
+        inheritedFiles.Contains(Path.GetFileName(path), StringComparer.OrdinalIgnoreCase)
+        && coveredProjects.Any(project => isInside(fullPath(project), fullPath(Path.GetDirectoryName(path)!)));
+
+    private bool isOwnedByBuiltProject(string path)
+    {
+        var owners = findOwners(path);
+
+        return owners.Count == 0 ? coversByFolder(path) : owners.Any(isBuiltByTarget);
+    }
+
+    // A project is built by the target when it is one of its projects, or when the target compiles its sources as those of a referenced project.
+    private bool isBuiltByTarget(string project) =>
+        coveredProjects.Contains(project, StringComparer.OrdinalIgnoreCase) || (compiledSources is not null && compilesSourcesOf(project));
+
+    // The target compiles a project when one of its compile items belongs to that project and not to a project in a folder below it.
+    private bool compilesSourcesOf(string project)
+    {
+        var directory = Path.GetDirectoryName(project)!.Replace('\\', '/');
+
+        return compiledSources!.Any(source =>
+            (directory.Length == 0 || source.StartsWith($"{directory}/", StringComparison.OrdinalIgnoreCase))
+            && findOwners(source).Contains(project, StringComparer.OrdinalIgnoreCase));
     }
 
     private List<string> findOwners(string path)

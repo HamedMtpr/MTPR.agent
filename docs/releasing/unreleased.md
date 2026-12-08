@@ -2,6 +2,57 @@
 
 - [Back to index](index.md)
 
+## M11 — Autonomous Software Engineering
+
+### Added
+
+- Engineering tasks: a task with a kind (feature, refactoring, bug fix, regression fix, test generation, migration, dependency upgrade or general), an optional target and an identifier. `AgentRunnerFactory.CreateForEngineering` creates the runner of one task from `EngineeringOptions`; `EngineeringTaskRunner` starts a task and continues one.
+- Workflows: the kind of a task adds its workflow to the instructions of the run, behind the coding workflow.
+- Evidence for completion, on top of the build, the tests and the review of a coding task: a feature and a migration finish their plan; a refactoring, a migration, a dependency upgrade and test generation start from a baseline of passing tests and are compared with it; a bug fix and a regression fix need a test that failed during the task and passes at the end, and a recorded cause; a dependency upgrade needs a recorded version change.
+- Baseline: the tests of the target run before the first iteration of a task that needs one. A task whose tests do not pass is not started.
+- Test runs as evidence: every test run of a task is kept with its target, its filter, its outcome and the names of its failed tests, which are read from the result files of the test runner.
+- `edit_file` replaces exact parts of a file, all edits of a call or none; `move_file` and `delete_file` move and delete files. All three need approval and are tracked as changes.
+- `run_tests` accepts a test filter. A filtered run is evidence and verifies nothing.
+- `git` shows a commit, names the commit of every line of a file, accepts a revision for the diff and the log, and creates a branch.
+- `find_references`, a knowledge tool, lists where a name is declared and used, with the role of every place and the member that contains it.
+- `find_untested_code` lists the lines that the last run of every test did not execute and the conditions that were only partly taken.
+- `list_packages` lists the packages with their versions and the files that define them; `update_package` changes a version where it is written, keeps the form of the file and records the upgrade.
+- `record_progress` keeps the progress notes of a task: what was done, what was found out and what remains.
+- `prepare_pull_request` composes the title and the description of a pull request from the evidence of the task and from Git. A host can require it for completion. Nothing is pushed.
+- Task checkpoints: the state of a task is saved in a file outside the workspace when the task starts, after every iteration and at the end of a run. `ResumeAsync` continues a task in a new runner with its plan, its notes and its evidence; `FileTaskCheckpointStore` lists and reads the checkpoints.
+- Long-running tasks: `AgentOptions` accepts a limit on the characters of the conversation. Older long messages are shortened when it is exceeded.
+- Execution log events for engineering tasks: task started, task resumed, baseline completed, checkpoint saved, checkpoint failed and conversation compacted.
+- Tests at four levels, including two end-to-end tests that run the engineering agent as assembled in production on a real project: a bug fix that is continued after the iteration limit and prepared for a pull request, and a refactoring that cannot lose a test.
+
+### Changed
+
+- `AgentRunner` accepts a checkpointer and calls it after every iteration and at the end of a run. A checkpoint that cannot be saved is logged and does not change the outcome.
+- `AgentToolRegistryFactory.Create` registers the three file tools, and `AgentToolRegistryFactory.CreateForCoding` registers the engineering tools after the coding tools, so a coding task has them as well.
+- The coding workflow names the tools that change, move and delete files.
+- The completion rule that the target covers every changed path accepts a source file that was deleted or moved, a file of a referenced project that the target compiles, and `Directory.Build.props`, `Directory.Build.targets` and `Directory.Packages.props` above a project of the target. Before, a task could not be completed after it deleted a source file.
+- A test run records its names and its evidence; the verification results of a coding task are unchanged.
+- The physical location of a workspace is resolved through every link, also through the links in the target of a link. The coverage evidence of the review uses it, so a workspace behind such a link is no longer reported without coverage.
+- Reading a text file in its own form, with its byte order mark, is shared between the edit tool and the package tool, and the rule for a path below a location is shared between the tools that accept a path.
+
+### Known limitations
+
+- The host names the kind of a task. It is not derived from the description.
+- A reproduction is a test that failed during the task, and a lost test is noticed by the number of tests, not by their names.
+- A baseline needs a target whose tests pass. Tests that fail at random can stop a task or block its completion.
+- References are found by name without resolving it, in C# only.
+- Untested code is known only after a passing run of every test.
+- The package tools do not know which versions exist, and they do not follow a version that is the value of a property.
+- A checkpoint does not contain the files of the workspace, nothing is rolled back, and one process works on a task at a time.
+- The conversation is limited by characters, and old messages are shortened, not summarized.
+- A pull request is described, not opened.
+- Behavior with a real model provider is not validated.
+
+### Documentation
+
+- [Implementation details](../coding/m11_autonomous_software_engineering.md)
+- [Build guide](../building/m11_autonomous_software_engineering.md)
+- [Testing](../testing/m11_autonomous_software_engineering.md)
+
 ## M10 — Advanced Context
 
 M9, the MTPR extension, is deferred until the MTPR project is complete, so M10 follows M8. M10 does not depend on M9.

@@ -26,6 +26,14 @@ internal static class RepositoryPath
             && !Path.IsPathRooted(relative);
     }
 
+    /// <summary>
+    /// Determines whether a path relative to the workspace is a location, or lies below it. The location '.' is the whole workspace.
+    /// </summary>
+    public static bool IsAtOrBelow(string path, string location) =>
+        location == "."
+        || path.Equals(location, StringComparison.OrdinalIgnoreCase)
+        || path.StartsWith($"{location}/", StringComparison.OrdinalIgnoreCase);
+
     public static bool IsProject(string path) => hasExtension(path, projectExtensions);
 
     public static bool IsSolution(string path) => hasExtension(path, solutionExtensions);

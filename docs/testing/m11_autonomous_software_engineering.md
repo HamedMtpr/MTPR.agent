@@ -1,0 +1,277 @@
+# M11 — Autonomous Software Engineering: Testing
+
+- [Back to index](index.md)
+
+## Scope
+
+The scenarios below describe what the tests of the engineering agent establish. They are written at four levels:
+
+- **Rule scenarios** check one rule on a state of a task, a report, a project file or a conversation that the test supplies, with a clock that the test sets. Rules that read or change files run on a temporary directory.
+- **Integration scenarios** run a tool on a real Git repository, or call the tools through the tool registry of a coding task.
+- **Composition scenarios** run the engineering agent as it is assembled in production. The model and the commands are scripted.
+- **End-to-end scenarios** run the engineering agent as it is assembled in production on a real project, with the real compiler, the real test runner and real Git. Only the model is scripted.
+
+How to run the tests and measure coverage is described in the [testing index](index.md).
+
+## Editing files
+
+- A text that occurs once is replaced, and the result says how many edits were applied.
+- Several edits of one call are applied in their order, each to the result of the edit before.
+- A text that occurs several times is rejected with the number of its occurrences, and replaced everywhere when the edit asks for it.
+- When a later edit does not match, no edit is applied and the file is unchanged.
+- An empty text to replace, a call without edits and a file that does not exist are rejected.
+- A file with Windows line endings is matched and written with its own line endings, whichever line endings the edit uses.
+- A byte order mark is kept. A file that is not UTF-8 text is rejected and left as it is.
+- A denied edit changes nothing, and a path outside the workspace is rejected.
+
+## Moving and deleting files
+
+- An approved move creates the missing directory and moves the file. A denied move keeps it.
+- A source that does not exist is rejected. An existing file or directory at the destination is never overwritten.
+- An approved deletion removes the file. A denied deletion keeps it.
+- A file that does not exist is reported, and a directory is not deleted.
+- Paths outside the workspace are rejected.
+
+## Test runs as evidence
+
+- The result files of a test run give the names of the passed and of the failed tests. The files of several test projects are joined, a result without a name is skipped, and a file that cannot be read does not hide the others.
+- A directory without readable result files, and a directory that does not exist, give no names.
+- A run before the first change is kept as a baseline. A run after a change is not one.
+- Without result files the failed tests are taken from the output. With result files a test is named as the test framework names it, with the arguments of a theory.
+- The names of the passed tests are those of the latest run.
+- Every failed test is kept once, and at most two hundred of them.
+- A filter is passed to the test command and shown to the user who approves the run.
+- A filtered run is kept as evidence and changes neither the test result nor the number of tests of the task. A filtered run that passes does not verify a change.
+- A filter that matches no test fails the run.
+- A filtered run collects the names of its tests and no coverage. A blank filter runs every test.
+- The task keeps every run, and it knows which runs of every test happened since the last change. A later test run replaces the verification result but not those runs; a change empties them.
+
+## History and branches
+
+- The log and the diff accept a revision and a range, with and without paths.
+- A commit is shown as a summary without paths and in full for the given paths.
+- The blame takes one path, with a range of lines and a revision when they are given.
+- The current branch and the summary ignore paths.
+- These operations run without approval.
+- A revision that could be read as an option, a show without a revision, a blame without exactly one path and a malformed range of lines are rejected before Git runs.
+- A branch is created after approval and switched to. A denied creation runs nothing, and a missing or unsafe branch name is rejected.
+- Reading the history and creating a branch keep the build and test results of the task. Every other Git operation discards them.
+
+## References
+
+- The use of a name is told from its syntax: a declaration, a call, a creation, a use as a type, or another use. This holds for the name of a type and for the name of a member.
+- A generic name is found like a plain name, and the left side of a qualified name is a use.
+- Every place names the member or the type that contains it, also in nested namespaces and nested types. A declaration is contained in what encloses it.
+- Only the identifier itself is found: not a longer name, not a comment and not a string. An identifier with a verbatim prefix is the same name.
+- A reference in a documentation comment is found in the member that it documents.
+- A file with syntax errors is read as far as it can be parsed.
+- The C# files of the workspace are searched; other files and build output are not. A file that does not contain the name is not parsed.
+- The search follows a file that was changed or added.
+- Files beyond the file limit, files over the size limit and files that cannot be read are counted.
+- The tool lists declarations first and production code before test code, shows every place with its role, its container and its source line, and narrows the result to a path.
+- The name is trimmed. A name with a namespace, with arguments or with spaces is rejected before anything is searched.
+- When there are too many places, the first ones are shown and the rest is counted. The result says when files were not searched and when nothing was found. A path outside the workspace is rejected.
+
+## Untested code
+
+- The lines that no test executed are listed as ranges, with the number of executable lines of the file.
+- Lines that cannot be executed do not split a range.
+- An executed line with a condition of which not every outcome was taken is listed separately.
+- The least tested files come first, and a file without a gap is left out.
+- A line counts as executed when any type or any report executed it, and what one report established is kept when a later report knows less.
+- A file is found below a source directory of the report, by its full path, and below the workspace root.
+- A file outside the workspace, a file that no longer exists, a path that is not rooted in the workspace and an entry without a file name are left out.
+- A line without a usable number is skipped, and a line without usable hits counts as not executed.
+- A report that names the physical location of a workspace that is reached through a link is resolved to the workspace.
+- The links of a path are resolved one after the other, also the links in the target of a link, and the parts of a path that do not exist are kept.
+- No reports give no gaps. A report that is not XML is an error.
+- The tool shows the gaps of every file, narrows them to a path, and leaves out test code.
+- With too many files, and with too many ranges in one file, the first ones are shown and the rest is counted.
+- The tool says when every line was executed.
+- It fails when no test run measured the current code: before any run, after a run that left no report, and after a change. A report that cannot be read fails with the reason. A path outside the workspace is rejected.
+
+## Packages
+
+- Project files and the MSBuild files that projects import are recognized as files that can reference packages.
+- The packages of a project are listed in the order of the file: a version as an attribute, as an override, as a child element and as a range, a reference without a version, a reference that updates another one, and a version that is the value of a property.
+- Central versions and global references are listed with the kind of their entry. A project with an XML namespace is read.
+- A reference without a name, an item that removes a reference, other items and commented references are left out. A text that is not XML is an error.
+- Changing a version changes only the version: for every way of writing it, with both kinds of quotes, with spaces around the equals sign, with attributes in any order, and with an empty version.
+- The place of a version is found with every kind of line ending, with attributes on lines of their own, and behind characters outside of the basic plane.
+- A version that is not plain text, because it contains a comment, a character data section or a condition, cannot be changed in place.
+- The list shows every package with its versions and the files that define them, the projects that reference it without a version, and versions that are properties as they are written. Build output is not read.
+- The list is narrowed to a path. Files that cannot be read are named: a file that is not XML, not UTF-8 text, too large or missing.
+- With too many packages the first ones are shown and the rest is counted. The list says when nothing was found, stops when it is cancelled, and rejects a path outside the workspace.
+- An approved update changes the version, keeps the line endings and the byte order mark of the file, and records the upgrade.
+- Every place that defines the version is changed, in every file, whatever the case of the package name; each earlier version is recorded.
+- A path limits the update to the files below it.
+- A version that is a property is left alone and reported. When only such versions exist, the update fails and names the property.
+- A denied update changes nothing and records nothing.
+- A name that is no package identifier and a version that is no version are rejected. Versions with a suffix, ranges and floating versions are accepted.
+- The update fails when no file defines a version of the package, and it names the files that could not be read. It fails when the package already has the version.
+- When one place cannot be changed in place, no file is changed.
+
+## Engineering tasks
+
+- A task without a kind is a general task for the whole workspace with a new identifier. Given values are kept, and the target is trimmed.
+- A missing description, a missing target, an unknown kind and an invalid identifier are rejected.
+- An identifier consists of letters, digits, hyphens and underscores. What cannot name a file is rejected.
+- Every kind but the general one has a workflow that names its steps, its tools and the evidence of its completion, and that ends with the rule for tools that are not available.
+- Every kind has a name of its own as it is written in a sentence.
+
+## Evidence of a kind
+
+- A general task needs nothing.
+- A feature needs a plan. The unfinished steps are named, the first ones by name and the rest by number, and a plan whose steps are done is accepted.
+- A refactoring, a migration, a dependency upgrade and test generation need a baseline. Neither a filtered run nor a run after a change is one, and the first run of every test before the first change is.
+- A baseline that failed is rejected.
+- The tests of the baseline have to run again after the last change. A filtered run and a run of another target do not count.
+- The baseline is compared with the latest run of the same tests, also when a run of another target follows, and however the target is written.
+- Tests that passed before the first change and fail now are rejected.
+- A refactoring is rejected with fewer tests than the baseline and accepted with as many or more. Test generation is rejected unless it has more, also before the first change.
+- A migration without a plan and without a baseline needs both.
+- A dependency upgrade needs a recorded upgrade.
+- A bug fix and a regression fix need a test that failed during the task, and a recorded cause.
+- After the reproduction nothing more is asked until the tests pass. The fix is accepted when a test that failed passes in the latest run, and rejected when none of them does or when the run does not name its tests.
+- A blank note is not a recorded cause.
+- The evidence is added to the criteria of every coding task, and a general task is unchanged.
+- When the host requires a pull request, it is needed as the last criterion, it is met once the pull request is prepared, and it is needed again after a change.
+
+## Changes that the target verifies
+
+- A deleted source file is accepted when the target is the project that owned it, or when the target still compiles other sources of that project. It is rejected when the target compiles only sources of other projects, of a project in a folder below, or nothing at all.
+- A deleted source file without an owning project is judged by its folder.
+- A file that projects inherit is accepted when a project of the target lies in or below its folder, whatever the case of its name. Another shared file is not.
+- A file of a referenced project is accepted when the target compiles that project, and rejected when it does not or when no source was evaluated.
+
+## Progress notes
+
+- Recording replaces the notes of the task and keeps its build and test results.
+- Missing text and text that is too long are rejected and keep the earlier notes. The longest allowed notes are accepted.
+
+## Pull request
+
+- The description contains the summary, the task with its kind, the branch, the commits, the changed files with what happened to them, the size of the change, the plan, the results of the build and the tests, the baseline, the tests that failed and pass now, the package upgrades, the result of the review, the notes and a warning about uncommitted work.
+- What a task does not have is left out, down to a description of a task that only has changes.
+- A failed build and failed tests are reported as such. A baseline that failed is not reported as a baseline.
+- A review is reported as missing, as incomplete with the number of its reasons, with its blocking issues, with its other findings, or as clean.
+- Long lists of files and tests are shortened, and so is a long task description.
+- The tool reads the branch, the commits, the changed and the untracked files, the size of the change and the uncommitted files from Git, in this order, with settings that keep paths readable and warnings out of the output.
+- Renamed, copied, deleted, added and modified files are told apart, and a line that is no change is ignored.
+- The title is put on one line and the summary is trimmed.
+- The prepared pull request is kept with the task and returned to the model.
+- The tool fails when a Git command fails, whichever one it is, and prepares nothing then.
+- It rejects a blank or too long title and summary, a task that changed nothing, changes that are not built or not tested, and a task whose commit from before the first change is not known.
+
+## Long conversations
+
+- A message is replaced by a new text and keeps its role. A position without a message and a blank text are rejected.
+- A conversation within its limit is not changed.
+- The oldest long messages are shortened until the conversation is within its limit, and no further.
+- The task and the latest messages stay as they are, however long they are.
+- A shortened message keeps its role. A short message is left, because shortening it saves nothing.
+- The instructions count towards the limit.
+- A message is not shortened twice, and a character pair is never split.
+- The options keep the limit of the conversation, have none by default, and reject a limit that is not positive.
+- The agent loop shortens earlier messages before a model call that would exceed the limit and logs it. Without a limit, and within it, every message is kept.
+
+## Checkpoints
+
+- A task without a checkpoint is not found, and looking for it creates nothing.
+- Saving creates the file and its directory and keeps every property, also for a store that is created later. What is derived from other properties is not written.
+- A task that is in progress is kept without an outcome, without a commit and without a pull request.
+- Saving replaces the earlier checkpoint of the task and leaves no temporary file.
+- The checkpoints are listed with the latest saved first. A missing directory gives an empty list, and files that are no checkpoints are left out, including a copy of a checkpoint under another name.
+- A file that cannot be understood is rejected with the reason: text that is not JSON, another version, missing parts, a file that names another task, an unknown kind, a kind that is written as a number, and lists with missing entries.
+- The smallest complete checkpoint is read.
+- An identifier that is not valid is rejected on reading and on saving, so that it cannot lead out of the directory. A blank directory is rejected.
+- The options keep the checkpoint directory as an absolute path, run the baseline and require no pull request by default, keep other settings, and reject a blank directory.
+
+## Starting and continuing a task
+
+- Starting saves the first checkpoint and sets the kind of the task. An identifier that is in use is rejected and its checkpoint is left alone.
+- While a run is in progress, the state of the task is saved without an outcome: the plan, the notes, every changed path once, the commit, the test runs, the upgrades and the pull request. At the end the outcome is saved.
+- Saving before a task was started or restored is an error.
+- Continuing restores the state, returns the task as it was started, and marks the task as in progress again. The pull request and the verification of the earlier run are not restored.
+- The iterations of the new run are added to those of the earlier runs, and the runs are counted.
+- An earlier run without an outcome is described as interrupted.
+- A task without a checkpoint and a task that is complete cannot be continued, and nothing is restored then.
+- The runner starts the task, logs it and runs the agent loop. A kind without a baseline runs no tests before the loop.
+- For a kind with a baseline the tests run before the loop, on the whole workspace or on the target of the task, and the number of passed tests is logged.
+- When the tests fail or the run is denied, the loop is not started. The task ends as failed with an explanation and the output, which is shortened when it is long, and the outcome is saved.
+- A cancelled baseline ends the task as cancelled and saves its state. A cancellation that does not come from the run is passed on.
+- A checkpoint that cannot be saved then is logged and does not change the outcome.
+- A host that turned the baseline off gets no test run before the loop.
+- An identifier that is in use is rejected, and the same runner can then start the task under another identifier.
+- Continuing restores the task and runs the loop. A task with a baseline runs none again, a task with changes and without a baseline cannot get one, and a task that stopped before its baseline gets it now.
+- A runner that worked on a task accepts no second task and no continuation.
+
+## Instructions of an engineering task
+
+- The instructions name the kind and give its workflow.
+- A general task without anything of its own gets no context, and so does a task of another type.
+- The target is named with the advice to pass it to the build and test tools.
+- A required pull request is announced.
+- The baseline is reported with its number of tests and its target, or with the whole workspace. A baseline that failed is reported as missing. Nothing is reported for a kind without a baseline and for a run after the first change.
+- A continued task is told how the earlier run ended and what it left: the plan with the state of every step, the notes, the changed files once each, the tests that failed, and the changed package versions.
+- What the earlier run did not leave is said as well.
+- Long lists and a long outcome are shortened.
+
+## Agent integration
+
+- The tools that change files are registered in their order, in the general and in the coding registry.
+- The engineering tools follow the coding tools.
+- In the coding registry every tool that changes files is wrapped by the change tracking, including the package tool. The tools that only read or record are not.
+- A moved file is recorded with both of its paths.
+- An updated package is recorded with the files that changed and with the upgrade. The path of the call does not count as a changed file.
+- Recording progress keeps the build result.
+- The agent loop saves the state after every iteration and at the end, and logs the save of the finished run once, before the outcome is remembered.
+- A run that reached its limit and a cancelled run are saved, the latter with a token that is not cancelled.
+- A state that cannot be saved is logged for every attempt, and the run keeps working and keeps its outcome.
+- Without a checkpointer nothing is saved.
+
+## Composition scenarios
+
+- **The parts of the instructions are in their order.** The engineering tools follow the coding tools and precede the tools of the knowledge and of the extensions. The workflow of the kind follows the coding workflow and precedes the knowledge and the context of the extensions.
+- **A general task has the instructions of a coding task.** Both agents send the same first request.
+- **A bug fix cannot be declared complete before the bug was reproduced.** The final answer is answered with the missing build, the missing reproduction and the missing cause.
+- **A required pull request is announced and enforced.** It is the last line of the instructions and the last unmet criterion.
+- **The baseline runs through the test tool.** The user approves it like every test run, the command names the target, the run starts with its result, and the checkpoint holds the run.
+- **Failing tests stop the task before the model is called.** The outcome names the failed test, and the checkpoint keeps the outcome and the run.
+- **A task is continued by a runner that only has the checkpoint.** The first run records a plan and notes and reaches its limit. The second run gets the original task and a briefing with the outcome, the plan and the notes, and the checkpoint counts both runs and their iterations.
+- **The state is saved while the task runs.** Every iteration finds the state of the iterations before it.
+- **A checkpoint directory inside the workspace is rejected**, and so are missing options and a missing workspace root.
+
+## Integration scenarios
+
+- **The history names the commit that changed a line.** In a real repository with two commits, the log of a file lists both, the blame of a line names the second commit and the blame of the earlier revision does not, and a commit is summarized without paths and shown in full for a path.
+- **A branch is created for a task.** The new branch is the current one, creating it again fails, and the build and test results of the task are kept.
+
+## End-to-end scenarios
+
+**A bug is reproduced, the task is continued after the iteration limit, and a pull request is prepared.**
+
+- The workspace is a real Git repository with a library that subtracts a discount twice, and its tests. The checkpoint directory lies outside it, and the host requires a pull request.
+- The first run adds a test for the wrong total and runs only that test, which fails. It tries to complete and is told that the tests have to pass and that the cause is not recorded. The reproduction is not asked for any more.
+- It records the cause and a plan, and it reaches its iteration limit. The checkpoint holds the outcome, the notes, the changed test file, the commit from before the change and the failed test with its name.
+- A new runner continues the task. Its instructions contain the workflow of a bug fix and what the first run left. It looks at the state of the repository, fixes the cause with an edit of one line, creates a branch and commits.
+- After a real build, a real run of every test and a review by the independent reviewer, the only missing criterion is the pull request: the test that failed in the first run passes now.
+- The pull request is prepared and the task completes. The checkpoint holds the description with the task, the branch, the commit, the changed files, the finished plan, the results, the test that failed and passes now, and the cause. It has no warning about uncommitted work.
+- A complete task cannot be continued.
+
+**A refactoring starts from the tests that pass and cannot lose one of them.**
+
+- The workspace is a real Git repository with a type that two files use, and tests that leave one of its methods untested. The host passes the knowledge of the workspace.
+- The tests run before the model is asked anything, and the run starts with their number.
+- The coverage of that run shows the untested method by its lines, the packages of the test project are listed, and every use of the type is found before it is renamed.
+- The model moves the file, renames the type in three files with exact edits, and loses a test on the way. The build and the remaining test pass.
+- Completion is rejected, because fewer tests ran than before the first change. The model restores the test.
+- After a real build, a real test run and a review, no use of the old name is left and the task completes, although the old file no longer exists.
+- The checkpoint holds the four changed paths and the three runs of every test.
+
+## Coverage
+
+- Line coverage: 100%
+- Branch coverage: 100%
+
+The coverage gate in CI fails below these values.

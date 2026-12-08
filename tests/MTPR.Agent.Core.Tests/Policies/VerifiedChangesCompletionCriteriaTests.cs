@@ -276,6 +276,116 @@ public sealed class VerifiedChangesCompletionCriteriaTests : UnitTest, IDisposab
     }
 
     [Theory]
+    [InlineData("src/App/Removed.cs", "src/App/App.csproj", "", true)]
+    [InlineData(@"src\App\Removed.cs", "src/App/App.csproj", "", true)]
+    [InlineData("src/App/Removed.cs", "tests/App.Tests/App.Tests.csproj", "tests/App.Tests/Tests.cs;src/App/Kept.cs", true)]
+    [InlineData("src/App/Deep/Removed.cs", "tests/App.Tests/App.Tests.csproj", "src/App/Kept.cs", true)]
+    [InlineData("src/App/Removed.cs", "tests/App.Tests/App.Tests.csproj", "tests/App.Tests/Tests.cs;src/Application/Kept.cs", false)]
+    [InlineData("src/App/Removed.cs", "tests/App.Tests/App.Tests.csproj", "src/App/Nested/Kept.cs", false)]
+    [InlineData("src/App/Removed.cs", "tests/App.Tests/App.Tests.csproj", "", false)]
+    [InlineData("Removed.cs", "tests/App.Tests/App.Tests.csproj", "tests/App.Tests/Tests.cs;Kept.cs", true)]
+    [InlineData("Removed.cs", "tests/App.Tests/App.Tests.csproj", "tests/App.Tests/Tests.cs", false)]
+    [InlineData("Removed.cs", "tests/App.Tests/App.Tests.csproj", "", false)]
+    public async Task GetUnmetAsync_Should_AcceptADeletedSource_When_TheTargetStillCompilesTheProjectThatOwnedIt(
+        string deleted,
+        string target,
+        string compiled,
+        bool expected)
+    {
+        // A deleted or moved file is in no compile item any more, so its project tells whether the target verifies the code without it.
+        createRootFiles("Root.csproj", "src/App/App.csproj", "src/App/Nested/Nested.csproj", "tests/App.Tests/App.Tests.csproj");
+        var evaluator = Substitute.For<ICompiledSourceEvaluator>();
+        IReadOnlySet<string> files = compiled.Split(';', StringSplitOptions.RemoveEmptyEntries).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        evaluator.EvaluateAsync(root, target, Arg.Any<CancellationToken>()).Returns(files);
+        session.RecordChange(deleted);
+        session.RecordBuild(true, target);
+        session.RecordTests(true, 1, target);
+        session.SetReview(new ReviewReport([], "Reviewed."));
+
+        var actual = await new VerifiedChangesCompletionCriteria(root, solutionParser, projectParser, evaluator).
+            GetUnmetAsync(session, TestContext.Current.CancellationToken);
+
+        actual.Should().HaveCount(expected ? 0 : 1);
+    }
+
+    [Theory]
+    [InlineData("Directory.Packages.props", "tests/App.Tests/App.Tests.csproj", true)]
+    [InlineData("Directory.Build.props", "tests/App.Tests/App.Tests.csproj", true)]
+    [InlineData("directory.build.targets", "tests/App.Tests/App.Tests.csproj", true)]
+    [InlineData("tests/Directory.Build.props", "tests/App.Tests/App.Tests.csproj", true)]
+    [InlineData("tests/App.Tests/Directory.Build.props", "tests/App.Tests/App.Tests.csproj", true)]
+    [InlineData("src/Directory.Build.props", "tests/App.Tests/App.Tests.csproj", false)]
+    [InlineData("Common.props", "tests/App.Tests/App.Tests.csproj", false)]
+    public async Task GetUnmetAsync_Should_AcceptAFileThatProjectsInherit_When_AProjectOfTheTargetLiesInOrBelowItsFolder(
+        string changed,
+        string target,
+        bool expected)
+    {
+        // MSBuild imports the Directory files into every project below them, so a version that is defined centrally is built with the target.
+        createRootFiles("src/App/App.csproj", "tests/App.Tests/App.Tests.csproj");
+        session.RecordChange(changed);
+
+        var actual = await verifyAsync(target);
+
+        actual.Should().HaveCount(expected ? 0 : 1);
+    }
+
+    [Theory]
+    [InlineData("src/App/App.csproj", "src/App/Kept.cs;tests/App.Tests/Tests.cs", true)]
+    [InlineData("src/App/Resources.resx", "src/App/Kept.cs;tests/App.Tests/Tests.cs", true)]
+    [InlineData("src/Other/Other.csproj", "src/App/Kept.cs;tests/App.Tests/Tests.cs", false)]
+    [InlineData("src/App/App.csproj", "tests/App.Tests/Tests.cs", false)]
+    public async Task GetUnmetAsync_Should_AcceptAFileOfAReferencedProject_When_TheTargetCompilesThatProject(string changed, string compiled, bool expected)
+    {
+        // A package version that is changed in the project file of a library is verified by the test project that builds the library.
+        createRootFiles("src/App/App.csproj", "src/Other/Other.csproj", "tests/App.Tests/App.Tests.csproj", "tests/App.Tests/Tests.cs");
+        var evaluator = Substitute.For<ICompiledSourceEvaluator>();
+        IReadOnlySet<string> files = compiled.Split(';').ToHashSet(StringComparer.OrdinalIgnoreCase);
+        evaluator.EvaluateAsync(root, "tests/App.Tests/App.Tests.csproj", Arg.Any<CancellationToken>()).Returns(files);
+        session.RecordChange(changed);
+        session.RecordChange("tests/App.Tests/Tests.cs");
+        session.RecordBuild(true, "tests/App.Tests/App.Tests.csproj");
+        session.RecordTests(true, 1, "tests/App.Tests/App.Tests.csproj");
+        session.SetReview(new ReviewReport([], "Reviewed."));
+
+        var actual = await new VerifiedChangesCompletionCriteria(root, solutionParser, projectParser, evaluator).
+            GetUnmetAsync(session, TestContext.Current.CancellationToken);
+
+        actual.Should().HaveCount(expected ? 0 : 1);
+    }
+
+    [Fact]
+    public async Task GetUnmetAsync_Should_NotAcceptAFileOfAReferencedProject_When_NoSourceWasEvaluated()
+    {
+        createRootFiles("src/App/App.csproj", "tests/App.Tests/App.Tests.csproj");
+        session.RecordChange("src/App/App.csproj");
+
+        var actual = await verifyAsync("tests/App.Tests/App.Tests.csproj");
+
+        // Without a changed source nothing is evaluated, so only the projects of the target itself are known to be built.
+        actual.Should().ContainSingle().Which.Should().Contain("does not cover the changed paths: src/App/App.csproj");
+    }
+
+    [Theory]
+    [InlineData("src/App/Removed.cs", true)]
+    [InlineData("other/Removed.cs", false)]
+    public async Task GetUnmetAsync_Should_JudgeADeletedSourceByItsFolder_When_NoProjectOwnsIt(string deleted, bool expected)
+    {
+        createRootFiles("README.md");
+        var evaluator = Substitute.For<ICompiledSourceEvaluator>();
+        evaluator.EvaluateAsync(root, "src/App/App.csproj", Arg.Any<CancellationToken>()).Returns(new HashSet<string>());
+        session.RecordChange(deleted);
+        session.RecordBuild(true, "src/App/App.csproj");
+        session.RecordTests(true, 1, "src/App/App.csproj");
+        session.SetReview(new ReviewReport([], "Reviewed."));
+
+        var actual = await new VerifiedChangesCompletionCriteria(root, solutionParser, projectParser, evaluator).
+            GetUnmetAsync(session, TestContext.Current.CancellationToken);
+
+        actual.Should().HaveCount(expected ? 0 : 1);
+    }
+
+    [Theory]
     [InlineData("App.csproj")]
     [InlineData("App.slnx")]
     public async Task GetUnmetAsync_Should_RejectSourceChange_When_NoEvaluatorIsConfigured(string target)

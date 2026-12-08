@@ -18,7 +18,7 @@ namespace MTPR.Agent.Core.Factories;
 /// </summary>
 public static class AgentToolRegistryFactory
 {
-    private static readonly HashSet<string> changingTools = ["write_file", "run_command", "git"];
+    private static readonly HashSet<string> changingTools = ["write_file", "edit_file", "move_file", "delete_file", "run_command", "git"];
 
     /// <summary>
     /// Creates a registry with every built-in tool bound to the workspace.
@@ -112,6 +112,7 @@ public static class AgentToolRegistryFactory
                 new Reviewers.ReviewChangeInputCollector(commandRunner, session)));
         tools.Add(new ReviewCodeTool(session, codeReviewer, workspaceRoot));
         tools.Add(new CompleteTaskTool(session, criteria));
+        tools.AddRange(createEngineeringTools(workspaceRoot, commandRunner, approvalService, session, pathPolicy));
 
         if (knowledge is not null)
         {
@@ -146,10 +147,40 @@ public static class AgentToolRegistryFactory
             new ReadFileTool(pathPolicy),
             new SearchFilesTool(pathPolicy),
             new WriteFileTool(pathPolicy, approvalService),
+            new EditFileTool(pathPolicy, approvalService),
+            new MoveFileTool(pathPolicy, approvalService),
+            new DeleteFileTool(pathPolicy, approvalService),
             new GitTool(pathPolicy, commandRunner, approvalService, workspaceRoot),
             new GenerateCommitMessageTool(commandRunner, workspaceRoot),
             new RunCommandTool(commandPolicy, commandRunner, approvalService, workspaceRoot),
             new AnalyzeRepositoryTool(pathPolicy, repositoryAnalyzer)
+        ];
+    }
+
+    // The tools of the engineering workflows: they record progress and evidence, find what is not tested and manage packages.
+    private static List<ITool> createEngineeringTools(
+        string workspaceRoot,
+        ICommandRunner commandRunner,
+        IApprovalService approvalService,
+        CodingSession session,
+        WorkspacePathPolicy pathPolicy)
+    {
+        var scanner = new RepositoryScanner();
+
+        return
+        [
+            new RecordProgressTool(session),
+            new FindUntestedCodeTool(session, pathPolicy, workspaceRoot),
+            new ListPackagesTool(scanner, pathPolicy, workspaceRoot),
+
+            // The path of an upgrade limits where the version changes, so the changed files are found by comparing the workspace.
+            new ChangeTrackingTool(
+                new UpdatePackageTool(scanner, pathPolicy, approvalService, session, workspaceRoot),
+                session,
+                workspaceRoot,
+                commandRunner,
+                usePathArgument: false),
+            new PreparePullRequestTool(session, commandRunner, workspaceRoot)
         ];
     }
 

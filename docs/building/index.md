@@ -15,3 +15,4 @@ This document describes how to build the project from source.
 - [M7 — Code Review](m7_code_review.md)
 - [M8 — Extension System](m8_extension_system.md)
 - [M10 — Advanced Context](m10_advanced_context.md)
+- [M11 — Autonomous Software Engineering](m11_autonomous_software_engineering.md)

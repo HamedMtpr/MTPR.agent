@@ -13,7 +13,8 @@ public sealed class CodingSystemPromptBuilder(ISystemPromptBuilder inner) : ISys
         Coding workflow. Follow it for every coding task:
         1. Inspect the repository with analyze_repository, list_directory, search_files, and read_file.
         2. Plan with update_plan, and keep the plan current as steps progress.
-        3. Implement the change with write_file. Add or update tests that execute the changed production code.
+        3. Implement the change: edit_file changes a part of a file, write_file creates a file, move_file and delete_file move and remove one.
+           Add or update tests that execute the changed production code.
         4. Build with build_project, then run the tests with run_tests.
         5. If the build or a test fails, read the reported errors, find the cause, fix it, and build and test again.
            Do not repeat a fix that did not work; try a different approach.

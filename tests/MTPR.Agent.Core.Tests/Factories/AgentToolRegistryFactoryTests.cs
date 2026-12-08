@@ -98,8 +98,12 @@ public sealed class AgentToolRegistryFactoryTests : WorkspaceTestBase
 
     [Theory]
     [InlineData("write_file")]
+    [InlineData("edit_file")]
+    [InlineData("move_file")]
+    [InlineData("delete_file")]
     [InlineData("run_command")]
     [InlineData("git")]
+    [InlineData("update_package")]
     public void CreateForCoding_Should_WrapChangingTool(string name)
     {
         var actual = createCodingRegistry();
@@ -107,12 +111,99 @@ public sealed class AgentToolRegistryFactoryTests : WorkspaceTestBase
         actual.Find(name).Should().BeOfType<ChangeTrackingTool>();
     }
 
-    [Fact]
-    public void CreateForCoding_Should_NotWrapReadOnlyTool()
+    [Theory]
+    [InlineData("analyze_repository")]
+    [InlineData("record_progress")]
+    [InlineData("find_untested_code")]
+    [InlineData("list_packages")]
+    [InlineData("prepare_pull_request")]
+    public void CreateForCoding_Should_NotWrapReadOnlyTool(string name)
     {
         var actual = createCodingRegistry();
 
-        actual.Find("analyze_repository").Should().NotBeOfType<ChangeTrackingTool>();
+        actual.Find(name).Should().NotBeNull().And.NotBeOfType<ChangeTrackingTool>();
+    }
+
+    [Fact]
+    public void Create_Should_RegisterTheToolsThatChangeFiles_InTheirOrder()
+    {
+        var names = createRegistry().Definitions.Select(definition => definition.Name).ToList();
+
+        names.SkipWhile(name => name != "write_file").Take(4).Should().Equal("write_file", "edit_file", "move_file", "delete_file");
+    }
+
+    [Fact]
+    public void CreateForCoding_Should_AddTheEngineeringTools_AfterTheCodingTools()
+    {
+        var names = createCodingRegistry().Definitions.Select(definition => definition.Name);
+
+        names.Should().EndWith(
+        [
+            "update_plan",
+            "build_project",
+            "run_tests",
+            "review_code",
+            "complete_task",
+            "record_progress",
+            "find_untested_code",
+            "list_packages",
+            "update_package",
+            "prepare_pull_request"
+        ]);
+    }
+
+    [Fact]
+    public async Task CreateForCoding_Should_RecordBothPaths_When_AFileIsMoved()
+    {
+        var session = new CodingSession();
+        var registry = createCodingRegistry(session, extensions: null);
+        File.WriteAllText(PathOf("Order.cs"), "class Order { }");
+        session.RecordBuild(true);
+
+        var actual = await registry.Find("move_file")!.ExecuteAsync(
+            CreateCall("move_file", """{ "source": "Order.cs", "destination": "src/PurchaseOrder.cs" }"""),
+            TestContext.Current.CancellationToken);
+
+        actual.Status.Should().Be(ToolStatus.Succeeded, actual.Content);
+        session.ChangedPaths.Should().BeEquivalentTo("Order.cs", "src/PurchaseOrder.cs");
+        session.Build.Should().Be(VerificationState.NotRun);
+    }
+
+    [Fact]
+    public async Task CreateForCoding_Should_RecordTheChangedFilesAndTheUpgrade_When_APackageIsUpdated()
+    {
+        var session = new CodingSession();
+        var registry = createCodingRegistry(session, extensions: null);
+        Directory.CreateDirectory(PathOf(Path.Combine("src", "App")));
+        File.WriteAllText(
+            PathOf(Path.Combine("src", "App", "App.csproj")),
+            """<Project Sdk="Microsoft.NET.Sdk"><ItemGroup><PackageReference Include="Serilog" Version="3.1.1" /></ItemGroup></Project>""");
+        session.RecordBuild(true);
+
+        // The path of the call limits where the version changes; it does not name the changed file.
+        var actual = await registry.Find("update_package")!.ExecuteAsync(
+            CreateCall("update_package", """{ "name": "Serilog", "version": "4.0.0", "path": "src" }"""),
+            TestContext.Current.CancellationToken);
+
+        actual.Status.Should().Be(ToolStatus.Succeeded, actual.Content);
+        session.ChangedPaths.Should().Equal("src/App/App.csproj");
+        session.PackageUpgrades.Should().Equal(new PackageUpgrade("Serilog", "3.1.1", "4.0.0"));
+        session.Build.Should().Be(VerificationState.NotRun);
+    }
+
+    [Fact]
+    public async Task CreateForCoding_Should_KeepVerification_When_ProgressIsRecorded()
+    {
+        var session = new CodingSession();
+        var registry = createCodingRegistry(session, extensions: null);
+        session.RecordBuild(true);
+
+        await registry.Find("record_progress")!.ExecuteAsync(
+            CreateCall("record_progress", """{ "notes": "The cause is known." }"""),
+            TestContext.Current.CancellationToken);
+
+        session.ProgressNotes.Should().Be("The cause is known.");
+        session.Build.Should().Be(VerificationState.Passed);
     }
 
     [Fact]

@@ -25,6 +25,7 @@ public sealed class WorkspaceKnowledgeFactoryTests : WorkspaceTestBase
 
         actual.Tools.Select(tool => tool.Definition.Name).Should().Equal(
             "find_symbols",
+            "find_references",
             "search_code",
             "search_documentation",
             "get_dependency_graph",
@@ -39,6 +40,7 @@ public sealed class WorkspaceKnowledgeFactoryTests : WorkspaceTestBase
 
         actual.Tools.Select(tool => tool.Definition.Name).Should().Equal(
             "find_symbols",
+            "find_references",
             "search_code",
             "search_documentation",
             "get_dependency_graph",

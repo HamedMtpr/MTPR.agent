@@ -6,11 +6,13 @@ using MTPR.Agent.Core.Abstractions;
 using MTPR.Agent.Core.Abstractions.Coding;
 using MTPR.Agent.Core.Models;
 using MTPR.Agent.Core.Models.Coding;
+using MTPR.Agent.Core.Parsers;
 
 namespace MTPR.Agent.Core.Tools;
 
 /// <summary>
-/// Runs the tests of the solution or a project and reports the failed tests.
+/// Runs the tests of the solution or a project and reports the failed tests. Every run is kept as evidence of the task.
+/// A run with a filter helps to investigate, but it does not verify a change.
 /// </summary>
 public sealed partial class RunTestsTool(
     IPathPolicy pathPolicy,
@@ -23,17 +25,44 @@ public sealed partial class RunTestsTool(
     IReviewChangeInputCollector? coverageInputCollector = null) : DotnetCommandTool(
         new(
             "run_tests",
-            "Runs 'dotnet test' and lists failed tests. The optional target is a solution or project path. Requires user approval.",
-            ToolJson.Schema(TargetSchema)),
+            "Runs 'dotnet test' and lists failed tests. The optional target is a solution or project path."
+            + " The optional filter is a test filter expression, such as 'FullyQualifiedName~OrderTests'. A filtered run helps to investigate"
+            + " a failure, but only a run without a filter verifies a change. Requires user approval.",
+            ToolJson.Schema(testSchema)),
         "test",
         pathPolicy,
         commandRunner,
         approvalService,
         workspaceRoot)
 {
+    private const string testSchema =
+        """
+        {
+          "type": "object",
+          "properties": {
+            "target": { "type": "string" },
+            "filter": { "type": "string" }
+          },
+          "additionalProperties": false
+        }
+        """;
+
     private const int maxItems = 30;
+    private const int maxRecordedTests = 200;
     private string? coverageDirectory;
     private ReviewChangeInput? beforeTests;
+    private string filter = string.Empty;
+
+    /// <inheritdoc />
+    protected override void Configure(ToolCall call, List<string> arguments)
+    {
+        filter = ToolJson.GetOptionalString(call.Arguments, "filter", string.Empty).Trim();
+
+        if (filter.Length > 0)
+        {
+            arguments.AddRange(["--filter", filter]);
+        }
+    }
 
     /// <inheritdoc />
     protected override async Task PrepareAsync(List<string> arguments, CancellationToken cancellationToken)
@@ -43,9 +72,17 @@ public sealed partial class RunTestsTool(
             return;
         }
 
+        coverageDirectory = Path.Combine(Path.GetTempPath(), "mtpr-coverage", Guid.NewGuid().ToString("N"));
+
+        if (filter.Length > 0)
+        {
+            // A filtered run verifies nothing, so it needs the names of its tests but no coverage.
+            arguments.AddRange(["--logger", "trx", "--results-directory", coverageDirectory]);
+            return;
+        }
+
         session.RecordTests(false, 0);
         beforeTests = null;
-        coverageDirectory = Path.Combine(Path.GetTempPath(), "mtpr-coverage", Guid.NewGuid().ToString("N"));
         arguments.AddRange(["--collect", "XPlat Code Coverage", "--logger", "trx", "--results-directory", coverageDirectory]);
         try
         {
@@ -60,7 +97,21 @@ public sealed partial class RunTestsTool(
     /// <inheritdoc />
     protected override async Task<bool> RecordAsync(string target, CommandResult result, CancellationToken cancellationToken)
     {
+        if (filter.Length > 0)
+        {
+            // The verification results of the session stay as they are: only a run of every test can replace them.
+            var filteredCount = countTests(result.Output);
+            var filteredSucceeded = result.ExitCode == 0 && filteredCount > 0;
+
+            keepAsEvidence(target, result, filteredSucceeded, filteredCount);
+
+            return filteredSucceeded;
+        }
+
         var succeeded = Record(target, result);
+
+        keepAsEvidence(target, result, succeeded, session.TestCount);
+
         if (!succeeded || coverageInputCollector is null || beforeTests is null || coverageDirectory is null)
         {
             return succeeded;
@@ -178,6 +229,23 @@ public sealed partial class RunTestsTool(
         }
 
         return builder.Length > 0 ? builder.ToString().TrimEnd() : output;
+    }
+
+    // The result files name every test with its outcome. Without them only the failed tests are known, from the output.
+    private void keepAsEvidence(string target, CommandResult result, bool succeeded, int testCount)
+    {
+        var outcomes = coverageDirectory is null ? null : TrxTestOutcomeReader.Read(coverageDirectory);
+        var failed = outcomes?.Failed ?? [.. parser.Parse(result.Output).Select(failure => failure.Name)];
+
+        session.RecordTestRun(
+            new(
+                session.ChangedPaths.Count,
+                target,
+                filter,
+                succeeded,
+                testCount,
+                [.. failed.Distinct(StringComparer.Ordinal).Take(maxRecordedTests)]),
+            outcomes?.Passed ?? []);
     }
 
     [GeneratedRegex(@"\bTotal(?: tests)?:\s*(?<count>\d+)", RegexOptions.IgnoreCase)]
