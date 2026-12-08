@@ -176,7 +176,7 @@ public sealed class AgentRunnerIntegrationTests : IntegrationTest, IDisposable
         await File.WriteAllTextAsync(Path.Combine(root, "Calculator.cs"), "public static class Calculator { public static int Add(int left, int right) => left - right; }", TestContext.Current.CancellationToken);
 
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
-        timeout.CancelAfter(TimeSpan.FromMinutes(2));
+        timeout.CancelAfter(TestTimeLimits.RealDotnet);
         var pathPolicy = new WorkspacePathPolicy(root);
         var approval = new StubApprovalService(approved: true);
         var session = new CodingSession();
@@ -230,7 +230,7 @@ public sealed class AgentRunnerIntegrationTests : IntegrationTest, IDisposable
         await File.WriteAllTextAsync(Path.Combine(root, "NuGet.Config"), nugetConfig.ToString(), TestContext.Current.CancellationToken);
 
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
-        timeout.CancelAfter(TimeSpan.FromMinutes(2));
+        timeout.CancelAfter(TestTimeLimits.RealDotnet);
         var pathPolicy = new WorkspacePathPolicy(root);
         var approval = new StubApprovalService(approved: true);
         var session = new CodingSession();
@@ -263,7 +263,7 @@ public sealed class AgentRunnerIntegrationTests : IntegrationTest, IDisposable
 
         var actual = await runner.RunAsync(new AgentTask("Create a passing test project."), timeout.Token);
 
-        actual.Status.Should().Be(AgentStatus.Succeeded, "the real dotnet workflow must finish within two minutes");
+        actual.Status.Should().Be(AgentStatus.Succeeded, "the real dotnet workflow must finish within its time limit");
         actual.Summary.Should().Be("Fixed and verified.");
         session.Build.Should().Be(VerificationState.Passed);
         session.Tests.Should().Be(VerificationState.Passed);
@@ -293,7 +293,7 @@ public sealed class AgentRunnerIntegrationTests : IntegrationTest, IDisposable
         await File.WriteAllTextAsync(Path.Combine(root, "NuGet.Config"), nugetConfig.ToString(), TestContext.Current.CancellationToken);
 
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
-        timeout.CancelAfter(TimeSpan.FromMinutes(2));
+        timeout.CancelAfter(TestTimeLimits.RealDotnet);
         var pathPolicy = new WorkspacePathPolicy(root);
         var approval = new StubApprovalService(approved: true);
         var session = new CodingSession();

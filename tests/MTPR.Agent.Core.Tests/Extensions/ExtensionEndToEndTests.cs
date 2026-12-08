@@ -11,6 +11,7 @@ using MTPR.Agent.Core.Runners;
 using MTPR.Agent.Core.Tests.TestDoubles;
 using MTPR.Agent.Core.Tests.Tools;
 using MTPR.Agent.Core.Validators;
+using Mtpr.TestUtilities;
 
 namespace MTPR.Agent.Core.Tests.Extensions;
 
@@ -46,7 +47,7 @@ public sealed partial class ExtensionEndToEndTests : WorkspaceTestBase, IDisposa
     public async Task SeparatelyBuiltExtension_GeneratesCode_ThatTheAgentVerifiesAndReviewsBeforeCompletion()
     {
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
-        timeout.CancelAfter(TimeSpan.FromMinutes(5));
+        timeout.CancelAfter(TestTimeLimits.RealDotnet);
         var token = timeout.Token;
         var commands = new ProcessCommandRunner();
         await createWorkspaceAsync(commands, token);

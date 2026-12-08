@@ -14,6 +14,7 @@ using MTPR.Agent.Core.Runners;
 using MTPR.Agent.Core.Tests.TestDoubles;
 using MTPR.Agent.Core.Tests.Tools;
 using MTPR.Agent.Core.Tools;
+using Mtpr.TestUtilities;
 
 namespace MTPR.Agent.Core.Tests.Reviewers;
 
@@ -38,7 +39,7 @@ public sealed partial class IndependentReviewEndToEndTests : WorkspaceTestBase, 
     public async Task RealChangesAndCoverage_GateIndependentReviewAndCompletion()
     {
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
-        timeout.CancelAfter(TimeSpan.FromMinutes(3));
+        timeout.CancelAfter(TestTimeLimits.RealDotnet);
         var token = timeout.Token;
         var packages = Environment.GetEnvironmentVariable("NUGET_PACKAGES");
         if (string.IsNullOrWhiteSpace(packages))

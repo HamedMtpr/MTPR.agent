@@ -11,6 +11,7 @@ using MTPR.Agent.Core.Policies;
 using MTPR.Agent.Core.Runners;
 using MTPR.Agent.Core.Tests.TestDoubles;
 using MTPR.Agent.Core.Tests.Tools;
+using Mtpr.TestUtilities;
 
 namespace MTPR.Agent.Core.Tests.Engineering;
 
@@ -53,7 +54,7 @@ public sealed partial class EngineeringEndToEndTests : WorkspaceTestBase, IDispo
     public async Task BugFix_IsReproduced_ContinuedAfterTheIterationLimit_AndPreparedForAPullRequest()
     {
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
-        timeout.CancelAfter(TimeSpan.FromMinutes(6));
+        timeout.CancelAfter(TestTimeLimits.RealDotnet);
         var token = timeout.Token;
         await createWorkspaceAsync(
             token,
@@ -190,7 +191,7 @@ public sealed partial class EngineeringEndToEndTests : WorkspaceTestBase, IDispo
     public async Task Refactoring_StartsFromTheTestsThatPass_AndCannotLoseOneOfThem()
     {
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
-        timeout.CancelAfter(TimeSpan.FromMinutes(6));
+        timeout.CancelAfter(TestTimeLimits.RealDotnet);
         var token = timeout.Token;
         await createWorkspaceAsync(
             token,

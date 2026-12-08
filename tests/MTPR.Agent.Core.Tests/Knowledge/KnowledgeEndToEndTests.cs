@@ -8,6 +8,7 @@ using MTPR.Agent.Core.Policies;
 using MTPR.Agent.Core.Runners;
 using MTPR.Agent.Core.Tests.TestDoubles;
 using MTPR.Agent.Core.Tests.Tools;
+using Mtpr.TestUtilities;
 
 namespace MTPR.Agent.Core.Tests.Knowledge;
 
@@ -44,7 +45,7 @@ public sealed partial class KnowledgeEndToEndTests : WorkspaceTestBase, IDisposa
     public async Task Agent_FindsCodeThroughTheIndexes_AndTheNextRunStartsWithWhatWasLearned()
     {
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
-        timeout.CancelAfter(TimeSpan.FromMinutes(5));
+        timeout.CancelAfter(TestTimeLimits.RealDotnet);
         var token = timeout.Token;
         var commands = new ProcessCommandRunner();
         await createWorkspaceAsync(commands, token);
