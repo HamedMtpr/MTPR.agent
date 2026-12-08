@@ -44,9 +44,12 @@ public static class WorkspaceKnowledgeFactory
         var graph = new DependencyGraphAnalyzer(workspaceRoot, scanner, new ProjectParser());
         var architecture = new ArchitectureAnalyzer(graph, symbols);
 
+        var pathPolicy = new WorkspacePathPolicy(workspaceRoot);
+
         List<ITool> tools =
         [
-            new FindSymbolsTool(symbols, new WorkspacePathPolicy(workspaceRoot), workspaceRoot),
+            new FindSymbolsTool(symbols, pathPolicy, workspaceRoot),
+            new FindReferencesTool(new ReferenceFinder(workspaceRoot, scanner, options), pathPolicy, workspaceRoot),
             new SearchCodeTool(symbols),
             new SearchDocumentationTool(documentation),
             new GetDependencyGraphTool(graph),

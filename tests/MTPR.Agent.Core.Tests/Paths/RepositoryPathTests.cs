@@ -57,6 +57,22 @@ public sealed class RepositoryPathTests : UnitTest
     }
 
     [Theory]
+    [InlineData("src/Shop/Order.cs", ".", true)]
+    [InlineData("src/Shop/Order.cs", "src/Shop/Order.cs", true)]
+    [InlineData("src/Shop/Order.cs", "SRC/shop/ORDER.cs", true)]
+    [InlineData("src/Shop/Order.cs", "src/Shop", true)]
+    [InlineData("src/Shop/Order.cs", "src", true)]
+    [InlineData("src/Shop/Order.cs", "src/Sho", false)]
+    [InlineData("src/Shop/Order.cs", "src/Shop/Order.cs/more", false)]
+    [InlineData("src/Shop/Order.cs", "tests", false)]
+    public void IsAtOrBelow_Should_TellWhetherAPathIsALocationOrLiesBelowIt(string path, string location, bool expected)
+    {
+        var actual = RepositoryPath.IsAtOrBelow(path, location);
+
+        actual.Should().Be(expected);
+    }
+
+    [Theory]
     [InlineData("tests/OrderTests.cs", true)]
     [InlineData("test/OrderTests.cs", true)]
     [InlineData("TESTS/Shop/OrderTests.cs", true)]

@@ -55,7 +55,7 @@ public sealed class FindSymbolsTool(ISymbolIndex index, IPathPolicy pathPolicy, 
         var snapshot = await index.GetSnapshotAsync(cancellationToken);
 
         var matches = snapshot.Files
-            .Where(file => isInScope(file.Path, scope))
+            .Where(file => RepositoryPath.IsAtOrBelow(file.Path, scope))
             .SelectMany(file => file.Symbols)
             .Where(symbol => kind.Length == 0 || SymbolFormatter.NameOf(symbol.Kind) == kind)
             .Select(symbol => (Symbol: symbol, Rank: rank(symbol, query)))
@@ -72,11 +72,6 @@ public sealed class FindSymbolsTool(ISymbolIndex index, IPathPolicy pathPolicy, 
             ToolStatus.Succeeded,
             SymbolFormatter.Format([.. matches.Take(maxResults)], matches.Count, snapshot.SkippedFiles));
     }
-
-    private static bool isInScope(string path, string scope) =>
-        scope == workspaceScope
-        || path.Equals(scope, StringComparison.OrdinalIgnoreCase)
-        || path.StartsWith($"{scope}/", StringComparison.OrdinalIgnoreCase);
 
     /// <returns>The rank of the match, lower is better; <see langword="null"/> when the declaration does not match.</returns>
     private static int? rank(CodeSymbol symbol, string query)

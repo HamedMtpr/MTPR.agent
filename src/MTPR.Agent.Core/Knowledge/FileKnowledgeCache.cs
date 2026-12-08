@@ -24,7 +24,7 @@ internal sealed class FileKnowledgeCache<T>(Func<string, string, T> parse)
 
         foreach (var file in files)
         {
-            var text = await readAsync(file.FullPath, maxFileBytes, cancellationToken);
+            var text = await KnowledgeFileReader.ReadAsync(file.FullPath, maxFileBytes, cancellationToken);
 
             if (text is null)
             {
@@ -43,22 +43,6 @@ internal sealed class FileKnowledgeCache<T>(Func<string, string, T> parse)
         entries = current;
 
         return (values, files.Count - values.Count);
-    }
-
-    /// <returns>The text, or <see langword="null"/> for a file that is too large or cannot be read.</returns>
-    private static async Task<string?> readAsync(string fullPath, long maxFileBytes, CancellationToken cancellationToken)
-    {
-        try
-        {
-            return new FileInfo(fullPath).Length > maxFileBytes
-                ? null
-                : await File.ReadAllTextAsync(fullPath, cancellationToken);
-        }
-        catch (Exception exception) when (exception is not OperationCanceledException)
-        {
-            // A file that disappeared or is locked must not make the whole index unusable.
-            return null;
-        }
     }
 
     private sealed record CachedFile(string Hash, T Value);
