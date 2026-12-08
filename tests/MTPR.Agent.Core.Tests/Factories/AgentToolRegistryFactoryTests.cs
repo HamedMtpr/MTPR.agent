@@ -98,6 +98,9 @@ public sealed class AgentToolRegistryFactoryTests : WorkspaceTestBase
 
     [Theory]
     [InlineData("write_file")]
+    [InlineData("edit_file")]
+    [InlineData("move_file")]
+    [InlineData("delete_file")]
     [InlineData("run_command")]
     [InlineData("git")]
     public void CreateForCoding_Should_WrapChangingTool(string name)
@@ -113,6 +116,31 @@ public sealed class AgentToolRegistryFactoryTests : WorkspaceTestBase
         var actual = createCodingRegistry();
 
         actual.Find("analyze_repository").Should().NotBeOfType<ChangeTrackingTool>();
+    }
+
+    [Fact]
+    public void Create_Should_RegisterTheToolsThatChangeFiles_InTheirOrder()
+    {
+        var names = createRegistry().Definitions.Select(definition => definition.Name).ToList();
+
+        names.SkipWhile(name => name != "write_file").Take(4).Should().Equal("write_file", "edit_file", "move_file", "delete_file");
+    }
+
+    [Fact]
+    public async Task CreateForCoding_Should_RecordBothPaths_When_AFileIsMoved()
+    {
+        var session = new CodingSession();
+        var registry = createCodingRegistry(session, extensions: null);
+        File.WriteAllText(PathOf("Order.cs"), "class Order { }");
+        session.RecordBuild(true);
+
+        var actual = await registry.Find("move_file")!.ExecuteAsync(
+            CreateCall("move_file", """{ "source": "Order.cs", "destination": "src/PurchaseOrder.cs" }"""),
+            TestContext.Current.CancellationToken);
+
+        actual.Status.Should().Be(ToolStatus.Succeeded, actual.Content);
+        session.ChangedPaths.Should().BeEquivalentTo("Order.cs", "src/PurchaseOrder.cs");
+        session.Build.Should().Be(VerificationState.NotRun);
     }
 
     [Fact]
