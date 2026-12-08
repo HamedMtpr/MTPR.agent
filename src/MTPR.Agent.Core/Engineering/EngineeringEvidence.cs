@@ -1,0 +1,164 @@
+using MTPR.Agent.Core.Models.Coding;
+using MTPR.Agent.Core.Models.Engineering;
+
+namespace MTPR.Agent.Core.Engineering;
+
+/// <summary>
+/// Decides which evidence the kind of a task needs before the task may be completed, and what of it is still missing.
+/// The evidence comes from what the tools recorded in the session, never from what the language model says.
+/// </summary>
+internal static class EngineeringEvidence
+{
+    private const int maxNamedItems = 5;
+
+    /// <summary>
+    /// Determines whether tasks of the kind start from tests that pass before the first change.
+    /// </summary>
+    public static bool NeedsBaseline(EngineeringTaskKind kind) =>
+        kind is EngineeringTaskKind.Refactoring
+            or EngineeringTaskKind.Migration
+            or EngineeringTaskKind.DependencyUpgrade
+            or EngineeringTaskKind.TestGeneration;
+
+    /// <summary>
+    /// Returns the run of every test from before the first change of the task, or <see langword="null"/> when there is none.
+    /// </summary>
+    public static TestRunRecord? BaselineOf(CodingSession session) => session.TestRuns.FirstOrDefault(run => run.IsBaseline);
+
+    /// <summary>
+    /// Returns the tests that failed during the task and pass in the latest run of every test: the proof that a bug was reproduced and fixed.
+    /// </summary>
+    public static IReadOnlyList<string> FixedTests(CodingSession session) =>
+        [.. failedDuringTask(session).Where(session.PassedTests.Contains)];
+
+    /// <returns>What the kind of the task still needs before completion, as instructions for the language model.</returns>
+    public static IReadOnlyList<string> FindMissing(CodingSession session)
+    {
+        List<string> missing = [];
+        var kind = session.TaskKind;
+
+        if (kind is EngineeringTaskKind.Feature or EngineeringTaskKind.Migration)
+        {
+            addPlan(missing, session);
+        }
+
+        if (NeedsBaseline(kind))
+        {
+            addBaseline(missing, session, mustGrow: kind == EngineeringTaskKind.TestGeneration);
+        }
+
+        if (kind is EngineeringTaskKind.BugFix or EngineeringTaskKind.RegressionFix)
+        {
+            addReproduction(missing, session);
+        }
+
+        if (kind == EngineeringTaskKind.DependencyUpgrade && session.PackageUpgrades.Count == 0)
+        {
+            missing.Add("No package version was changed. Change it with update_package, so that the upgrade is recorded.");
+        }
+
+        return missing;
+    }
+
+    private static void addPlan(List<string> missing, CodingSession session)
+    {
+        var unfinished = session.Plan.Where(step => step.Status != PlanStepStatus.Done).Select(step => $"'{step.Description}'").ToList();
+
+        if (session.Plan.Count == 0)
+        {
+            missing.Add("The task has no plan. Record its steps with update_plan and finish them.");
+        }
+        else if (unfinished.Count > 0)
+        {
+            missing.Add(
+                $"The plan has {unfinished.Count} unfinished step(s): {name(unfinished)}. Finish them, or remove a step that is no longer needed with update_plan.");
+        }
+    }
+
+    private static void addBaseline(List<string> missing, CodingSession session, bool mustGrow)
+    {
+        var baseline = BaselineOf(session);
+
+        if (baseline is null)
+        {
+            missing.Add(
+                "No run of every test from before the first change is known, so the task cannot show what worked before. It cannot be completed.");
+        }
+        else if (!baseline.Succeeded)
+        {
+            missing.Add(
+                $"The tests failed before the first change ({baseline.FailedTests.Count} failed test(s) are known), so the task cannot show that it kept what worked. It cannot be completed.");
+        }
+        else
+        {
+            addComparison(missing, session, baseline, mustGrow);
+        }
+    }
+
+    // Only a run of the same tests can be compared with the baseline, and only a run since the last change describes the code as it is now.
+    private static void addComparison(List<string> missing, CodingSession session, TestRunRecord baseline, bool mustGrow)
+    {
+        var latest = session.RunsSinceLastChange.LastOrDefault(run => isSameTarget(run.Target, baseline.Target));
+        var tests = baseline.Target.Length == 0 ? "the tests of the whole workspace" : $"the tests of '{baseline.Target}'";
+
+        if (latest is null)
+        {
+            missing.Add(
+                $"The baseline of the task ran {tests}, and they did not run since the last change. Run them with run_tests, so that the task can show what it kept working.");
+        }
+        else if (!latest.Succeeded)
+        {
+            missing.Add($"The baseline of the task ran {tests}. They passed before the first change and fail now: fix what the task broke.");
+        }
+        else if (mustGrow && latest.TestCount <= baseline.TestCount)
+        {
+            missing.Add(
+                $"The last run of {tests} executed {latest.TestCount} test(s) and {baseline.TestCount} ran before the first change. The task must add tests.");
+        }
+        else if (latest.TestCount < baseline.TestCount)
+        {
+            missing.Add(
+                $"The last run of {tests} executed {latest.TestCount} test(s), but {baseline.TestCount} ran before the first change. No test may be lost: restore the missing tests.");
+        }
+    }
+
+    // A target is a path that the caller of a tool wrote, so the same file can be written in several ways.
+    private static bool isSameTarget(string target, string other) =>
+        segmentsOf(target).SequenceEqual(segmentsOf(other), StringComparer.OrdinalIgnoreCase);
+
+    private static IEnumerable<string> segmentsOf(string target) =>
+        target.Split('/', '\\').Where(segment => segment.Length > 0 && segment != ".");
+
+    private static void addReproduction(List<string> missing, CodingSession session)
+    {
+        var failed = failedDuringTask(session);
+
+        if (failed.Count == 0)
+        {
+            missing.Add(
+                "The bug was not reproduced: no test failed during the task. Write or find a test that fails because of the bug and run it before the fix.");
+        }
+        else if (session.Tests == VerificationState.Passed && session.PassedTests.Count == 0)
+        {
+            missing.Add("The last test run did not report the names of its tests, so it cannot be shown that a failing test passes now.");
+        }
+        else if (session.Tests == VerificationState.Passed && FixedTests(session).Count == 0)
+        {
+            missing.Add(
+                $"None of the tests that failed during the task passes in the last test run: {name(failed)}. The fix must make the reproducing test pass, and the test must stay.");
+        }
+
+        if (string.IsNullOrWhiteSpace(session.ProgressNotes))
+        {
+            missing.Add("The cause of the bug was not recorded. Describe it with record_progress.");
+        }
+    }
+
+    private static List<string> failedDuringTask(CodingSession session) =>
+        [.. session.TestRuns.SelectMany(run => run.FailedTests).Distinct(StringComparer.Ordinal)];
+
+    private static string name(List<string> items) =>
+        items.Count <= maxNamedItems
+            ? string.Join(", ", items)
+            : $"{string.Join(", ", items.Take(maxNamedItems))} and {items.Count - maxNamedItems} more";
+}
