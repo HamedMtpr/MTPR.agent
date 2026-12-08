@@ -1,4 +1,5 @@
 using MTPR.Agent.Core.Models.Coding;
+using MTPR.Agent.Core.Paths;
 using MTPR.Agent.Core.Reviewers;
 using MTPR.Agent.Core.Runners;
 using MTPR.Agent.Core.Tests.Tools;
@@ -95,7 +96,8 @@ public sealed class CurrentCoverageExecutionTests : WorkspaceTestBase
             var session = new CodingSession();
             session.RecordTests(true, 1);
             var classes = "<class name=\"Changed\" filename=\"A.cs\"><lines><line number=\"1\" hits=\"1\" /></lines></class>";
-            var xml = $"<coverage lines-valid=\"1\" lines-covered=\"1\" branches-valid=\"0\" branches-covered=\"0\"><sources><source>{Path.Combine(physical, "src")}</source></sources><packages><package><classes>{classes}</classes></package></packages></coverage>";
+            var recorded = PhysicalPath.Resolve(Path.Combine(physical, "src"));
+            var xml = $"<coverage lines-valid=\"1\" lines-covered=\"1\" branches-valid=\"0\" branches-covered=\"0\"><sources><source>{recorded}</source></sources><packages><package><classes>{classes}</classes></package></packages></coverage>";
             session.SetTestCoverage(new CoverageEvidence(changes, [xml]));
 
             var evidence = CurrentCoverageEvidence.Format(session, changes, workspace);

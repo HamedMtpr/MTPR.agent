@@ -48,7 +48,7 @@ internal static partial class CurrentCoverageEvidence
             .Select(path => Path.GetFullPath(path, root))
             .Where(File.Exists)
             .ToList();
-        var physicalRoot = resolveLinks(Path.GetFullPath(root));
+        var physicalRoot = PhysicalPath.Resolve(Path.GetFullPath(root));
         var matched = new List<string>();
         var coverable = new List<string>();
         var executed = new List<string>();
@@ -141,21 +141,6 @@ internal static partial class CurrentCoverageEvidence
         }
 
         return result;
-    }
-
-    private static string resolveLinks(string directory)
-    {
-        var resolved = Path.GetPathRoot(directory)!;
-        foreach (var segment in directory[resolved.Length..].Split(Path.DirectorySeparatorChar, StringSplitOptions.RemoveEmptyEntries))
-        {
-            resolved = Path.Combine(resolved, segment);
-            if (Directory.Exists(resolved) && Directory.ResolveLinkTarget(resolved, returnFinalTarget: true) is { } target)
-            {
-                resolved = target.FullName;
-            }
-        }
-
-        return resolved;
     }
 
     private static bool isExecuted(string? hits) =>
