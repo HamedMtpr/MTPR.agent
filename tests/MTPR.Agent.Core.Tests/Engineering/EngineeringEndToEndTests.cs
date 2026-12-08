@@ -1,0 +1,322 @@
+using System.Text.Json;
+using System.Xml.Linq;
+using MTPR.Agent.Core.Engineering;
+using MTPR.Agent.Core.Factories;
+using MTPR.Agent.Core.Models;
+using MTPR.Agent.Core.Models.Agents;
+using MTPR.Agent.Core.Models.Coding;
+using MTPR.Agent.Core.Models.Engineering;
+using MTPR.Agent.Core.Options;
+using MTPR.Agent.Core.Policies;
+using MTPR.Agent.Core.Runners;
+using MTPR.Agent.Core.Tests.TestDoubles;
+using MTPR.Agent.Core.Tests.Tools;
+
+namespace MTPR.Agent.Core.Tests.Engineering;
+
+/// <summary>
+/// Runs the engineering agent, as it is assembled in production, on a real project with the real compiler, test runner and Git.
+/// Only the language model is scripted.
+/// </summary>
+public sealed partial class EngineeringEndToEndTests : WorkspaceTestBase, IDisposable
+{
+    private const string testTarget = "tests/App.Tests.csproj";
+    private const string targetArguments = """{"target":"tests/App.Tests.csproj"}""";
+    private const string reproducingTest = "App.Tests.PriceCalculatorTests.Total_Should_ApplyTheDiscountOnce";
+
+    private readonly ProcessCommandRunner commands = new();
+    private readonly StubApprovalService approval = new(approved: true);
+    private readonly SpyAgentLogger logger = new();
+    private readonly CommandAllowListPolicy policy = new(["git", "dotnet"]);
+
+    private string workspace => PathOf("workspace");
+
+    private string checkpoints => PathOf(Path.Combine("state", "tasks"));
+
+    public new void Dispose()
+    {
+        var gitDirectory = Path.Combine(workspace, ".git");
+
+        if (Directory.Exists(gitDirectory))
+        {
+            foreach (var file in Directory.EnumerateFiles(gitDirectory, "*", SearchOption.AllDirectories))
+            {
+                File.SetAttributes(file, FileAttributes.Normal);
+            }
+        }
+
+        base.Dispose();
+    }
+
+    [Fact]
+    [Trait("Category", "RealDotnet")]
+    public async Task BugFix_IsReproduced_ContinuedAfterTheIterationLimit_AndPreparedForAPullRequest()
+    {
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
+        timeout.CancelAfter(TimeSpan.FromMinutes(6));
+        var token = timeout.Token;
+        await createWorkspaceAsync(
+            token,
+            ("src/PriceCalculator.cs", calculatorWithBug),
+            ("tests/PriceCalculatorTests.cs", calculatorTests));
+
+        const string description = "Two items of 100 with a discount of 10 percent cost 160. They must cost 180.";
+        const string cause = "PriceCalculator.Total subtracts the discount twice.";
+        var options = new EngineeringOptions(checkpoints, requirePullRequest: true);
+        var store = new FileTaskCheckpointStore(checkpoints);
+
+        // The first run reproduces the bug with a failing test, tries to complete too early, records what it found out,
+        // and runs out of iterations before it fixed anything.
+        var firstModel = new StubLanguageModel(
+            respond(toolCall("write_file", JsonSerializer.Serialize(new { path = "tests/PriceCalculatorTests.cs", content = calculatorTestsWithReproduction }))),
+            respond(toolCall("run_tests", """{"target":"tests/App.Tests.csproj","filter":"FullyQualifiedName~Total_Should_ApplyTheDiscountOnce"}""")),
+            respond(toolCall("complete_task", "{}")),
+            respond(toolCall("record_progress", JsonSerializer.Serialize(new { notes = cause }))),
+            respond(toolCall("update_plan", """{"steps":[{"description":"Reproduce the bug","status":"done"},{"description":"Fix the cause","status":"pending"}]}""")));
+        var firstRunner = AgentRunnerFactory.CreateForEngineering(
+            firstModel, workspace, commands, policy, approval, logger, new AgentOptions("model", maxIterations: 5), options);
+
+        var stopped = await firstRunner.RunAsync(new EngineeringTask(description, EngineeringTaskKind.BugFix, testTarget, "discount-bug"), token);
+
+        stopped.Status.Should().Be(AgentStatus.IterationLimitReached, stopped.Summary);
+
+        // The filtered run fails because of the bug. It is evidence, and it verifies nothing.
+        firstModel.Conversations[2][^1].Content.Should().Contain("1 failed test(s):").And.Contain("Total_Should_ApplyTheDiscountOnce");
+        firstModel.Conversations[3][^1].Content.Should()
+            .Contain("The tests must pass after the last change (current state: NotRun).")
+            .And.Contain("The cause of the bug was not recorded. Describe it with record_progress.")
+            .And.NotContain("The bug was not reproduced");
+
+        var interrupted = await store.FindAsync("discount-bug", token);
+
+        interrupted!.Status.Should().Be(AgentStatus.IterationLimitReached);
+        interrupted.Iterations.Should().Be(5);
+        interrupted.ProgressNotes.Should().Be(cause);
+        interrupted.ChangedPaths.Should().Equal("tests/PriceCalculatorTests.cs");
+        interrupted.ReviewBaseCommit.Should().HaveLength(40);
+        interrupted.TestRuns.Should().BeEquivalentTo(
+        [
+            new TestRunRecord(1, testTarget, "FullyQualifiedName~Total_Should_ApplyTheDiscountOnce", false, 1, [reproducingTest])
+        ]);
+
+        // A new runner continues the task. It knows the workspace and the checkpoint, and nothing else of the first run.
+        // The review invokes the independent reviewer on the same model, so the tenth response is the answer of the reviewer.
+        var secondModel = new StubLanguageModel(
+            respond(toolCall("git", """{"operation":"summary"}""")),
+            respond(toolCall("edit_file", JsonSerializer.Serialize(new
+            {
+                path = "src/PriceCalculator.cs",
+                edits = new[] { new { old_text = "return subtotal - discount - discount;", new_text = "return subtotal - discount;" } }
+            }))),
+            respond(toolCall("git", """{"operation":"create_branch","branch":"fix/discount"}""")),
+            respond(toolCall("git", """{"operation":"add","paths":["src/PriceCalculator.cs","tests/PriceCalculatorTests.cs"]}""")),
+            respond(toolCall("git", """{"operation":"commit","message":"fix(pricing): apply the discount once"}""")),
+            respond(toolCall("update_plan", """{"steps":[{"description":"Reproduce the bug","status":"done"},{"description":"Fix the cause","status":"done"}]}""")),
+            respond(toolCall("build_project", targetArguments)),
+            respond(toolCall("run_tests", targetArguments)),
+            respond(toolCall("review_code", "{}")),
+            respond("""{"complete":true,"issues":[]}"""),
+            respond(toolCall("complete_task", "{}")),
+            respond(toolCall("prepare_pull_request", JsonSerializer.Serialize(new
+            {
+                title = "fix(pricing): apply the discount once",
+                summary = "The total subtracted the discount twice. It is subtracted once now, and a test shows it."
+            }))),
+            respond(toolCall("complete_task", "{}")),
+            respond("The discount is applied once, and the pull request is prepared."));
+        var secondRunner = AgentRunnerFactory.CreateForEngineering(
+            secondModel, workspace, commands, policy, approval, logger, new AgentOptions("model"), options);
+
+        var actual = await secondRunner.ResumeAsync("discount-bug", token);
+
+        actual.Status.Should().Be(AgentStatus.Succeeded, actual.Summary);
+        actual.Summary.Should().Be("The discount is applied once, and the pull request is prepared.");
+
+        // The new run starts with the task, the workflow of its kind and what the earlier run left.
+        var instructions = secondModel.Conversations[0][0].Content.ReplaceLineEndings("\n");
+
+        secondModel.Conversations[0][1].Content.Should().Be(description);
+        instructions.Should().Contain("Engineering workflow for a bug:");
+        instructions.Should().Contain(
+            "The task is continued. An earlier run worked on it. It ended with IterationLimitReached: Stopped after 5 iterations without completing the task.");
+        instructions.Should().Contain("- [done] Reproduce the bug\n- [pending] Fix the cause\n");
+        instructions.Should().Contain($"Progress notes:\n{cause}\n");
+        instructions.Should().Contain("Changed files (1): tests/PriceCalculatorTests.cs\n");
+        instructions.Should().Contain($"Tests that failed during the task: {reproducingTest}\n");
+        secondModel.Conversations[1][^1].Content.Should().Contain("tests/PriceCalculatorTests.cs");
+
+        // Everything but the pull request is met after the review: the test that failed in the first run passes now.
+        secondModel.Conversations[11][^1].Content.Should().Contain(
+            "No pull request is prepared for the current changes. Call prepare_pull_request after the last test run and the review.");
+        secondModel.Conversations[11][^1].Content.Should().NotContain("must pass").And.NotContain("reproduc").And.NotContain("review_code");
+        secondModel.Conversations[13][^1].Content.Should().Contain("All completion criteria are met");
+
+        // The checkpoint of the finished task holds the pull request that the host can open.
+        var finished = await store.FindAsync("discount-bug", token);
+
+        finished!.Status.Should().Be(AgentStatus.Succeeded);
+        finished.Runs.Should().Be(2);
+        finished.Iterations.Should().Be(18);
+        finished.PullRequest.Should().NotBeNull();
+        finished.PullRequest!.Title.Should().Be("fix(pricing): apply the discount once");
+
+        var body = finished.PullRequest.Body.ReplaceLineEndings("\n");
+
+        body.Should().StartWith("## Summary\n\nThe total subtracted the discount twice. It is subtracted once now, and a test shows it.\n\n## Task\n\nBug fix: " + description);
+        body.Should().Contain("Branch `fix/discount`, 1 commit(s) since the start of the task. 2 files changed, ");
+        body.Should().Contain("- `src/PriceCalculator.cs` (modified)\n- `tests/PriceCalculatorTests.cs` (modified)\n");
+        body.Should().MatchRegex(@"### Commits\n\n- [0-9a-f]{7,} fix\(pricing\): apply the discount once\n");
+        body.Should().Contain("- [x] Reproduce the bug\n- [x] Fix the cause\n");
+        body.Should().Contain("- Build: passed\n- Tests: passed, 2 executed\n");
+        body.Should().Contain($"- Failed during the task and pass now: `{reproducingTest}`\n");
+        body.Should().Contain("- Code review: no blocking issue");
+        body.Should().EndWith($"## Notes\n\n{cause}");
+        body.Should().NotContain("Not committed");
+
+        logger.Events.Select(agentEvent => agentEvent.Kind).Should()
+            .Contain([AgentEventKind.TaskStarted, AgentEventKind.TaskResumed])
+            .And.EndWith([AgentEventKind.RunCompleted, AgentEventKind.CheckpointSaved]);
+
+        // A task that is complete cannot be continued.
+        var again = () => AgentRunnerFactory
+            .CreateForEngineering(new StubLanguageModel(), workspace, commands, policy, approval, logger, new AgentOptions("model"), options)
+            .ResumeAsync("discount-bug", token);
+
+        await again.Should().ThrowAsync<InvalidOperationException>().WithMessage("The task 'discount-bug' is complete; there is nothing to continue.");
+    }
+
+    [Fact]
+    [Trait("Category", "RealDotnet")]
+    public async Task Refactoring_StartsFromTheTestsThatPass_AndCannotLoseOneOfThem()
+    {
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
+        timeout.CancelAfter(TimeSpan.FromMinutes(6));
+        var token = timeout.Token;
+        await createWorkspaceAsync(
+            token,
+            ("src/PriceCalculator.cs", calculator),
+            ("src/Invoice.cs", invoice),
+            ("tests/PricingTests.cs", pricingTests));
+
+        // The scripted author looks at what is not tested and at every use of the type, renames the type and its file,
+        // loses a test on the way, is stopped by the completion check, and restores the test.
+        var model = new StubLanguageModel(
+            respond(toolCall("find_untested_code", "{}")),
+            respond(toolCall("list_packages", "{}")),
+            respond(toolCall("find_references", """{"name":"PriceCalculator"}""")),
+            respond(toolCall("move_file", """{"source":"src/PriceCalculator.cs","destination":"src/Pricing.cs"}""")),
+            respond(toolCall("edit_file", """{"path":"src/Pricing.cs","edits":[{"old_text":"public static class PriceCalculator","new_text":"public static class Pricing"}]}""")),
+            respond(toolCall("edit_file", """{"path":"src/Invoice.cs","edits":[{"old_text":"PriceCalculator.Total","new_text":"Pricing.Total"}]}""")),
+            respond(toolCall("write_file", JsonSerializer.Serialize(new { path = "tests/PricingTests.cs", content = pricingTestsWithALostTest }))),
+            respond(toolCall("build_project", targetArguments)),
+            respond(toolCall("run_tests", targetArguments)),
+            respond(toolCall("complete_task", "{}")),
+            respond(toolCall("write_file", JsonSerializer.Serialize(new { path = "tests/PricingTests.cs", content = pricingTestsAfterTheRename }))),
+            respond(toolCall("build_project", targetArguments)),
+            respond(toolCall("run_tests", targetArguments)),
+            respond(toolCall("find_references", """{"name":"PriceCalculator"}""")),
+            respond(toolCall("review_code", "{}")),
+            respond("""{"complete":true,"issues":[]}"""),
+            respond(toolCall("complete_task", "{}")),
+            respond("PriceCalculator is named Pricing now."));
+        var runner = AgentRunnerFactory.CreateForEngineering(
+            model,
+            workspace,
+            commands,
+            policy,
+            approval,
+            logger,
+            new AgentOptions("model", maxIterations: 30),
+            new EngineeringOptions(checkpoints),
+            knowledge: WorkspaceKnowledgeFactory.Create(workspace, new KnowledgeOptions(), logger));
+
+        var actual = await runner.RunAsync(
+            new EngineeringTask("Rename the class PriceCalculator to Pricing.", EngineeringTaskKind.Refactoring, testTarget, "rename-pricing"),
+            token);
+
+        actual.Status.Should().Be(AgentStatus.Succeeded, actual.Summary);
+
+        // The tests ran before the model was asked anything, and the run starts with their result.
+        logger.Events.Select(agentEvent => agentEvent.Kind).Should()
+            .StartWith([AgentEventKind.TaskStarted, AgentEventKind.BaselineCompleted, AgentEventKind.RunStarted]);
+        logger.Events[1].Message.Should().Be("2 test(s) passed before the first change.");
+        model.Conversations[0][0].Content.Should()
+            .Contain("Engineering workflow for a refactoring.")
+            .And.Contain("Before the first change 2 test(s) of 'tests/App.Tests.csproj' passed.");
+
+        // The coverage of the baseline shows what no test executes: the shipping costs.
+        var untested = model.Conversations[1][^1].Content.ReplaceLineEndings("\n");
+
+        untested.Should().Contain("src/PriceCalculator.cs: 6 of 7 lines not executed\n    not executed: 17-24").And.NotContain("src/Invoice.cs");
+        model.Conversations[2][^1].Content.ReplaceLineEndings("\n").Should().Contain("xunit.v3\n    3.2.2 in tests/App.Tests.csproj");
+
+        // Every use of the type is known before it is renamed, and none is left afterwards.
+        var references = model.Conversations[3][^1].Content.ReplaceLineEndings("\n");
+
+        references.Should().StartWith("<tool_result").And.Contain("src/PriceCalculator.cs:6: declaration in App\n    public static class PriceCalculator");
+        references.Should().Contain("src/Invoice.cs:12: use in App.Invoice.Describe");
+        references.Should().Contain("tests/PricingTests.cs:6: use in App.Tests.PricingTests.Total_Should_MultiplyThePriceByTheQuantity");
+        model.Conversations[14][^1].Content.Should().Contain("No references found.");
+
+        // One test was lost while the tests still pass. Only the comparison with the baseline notices it.
+        model.Conversations[9][^1].Content.Should().Contain("Passed!");
+        model.Conversations[10][^1].Content.Should().Contain(
+            "The last run of the tests of 'tests/App.Tests.csproj' executed 1 test(s), but 2 ran before the first change."
+            + " No test may be lost: restore the missing tests.");
+        model.Conversations[17][^1].Content.Should().Contain("All completion criteria are met");
+
+        File.Exists(Path.Combine(workspace, "src", "PriceCalculator.cs")).Should().BeFalse();
+        (await File.ReadAllTextAsync(Path.Combine(workspace, "src", "Pricing.cs"), token)).Should().Contain("public static class Pricing");
+
+        var checkpoint = await new FileTaskCheckpointStore(checkpoints).FindAsync("rename-pricing", token);
+
+        checkpoint!.Status.Should().Be(AgentStatus.Succeeded);
+        checkpoint.ChangedPaths.Should().BeEquivalentTo("src/PriceCalculator.cs", "src/Pricing.cs", "src/Invoice.cs", "tests/PricingTests.cs");
+        checkpoint.TestRuns.Select(run => (run.ChangesBefore == 0, run.Succeeded, run.TestCount)).Should().Equal((true, true, 2), (false, true, 1), (false, true, 2));
+    }
+
+    private static LanguageModelResponse respond(string content) =>
+        new(content, FinishReason.Stop, new TokenUsage(1, 1));
+
+    private static string toolCall(string name, string argumentsJson) =>
+        $"```tool_call\n{{\"name\":\"{name}\",\"arguments\":{argumentsJson}}}\n```";
+
+    private async Task createWorkspaceAsync(CancellationToken token, params (string Path, string Content)[] sources)
+    {
+        var packages = Environment.GetEnvironmentVariable("NUGET_PACKAGES");
+
+        if (string.IsNullOrWhiteSpace(packages))
+        {
+            packages = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".nuget", "packages");
+        }
+
+        var config = new XDocument(new XElement("configuration", new XElement("packageSources", new XElement("clear"),
+            new XElement("add", new XAttribute("key", "cache"), new XAttribute("value", packages))),
+            new XElement("auditSources", new XElement("clear"))));
+
+        await writeAsync("NuGet.Config", config.ToString(), token);
+        await writeAsync(".gitignore", "bin/\nobj/\nTestResults/\n", token);
+        await writeAsync("src/App.csproj", libraryProject, token);
+        await writeAsync("tests/App.Tests.csproj", testProject, token);
+
+        foreach (var (path, content) in sources)
+        {
+            await writeAsync(path, content, token);
+        }
+
+        foreach (var arguments in new[] { new[] { "init" }, ["config", "user.email", "test@example.invalid"], ["config", "user.name", "Test"], ["add", "."], ["commit", "-m", "baseline"] })
+        {
+            var result = await commands.RunAsync("git", arguments, workspace, token);
+
+            result.ExitCode.Should().Be(0, result.Output);
+        }
+    }
+
+    private async Task writeAsync(string relativePath, string content, CancellationToken token)
+    {
+        var path = Path.Combine(workspace, relativePath);
+
+        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        await File.WriteAllTextAsync(path, content, token);
+    }
+}
