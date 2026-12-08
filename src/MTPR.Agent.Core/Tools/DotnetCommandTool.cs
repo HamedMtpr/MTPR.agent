@@ -56,6 +56,8 @@ public abstract class DotnetCommandTool(
             arguments.Add(pathPolicy.Resolve(target));
         }
 
+        Configure(call, arguments);
+
         var approved = await approvalService.RequestApprovalAsync(
             Definition.Name,
             $"Run 'dotnet {string.Join(' ', arguments)}'.",
@@ -74,6 +76,11 @@ public abstract class DotnetCommandTool(
             call.Id,
             succeeded ? ToolStatus.Succeeded : ToolStatus.Failed,
             $"Exit code: {result.ExitCode}{Environment.NewLine}{Diagnose(result.Output)}");
+    }
+
+    /// <summary>Adds the arguments of the call that the user sees before approving.</summary>
+    protected virtual void Configure(ToolCall call, List<string> arguments)
+    {
     }
 
     /// <summary>Prepares command arguments after approval.</summary>

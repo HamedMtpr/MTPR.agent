@@ -1,16 +1,33 @@
+using MTPR.Agent.Core.Models.Engineering;
+
 namespace MTPR.Agent.Core.Models.Coding;
 
 /// <summary>
-/// State of one autonomous coding task: its plan and the latest verification results.
+/// State of one autonomous coding task: its plan, the latest verification results and the evidence that was collected on the way.
 /// </summary>
 public sealed class CodingSession
 {
+    private static readonly IReadOnlySet<string> noTests = new HashSet<string>();
+
     private readonly List<string> changedPaths = [];
+    private readonly List<TestRunRecord> testRuns = [];
+    private readonly List<TestRunRecord> currentRuns = [];
+    private readonly List<PackageUpgrade> packageUpgrades = [];
+
+    /// <summary>
+    /// Gets the kind of engineering work that the task asks for.
+    /// </summary>
+    public EngineeringTaskKind TaskKind { get; private set; }
 
     /// <summary>
     /// Gets the current plan.
     /// </summary>
     public IReadOnlyList<PlanStep> Plan { get; private set; } = [];
+
+    /// <summary>
+    /// Gets what the agent recorded about the progress of the task: what was done, what was found out and what remains.
+    /// </summary>
+    public string ProgressNotes { get; private set; } = string.Empty;
 
     /// <summary>
     /// Gets the result of the latest build since the last change.
@@ -44,14 +61,45 @@ public sealed class CodingSession
     public void SetTestCoverage(CoverageEvidence? evidence) => TestCoverage = evidence;
 
     /// <summary>
+    /// Gets every test run of the task in the order in which they happened.
+    /// </summary>
+    public IReadOnlyList<TestRunRecord> TestRuns => testRuns;
+
+    /// <summary>
+    /// Gets the runs of every test since the last change, in the order in which they happened. They describe the code as it is now.
+    /// </summary>
+    public IReadOnlyList<TestRunRecord> RunsSinceLastChange => currentRuns;
+
+    /// <summary>
+    /// Gets the names of the tests that passed in the latest run of every test since the last change; empty when they are unknown.
+    /// </summary>
+    public IReadOnlySet<string> PassedTests { get; private set; } = noTests;
+
+    /// <summary>
     /// Gets the paths changed during the whole task; an empty entry means a change whose location is unknown.
     /// </summary>
     public IReadOnlyList<string> ChangedPaths => changedPaths;
 
     /// <summary>
+    /// Gets the packages whose version the task changed.
+    /// </summary>
+    public IReadOnlyList<PackageUpgrade> PackageUpgrades => packageUpgrades;
+
+    /// <summary>
     /// Gets the latest code review report; null when no review has been performed.
     /// </summary>
     public ReviewReport? Review { get; private set; }
+
+    /// <summary>
+    /// Gets the pull request that was prepared for the current changes; null when none was prepared since the last change.
+    /// </summary>
+    public PullRequestDraft? PullRequest { get; private set; }
+
+    /// <summary>
+    /// Gets how the earlier run of the task ended, when the session continues a task from its checkpoint;
+    /// <see langword="null"/> for a task that starts now.
+    /// </summary>
+    public string? EarlierOutcome { get; private set; }
 
     /// <summary>Gets the original task requirements for independent review.</summary>
     public string TaskRequirements { get; private set; } = string.Empty;
@@ -63,6 +111,12 @@ public sealed class CodingSession
         TaskRequirements = requirements;
         Review = null;
     }
+
+    /// <summary>
+    /// Sets the kind of engineering work that the task asks for.
+    /// </summary>
+    /// <param name="kind">The kind of the task.</param>
+    public void SetTaskKind(EngineeringTaskKind kind) => TaskKind = kind;
 
     /// <summary>
     /// Gets the Git commit captured before the first modifying tool, or an empty string when unavailable.
@@ -91,6 +145,17 @@ public sealed class CodingSession
     }
 
     /// <summary>
+    /// Replaces the progress notes.
+    /// </summary>
+    /// <param name="notes">What was done, what was found out and what remains.</param>
+    public void SetProgressNotes(string notes)
+    {
+        ArgumentNullException.ThrowIfNull(notes);
+
+        ProgressNotes = notes;
+    }
+
+    /// <summary>
     /// Invalidates earlier build and test results because the code changed.
     /// </summary>
     /// <param name="path">The changed path relative to the workspace; empty when unknown.</param>
@@ -106,12 +171,15 @@ public sealed class CodingSession
     public void InvalidateVerification()
     {
         Review = null;
+        PullRequest = null;
         Build = VerificationState.NotRun;
         Tests = VerificationState.NotRun;
         BuildTarget = string.Empty;
         TestTarget = string.Empty;
         TestCount = 0;
         TestCoverage = null;
+        PassedTests = noTests;
+        currentRuns.Clear();
     }
 
     /// <summary>
@@ -134,10 +202,43 @@ public sealed class CodingSession
     public void RecordTests(bool succeeded, int testCount, string target = "")
     {
         Review = null;
+        PullRequest = null;
         TestCoverage = null;
+        PassedTests = noTests;
         Tests = toState(succeeded);
         TestCount = testCount;
         TestTarget = target;
+    }
+
+    /// <summary>
+    /// Adds a test run to the evidence of the task. A run of every test also replaces the names of the tests that pass now.
+    /// A filtered run is kept as evidence only: it verifies nothing.
+    /// </summary>
+    /// <param name="run">The run to keep.</param>
+    /// <param name="passedTests">The names of the tests that passed in the run; empty when they are unknown.</param>
+    public void RecordTestRun(TestRunRecord run, IEnumerable<string> passedTests)
+    {
+        ArgumentNullException.ThrowIfNull(run);
+        ArgumentNullException.ThrowIfNull(passedTests);
+
+        testRuns.Add(run);
+
+        if (run.Filter.Length == 0)
+        {
+            currentRuns.Add(run);
+            PassedTests = passedTests.ToHashSet(StringComparer.Ordinal);
+        }
+    }
+
+    /// <summary>
+    /// Records that the task changed the version of a package.
+    /// </summary>
+    /// <param name="upgrade">The package with its versions before and after the change.</param>
+    public void RecordPackageUpgrade(PackageUpgrade upgrade)
+    {
+        ArgumentNullException.ThrowIfNull(upgrade);
+
+        packageUpgrades.Add(upgrade);
     }
 
     /// <summary>
@@ -148,6 +249,50 @@ public sealed class CodingSession
     {
         ArgumentNullException.ThrowIfNull(report);
         Review = report;
+    }
+
+    /// <summary>
+    /// Stores the pull request that was prepared for the current changes.
+    /// </summary>
+    /// <param name="draft">The title and the description.</param>
+    public void SetPullRequest(PullRequestDraft draft)
+    {
+        ArgumentNullException.ThrowIfNull(draft);
+        PullRequest = draft;
+    }
+
+    /// <summary>
+    /// Restores what an earlier run of the task left behind, so that the task can be continued.
+    /// The build, test and review results are not restored: the workspace may have changed, so they must be established again.
+    /// </summary>
+    /// <param name="plan">The plan with the progress of its steps.</param>
+    /// <param name="progressNotes">The progress notes.</param>
+    /// <param name="changes">The paths that the task changed.</param>
+    /// <param name="reviewBaseCommit">The Git commit of the task baseline; null when no change was made yet.</param>
+    /// <param name="runs">The test runs of the task.</param>
+    /// <param name="upgrades">The packages whose version the task changed.</param>
+    /// <param name="earlierOutcome">How the earlier run ended, as a sentence for the instructions of the next run.</param>
+    public void Restore(
+        IReadOnlyList<PlanStep> plan,
+        string progressNotes,
+        IEnumerable<string> changes,
+        string? reviewBaseCommit,
+        IEnumerable<TestRunRecord> runs,
+        IEnumerable<PackageUpgrade> upgrades,
+        string earlierOutcome)
+    {
+        ArgumentNullException.ThrowIfNull(changes);
+        ArgumentNullException.ThrowIfNull(runs);
+        ArgumentNullException.ThrowIfNull(upgrades);
+        ArgumentException.ThrowIfNullOrWhiteSpace(earlierOutcome);
+
+        SetPlan(plan);
+        SetProgressNotes(progressNotes);
+        changedPaths.AddRange(changes);
+        ReviewBaseCommit = reviewBaseCommit;
+        testRuns.AddRange(runs);
+        packageUpgrades.AddRange(upgrades);
+        EarlierOutcome = earlierOutcome;
     }
 
     private static VerificationState toState(bool succeeded) =>
