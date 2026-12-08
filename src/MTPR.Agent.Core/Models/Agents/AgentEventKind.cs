@@ -55,4 +55,13 @@ public enum AgentEventKind
 
     /// <summary>The outcome of a run was stored in the memory of the agent.</summary>
     MemoryStored,
+
+    /// <summary>Earlier messages of the conversation were shortened to keep a long run within its limit.</summary>
+    ConversationCompacted,
+
+    /// <summary>The state of a task was saved, so that the task can be continued later.</summary>
+    CheckpointSaved,
+
+    /// <summary>The state of a task could not be saved.</summary>
+    CheckpointFailed,
 }

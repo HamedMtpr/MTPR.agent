@@ -71,6 +71,44 @@ public sealed class ConversationTests : UnitTest
     }
 
     [Fact]
+    public void ReplaceMessage_Should_ChangeTheTextAndKeepTheRole()
+    {
+        var conversation = new Conversation();
+
+        conversation.AddUserMessage("Question");
+        conversation.AddAssistantMessage("A long answer");
+        conversation.ReplaceMessage(1, "Answer");
+
+        conversation.Messages.Should().Equal(new ChatMessage(ChatRole.User, "Question"), new ChatMessage(ChatRole.Assistant, "Answer"));
+    }
+
+    [Theory]
+    [InlineData(-1)]
+    [InlineData(1)]
+    public void ReplaceMessage_Should_Throw_When_ThereIsNoMessageAtTheIndex(int index)
+    {
+        var conversation = new Conversation();
+
+        conversation.AddUserMessage("Question");
+
+        var act = () => conversation.ReplaceMessage(index, "Other");
+
+        act.Should().Throw<ArgumentOutOfRangeException>();
+    }
+
+    [Fact]
+    public void ReplaceMessage_Should_Throw_When_ContentIsBlank()
+    {
+        var conversation = new Conversation();
+
+        conversation.AddUserMessage("Question");
+
+        var act = () => conversation.ReplaceMessage(0, " ");
+
+        act.Should().Throw<ArgumentException>();
+    }
+
+    [Fact]
     public void CreateRequest_Should_Throw_When_ModelIsBlank()
     {
         var conversation = new Conversation();

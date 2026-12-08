@@ -37,6 +37,20 @@ public sealed class Conversation(string? systemInstruction = null)
     }
 
     /// <summary>
+    /// Replaces the text of a message and keeps its role, for example to shorten a message that is no longer needed in full.
+    /// </summary>
+    /// <param name="index">The position of the message in <see cref="Messages"/>.</param>
+    /// <param name="content">The new text of the message.</param>
+    public void ReplaceMessage(int index, string content)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(index);
+        ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(index, chatMessages.Count);
+        ArgumentException.ThrowIfNullOrWhiteSpace(content);
+
+        chatMessages[index] = chatMessages[index] with { Content = content };
+    }
+
+    /// <summary>
     /// Builds a request containing the system instructions and all messages so far.
     /// </summary>
     /// <param name="model">Identifier of the model to use.</param>
