@@ -31,7 +31,7 @@ public sealed class ChangeTrackingTool(
     {
         var path = usePathArgument ? ToolJson.GetOptionalString(call.Arguments, "path", string.Empty) : string.Empty;
         var readOnlyGit = inner.Definition.Name == "git"
-            && GitTool.ReadOnlyOperations.Contains(ToolJson.GetOptionalString(call.Arguments, "operation", string.Empty));
+            && GitTool.WorkspacePreservingOperations.Contains(ToolJson.GetOptionalString(call.Arguments, "operation", string.Empty));
         var snapshot = !readOnlyGit && path.Length == 0 && workspaceRoot is not null
             ? WorkspaceSnapshot.Capture(workspaceRoot)
             : null;
