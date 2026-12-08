@@ -391,26 +391,59 @@ The host creates the knowledge of a workspace and passes it to the agent, as it 
 
 # M11 — Autonomous Software Engineering
 
+Status: complete within the scope and accepted limitations below. All capabilities are implemented and tested with 100% line and branch coverage; CI validates the tools, the evidence of every kind of task, the checkpoints and the end-to-end scenarios on Ubuntu, Windows and macOS.
+
 ### Goal
 
 Move beyond individual coding tasks.
 
-### Potential Capabilities
+### Capabilities
 
-- [ ] Multi-file feature implementation
-- [ ] Refactoring
-- [ ] Bug investigation
-- [ ] Regression fixing
-- [ ] Test generation
-- [ ] Migration assistance
-- [ ] Dependency upgrades
-- [ ] Pull request preparation
-- [ ] Long-running tasks
-- [ ] Task checkpoints
+- [x] Multi-file feature implementation
+- [x] Refactoring
+- [x] Bug investigation
+- [x] Regression fixing
+- [x] Test generation
+- [x] Migration assistance
+- [x] Dependency upgrades
+- [x] Pull request preparation
+- [x] Long-running tasks
+- [x] Task checkpoints
 
 ### Expected Result
 
 The agent behaves increasingly like an autonomous software engineer rather than a code-generation assistant.
+
+The host gives the agent an engineering task: a description, the kind of the work and the target that verifies it. The kind selects the workflow that the agent follows and the evidence that completion needs, on top of the build, the tests and the review of a coding task. A bug has to be reproduced by a test that passes at the end, a refactoring has to keep the tests that passed before its first change, a feature has to finish its plan, and a dependency upgrade has to be recorded. The agent edits parts of files, moves and deletes files, reads the history of the code, finds the uses of a name and the code that no test executes, changes package versions, and prepares a pull request from what was verified. The state of the task is saved after every iteration, so a task that was interrupted or that reached a limit is continued by a later run. A task without a kind runs as a coding task.
+
+### Scope and accepted limitations
+
+1. **Kinds and evidence**: a task is a feature, a refactoring, a bug fix, a regression fix, test generation, a migration, a dependency upgrade or a general task. The host names the kind; the agent does not derive it from the description. The evidence comes from what the tools recorded and never from what the model says. A reproduction is a test that failed during the task: the agent cannot know that it failed because of the bug. A lost test is noticed by the number of tests, not by their names.
+
+2. **Baseline**: for a refactoring, a migration, a dependency upgrade and test generation the tests of the target run before the first iteration. When they do not pass, the task is not started. Completion compares the baseline with the latest run of the same target since the last change. Tests that fail at random can stop a task or block its completion.
+
+3. **Tools**: a part of a file is changed by its exact text, and files are moved and deleted, always after approval. A test filter runs single tests as evidence without verifying anything. Git shows a commit, names the commit of every line, compares with a revision and creates a branch. The uses of a name are found in the syntax of the C# files without resolving names. The untested code comes from the coverage of the last passing run of every test. The package tools read and change versions where they are written; they know nothing about the versions that exist, about vulnerabilities and about lock files.
+
+4. **Pull request**: the title and the summary come from the agent, and the rest of the description is composed from the evidence of the task and from Git. A host can require it for completion. Nothing is pushed and no pull request is opened.
+
+5. **Long-running tasks**: the host sets the limit on iterations and can limit the characters of the conversation. Old long messages are then shortened; nothing is summarized, and the limit counts characters, not tokens. Progress notes keep what matters beyond the conversation.
+
+6. **Checkpoints**: one file per task outside the workspace holds the plan, the notes, the changed paths, the test runs, the package upgrades, the pull request and the outcome of the latest run. A new run continues from it with the evidence of the earlier runs; the build, test and review results are established again and the conversation is not kept. The files of the workspace are not part of a checkpoint and are not rolled back. One process works on a task at a time.
+
+7. **Completion of structural changes**: the rule of M5 that the target has to cover every changed path now accepts a deleted or moved source file, a file of a referenced project and a file that projects inherit, when the target still builds the project concerned.
+
+8. **Validation**: two end-to-end tests run the engineering agent as it is assembled in production on a real project with the real compiler, test runner and Git. In the first a bug is reproduced, the task is continued by a new runner after the iteration limit, and the pull request is prepared from a branch with a commit. In the second a refactoring starts from the baseline, and the loss of a test is rejected until the test is restored. The model is scripted in every test; validation with a real model provider remains outstanding and is not an M11 gate.
+
+### Exit Criteria for M11
+
+- [x] All capabilities implemented and tested
+- [x] 100% line and branch coverage
+- [x] Every kind of task has a workflow and evidence that completion requires
+- [x] Completion is rejected end to end when the evidence is missing: a bug fix without its cause, and a refactoring that lost a test
+- [x] A task that reached its iteration limit is continued by a new runner from its checkpoint and completes
+- [x] A pull request is prepared from the evidence of the task
+- [x] Documentation for hosts
+- [x] Build, tests and coverage gate pass in CI on Ubuntu, Windows and macOS
 
 ---
 
