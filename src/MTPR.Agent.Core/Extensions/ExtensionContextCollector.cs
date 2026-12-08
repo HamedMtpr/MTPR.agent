@@ -1,4 +1,5 @@
 using MTPR.Agent.Core.Abstractions.Extensions;
+using MTPR.Agent.Core.Builders;
 using MTPR.Agent.Core.Models.Agents;
 using MTPR.Agent.Core.Models.Extensions;
 using MTPR.Agent.Core.Options;
@@ -13,10 +14,6 @@ namespace MTPR.Agent.Core.Extensions;
 /// <param name="report">Reports a problem of one extension: the kind of event, the extension identifier and the message.</param>
 internal sealed class ExtensionContextCollector(ExtensionOptions options, Action<AgentEventKind, string, string> report)
 {
-    private const string defaultTitle = "Context";
-    private const string shortenedNotice = "[Shortened by the host because the context limit was reached.]";
-    private const int maxTitleCharacters = 100;
-
     public async Task<IReadOnlyList<ExtensionContextSection>> CollectAsync(
         IReadOnlyList<ActiveExtension> extensions,
         ContextRequest request,
@@ -70,7 +67,7 @@ internal sealed class ExtensionContextCollector(ExtensionOptions options, Action
 
                 if (content is not null)
                 {
-                    sections.Add(new(extensionId, normalizeTitle(section.Title), content));
+                    sections.Add(new(extensionId, ContextText.NormalizeTitle(section.Title), content));
                 }
             }
         }
@@ -80,45 +77,5 @@ internal sealed class ExtensionContextCollector(ExtensionOptions options, Action
         }
 
         return sections;
-    }
-
-    private static string normalizeTitle(string? title)
-    {
-        if (string.IsNullOrWhiteSpace(title))
-        {
-            return defaultTitle;
-        }
-
-        var line = string.Join(' ', title.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
-
-        return line.Length <= maxTitleCharacters ? line : cut(line, maxTitleCharacters);
-    }
-
-    // A text is never cut between the two characters of a surrogate pair, which would leave an invalid string.
-    private static string cut(string text, int length) =>
-        text[..(char.IsHighSurrogate(text[length - 1]) ? length - 1 : length)];
-
-    private sealed class ContextBudget(int limit)
-    {
-        public int Used { get; private set; }
-
-        public bool Exceeded { get; private set; }
-
-        public string? Take(string content)
-        {
-            var available = limit - Used;
-
-            if (content.Length <= available)
-            {
-                Used += content.Length;
-
-                return content;
-            }
-
-            Exceeded = true;
-            Used = limit;
-
-            return available == 0 ? null : $"{cut(content, available)}{Environment.NewLine}{shortenedNotice}";
-        }
     }
 }

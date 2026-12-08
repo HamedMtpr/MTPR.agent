@@ -2,6 +2,47 @@
 
 - [Back to index](index.md)
 
+## M10 — Advanced Context
+
+M9, the MTPR extension, is deferred until the MTPR project is complete, so M10 follows M8. M10 does not depend on M9.
+
+### Added
+
+- Workspace knowledge: what the agent can find out about a workspace without reading whole files, and what it remembers about it. The host creates it with `WorkspaceKnowledgeFactory` and `KnowledgeOptions` and passes it to the agent. It adds tools, context for the instructions of every run, and a journal of the runs.
+- Symbol index: the types and members of the C# files with their signature and documentation summary, read from the syntax without compilation. `find_symbols` finds declarations by name, kind and path, and lists the outline of a file.
+- Code search: `search_code` finds the declarations that match a description, ranked by relevance over names, signatures and documentation comments. Identifiers are split into their words, and every word is reduced to its stem, so that `parse` finds `Parser` and `parsing`.
+- Documentation index: the sections of the Markdown files of the workspace and of knowledge directories outside it. `search_documentation` returns the sections that match a question with their place.
+- Dependency graph: `get_dependency_graph` returns the project references with the build order, the layers, the transitive dependencies and dependents, missing references and a dependency cycle.
+- Architecture knowledge: `describe_architecture` describes the projects in dependency order and the namespaces with their size and their imports. A short form is part of the instructions of every run.
+- Memory: `remember` stores a note, `recall` searches the notes and the outcomes of earlier runs, and the agent runner records the outcome of every run. The memory is one file outside the workspace, and a run starts with the entries that match its task and with the latest ones.
+- Optional retrieval: when the host enables it, the documentation sections that match the task are added to the instructions of the run.
+- Indexes that follow the workspace: every query reads the files again and processes only those whose content changed. Nothing is stored and nothing runs in the background.
+- Execution log events for the knowledge: context provided, warning, failed and memory stored.
+- Tests at four levels, including labelled questions that measure the search quality on a fixed workspace, and an end-to-end test that runs the coding agent as assembled in production on a real project and starts a second agent from the memory of the first.
+
+### Changed
+
+- `AgentRunnerFactory.CreateForCoding`, `AgentToolRegistryFactory.Create` and `AgentToolRegistryFactory.CreateForCoding` accept the knowledge of the workspace. Its tools follow the built-in tools and precede the tools of extensions, and its context precedes the context of extensions.
+- `AgentRunner` accepts a run journal and passes the outcome of every run to it after the run was logged as completed. A journal that fails is logged and does not change the outcome.
+- The limits and the shortening of context text are shared between the context of extensions and the context of the knowledge. The context of extensions is unchanged.
+- The rule that recognizes test code by its directory is shared between the coverage evidence of the review and the knowledge.
+
+### Known limitations
+
+- The search compares words and their stems. It does not find another word for the same thing, the stem rules follow English, and no embeddings are used.
+- Symbols are indexed for C# and documentation for Markdown. The symbol index does not resolve names, so it cannot answer who calls a method.
+- Project files are read as they are written, without evaluating conditions, imports and properties, and only one dependency cycle is reported.
+- Every query reads the indexed files again. Files beyond the limits on number and size are not indexed.
+- The indexes and the memory are not safe for concurrent use, the memory is a plain text file, and there is no tool that removes a note.
+- The conversation inside a run is not shortened or summarized.
+- Behavior with a real model provider is not validated.
+
+### Documentation
+
+- [Implementation details](../coding/m10_advanced_context.md)
+- [Build guide](../building/m10_advanced_context.md)
+- [Testing](../testing/m10_advanced_context.md)
+
 ## M8 — Extension System
 
 ### Added

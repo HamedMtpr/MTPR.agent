@@ -43,4 +43,16 @@ public enum AgentEventKind
 
     /// <summary>Extensions provided context for the instructions of a run.</summary>
     ExtensionContextProvided,
+
+    /// <summary>The knowledge of the workspace provided context for the instructions of a run.</summary>
+    KnowledgeContextProvided,
+
+    /// <summary>The context of the workspace knowledge was limited.</summary>
+    KnowledgeWarning,
+
+    /// <summary>A source of workspace knowledge, or the memory of the agent, failed and was skipped.</summary>
+    KnowledgeFailed,
+
+    /// <summary>The outcome of a run was stored in the memory of the agent.</summary>
+    MemoryStored,
 }

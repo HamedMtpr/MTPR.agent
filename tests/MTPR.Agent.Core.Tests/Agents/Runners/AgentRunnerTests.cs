@@ -245,6 +245,65 @@ public sealed class AgentRunnerTests : UnitTest
         await act.Should().ThrowAsync<OperationCanceledException>().WithMessage("cancelled by the builder");
     }
 
+    [Fact]
+    public async Task RunAsync_Should_RecordTheOutcome_AfterTheRunCompleted_When_RunJournalIsGiven()
+    {
+        var task = new AgentTask("task");
+        var journal = Substitute.For<IRunJournal>();
+        var runner = createRunner(new StubTool("read_file"), new StubLanguageModel(respond("Done.")), runJournal: journal);
+
+        var actual = await runner.RunAsync(task, CancellationToken.None);
+
+        actual.Should().Be(new AgentResult(AgentStatus.Succeeded, "Done.", 1));
+        await journal.Received(1).RecordAsync(task, actual, CancellationToken.None);
+        logger.Events.TakeLast(2).Should().Equal(
+            new AgentEvent(AgentEventKind.RunCompleted, 1, "Succeeded: Done."),
+            new AgentEvent(AgentEventKind.MemoryStored, 1, "The outcome of the run was stored in memory."));
+    }
+
+    [Fact]
+    public async Task RunAsync_Should_KeepTheOutcome_When_RunJournalFails()
+    {
+        var journal = Substitute.For<IRunJournal>();
+        journal.RecordAsync(Arg.Any<IAgentTask>(), Arg.Any<AgentResult>(), Arg.Any<CancellationToken>())
+            .Returns(Task.FromException(new IOException("The disk is full.")));
+        var runner = createRunner(new StubTool("read_file"), new StubLanguageModel(respond("Done.")), runJournal: journal);
+
+        var actual = await runner.RunAsync(new AgentTask("task"), CancellationToken.None);
+
+        actual.Should().Be(new AgentResult(AgentStatus.Succeeded, "Done.", 1));
+        logger.Events[^1].Should().Be(new AgentEvent(
+            AgentEventKind.KnowledgeFailed,
+            1,
+            "The outcome of the run could not be stored in memory: The disk is full."));
+        logger.Events.Select(e => e.Kind).Should().NotContain(AgentEventKind.MemoryStored);
+    }
+
+    [Fact]
+    public async Task RunAsync_Should_RecordACancelledRun_WithATokenThatIsNotCancelled()
+    {
+        var journal = Substitute.For<IRunJournal>();
+        var runner = createRunner(new StubTool("read_file"), new StubLanguageModel(respond("Done.")), runJournal: journal);
+        using var source = new CancellationTokenSource();
+        await source.CancelAsync();
+
+        var actual = await runner.RunAsync(new AgentTask("task"), source.Token);
+
+        actual.Status.Should().Be(AgentStatus.Cancelled);
+        await journal.Received(1).RecordAsync(Arg.Any<IAgentTask>(), actual, CancellationToken.None);
+        logger.Events.Select(e => e.Kind).Should().EndWith(AgentEventKind.MemoryStored);
+    }
+
+    [Fact]
+    public async Task RunAsync_Should_RecordNothing_When_NoRunJournalIsGiven()
+    {
+        var runner = createRunner(new StubTool("read_file"), respond("Done."));
+
+        await runner.RunAsync(new AgentTask("task"), CancellationToken.None);
+
+        logger.Events.Select(e => e.Kind).Should().EndWith(AgentEventKind.RunCompleted);
+    }
+
     private static LanguageModelResponse respond(string content) =>
         new(content, FinishReason.Stop, new TokenUsage(1, 1));
 
@@ -254,7 +313,8 @@ public sealed class AgentRunnerTests : UnitTest
     private AgentRunner createRunner(ITool tool, ILanguageModel model,
         int maxIterations = 25,
         ICompletionCriteria? criteria = null,
-        IContextBuilder? contextBuilder = null)
+        IContextBuilder? contextBuilder = null,
+        IRunJournal? runJournal = null)
     {
         var registry = new ToolRegistry([tool]);
         var executor = new ToolExecutor(registry, new JsonSchemaValidator());
@@ -270,6 +330,7 @@ public sealed class AgentRunnerTests : UnitTest
             new AgentOptions("m", maxIterations),
             criteria ?? new StubCompletionCriteria(),
             new CodingSession(),
-            contextBuilder);
+            contextBuilder,
+            runJournal);
     }
 }

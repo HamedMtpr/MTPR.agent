@@ -1,6 +1,7 @@
 using MTPR.Agent.Core.Abstractions;
 using MTPR.Agent.Core.Abstractions.Agents;
 using MTPR.Agent.Core.Abstractions.Extensions;
+using MTPR.Agent.Core.Abstractions.Knowledge;
 using MTPR.Agent.Core.Builders;
 using MTPR.Agent.Core.Executors;
 using MTPR.Agent.Core.Formatters;
@@ -32,6 +33,10 @@ public static class AgentRunnerFactory
     /// <param name="extensions">
     /// The active extensions. Their tools are added to the built-in tools and their context is added to the instructions of every run.
     /// </param>
+    /// <param name="knowledge">
+    /// The knowledge of the workspace. Its tools are added to the built-in tools, its context is added to the instructions of every run
+    /// in front of the context of the extensions, and its journal receives the outcome of every run.
+    /// </param>
     /// <returns>A runner bound to a new coding session.</returns>
     public static AgentRunner CreateForCoding(
         ILanguageModel languageModel,
@@ -41,7 +46,8 @@ public static class AgentRunnerFactory
         IApprovalService approvalService,
         IAgentLogger logger,
         AgentOptions options,
-        IExtensionCatalog? extensions = null)
+        IExtensionCatalog? extensions = null,
+        IWorkspaceKnowledge? knowledge = null)
     {
         var session = new CodingSession();
         var criteria = new VerifiedChangesCompletionCriteria(
@@ -59,7 +65,8 @@ public static class AgentRunnerFactory
             criteria,
             substantiveReviewer:
                 new SubstantiveReviewer(languageModel, options),
-            extensions: extensions);
+            extensions: extensions,
+            knowledge: knowledge);
 
         return new AgentRunner(
             languageModel,
@@ -72,6 +79,25 @@ public static class AgentRunnerFactory
             options,
             criteria,
             session,
-            extensions is null ? null : new ExtensionContextBuilder(extensions));
+            createContextBuilder(extensions, knowledge),
+            knowledge?.RunJournal);
+    }
+
+    // The context of the extensions comes last, so that it stays at the end of the instructions as before.
+    private static CompositeContextBuilder? createContextBuilder(IExtensionCatalog? extensions, IWorkspaceKnowledge? knowledge)
+    {
+        List<IContextBuilder> builders = [];
+
+        if (knowledge is not null)
+        {
+            builders.Add(knowledge.ContextBuilder);
+        }
+
+        if (extensions is not null)
+        {
+            builders.Add(new ExtensionContextBuilder(extensions));
+        }
+
+        return builders.Count == 0 ? null : new CompositeContextBuilder(builders);
     }
 }
