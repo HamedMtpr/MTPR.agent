@@ -144,6 +144,10 @@ How to run the tests and measure coverage is described in the [testing index](in
 - A file that projects inherit is accepted when a project of the target lies in or below its folder, whatever the case of its name. Another shared file is not.
 - A file of a referenced project is accepted when the target compiles that project, and rejected when it does not or when no source was evaluated.
 
+## Commands that the tools run
+
+- A command finds every switch that loads a profiler turned off: for .NET, for .NET Framework and for notification profilers.
+
 ## Progress notes
 
 - Recording replaces the notes of the task and keeps its build and test results.
