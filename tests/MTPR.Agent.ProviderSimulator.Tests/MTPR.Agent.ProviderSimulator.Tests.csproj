@@ -1,0 +1,18 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+    <PropertyGroup>
+        <RootNamespace>MTPR.Agent.ProviderSimulator.Tests</RootNamespace>
+        <AssemblyName>MTPR.Agent.ProviderSimulator.Tests</AssemblyName>
+        <OutputType>Exe</OutputType>
+        <IsPackable>false</IsPackable>
+        <IsTestProject>true</IsTestProject>
+        <LangVersion>latest</LangVersion>
+    </PropertyGroup>
+
+    <ItemGroup>
+        <PackageReference Include="xunit.runner.visualstudio" />
+        <ProjectReference Include="..\..\tools\MTPR.Agent.ProviderSimulator\MTPR.Agent.ProviderSimulator.csproj" />
+        <ProjectReference Include="..\Mtpr.TestUtilities\Mtpr.TestUtilities.csproj" />
+    </ItemGroup>
+
+</Project>
