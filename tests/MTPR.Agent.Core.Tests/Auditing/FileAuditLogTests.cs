@@ -43,8 +43,8 @@ public sealed class FileAuditLogTests : WorkspaceTestBase
         var lines = await File.ReadAllLinesAsync(path, TestContext.Current.CancellationToken);
 
         lines.Should().HaveCount(2);
-        var first = JsonDocument.Parse(lines[0]).RootElement;
-        var second = JsonDocument.Parse(lines[1]).RootElement;
+        var first = JsonElement.Parse(lines[0]);
+        var second = JsonElement.Parse(lines[1]);
 
         first.GetProperty("sequence").GetInt32().Should().Be(1);
         first.GetProperty("time").GetString().Should().Be("2026-12-09T08:30:15.1230000Z");
