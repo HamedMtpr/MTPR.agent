@@ -1,6 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
   <PropertyGroup>
+    <OutputType>Exe</OutputType>
     <RootNamespace>MTPR.Agent.ProviderSimulator</RootNamespace>
     <AssemblyName>MTPR.Agent.ProviderSimulator</AssemblyName>
     <Description>Provider simulator of the MTPR coding agent: it answers the calls of the providers on the local machine.</Description>
