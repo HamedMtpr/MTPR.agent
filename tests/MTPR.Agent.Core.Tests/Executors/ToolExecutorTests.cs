@@ -111,6 +111,17 @@ public sealed class ToolExecutorTests : UnitTest
     }
 
     [Fact]
+    public async Task ExecuteAsync_Should_PassOnThatALimitOfTheRunIsUsedUp()
+    {
+        var limit = new ResourceLimitException("tokens", "The run reached its limit of 100 tokens: it used 110.");
+        var executor = createExecutor(new ThrowingTool(limit));
+
+        var act = () => executor.ExecuteAsync(createCall("throwing_tool", "{}"), CancellationToken.None);
+
+        (await act.Should().ThrowAsync<ResourceLimitException>()).Which.Should().BeSameAs(limit);
+    }
+
+    [Fact]
     public async Task ExecuteAsync_Should_ThrowArgumentNullException_When_CallIsNull()
     {
         var executor = createExecutor(new StubTool("file_read"));

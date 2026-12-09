@@ -1,0 +1,85 @@
+using MTPR.Agent.Core.Abstractions;
+using MTPR.Agent.Core.Builders;
+using MTPR.Agent.Core.Exceptions;
+using MTPR.Agent.Core.Models;
+using MTPR.Agent.Core.Models.Agents;
+using MTPR.Agent.Core.Models.Security;
+using MTPR.Agent.Core.Monitoring;
+using MTPR.Agent.Core.Runners;
+using MTPR.Agent.Core.Security;
+
+namespace MTPR.Agent.Core.Executors;
+
+/// <summary>
+/// Stands in front of every tool call of a runner. A call runs only when the budget of the runner allows another call
+/// and the permissions allow this one; a call that the permissions leave to the user is approved first.
+/// The result leaves without the secrets that the host knows and within the limit for one result, and the call is reported.
+/// </summary>
+internal sealed class GovernedToolExecutor(
+    IToolExecutor inner,
+    PermissionEvaluator evaluator,
+    PermissionScope scope,
+    IApprovalService user,
+    RunMonitor monitor,
+    SecretRedactor redactor,
+    int? maxOutputCharacters) : IToolExecutor
+{
+    private const int maxApprovalArgumentCharacters = 500;
+
+    /// <inheritdoc />
+    /// <exception cref="ResourceLimitException">A limit of the runner is used up.</exception>
+    public async Task<ToolResult> ExecuteAsync(ToolCall call, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(call);
+        monitor.EnsureToolCallAllowed();
+
+        var started = monitor.TimeProvider.GetTimestamp();
+        var evaluation = evaluator.Evaluate(call);
+        var result = await authorizeAndExecuteAsync(call, evaluation, cancellationToken);
+
+        result = result with { Content = BoundedOutput.Shorten(redactor.Redact(result.Content), maxOutputCharacters) };
+        monitor.ToolCalled(call, evaluation, result, monitor.TimeProvider.GetElapsedTime(started));
+
+        return result;
+    }
+
+    private async Task<ToolResult> authorizeAndExecuteAsync(ToolCall call, PermissionEvaluation evaluation, CancellationToken cancellationToken)
+    {
+        if (evaluation.Decision == PermissionDecision.Deny)
+        {
+            return denied(call, $"The permissions do not allow this call. {evaluation.Reason} Do not repeat the call; go on without it, or say what you need it for.");
+        }
+
+        var decision = evaluation.Decision;
+
+        // A built-in tool that changes something asks by itself and says exactly what it is about to do. Any other call is asked for here.
+        if (decision == PermissionDecision.Ask && !PermissionEvaluator.AsksItself(call, evaluation))
+        {
+            var approved = await user.RequestApprovalAsync(call.Name, describe(call), cancellationToken);
+
+            monitor.ApprovalAnswered(call.Name, describe(call), decision, approved);
+
+            if (!approved)
+            {
+                return denied(call, $"The user denied the call of '{call.Name}'.");
+            }
+
+            decision = PermissionDecision.Allow;
+        }
+
+        using (scope.Enter(call.Name, decision))
+        {
+            return await inner.ExecuteAsync(call, cancellationToken);
+        }
+    }
+
+    private ToolResult denied(ToolCall call, string reason)
+    {
+        monitor.Report(AgentEventKind.PermissionDenied, $"{call.Name} ({call.Id}): {reason}");
+
+        return new(call.Id, ToolStatus.Denied, reason);
+    }
+
+    private static string describe(ToolCall call) =>
+        $"Call the tool '{call.Name}' with the arguments {ContextText.Shorten(call.Arguments.GetRawText(), maxApprovalArgumentCharacters)}.";
+}

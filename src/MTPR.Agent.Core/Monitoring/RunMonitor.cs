@@ -1,0 +1,198 @@
+using System.Globalization;
+using System.Text.Json.Nodes;
+using MTPR.Agent.Core.Abstractions.Agents;
+using MTPR.Agent.Core.Builders;
+using MTPR.Agent.Core.Exceptions;
+using MTPR.Agent.Core.Models;
+using MTPR.Agent.Core.Models.Agents;
+using MTPR.Agent.Core.Models.Monitoring;
+using MTPR.Agent.Core.Models.Security;
+using MTPR.Agent.Core.Options;
+using MTPR.Agent.Core.Security;
+
+namespace MTPR.Agent.Core.Monitoring;
+
+/// <summary>
+/// Follows one runner: it keeps the budget of the runner, removes secrets from the execution log,
+/// and writes everything that happens to the audit log and to the metrics.
+/// The parts of the agent that are watched report to it, so that each of them reports in one place.
+/// </summary>
+internal sealed class RunMonitor : IAgentLogger, IRunMonitor
+{
+    private const int maxAuditTextCharacters = 2_000;
+
+    private readonly IAgentLogger logger;
+    private readonly RunBudget budget;
+    private readonly AuditTrail trail;
+    private readonly AgentTelemetry telemetry;
+    private readonly SecretRedactor redactor;
+    private readonly TimeProvider timeProvider;
+    private readonly string currency;
+    private int iteration;
+
+    /// <param name="logger">Receives the execution log of the runner, without secrets.</param>
+    /// <param name="options">The limits, the prices, the audit log, the metrics and the secrets.</param>
+    public RunMonitor(IAgentLogger logger, ProductionOptions options)
+    {
+        this.logger = logger;
+        Run = Guid.NewGuid().ToString("N");
+        budget = new(options.Limits, options.Pricing, options.TimeProvider);
+        trail = new(options.AuditLog, options.Secrets, options.TimeProvider, Run);
+        telemetry = options.Telemetry;
+        redactor = options.Secrets;
+        timeProvider = options.TimeProvider;
+        currency = options.Pricing.Currency;
+    }
+
+    /// <summary>
+    /// Gets the identifier that the entries of this runner carry in the audit log.
+    /// </summary>
+    public string Run { get; }
+
+    /// <summary>
+    /// Gets the clock that measures how long something took.
+    /// </summary>
+    public TimeProvider TimeProvider => timeProvider;
+
+    /// <inheritdoc />
+    public void Log(AgentEvent agentEvent)
+    {
+        var redacted = agentEvent with { Message = redactor.Redact(agentEvent.Message) };
+
+        iteration = redacted.Iteration;
+        trail.Write(
+            $"event.{redacted.Kind}",
+            new JsonObject { ["iteration"] = redacted.Iteration, ["message"] = shorten(redacted.Message) });
+        logger.Log(redacted);
+    }
+
+    /// <summary>
+    /// Adds an event of the iteration that is running to the execution log.
+    /// </summary>
+    public void Report(AgentEventKind kind, string message) => Log(new(kind, iteration, message));
+
+    /// <exception cref="ResourceLimitException">A limit of the runner is used up.</exception>
+    public void EnsureModelCallAllowed() => budget.EnsureModelCallAllowed();
+
+    /// <exception cref="ResourceLimitException">A limit of the runner is used up.</exception>
+    public void EnsureToolCallAllowed() => budget.EnsureToolCallAllowed();
+
+    public void ModelCalled(string model, TokenUsage usage, bool estimated, TimeSpan duration)
+    {
+        var cost = budget.RecordModelCall(model, usage, estimated, duration);
+
+        telemetry.RecordModelCall(model, usage, cost, currency, duration);
+        trail.Write(
+            "model.called",
+            new JsonObject
+            {
+                ["model"] = model,
+                ["promptTokens"] = usage.PromptTokens,
+                ["completionTokens"] = usage.CompletionTokens,
+                ["estimated"] = estimated,
+                ["cost"] = cost,
+                ["currency"] = currency,
+                ["durationMs"] = milliseconds(duration)
+            });
+    }
+
+    public void ModelFailed(string model, string error, TimeSpan duration)
+    {
+        budget.RecordModelFailure(duration);
+        telemetry.RecordModelFailure(model, duration);
+        trail.Write(
+            "model.failed",
+            new JsonObject { ["model"] = model, ["error"] = shorten(error), ["durationMs"] = milliseconds(duration) });
+    }
+
+    public void ModelRetried(string model, int attempt, TimeSpan delay, string reason)
+    {
+        budget.RecordModelRetry();
+        telemetry.RecordModelRetry(model);
+        Report(
+            AgentEventKind.ModelRetried,
+            string.Create(
+                CultureInfo.InvariantCulture,
+                $"Attempt {attempt} of the model call failed: {reason} The call is tried again in {delay.TotalSeconds:0.###} seconds."));
+    }
+
+    public void ToolCalled(ToolCall call, PermissionEvaluation evaluation, ToolResult result, TimeSpan duration)
+    {
+        budget.RecordToolCall(call.Name, result.Status == ToolStatus.Succeeded, duration);
+        telemetry.RecordToolCall(call.Name, result.Status, evaluation, duration);
+        trail.Write(
+            "tool.called",
+            new JsonObject
+            {
+                ["call"] = call.Id,
+                ["tool"] = call.Name,
+                ["arguments"] = shorten(call.Arguments.GetRawText()),
+                ["access"] = evaluation.Access.ToString(),
+                ["decision"] = evaluation.Decision.ToString(),
+                ["reason"] = evaluation.Reason,
+                ["status"] = result.Status.ToString(),
+                ["resultCharacters"] = result.Content.Length,
+                ["durationMs"] = milliseconds(duration)
+            });
+    }
+
+    public void ApprovalAnswered(string action, string details, PermissionDecision decision, bool approved)
+    {
+        trail.Write(
+            "approval.answered",
+            new JsonObject
+            {
+                ["action"] = action,
+                ["details"] = shorten(details),
+                ["decidedBy"] = decision == PermissionDecision.Ask ? "user" : "permissions",
+                ["approved"] = approved
+            });
+    }
+
+    public void CommandExecuted(string program, IReadOnlyList<string> arguments, string workingDirectory, int? exitCode, TimeSpan duration)
+    {
+        budget.RecordCommand(duration);
+        telemetry.RecordCommand(program, exitCode == 0, duration);
+        trail.Write(
+            "command.executed",
+            new JsonObject
+            {
+                ["program"] = program,
+                ["arguments"] = shorten(string.Join(' ', arguments)),
+                ["workingDirectory"] = workingDirectory,
+                ["exitCode"] = exitCode,
+                ["durationMs"] = milliseconds(duration)
+            });
+    }
+
+    /// <inheritdoc />
+    public RunReport Complete(AgentResult result)
+    {
+        var report = budget.CreateReport();
+
+        telemetry.RecordRun(result.Status, report.Duration);
+        trail.Write(
+            "run.completed",
+            new JsonObject
+            {
+                ["status"] = result.Status.ToString(),
+                ["summary"] = shorten(result.Summary),
+                ["iterations"] = result.Iterations,
+                ["modelCalls"] = report.ModelCalls,
+                ["modelRetries"] = report.ModelRetries,
+                ["promptTokens"] = report.PromptTokens,
+                ["completionTokens"] = report.CompletionTokens,
+                ["cost"] = report.Cost,
+                ["currency"] = report.Currency,
+                ["toolCalls"] = report.ToolCalls,
+                ["commands"] = report.Commands,
+                ["durationMs"] = milliseconds(report.Duration)
+            });
+
+        return report;
+    }
+
+    private static long milliseconds(TimeSpan duration) => (long)duration.TotalMilliseconds;
+
+    private static string shorten(string text) => ContextText.Shorten(text, maxAuditTextCharacters);
+}

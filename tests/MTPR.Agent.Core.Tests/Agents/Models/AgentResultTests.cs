@@ -12,5 +12,7 @@ public sealed class AgentResultTests : UnitTest
 
         actual.Status.Should().Be(AgentStatus.Succeeded);
         actual.Summary.Should().Be("Done");
+        actual.Iterations.Should().Be(0);
+        actual.Report.Should().BeNull();
     }
 }

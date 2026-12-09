@@ -15,6 +15,8 @@ namespace MTPR.Agent.Core.Runners;
 /// When a context builder is given, its context for the task is appended to the instructions of every run.
 /// When a run journal is given, it receives the outcome of every run.
 /// When a checkpointer is given, it saves the state of the task after every iteration and at the end of the run.
+/// When a monitor is given, the outcome of a run carries the report of what the runner used.
+/// A run always ends with an outcome: a failure inside the loop ends it as failed, and a limit that is used up ends it as stopped by the limit.
 /// </summary>
 public sealed class AgentRunner(
     ILanguageModel languageModel,
@@ -29,7 +31,8 @@ public sealed class AgentRunner(
     CodingSession session,
     IContextBuilder? contextBuilder = null,
     IRunJournal? runJournal = null,
-    IRunCheckpointer? checkpointer = null) : IAgentRunner
+    IRunCheckpointer? checkpointer = null,
+    IRunMonitor? monitor = null) : IAgentRunner
 {
     /// <inheritdoc />
     public async Task<AgentResult> RunAsync(IAgentTask task, CancellationToken cancellationToken)
@@ -43,13 +46,27 @@ public sealed class AgentRunner(
 
         state.Conversation.AddUserMessage(task.Description);
 
-        var result = await runLoopAsync(state, task, cancellationToken);
+        var result = report(state, await runLoopAsync(state, task, cancellationToken));
 
         log(state, AgentEventKind.RunCompleted, $"{result.Status}: {result.Summary}");
         await checkpointAsync(state, task, result);
         await recordAsync(state, task, result);
 
         return result;
+    }
+
+    private AgentResult report(AgentExecutionState state, AgentResult result)
+    {
+        if (monitor is null)
+        {
+            return result;
+        }
+
+        var usage = monitor.Complete(result);
+
+        log(state, AgentEventKind.UsageReported, usage.Describe());
+
+        return result with { Report = usage };
     }
 
     private Task checkpointAsync(AgentExecutionState state, IAgentTask task, AgentResult? result) =>
@@ -129,6 +146,17 @@ public sealed class AgentRunner(
         {
             return finish(state, AgentStatus.Cancelled, "The run was cancelled.");
         }
+        catch (ResourceLimitException exception)
+        {
+            log(state, AgentEventKind.LimitReached, exception.Message);
+
+            return finish(state, AgentStatus.ResourceLimitReached, exception.Message);
+        }
+        catch (Exception exception)
+        {
+            // Whatever went wrong, the run ends with an outcome, so that the state of the task is saved and the task can be continued.
+            return finish(state, AgentStatus.Failed, $"The run stopped because of an unexpected error: {exception.Message}");
+        }
     }
 
     private async Task<AgentResult?> runIterationAsync(AgentExecutionState state, CancellationToken cancellationToken)
@@ -148,9 +176,12 @@ public sealed class AgentRunner(
         {
             response = await languageModel.CompleteAsync(request, cancellationToken);
         }
-        catch (LanguageModelException exception)
+        catch (Exception exception) when (exception is not ResourceLimitException && !cancellationToken.IsCancellationRequested)
         {
-            return finish(state, AgentStatus.Failed, $"Language model call failed: {exception.Message}");
+            // A provider fails in more ways than it announces: the answer does not arrive in time, the connection breaks, or the answer cannot be read.
+            var reason = exception is OperationCanceledException ? "The call did not finish in time." : exception.Message;
+
+            return finish(state, AgentStatus.Failed, $"Language model call failed: {reason}");
         }
 
         state.RecordUsage(response.Usage);

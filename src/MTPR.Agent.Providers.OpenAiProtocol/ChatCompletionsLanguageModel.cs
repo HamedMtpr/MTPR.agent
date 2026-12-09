@@ -140,12 +140,10 @@ public abstract class ChatCompletionsLanguageModel(HttpClient httpClient)
             return httpResponse;
         }
 
-        var statusCode = (int)httpResponse.StatusCode;
-        httpResponse.Dispose();
-
-        throw new LanguageModelException(
-            $"{ProviderName} request failed with status {statusCode}.",
-            statusCode);
+        using (httpResponse)
+        {
+            throw LanguageModelException.FromResponse(ProviderName, httpResponse);
+        }
     }
 
     private static ChatCompletionRequest toChatCompletionRequest(

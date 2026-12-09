@@ -1,0 +1,267 @@
+using System.Text.Json;
+using MTPR.Agent.Core.Abstractions;
+using MTPR.Agent.Core.Exceptions;
+using MTPR.Agent.Core.Executors;
+using MTPR.Agent.Core.Models;
+using MTPR.Agent.Core.Models.Agents;
+using MTPR.Agent.Core.Models.Security;
+using MTPR.Agent.Core.Monitoring;
+using MTPR.Agent.Core.Options;
+using MTPR.Agent.Core.Registries;
+using MTPR.Agent.Core.Security;
+using MTPR.Agent.Core.Tests.TestDoubles;
+using MTPR.Agent.Core.Validators;
+using Mtpr.TestUtilities;
+
+namespace MTPR.Agent.Core.Tests.Executors;
+
+public sealed class GovernedToolExecutorTests : UnitTest
+{
+    private const string secret = "sk-live-1234567890";
+    private const string pathSchema = """{"type":"object","properties":{"path":{"type":"string"}}}""";
+
+    private readonly SpyAgentLogger logger = new();
+    private readonly RecordingAuditLog audit = new();
+    private readonly RecordingApprovalService user = new();
+    private readonly PermissionScope scope = new();
+    private readonly FixedTimeProvider clock = new(new DateTimeOffset(2026, 12, 9, 8, 0, 0, TimeSpan.Zero));
+
+    [Fact]
+    public async Task ExecuteAsync_Should_RunACallThatIsAllowed_WithoutAskingTheUser()
+    {
+        var tool = new StubTool("read_file", pathSchema);
+        var executor = create([tool]);
+
+        var actual = await executor.ExecuteAsync(call("read_file", """{"path":"src/App.cs"}"""), TestContext.Current.CancellationToken);
+
+        actual.Should().Be(new ToolResult("call-1", ToolStatus.Succeeded, "read_file"));
+        tool.ExecutionCount.Should().Be(1);
+        user.Requests.Should().BeEmpty();
+        var entry = audit.Only("tool.called").Data;
+
+        entry["decision"]!.GetValue<string>().Should().Be("Allow");
+        entry["access"]!.GetValue<string>().Should().Be("Read");
+        entry["status"]!.GetValue<string>().Should().Be("Succeeded");
+    }
+
+    [Fact]
+    public async Task ExecuteAsync_Should_NotRunACallThatIsDenied_AndTellTheModelWhy()
+    {
+        var tool = new StubTool("read_file", pathSchema);
+        var executor = create([tool], rules: [PermissionRule.ForAccess(ToolAccess.Read, PermissionDecision.Deny, "**/.env")]);
+
+        var actual = await executor.ExecuteAsync(call("read_file", """{"path":"config/.env"}"""), TestContext.Current.CancellationToken);
+
+        actual.Status.Should().Be(ToolStatus.Denied);
+        actual.Content.Should().Be(
+            "The permissions do not allow this call. The rule 'deny read access on '**/.env'' describes the call."
+            + " Do not repeat the call; go on without it, or say what you need it for.");
+        tool.ExecutionCount.Should().Be(0);
+        logger.Events.Should().ContainSingle().Which.Should().Be(new AgentEvent(AgentEventKind.PermissionDenied, 0, $"read_file (call-1): {actual.Content}"));
+        audit.Only("tool.called").Data["status"]!.GetValue<string>().Should().Be("Denied");
+    }
+
+    [Fact]
+    public async Task ExecuteAsync_Should_AskTheUserBeforeTheCall_When_TheCallDoesNotAskItself()
+    {
+        var tool = new StubTool("read_file", pathSchema);
+        var executor = create([tool], rules: [PermissionRule.ForAccess(ToolAccess.Read, PermissionDecision.Ask, "docs/internal/**")]);
+
+        var actual = await executor.ExecuteAsync(call("read_file", """{"path":"docs/internal/plan.md"}"""), TestContext.Current.CancellationToken);
+
+        actual.Status.Should().Be(ToolStatus.Succeeded);
+        user.Requests.Should().Equal(("read_file", """Call the tool 'read_file' with the arguments {"path":"docs/internal/plan.md"}."""));
+        audit.Only("approval.answered").Data["approved"]!.GetValue<bool>().Should().BeTrue();
+    }
+
+    [Fact]
+    public async Task ExecuteAsync_Should_NotRunTheCall_When_TheUserDeniesIt()
+    {
+        var tool = new StubTool("generator__write_code");
+        var denying = new RecordingApprovalService(approved: false);
+        var executor = create([tool], user: denying, changingTools: ["generator__write_code"]);
+
+        var actual = await executor.ExecuteAsync(call("generator__write_code", "{}"), TestContext.Current.CancellationToken);
+
+        actual.Should().Be(new ToolResult("call-1", ToolStatus.Denied, "The user denied the call of 'generator__write_code'."));
+        tool.ExecutionCount.Should().Be(0);
+        denying.Requests.Should().ContainSingle();
+        logger.Events.Select(agentEvent => agentEvent.Kind).Should().Equal(AgentEventKind.PermissionDenied);
+    }
+
+    [Fact]
+    public async Task ExecuteAsync_Should_LetABuiltInToolAskByItself_WithItsOwnDescription()
+    {
+        IApprovalService? approvals = null;
+        var tool = new DelegateTool(
+            "write_file",
+            async (toolCall, token) =>
+            {
+                var approved = await approvals!.RequestApprovalAsync("write_file", "Write 5 characters to 'a.txt'.", token);
+
+                return new ToolResult(toolCall.Id, approved ? ToolStatus.Succeeded : ToolStatus.Denied, "written");
+            },
+            pathSchema);
+        var executor = create([tool], approvalsOf: service => approvals = service);
+
+        var actual = await executor.ExecuteAsync(call("write_file", """{"path":"a.txt"}"""), TestContext.Current.CancellationToken);
+
+        actual.Status.Should().Be(ToolStatus.Succeeded);
+        user.Requests.Should().Equal(("write_file", "Write 5 characters to 'a.txt'."));
+    }
+
+    [Fact]
+    public async Task ExecuteAsync_Should_AnswerTheRequestOfAnAllowedCall_WithoutTheUser()
+    {
+        IApprovalService? approvals = null;
+        var tool = new DelegateTool(
+            "write_file",
+            async (toolCall, token) =>
+                new ToolResult(toolCall.Id, await approvals!.RequestApprovalAsync("write_file", "Write.", token) ? ToolStatus.Succeeded : ToolStatus.Denied, "written"),
+            pathSchema);
+        var executor = create([tool], PermissionMode.AcceptEdits, approvalsOf: service => approvals = service);
+
+        var actual = await executor.ExecuteAsync(call("write_file", """{"path":"a.txt"}"""), TestContext.Current.CancellationToken);
+
+        actual.Status.Should().Be(ToolStatus.Succeeded);
+        user.Requests.Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task ExecuteAsync_Should_NotAskTwice_When_ACallThatWasApprovedAsksAgain()
+    {
+        IApprovalService? approvals = null;
+        var tool = new DelegateTool(
+            "generator__write_code",
+            async (toolCall, token) =>
+                new ToolResult(toolCall.Id, await approvals!.RequestApprovalAsync("generator__write_code", "Generate.", token) ? ToolStatus.Succeeded : ToolStatus.Denied, "generated"));
+        var executor = create([tool], changingTools: ["generator__write_code"], approvalsOf: service => approvals = service);
+
+        var actual = await executor.ExecuteAsync(call("generator__write_code", "{}"), TestContext.Current.CancellationToken);
+
+        actual.Status.Should().Be(ToolStatus.Succeeded);
+        user.Requests.Should().ContainSingle().Which.Details.Should().StartWith("Call the tool 'generator__write_code' with the arguments {}.");
+    }
+
+    [Fact]
+    public async Task ExecuteAsync_Should_LeaveTheScopeOfTheCall_AfterTheCall()
+    {
+        PermissionScope.ActiveCall? during = null;
+        var tool = new DelegateTool(
+            "read_file",
+            (toolCall, _) =>
+            {
+                during = scope.Current;
+
+                return Task.FromResult(new ToolResult(toolCall.Id, ToolStatus.Succeeded, "content"));
+            },
+            pathSchema);
+        var executor = create([tool]);
+
+        await executor.ExecuteAsync(call("read_file", """{"path":"a.txt"}"""), TestContext.Current.CancellationToken);
+
+        during.Should().Be(new PermissionScope.ActiveCall("read_file", PermissionDecision.Allow));
+        scope.Current.Should().BeNull();
+    }
+
+    [Fact]
+    public async Task ExecuteAsync_Should_RemoveSecretsFromTheResult_AndKeepItWithinTheLimit()
+    {
+        var tool = new DelegateTool(
+            "read_file",
+            (toolCall, _) => Task.FromResult(new ToolResult(toolCall.Id, ToolStatus.Succeeded, $"KEY={secret}\n" + new string('x', 400))),
+            pathSchema);
+        var executor = create([tool], limits: new ResourceLimitOptions(maxToolOutputCharacters: 60));
+
+        var actual = await executor.ExecuteAsync(call("read_file", """{"path":".env"}"""), TestContext.Current.CancellationToken);
+
+        actual.Content.Should().StartWith("KEY=[secret removed]\nxxxxxxxxx");
+        actual.Content.Should().Contain("characters were removed here to keep the output within its limit.]");
+        actual.Content.Should().NotContain(secret);
+        audit.Only("tool.called").Data["resultCharacters"]!.GetValue<int>().Should().Be(actual.Content.Length);
+    }
+
+    [Fact]
+    public async Task ExecuteAsync_Should_ReportTheDurationOfTheCall()
+    {
+        var tool = new DelegateTool(
+            "read_file",
+            (toolCall, _) =>
+            {
+                clock.Advance(TimeSpan.FromMilliseconds(750));
+
+                return Task.FromResult(new ToolResult(toolCall.Id, ToolStatus.Succeeded, "content"));
+            },
+            pathSchema);
+        var executor = create([tool]);
+
+        await executor.ExecuteAsync(call("read_file", """{"path":"a.txt"}"""), TestContext.Current.CancellationToken);
+
+        audit.Only("tool.called").Data["durationMs"]!.GetValue<long>().Should().Be(750);
+    }
+
+    [Fact]
+    public async Task ExecuteAsync_Should_StopTheRun_When_TheToolCallsAreUsedUp()
+    {
+        var tool = new StubTool("read_file", pathSchema);
+        var executor = create([tool], limits: new ResourceLimitOptions(maxToolCalls: 1));
+
+        await executor.ExecuteAsync(call("read_file", """{"path":"a.txt"}"""), TestContext.Current.CancellationToken);
+        var act = () => executor.ExecuteAsync(call("read_file", """{"path":"b.txt"}"""), TestContext.Current.CancellationToken);
+
+        await act.Should().ThrowAsync<ResourceLimitException>().WithMessage("The run reached its limit of 1 tool calls: it used 1.");
+        tool.ExecutionCount.Should().Be(1);
+    }
+
+    [Fact]
+    public async Task ExecuteAsync_Should_ReportACallOfAToolThatDoesNotExist()
+    {
+        var executor = create([new StubTool("read_file", pathSchema)]);
+
+        var actual = await executor.ExecuteAsync(call("nothing", "[]"), TestContext.Current.CancellationToken);
+
+        actual.Should().Be(new ToolResult("call-1", ToolStatus.Failed, "Unknown tool 'nothing'."));
+        audit.Only("tool.called").Data["access"]!.GetValue<string>().Should().Be("Extension");
+    }
+
+    [Fact]
+    public async Task ExecuteAsync_Should_Throw_When_TheCallIsMissing()
+    {
+        var act = () => create([new StubTool("read_file")]).ExecuteAsync(null!, TestContext.Current.CancellationToken);
+
+        await act.Should().ThrowAsync<ArgumentNullException>();
+    }
+
+    private GovernedToolExecutor create(
+        IReadOnlyList<ITool> tools,
+        PermissionMode mode = PermissionMode.Default,
+        IReadOnlyList<PermissionRule>? rules = null,
+        ResourceLimitOptions? limits = null,
+        RecordingApprovalService? user = null,
+        IReadOnlyList<string>? changingTools = null,
+        Action<IApprovalService>? approvalsOf = null)
+    {
+        var options = new ProductionOptions(
+            new PermissionOptions(mode, rules),
+            limits,
+            auditLog: audit,
+            secrets: new SecretRedactor([secret]),
+            timeProvider: clock);
+        var monitor = new RunMonitor(logger, options);
+        var evaluator = new PermissionEvaluator(options.Permissions, Path.GetTempPath(), new HashSet<string>(changingTools ?? []));
+        var asked = user ?? this.user;
+
+        approvalsOf?.Invoke(new PermissionApprovalService(asked, evaluator, scope, monitor));
+
+        return new(
+            new ToolExecutor(new ToolRegistry(tools), new JsonSchemaValidator()),
+            evaluator,
+            scope,
+            asked,
+            monitor,
+            options.Secrets,
+            options.Limits.MaxToolOutputCharacters);
+    }
+
+    private static ToolCall call(string name, string json) => new("call-1", name, JsonElement.Parse(json));
+}

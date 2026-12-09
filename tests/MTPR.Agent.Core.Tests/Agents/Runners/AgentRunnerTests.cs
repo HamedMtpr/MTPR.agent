@@ -2,11 +2,13 @@ using MTPR.Agent.Core.Abstractions;
 using MTPR.Agent.Core.Abstractions.Agents;
 using MTPR.Agent.Core.Abstractions.Coding;
 using MTPR.Agent.Core.Builders;
+using MTPR.Agent.Core.Exceptions;
 using MTPR.Agent.Core.Executors;
 using MTPR.Agent.Core.Formatters;
 using MTPR.Agent.Core.Models;
 using MTPR.Agent.Core.Models.Agents;
 using MTPR.Agent.Core.Models.Coding;
+using MTPR.Agent.Core.Models.Monitoring;
 using MTPR.Agent.Core.Options;
 using MTPR.Agent.Core.Parsers;
 using MTPR.Agent.Core.Registries;
@@ -304,6 +306,135 @@ public sealed class AgentRunnerTests : UnitTest
         logger.Events.Select(e => e.Kind).Should().EndWith(AgentEventKind.RunCompleted);
     }
 
+    [Fact]
+    public async Task RunAsync_Should_Fail_When_TheModelCallDoesNotFinishInTime()
+    {
+        var runner = createRunner(new StubTool("read_file"), new SequencedLanguageModel(new TaskCanceledException("The request timed out.")));
+
+        var actual = await runner.RunAsync(new AgentTask("task"), CancellationToken.None);
+
+        actual.Should().Be(new AgentResult(AgentStatus.Failed, "Language model call failed: The call did not finish in time.", 1));
+    }
+
+    [Fact]
+    public async Task RunAsync_Should_Fail_When_TheAnswerOfTheModelCannotBeRead()
+    {
+        var runner = createRunner(new StubTool("read_file"), new SequencedLanguageModel(new System.Text.Json.JsonException("'<' is an invalid start of a value.")));
+
+        var actual = await runner.RunAsync(new AgentTask("task"), CancellationToken.None);
+
+        actual.Should().Be(new AgentResult(AgentStatus.Failed, "Language model call failed: '<' is an invalid start of a value.", 1));
+    }
+
+    [Fact]
+    public async Task RunAsync_Should_ReturnCancelled_When_TheRunIsCancelledDuringTheModelCall()
+    {
+        using var source = new CancellationTokenSource();
+        var model = new SequencedLanguageModel((Func<CancellationToken, Task<LanguageModelResponse>>)(async token =>
+        {
+            await source.CancelAsync();
+            token.ThrowIfCancellationRequested();
+
+            return respond("never");
+        }));
+        var runner = createRunner(new StubTool("read_file"), model);
+
+        var actual = await runner.RunAsync(new AgentTask("task"), source.Token);
+
+        actual.Should().Be(new AgentResult(AgentStatus.Cancelled, "The run was cancelled.", 1));
+    }
+
+    [Fact]
+    public async Task RunAsync_Should_EndAsStoppedByALimit_When_TheModelCallIsRefused()
+    {
+        var model = new SequencedLanguageModel(
+            respond(callBlock),
+            new ResourceLimitException("tokens", "The run reached its limit of 100 tokens: it used 110."));
+        var journal = Substitute.For<IRunJournal>();
+        var runner = createRunner(new StubTool("read_file"), model, runJournal: journal);
+
+        var actual = await runner.RunAsync(new AgentTask("task"), CancellationToken.None);
+
+        actual.Should().Be(new AgentResult(AgentStatus.ResourceLimitReached, "The run reached its limit of 100 tokens: it used 110.", 2));
+        logger.Events.Should().Contain(new AgentEvent(AgentEventKind.LimitReached, 2, "The run reached its limit of 100 tokens: it used 110."));
+        logger.Events.Should().Contain(new AgentEvent(AgentEventKind.RunCompleted, 2, "ResourceLimitReached: The run reached its limit of 100 tokens: it used 110."));
+        await journal.Received(1).RecordAsync(Arg.Any<IAgentTask>(), actual, CancellationToken.None);
+    }
+
+    [Fact]
+    public async Task RunAsync_Should_EndAsStoppedByALimit_When_AToolCallIsRefused()
+    {
+        var executor = Substitute.For<IToolExecutor>();
+        executor.ExecuteAsync(Arg.Any<ToolCall>(), Arg.Any<CancellationToken>())
+            .Returns<Task<ToolResult>>(_ => throw new ResourceLimitException("tool calls", "The run reached its limit of 5 tool calls: it used 5."));
+        var runner = createRunner(new StubTool("read_file"), new StubLanguageModel(respond(callBlock)), executor: executor);
+
+        var actual = await runner.RunAsync(new AgentTask("task"), CancellationToken.None);
+
+        actual.Status.Should().Be(AgentStatus.ResourceLimitReached);
+        actual.Summary.Should().Be("The run reached its limit of 5 tool calls: it used 5.");
+    }
+
+    [Fact]
+    public async Task RunAsync_Should_Fail_AndStillRecordTheOutcome_When_SomethingUnexpectedHappensInTheLoop()
+    {
+        var criteria = Substitute.For<ICompletionCriteria>();
+        criteria.GetUnmetAsync(Arg.Any<CodingSession>(), Arg.Any<CancellationToken>())
+            .Returns<Task<IReadOnlyList<string>>>(_ => throw new IOException("The project file cannot be read."));
+        var journal = Substitute.For<IRunJournal>();
+        var runner = createRunner(new StubTool("read_file"), new StubLanguageModel(respond("Done.")), criteria: criteria, runJournal: journal);
+
+        var actual = await runner.RunAsync(new AgentTask("task"), CancellationToken.None);
+
+        actual.Should().Be(new AgentResult(AgentStatus.Failed, "The run stopped because of an unexpected error: The project file cannot be read.", 1));
+        logger.Events.Select(e => e.Kind).Should().Contain(AgentEventKind.RunCompleted);
+        await journal.Received(1).RecordAsync(Arg.Any<IAgentTask>(), actual, CancellationToken.None);
+    }
+
+    [Fact]
+    public async Task RunAsync_Should_Fail_When_AToolCallIsCancelledByAnotherTokenThanTheOneOfTheRun()
+    {
+        var executor = Substitute.For<IToolExecutor>();
+        executor.ExecuteAsync(Arg.Any<ToolCall>(), Arg.Any<CancellationToken>())
+            .Returns<Task<ToolResult>>(_ => throw new OperationCanceledException("cancelled by something else"));
+        var runner = createRunner(new StubTool("read_file"), new StubLanguageModel(respond(callBlock)), executor: executor);
+
+        var actual = await runner.RunAsync(new AgentTask("task"), CancellationToken.None);
+
+        actual.Should().Be(new AgentResult(AgentStatus.Failed, "The run stopped because of an unexpected error: cancelled by something else", 1));
+    }
+
+    [Fact]
+    public async Task RunAsync_Should_AttachTheReportOfTheMonitor_AndLogIt()
+    {
+        var report = new RunReport(
+            TimeSpan.FromSeconds(3),
+            1,
+            0,
+            TimeSpan.FromSeconds(2),
+            10,
+            5,
+            0.5m,
+            "USD",
+            0,
+            TimeSpan.Zero,
+            0,
+            TimeSpan.Zero,
+            [new ModelUsage("m", 1, 10, 5, false, 0.5m)],
+            []);
+        var monitor = Substitute.For<IRunMonitor>();
+        monitor.Complete(Arg.Any<AgentResult>()).Returns(report);
+        var runner = createRunner(new StubTool("read_file"), new StubLanguageModel(respond("Done.")), monitor: monitor);
+
+        var actual = await runner.RunAsync(new AgentTask("task"), CancellationToken.None);
+
+        actual.Should().Be(new AgentResult(AgentStatus.Succeeded, "Done.", 1, report));
+        monitor.Received(1).Complete(new AgentResult(AgentStatus.Succeeded, "Done.", 1));
+        logger.Events.TakeLast(2).Should().Equal(
+            new AgentEvent(AgentEventKind.UsageReported, 1, report.Describe()),
+            new AgentEvent(AgentEventKind.RunCompleted, 1, "Succeeded: Done."));
+    }
+
     private static LanguageModelResponse respond(string content) =>
         new(content, FinishReason.Stop, new TokenUsage(1, 1));
 
@@ -314,15 +445,16 @@ public sealed class AgentRunnerTests : UnitTest
         int maxIterations = 25,
         ICompletionCriteria? criteria = null,
         IContextBuilder? contextBuilder = null,
-        IRunJournal? runJournal = null)
+        IRunJournal? runJournal = null,
+        IToolExecutor? executor = null,
+        IRunMonitor? monitor = null)
     {
         var registry = new ToolRegistry([tool]);
-        var executor = new ToolExecutor(registry, new JsonSchemaValidator());
 
         return new AgentRunner(
             model,
             registry,
-            executor,
+            executor ?? new ToolExecutor(registry, new JsonSchemaValidator()),
             new ToolCallParser(),
             new SystemPromptBuilder(),
             new ToolResultFormatter(),
@@ -331,6 +463,7 @@ public sealed class AgentRunnerTests : UnitTest
             criteria ?? new StubCompletionCriteria(),
             new CodingSession(),
             contextBuilder,
-            runJournal);
+            runJournal,
+            monitor: monitor);
     }
 }

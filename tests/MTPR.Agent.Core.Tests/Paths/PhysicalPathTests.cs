@@ -1,5 +1,5 @@
 using MTPR.Agent.Core.Paths;
-using MTPR.Agent.Core.Runners;
+using MTPR.Agent.Core.Tests.TestDoubles;
 using MTPR.Agent.Core.Tests.Tools;
 
 namespace MTPR.Agent.Core.Tests.Paths;
@@ -60,17 +60,34 @@ public sealed class PhysicalPathTests : WorkspaceTestBase
         actual.Should().Be(Path.Combine(physicalRoot, "missing", "deeper"));
     }
 
-    private async Task linkAsync(string link, string target)
+    [Fact]
+    public void Resolve_Should_ReplaceALinkToAFile_ByItsTarget()
     {
-        if (OperatingSystem.IsWindows())
-        {
-            var junction = await new ProcessCommandRunner().RunAsync("cmd.exe", ["/c", "mklink", "/J", link, target], Root, TestContext.Current.CancellationToken);
+        Assert.SkipWhen(OperatingSystem.IsWindows(), "Creating a link to a file needs a privilege on Windows.");
 
-            junction.ExitCode.Should().Be(0, junction.Output);
-        }
-        else
-        {
-            Directory.CreateSymbolicLink(link, target);
-        }
+        var target = PathOf("target.txt");
+        var link = PathOf("link.txt");
+        File.WriteAllText(target, "content");
+        File.CreateSymbolicLink(link, target);
+
+        var actual = PhysicalPath.Resolve(link);
+
+        actual.Should().Be(Path.Combine(PhysicalPath.Resolve(Root), "target.txt"));
     }
+
+    [Fact]
+    public void Resolve_Should_ReplaceALinkWhoseTargetDoesNotExist_ByItsTarget()
+    {
+        Assert.SkipWhen(OperatingSystem.IsWindows(), "Creating a link to a file needs a privilege on Windows.");
+
+        var link = PathOf("link.txt");
+        File.CreateSymbolicLink(link, PathOf("missing.txt"));
+
+        var actual = PhysicalPath.Resolve(link);
+
+        actual.Should().Be(Path.Combine(PhysicalPath.Resolve(Root), "missing.txt"));
+    }
+
+    private static Task linkAsync(string link, string target) =>
+        DirectoryLink.CreateAsync(link, target, TestContext.Current.CancellationToken);
 }

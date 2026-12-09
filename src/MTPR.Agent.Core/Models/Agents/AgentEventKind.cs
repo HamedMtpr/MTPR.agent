@@ -73,4 +73,16 @@ public enum AgentEventKind
 
     /// <summary>The tests ran before the first change of an engineering task.</summary>
     BaselineCompleted,
+
+    /// <summary>A tool call was not allowed by the permissions, or the user did not approve it.</summary>
+    PermissionDenied,
+
+    /// <summary>A model call failed for a passing reason and is tried again.</summary>
+    ModelRetried,
+
+    /// <summary>The run used up a resource limit and was stopped.</summary>
+    LimitReached,
+
+    /// <summary>What the run used was reported: its model calls, tokens, cost, tool calls and durations.</summary>
+    UsageReported,
 }

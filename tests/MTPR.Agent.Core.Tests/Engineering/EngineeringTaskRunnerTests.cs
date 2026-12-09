@@ -1,6 +1,7 @@
 using MTPR.Agent.Core.Abstractions;
 using MTPR.Agent.Core.Abstractions.Agents;
 using MTPR.Agent.Core.Engineering;
+using MTPR.Agent.Core.Exceptions;
 using MTPR.Agent.Core.Models;
 using MTPR.Agent.Core.Models.Agents;
 using MTPR.Agent.Core.Models.Coding;
@@ -143,6 +144,20 @@ public sealed class EngineeringTaskRunnerTests : UnitTest
         await loop.DidNotReceiveWithAnyArgs().RunAsync(default!, TestContext.Current.CancellationToken);
         store.Saved[^1].Status.Should().Be(AgentStatus.Cancelled);
         logger.Events.Select(e => e.Kind).Should().Equal(AgentEventKind.TaskStarted, AgentEventKind.CheckpointSaved);
+    }
+
+    [Fact]
+    public async Task RunAsync_Should_EndTheTaskAsStoppedByALimit_AndSaveTheState_When_ALimitIsUsedUpDuringTheBaseline()
+    {
+        executor.ExecuteAsync(Arg.Any<ToolCall>(), Arg.Any<CancellationToken>())
+            .Returns<Task<ToolResult>>(_ => throw new ResourceLimitException("tool calls", "The run reached its limit of 1 tool calls: it used 1."));
+        var store = new InMemoryTaskCheckpointStore();
+
+        var actual = await createRunner(store).RunAsync(new EngineeringTask("Rename Order.", EngineeringTaskKind.Refactoring, id: "task-1"), TestContext.Current.CancellationToken);
+
+        actual.Should().Be(new AgentResult(AgentStatus.ResourceLimitReached, "The run reached its limit of 1 tool calls: it used 1."));
+        await loop.DidNotReceiveWithAnyArgs().RunAsync(default!, TestContext.Current.CancellationToken);
+        store.Saved[^1].Status.Should().Be(AgentStatus.ResourceLimitReached);
     }
 
     [Fact]

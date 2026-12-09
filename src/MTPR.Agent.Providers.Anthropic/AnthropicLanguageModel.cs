@@ -141,12 +141,10 @@ public sealed class AnthropicLanguageModel(HttpClient httpClient,
             return httpResponse;
         }
 
-        var statusCode = (int)httpResponse.StatusCode;
-        httpResponse.Dispose();
-
-        throw new LanguageModelException(
-            $"{providerName} request failed with status {statusCode}.",
-            statusCode);
+        using (httpResponse)
+        {
+            throw LanguageModelException.FromResponse(providerName, httpResponse);
+        }
     }
 
     private MessagesRequest toMessagesRequest(
