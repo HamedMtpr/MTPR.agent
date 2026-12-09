@@ -38,9 +38,14 @@ public sealed class ProviderProfile
     public static ProviderProfile Local { get; } = new("local", chatCompletions, keyRequired: false);
 
     /// <summary>
+    /// Gets Anthropic, which speaks the Messages protocol and needs a key.
+    /// </summary>
+    public static ProviderProfile Anthropic { get; } = new("anthropic", new MessagesProtocol(), keyRequired: true);
+
+    /// <summary>
     /// Gets every provider that the simulator stands in for.
     /// </summary>
-    public static IReadOnlyList<ProviderProfile> All { get; } = [OpenAi, GapGpt, OpenAiCompatible, Local];
+    public static IReadOnlyList<ProviderProfile> All { get; } = [OpenAi, GapGpt, OpenAiCompatible, Local, Anthropic];
 
     /// <summary>
     /// Gets the name of the provider, which is the first part of its path and the name in the store.
