@@ -13,7 +13,7 @@ dotnet test MTPR.Agent.slnx --configuration Release --settings coverlet.runsetti
 reportgenerator "-reports:TestResultsCoverage/**/coverage.cobertura.xml" "-targetdir:TestResultsCoverage/report" "-reporttypes:Html;Cobertura;TextSummary" "-assemblyfilters:+MTPR.Agent.*"
 ```
 
-The second command requires the ReportGenerator .NET tool. Use a fresh results directory for each run so old reports do not inflate coverage. Open `TestResultsCoverage/report/index.html` for the merged report. Merging matters because multiple test projects exercise shared production assemblies; the filter omits the helper library, not production assemblies. Check the report contains all seven production assemblies and nonzero coverable line and branch counts. Generated code is excluded by `coverlet.runsettings`.
+The second command requires the ReportGenerator .NET tool. Use a fresh results directory for each run so old reports do not inflate coverage. Open `TestResultsCoverage/report/index.html` for the merged report. Merging matters because multiple test projects exercise shared production assemblies; the filter omits the helper library, not production assemblies and not the provider simulator, which is measured like them. Check the report contains all seven production assemblies, the provider simulator, and nonzero coverable line and branch counts. Generated code is excluded by `coverlet.runsettings`.
 
 Line coverage is the fraction of coverable lines executed; branch coverage is the fraction of instrumented branches taken. Both are useful indicators, not proofs of correctness. In CI, the coverage workflow fails below 100% line or branch coverage; the cross-platform workflow collects coverage without enforcing a percentage. Historical milestone percentages apply only to their recorded revisions.
 
@@ -41,6 +41,16 @@ dotnet test MTPR.Agent.slnx --filter "Category=EndToEnd&Category!=RealDotnet"
 
 The first command runs the whole suite, the second one the part of it that does not build anything.
 
+## Tests that run the provider simulator
+
+The tests of the provider simulator start it on a free port of the local machine, call it with the providers of the agent, and keep its database in a temporary directory. They need no key and no network beyond the local machine, and they carry no category of their own.
+
+```bash
+dotnet test tests/MTPR.Agent.ProviderSimulator.Tests
+```
+
+A few of them wait on purpose, for a provider that asks for a wait and for a provider that loses its patience, so the project takes longer than its number of tests suggests.
+
 ## Table of Contents
 
 - [M0 — Project Foundation](m0_project_foundation.md)
@@ -55,3 +65,4 @@ The first command runs the whole suite, the second one the part of it that does 
 - [M10 — Advanced Context](m10_advanced_context.md)
 - [M11 — Autonomous Software Engineering](m11_autonomous_software_engineering.md)
 - [M12 — Production Readiness](m12_production_readiness.md)
+- [M13 — Provider Simulator](m13_provider_simulator.md)
