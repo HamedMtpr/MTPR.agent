@@ -140,6 +140,26 @@ public sealed class GoogleLanguageModelTests : UnitTest
     }
 
     [Fact]
+    public async Task CompleteAsync_Should_Throw_WithTheWaitThatTheProviderAsksFor_When_ProviderIsBusy()
+    {
+        var response = new HttpResponseMessage(HttpStatusCode.TooManyRequests)
+        {
+            Content = new StringContent("{}", Encoding.UTF8, "application/json"),
+        };
+        response.Headers.RetryAfter = new(TimeSpan.FromSeconds(20));
+        var model = createModel(new StubHttpMessageHandler(response));
+
+        var actual = () =>
+            model.CompleteAsync(createRequest(), CancellationToken.None);
+
+        var exception =
+            await actual.Should().ThrowAsync<LanguageModelException>();
+        exception.Which.Message.Should().Be("Google request failed with status 429.");
+        exception.Which.StatusCode.Should().Be(429);
+        exception.Which.RetryAfter.Should().Be(TimeSpan.FromSeconds(20));
+    }
+
+    [Fact]
     public async Task CompleteAsync_Should_Throw_WithStatusCode_When_ProviderFails()
     {
         var model = createModel(createHandler(HttpStatusCode.Forbidden, "{}"));
