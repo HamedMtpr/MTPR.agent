@@ -12,6 +12,7 @@ using MTPR.Agent.Core.Reviewers;
 using MTPR.Agent.Core.Runners;
 using MTPR.Agent.Core.Tests.TestDoubles;
 using MTPR.Agent.Core.Tools;
+using Mtpr.TestUtilities;
 
 namespace MTPR.Agent.Core.Tests.Reviewers;
 
@@ -49,7 +50,7 @@ public partial class IndependentReviewEndToEndTests
     public async Task RealChangeMissingFromCoverage_BlocksIndependentReviewAndCompletion()
     {
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
-        timeout.CancelAfter(TimeSpan.FromMinutes(3));
+        timeout.CancelAfter(TestTimeLimits.RealDotnet);
         var token = timeout.Token;
         var commands = new ProcessCommandRunner();
         await createCoveredBaselineAsync(commands, token);
@@ -78,7 +79,7 @@ public partial class IndependentReviewEndToEndTests
     public async Task RealChangeNotExecutedByTests_BlocksIndependentReviewAndCompletion()
     {
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
-        timeout.CancelAfter(TimeSpan.FromMinutes(3));
+        timeout.CancelAfter(TestTimeLimits.RealDotnet);
         var token = timeout.Token;
         var commands = new ProcessCommandRunner();
         await createCoveredBaselineAsync(commands, token);
@@ -107,7 +108,7 @@ public partial class IndependentReviewEndToEndTests
     public async Task RealChangeWithoutExecutableCode_PassesIndependentReviewAndCompletion()
     {
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
-        timeout.CancelAfter(TimeSpan.FromMinutes(3));
+        timeout.CancelAfter(TestTimeLimits.RealDotnet);
         var token = timeout.Token;
         var commands = new ProcessCommandRunner();
         await createCoveredBaselineAsync(commands, token);

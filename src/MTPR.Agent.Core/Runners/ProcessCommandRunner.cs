@@ -13,7 +13,15 @@ public sealed class ProcessCommandRunner(TimeSpan timeout) : ICommandRunner
     private static readonly Dictionary<string, string> environmentVariables = new()
     {
         ["MSBUILDDISABLENODEREUSE"] = "1",
-        ["UseSharedCompilation"] = "false"
+        ["UseSharedCompilation"] = "false",
+
+        // A profiler that is attached to this process is configured in the environment, which a command inherits.
+        // The profiler would be loaded into every build, compiler and test process of the command and slow them all down.
+        ["DOTNET_ENABLE_PROFILING"] = "0",
+        ["CORECLR_ENABLE_PROFILING"] = "0",
+        ["COR_ENABLE_PROFILING"] = "0",
+        ["DOTNET_ENABLE_NOTIFICATION_PROFILERS"] = "0",
+        ["CORECLR_ENABLE_NOTIFICATION_PROFILERS"] = "0"
     };
 
     /// <summary>

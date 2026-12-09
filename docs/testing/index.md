@@ -17,6 +17,19 @@ The second command requires the ReportGenerator .NET tool. Use a fresh results d
 
 Line coverage is the fraction of coverable lines executed; branch coverage is the fraction of instrumented branches taken. Both are useful indicators, not proofs of correctness. In CI, the coverage workflow fails below 100% line or branch coverage; the cross-platform workflow collects coverage without enforcing a percentage. Historical milestone percentages apply only to their recorded revisions.
 
+## Tests that run the real SDK
+
+The tests with the `RealDotnet` category build and test sample projects with the real .NET SDK, and some of them use Git. They need both on `PATH` and the packages of the solution in the local package cache, so restore the solution first.
+
+```bash
+dotnet test MTPR.Agent.slnx --filter "Category=RealDotnet"
+dotnet test MTPR.Agent.slnx --filter "Category!=RealDotnet"
+```
+
+The first command runs only these tests, the second one every other test. These tests take most of the time of a run, and how long they take depends on the machine and on what else it is doing. One time limit of fifteen minutes, shared by all of them, stops a test that hangs. It does not measure performance.
+
+The tests also run under a coverage tool that attaches a profiler to the test process, as the test runners of an IDE do. The commands that the agent starts run without that profiler, so the sample projects are built and tested at their usual speed.
+
 ## Table of Contents
 
 - [M0 — Project Foundation](m0_project_foundation.md)

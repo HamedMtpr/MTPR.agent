@@ -100,6 +100,14 @@ A refactoring, a migration, a dependency upgrade and test generation start from 
 
 The three file tools belong to the built-in tools of M2. `find_references` is a knowledge tool of M10 and exists when the host passes the knowledge of the workspace. The other new tools belong to the coding tools of M5, so a coding task has them as well.
 
+### Commands that the tools run
+
+M5 starts every command with settings that keep build servers from outliving the build. A command now also starts with profiling switched off, for .NET, for .NET Framework and for notification profilers.
+
+- **Why.** A profiler is attached to a process through its environment, and a command inherits the environment of the agent. A coverage tool or a profiler that watches the agent would be loaded into every build, compiler and test process of the workspace as well.
+- **What it prevents.** There the profiler measures nothing of the agent. It makes these processes several times slower, and an engineering task runs many of them, so a build or a test run could exceed the time limit of its command.
+- **What stays possible.** A command that attaches a profiler to the processes that it starts sets the switch for them itself and is not affected.
+
 ## Changing files
 
 - **Exact text.** An edit replaces a text that occurs exactly once in the file. A text that is missing or that occurs several times is rejected with the number of occurrences, unless the edit asks for every occurrence. The model has to read what it changes, and a wrong edit fails instead of changing another place.

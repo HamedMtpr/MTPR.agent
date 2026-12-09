@@ -33,6 +33,8 @@
 - A test run records its names and its evidence; the verification results of a coding task are unchanged.
 - The physical location of a workspace is resolved through every link, also through the links in the target of a link. The coverage evidence of the review uses it, so a workspace behind such a link is no longer reported without coverage.
 - Reading a text file in its own form, with its byte order mark, is shared between the edit tool and the package tool, and the rule for a path below a location is shared between the tools that accept a path.
+- `ProcessCommandRunner` starts every command with profiling switched off. Before, a profiler that was attached to the agent, for example by a coverage tool, was inherited by every build, compiler and test process of a command and made them several times slower.
+- The tests that run the real SDK share one time limit of fifteen minutes that only stops a test that hangs. Before, limits of two to six minutes failed these tests on a slow or busy machine.
 
 ### Known limitations
 

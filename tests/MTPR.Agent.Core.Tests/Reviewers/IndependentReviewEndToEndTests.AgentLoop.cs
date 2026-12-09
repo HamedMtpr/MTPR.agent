@@ -7,6 +7,7 @@ using MTPR.Agent.Core.Options;
 using MTPR.Agent.Core.Policies;
 using MTPR.Agent.Core.Runners;
 using MTPR.Agent.Core.Tests.TestDoubles;
+using Mtpr.TestUtilities;
 
 namespace MTPR.Agent.Core.Tests.Reviewers;
 
@@ -17,7 +18,7 @@ public partial class IndependentReviewEndToEndTests
     public async Task RealAgentLoop_ReviewsChangeBeforeCompletion()
     {
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
-        timeout.CancelAfter(TimeSpan.FromMinutes(3));
+        timeout.CancelAfter(TestTimeLimits.RealDotnet);
         var token = timeout.Token;
         var commands = new ProcessCommandRunner();
         await createCoveredBaselineAsync(commands, token);
