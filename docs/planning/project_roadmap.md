@@ -19,6 +19,8 @@ The roadmap is intentionally outcome-oriented and may evolve as the architecture
 - **LLM providers:** every major provider is planned; GapGPT is the first implementation.
 - **Name:** MTPR Agent (repository: `MTPR.agent`; namespaces: `MTPR.Agent.*`).
 - **License:** Apache License 2.0 (`LICENSE` and `NOTICE` files added in M0).
+- **Validation before the UI:** the agent is validated with a real language model (M14) before the desktop application is built on it. A provider simulator (M13) stands in for the providers, so this needs no paid API.
+- **Architecture of the application:** the agent runs as a service (M15). The desktop application and the browser UI are clients of the service and do not contain the agent.
 
 ---
 
@@ -513,26 +515,232 @@ The host reads the settings of the agent from files outside the workspace and fr
 
 ---
 
+# M13 — Provider Simulator
+
+Status: planned. M13 comes before the live validation of M14, the agent service of M15 and the Desktop Application Track, and all of them use it. The simulator stands in for every provider that the agent supports, so the agent is tested through its real provider calls without a paid API.
+
+### Goal
+
+Stand in for the providers of the agent, so that the agent is tested through the calls that it really sends.
+
+### Deliverables
+
+- [ ] Simulator service
+- [ ] Chat completions protocol
+- [ ] Anthropic protocol
+- [ ] Google protocol
+- [ ] Streamed answers
+- [ ] Exchange store
+- [ ] Responder interface
+- [ ] Recording and replay
+- [ ] Simulated failures
+- [ ] Documentation
+
+### Expected Result
+
+A developer starts the simulator and gives a provider of the agent its address. The provider sends its requests as it sends them to the real service, and it gets answers in the format of that service, complete or as a stream. Where an answer comes from is a setting of the simulator: a responder writes it, a recorded run supplies it, or the script of a test does. The requests and the answers are kept in a database, so a run is found again, replayed and counted. The agent, the service of M15 and the desktop application are developed and tested against the simulator, without a key and without a payment.
+
+### Planned scope
+
+1. **Protocols**: the three protocols that the providers of the agent speak. The chat completions protocol serves OpenAI, GapGPT, OpenAI-compatible servers and local servers such as Ollama, which the agent reaches through the same protocol. The Messages protocol serves Anthropic, and the generate-content protocol serves Google. For each protocol the simulator checks a request as the service would: its path, the way the key is sent, and the form of its body. It answers a complete call and a streamed call.
+
+2. **Where an answer comes from**: a responder, a recording or a script. With a responder the call waits until the answer is there or a time limit passes. With a recording the simulator supplies the recorded answer of the same request and reports a request that the recording does not know. With a script a test names the answers in their order.
+
+3. **Exchange store**: the requests, the answers and the runs are kept in a SQLite database outside every workspace. A database keeps a request and its answer together, lets the simulator and a responder work on them safely, and answers what single files do not: what is waiting, what belongs to a run, and what a request was answered with. A key is never stored.
+
+4. **Responder interface**: a responder asks the simulator for the next request that waits, in full and as the part that is new since the request before, and gives the answer back. It does so through the simulator, with a command or over HTTP, and never through the database file. The responder is an assistant on a real model, a person or a program.
+
+5. **Recording and replay**: every run is recorded. A recording is exported as text and imported again, because a recording that becomes a regression test is kept in the repository, where a change of it can be read.
+
+6. **Simulated failures**: the simulator answers like a provider that is busy or fails: with a status, with a wait that it asks for, late, with an answer that cannot be read, with a stream that breaks off, and with the refusal of a request that is too long for the model.
+
+7. **Usage**: the simulator reports an estimate of the tokens as the usage of a call, in the form of each protocol, so the limits and the report of M12 work as with a provider.
+
+8. **A tool, not a part of the product**: the simulator listens on the local machine only and is not shipped with the agent, and the agent does not know that it exists. The database is the first one in the repository, and it belongs to the simulator alone.
+
+9. **What a simulator does not show**: the simulator and the providers of the agent are written from the same reading of the public API references. Together they show that the two agree, not that a real service answers in the same way. What was not compared with a real service is listed, and it is compared when a key exists.
+
+### Decisions before the start
+
+- The database: SQLite is proposed, through the data library of the .NET platform and without an object mapper.
+- Where the simulator lives in the repository. Proposed: it counts for the coverage gate like the rest of the code.
+- The order of the protocols. Proposed: the chat completions protocol first, because the live validation of M14 needs only this one.
+
+### Exit Criteria for M13
+
+- [ ] Every provider of the agent completes a call and a streamed call against the simulator, through its real HTTP code
+- [ ] A request waits in the store until a responder answers it, and the answer reaches the agent in the format of its provider
+- [ ] A recorded run replays to the same outcome, and a recording survives its export as text and its import
+- [ ] Every simulated failure is handled by the providers and by the recovery of M12 as their documentation says
+- [ ] No key is stored, and the simulator listens on the local machine only
+- [ ] The formats follow the public API references, and what was not compared with a real service is listed
+- [ ] Documentation for running the simulator, for answering as a responder and for recordings
+- [ ] Build, tests and coverage gate pass in CI on Ubuntu, Windows and macOS
+
+---
+
+# M14 — Live Model Validation
+
+Status: planned. M14 follows the provider simulator of M13 and comes before the agent service of M15 and the Desktop Application Track. Every milestone up to M12 was validated with a scripted model, so how well the agent works with a real model is not known yet. The service and the desktop application are built on an agent whose behavior with a real model is known. M14 needs no paid API: a real model answers through the simulator.
+
+### Goal
+
+Run the agent with a real language model, through the same calls that it sends to a provider, and find out how well it works.
+
+### Deliverables
+
+- [ ] Evaluation runner
+- [ ] Scenario set
+- [ ] Quality report
+- [ ] Validation with a real model
+- [ ] Provider verification
+- [ ] Fixes for what the live runs show
+- [ ] Documentation
+
+### Expected Result
+
+A developer runs a scenario with one command. The agent, assembled as a host assembles it in M12, sends its model calls to the simulator of M13, and a real model answers them as the responder. Every scenario has a check that does not rely on what the model says, and the report shows for every run whether the check passed and where the run went wrong. A run that showed a defect is kept as a recording and becomes a regression test. The limitation that every milestone since M5 carries, that behavior with a real model provider is not validated, is replaced by runs with a real model. What stays open is named below.
+
+### Planned scope
+
+1. **Evaluation runner**: it runs a scenario through the production composition of M12: configuration, sandbox, permissions, limits and audit log, with the simulator of M13 or with a real provider as the model. It is the first host of the agent in the repository: it assembles the agent by itself, and it creates the provider from its kind, its address, its key and its model. It needs M12 and M13 and nothing of a later milestone. Live runs never run in CI; replayed runs do.
+
+2. **Scenario set**: small .NET repositories, each with a task and a check that does not rely on what the model says: the build and the tests of the repository, tests that the agent never saw, or the expected content of a file. The scenarios cover an answer without a change, a feature with its tests, a bug fix, a refactoring, test generation, a change in several files, a task that needs the knowledge tools, a call that the permissions deny, and a task that is continued after a limit.
+
+3. **Quality report**: for every run of a scenario whether its check passed, the iterations, the tool calls that could not be read or were refused, the retries and the duration, and for a scenario that ran several times its rate. The tokens are estimates, and no cost is known, when the simulator answers.
+
+4. **Validation with a real model**: every scenario runs at least once with a real model as the responder. The responder that counts answers blind: it sees the requests of the agent and nothing else of this repository, because a responder that knows the code of the agent answers better than a model that only reads the request. The runs are few. They show defects and what the agent can do; they do not give a rate.
+
+5. **Provider verification**: the address of the first provider and its answer to a request without authorization are verified against the real service, which costs nothing. With a key, the reported usage, the wait that the provider asks for and its time limit follow.
+
+6. **Fixes**: what the runs show in the instructions, the tool call format, the workflows, the providers and the loop is fixed, or recorded as an accepted limitation. The scenarios run again after the fixes, and their recordings and their report are the reference for later milestones.
+
+7. **Optional, with an API**: a baseline with rates, measured with a low-cost model of a provider by running every scenario several times under a cost limit. It is not needed to complete M14.
+
+8. **What M14 does not show**: an answer that comes through a responder is not an answer of the service of a provider. The instructions reach the responder as text, an assistant that answers has instructions of its own, and nothing is known about the real tokens and their price. The limits and the failures of a real service are simulated, not met. Public benchmarks, languages other than C# and a comparison of providers are not in scope.
+
+### Decisions before the start
+
+- Which model answers as the blind responder, and who operates the responder.
+- The form of the runner: a console program of the repository, or tests.
+- Whether and when the optional baseline with an API is measured.
+
+### Exit Criteria for M14
+
+- [ ] A scenario runs with one command through the provider simulator, without a key
+- [ ] Every scenario of the set ran at least once with a real model that answered blind, and every run is in the report
+- [ ] Every defect that was fixed has a regression test that replays a recording
+- [ ] The scenarios ran again after the fixes, and the result is recorded as the reference for later milestones
+- [ ] The address of the first provider is verified against its real service
+- [ ] Documentation for running the scenarios, for a validation with a responder and for reading the report
+- [ ] Build, tests and coverage gate pass in CI on Ubuntu, Windows and macOS
+
+---
+
+# M15 — Agent Service
+
+Status: planned. M15 follows M14 and comes before the Desktop Application Track. The desktop application and the browser UI are clients of this service, so neither of them contains the agent, and a browser, which can neither start processes nor reach the files of the machine, is no obstacle.
+
+### Goal
+
+Run the agent as a service that a UI drives over a protocol.
+
+### Deliverables
+
+- [ ] Session host
+- [ ] Service process
+- [ ] Protocol for commands and events
+- [ ] Approvals over the protocol
+- [ ] Access control
+- [ ] Reconnection
+- [ ] Settings and keys of the service
+- [ ] Client library
+- [ ] Console client
+- [ ] Documentation
+
+### Expected Result
+
+The agent runs in a process of its own, on the machine that has the repository, the .NET SDK and Git. A client connects to it, opens a workspace, starts a task, follows the events of the run as they happen, answers the approval requests, stops the run and reads its outcome with its usage. The client can be the desktop application, a UI in the browser or a program on the command line. None of them contains the agent, and a client that was closed finds its run again. Only a client that holds the secret of the service can use it.
+
+### Planned scope
+
+1. **Session host**: a layer without a UI and without a network that turns the settings of M12 into sessions. A session has a workspace, runs tasks, publishes its events and asks for approvals. The service is a transport on top of it, and tests use it directly. Until then the evaluation runner of M14 assembles the agent by itself. The session host takes that assembly over, and the runner is moved onto it, so that the agent is assembled in one place.
+
+2. **Service and protocol**: the service offers commands and a stream of events over a documented protocol with a version, which a browser can speak as well. What a command and an event contain belongs to the protocol and not to the internal types of the agent.
+
+3. **Approvals**: an approval request becomes an event that a client answers. What happens to a request that nobody answers is decided before the start.
+
+4. **Access control**: the service changes files and starts commands, so it is a way into the machine. It listens on the local machine only, on a port that is chosen at its start, and every request needs a secret that is created at the start and given to the client that started the service. A request from another origin or under another host name is refused, which keeps a web page that the user visits from calling the service. Access from another machine needs encryption and credentials and is not part of M15.
+
+5. **Reconnection**: a session lives in the service, not in a client. A client that connects again gets the state of the session and the events that it missed, so a long engineering task outlives the UI.
+
+6. **Settings and keys**: the configuration of M12, the keys of the providers and the directories outside the workspace belong to the service. A client changes settings through the protocol and does not keep a key.
+
+7. **Clients**: a .NET client library for the desktop application and the browser UI, and a console client that shows a run live and answers approvals. The console client is the first way to use the agent interactively.
+
+8. **Security model**: the model of M12 gets one more boundary, between a client and the service. The user is whoever holds the secret of the service, and the audit log records which client started a run and answered an approval.
+
+9. **Not in scope**: several users, a service that is hosted for others, and access over a network.
+
+### Decisions before the start
+
+- The transport: HTTP with JSON and a stream of events, a WebSocket with messages, or a framework such as SignalR or gRPC. And whether the desktop application reaches the service over a pipe instead of a port, which no other program and no web page can reach; a browser needs a port in any case.
+- What happens to an approval request while no client is connected: it waits, or it counts as denied after a time.
+- One client per session, or several clients that follow the same session.
+- How the secret reaches the client that started the service.
+- Where the keys of the providers are kept: an environment variable of the service first and the secure store of the operating system later, or both from the start. Never as plain text in a settings file.
+
+### Exit Criteria for M15
+
+- [ ] A client starts a run, follows its events, answers an approval and reads the outcome through the real service, in tests with a scripted model
+- [ ] A request without the secret, from another origin or from another machine is refused
+- [ ] A client that disconnects and connects again follows its run to the end
+- [ ] The evaluation runner of M14 runs its scenarios through the session host
+- [ ] A recorded run of M14 replays through the service with the same outcome as without it
+- [ ] The protocol is documented and has a version
+- [ ] Documentation for the people who write a client and who run the service
+- [ ] Build, tests and coverage gate pass in CI on Ubuntu, Windows and macOS
+
+---
+
 # Desktop Application Track
 
-Runs in parallel with the agent milestones. Each step should give the user a usable desktop capability.
+Starts after M15. The desktop application is a client of the agent service: it starts the service on the machine of the user, connects to it and shows what the service reports. Each step should give the user a usable desktop capability.
 
-### D1 — Desktop Shell
+The first step already runs the agent. A shell that cannot run a task would leave the first use of the agent to the second step, so the connection to the agent loop, the live display and the approval prompts moved from D2 to D1, in their simplest form. D2 keeps what turns a run into a conversation.
+
+### D1 — Desktop Shell and Live Run
 
 - [ ] Avalonia application running on Windows, macOS, and Linux
+- [ ] The application starts the agent service of M15, connects to it, and stops it when it closes
 - [ ] Open a repository folder
-- [ ] Settings screen (provider, API key, model)
+- [ ] Settings screen (provider, API key, model, address of a local server) with a connection test
+- [ ] Run view: a task is entered, started and stopped
+- [ ] Live display of model calls, tool calls, permission decisions and retries
+- [ ] Approval prompts for file writes and commands
+- [ ] Outcome of a run with its usage and its cost
+- [ ] The application works with the provider simulator of M13: with a responder, or with a recorded run that needs no model
 
 ### D2 — Agent Chat UI
 
-- [ ] Chat view connected to the agent loop
-- [ ] Live display of tool calls and results
-- [ ] Approval prompts for file writes and commands
-- [ ] Session history
+- [ ] Chat view: a session is a conversation, and a follow-up message continues it. The agent loop runs one task per run today, so this needs support in the loop
+- [ ] Rich display of tool calls and results: changes as differences, and the output of builds and tests
+- [ ] Session history, including the sessions that are still running in the service
+- [ ] Engineering tasks: started by their kind and continued from a checkpoint
+- [ ] Permission mode and limits of a session
 
 ### D3 — WebAssembly Target *(scope to confirm)*
 
-- [ ] Run the Avalonia UI in the browser via WebAssembly
+- [ ] Run the Avalonia UI in the browser via WebAssembly, as a client of the agent service
+
+The agent runs in the service, on a machine that has the repository, the .NET SDK and Git; the browser is only the screen. The service can serve the browser UI itself, which keeps both under one address. A service that is hosted for several users is another product and not part of D3.
+
+### Decisions before D1
+
+- **Coverage of UI code**: the coverage gate requires 100% of every `MTPR.Agent.*` assembly that the tests load. Proposed: the view models are covered completely, and the views contain no logic and are excluded explicitly.
+- **Avalonia and MVVM**: the version of Avalonia and the MVVM library.
+- **CI for the branches of the track**: the workflows run on pushes to `main`, `M*` and `temp/**`. A branch whose name starts with `D` gets no run before its pull request, unless the workflows name it.
+- **Packaging**: the application ships together with the service. Installers and signing are not part of D1.
 
 ---
 
