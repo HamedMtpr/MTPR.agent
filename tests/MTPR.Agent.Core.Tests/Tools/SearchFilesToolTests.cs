@@ -57,6 +57,26 @@ public sealed class SearchFilesToolTests : WorkspaceTestBase
     }
 
     [Fact]
+    public async Task ExecuteAsync_Should_SkipTheFilesThatItMayNotRead()
+    {
+        Directory.CreateDirectory(PathOf("config"));
+        await File.WriteAllTextAsync(PathOf("config/secrets.json"), """{ "token": "needle" }""", TestContext.Current.CancellationToken);
+        await File.WriteAllTextAsync(PathOf("a.txt"), "a needle", TestContext.Current.CancellationToken);
+        List<string> asked = [];
+        var tool = new SearchFilesTool(PathPolicy, file =>
+        {
+            asked.Add(Path.GetFileName(file));
+
+            return Path.GetFileName(file) != "secrets.json";
+        });
+
+        var actual = await tool.ExecuteAsync(CreateCall("search_files", """{ "query": "needle" }"""), TestContext.Current.CancellationToken);
+
+        actual.Content.Should().Be("a.txt:1: a needle");
+        asked.Should().BeEquivalentTo("secrets.json", "a.txt");
+    }
+
+    [Fact]
     public async Task ExecuteAsync_Should_NotFollowALink()
     {
         // The link leads to a directory outside the workspace, and another one to a directory inside of it.
