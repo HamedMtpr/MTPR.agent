@@ -8,6 +8,7 @@ using MTPR.Agent.Core.Engineering;
 using MTPR.Agent.Core.Executors;
 using MTPR.Agent.Core.Formatters;
 using MTPR.Agent.Core.Models.Coding;
+using MTPR.Agent.Core.Monitoring;
 using MTPR.Agent.Core.Options;
 using MTPR.Agent.Core.Parsers;
 using MTPR.Agent.Core.Paths;
@@ -40,7 +41,16 @@ public static class AgentRunnerFactory
     /// The knowledge of the workspace. Its tools are added to the built-in tools, its context is added to the instructions of every run
     /// in front of the context of the extensions, and its journal receives the outcome of every run.
     /// </param>
+    /// <param name="production">
+    /// What the agent needs when it works for real: permissions, resource limits, retries of failed model calls, prices, an audit log,
+    /// measurements and secrets. Every model call, tool call, command and approval of the runner then passes through them,
+    /// and the outcome of a run carries the report of what the runner used. In the read-only mode a run that changed nothing
+    /// completes with its answer, without a build, a test run and a review.
+    /// </param>
     /// <returns>A runner bound to a new coding session.</returns>
+    /// <exception cref="ArgumentException">
+    /// The production options limit the cost without a price for the model, or their audit log lies inside the workspace.
+    /// </exception>
     public static AgentRunner CreateForCoding(
         ILanguageModel languageModel,
         string workspaceRoot,
@@ -50,17 +60,16 @@ public static class AgentRunnerFactory
         IAgentLogger logger,
         AgentOptions options,
         IExtensionCatalog? extensions = null,
-        IWorkspaceKnowledge? knowledge = null)
+        IWorkspaceKnowledge? knowledge = null,
+        ProductionOptions? production = null)
     {
+        var parts = Parts.Create(languageModel, workspaceRoot, commandRunner, approvalService, logger, options, extensions, production);
         var session = new CodingSession();
-        var criteria = createCriteria(workspaceRoot, commandRunner, approvalService, session);
+        var criteria = parts.CriteriaFor(createCriteria(workspaceRoot, parts, session));
         var (runner, _) = compose(
-            languageModel,
+            parts,
             workspaceRoot,
-            commandRunner,
             commandPolicy,
-            approvalService,
-            logger,
             options,
             session,
             criteria,
@@ -92,8 +101,15 @@ public static class AgentRunnerFactory
     /// The knowledge of the workspace. Its tools are added to the built-in tools, its context follows the workflow of the task
     /// in the instructions of every run, and its journal receives the outcome of every run.
     /// </param>
+    /// <param name="production">
+    /// What the agent needs when it works for real: permissions, resource limits, retries of failed model calls, prices, an audit log,
+    /// measurements and secrets. They cover the whole task, including the tests that run before its first change.
+    /// </param>
     /// <returns>A runner for one task, bound to a new coding session.</returns>
-    /// <exception cref="ArgumentException">The checkpoint directory lies inside the workspace.</exception>
+    /// <exception cref="ArgumentException">
+    /// The checkpoint directory lies inside the workspace, the production options limit the cost without a price for the model,
+    /// or their audit log lies inside the workspace.
+    /// </exception>
     public static EngineeringTaskRunner CreateForEngineering(
         ILanguageModel languageModel,
         string workspaceRoot,
@@ -104,7 +120,8 @@ public static class AgentRunnerFactory
         AgentOptions options,
         EngineeringOptions engineeringOptions,
         IExtensionCatalog? extensions = null,
-        IWorkspaceKnowledge? knowledge = null)
+        IWorkspaceKnowledge? knowledge = null,
+        ProductionOptions? production = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(workspaceRoot);
         ArgumentNullException.ThrowIfNull(engineeringOptions);
@@ -116,21 +133,19 @@ public static class AgentRunnerFactory
                 nameof(engineeringOptions));
         }
 
+        var parts = Parts.Create(languageModel, workspaceRoot, commandRunner, approvalService, logger, options, extensions, production);
         var session = new CodingSession();
         var criteria = new EngineeringCompletionCriteria(
-            createCriteria(workspaceRoot, commandRunner, approvalService, session),
+            createCriteria(workspaceRoot, parts, session),
             engineeringOptions.RequirePullRequest);
         var checkpointer = new TaskCheckpointer(
             new FileTaskCheckpointStore(engineeringOptions.CheckpointDirectory),
             session,
             engineeringOptions.TimeProvider);
         var (runner, executor) = compose(
-            languageModel,
+            parts,
             workspaceRoot,
-            commandRunner,
             commandPolicy,
-            approvalService,
-            logger,
             options,
             session,
             criteria,
@@ -139,28 +154,21 @@ public static class AgentRunnerFactory
             extensions,
             checkpointer);
 
-        return new EngineeringTaskRunner(runner, executor, checkpointer, session, logger, engineeringOptions);
+        return new EngineeringTaskRunner(runner, executor, checkpointer, session, parts.Logger, engineeringOptions);
     }
 
-    private static VerifiedChangesCompletionCriteria createCriteria(
-        string workspaceRoot,
-        ICommandRunner commandRunner,
-        IApprovalService approvalService,
-        CodingSession session) =>
+    private static VerifiedChangesCompletionCriteria createCriteria(string workspaceRoot, Parts parts, CodingSession session) =>
         new(
             workspaceRoot,
             new SolutionParser(),
             new ProjectParser(),
-            new MsBuildCompiledSourceEvaluator(commandRunner, approvalService),
-            new ReviewChangeInputCollector(commandRunner, session));
+            new MsBuildCompiledSourceEvaluator(parts.CommandRunner, parts.ApprovalService),
+            new ReviewChangeInputCollector(parts.CommandRunner, session));
 
-    private static (AgentRunner Runner, ToolExecutor Executor) compose(
-        ILanguageModel languageModel,
+    private static (AgentRunner Runner, IToolExecutor Executor) compose(
+        Parts parts,
         string workspaceRoot,
-        ICommandRunner commandRunner,
         ICommandPolicy commandPolicy,
-        IApprovalService approvalService,
-        IAgentLogger logger,
         AgentOptions options,
         CodingSession session,
         ICompletionCriteria criteria,
@@ -171,30 +179,38 @@ public static class AgentRunnerFactory
     {
         var registry = AgentToolRegistryFactory.CreateForCoding(
             workspaceRoot,
-            commandRunner,
+            parts.CommandRunner,
             commandPolicy,
-            approvalService,
+            parts.ApprovalService,
             session,
             criteria,
-            substantiveReviewer:
-                new SubstantiveReviewer(languageModel, options),
-            extensions: extensions,
-            knowledge: knowledge);
-        var executor = new ToolExecutor(registry, new JsonSchemaValidator());
+            analysisOptions: null,
+            new SubstantiveReviewer(parts.LanguageModel, options),
+            extensions,
+            knowledge,
+            parts.Supervision is null ? null : parts.Supervision.CanRead);
+        IToolExecutor executor = new ToolExecutor(registry, new JsonSchemaValidator());
+
+        if (parts.Supervision is not null)
+        {
+            executor = parts.Supervision.Supervise(executor);
+        }
+
         var runner = new AgentRunner(
-            languageModel,
+            parts.LanguageModel,
             registry,
             executor,
             new ToolCallParser(),
             new CodingSystemPromptBuilder(new SystemPromptBuilder()),
             new ToolResultFormatter(),
-            logger,
+            parts.Logger,
             options,
             criteria,
             session,
             contextBuilder,
             knowledge?.RunJournal,
-            checkpointer);
+            checkpointer,
+            parts.Supervision?.Monitor);
 
         return (runner, executor);
     }
@@ -216,5 +232,45 @@ public static class AgentRunnerFactory
         }
 
         return builders.Count == 0 ? null : new CompositeContextBuilder(builders);
+    }
+
+    /// <summary>
+    /// The parts of the agent as a runner uses them: as the host passed them, or, with production options, watched and restricted.
+    /// </summary>
+    private sealed record Parts(
+        ILanguageModel LanguageModel,
+        ICommandRunner CommandRunner,
+        IApprovalService ApprovalService,
+        IAgentLogger Logger,
+        RunSupervision? Supervision)
+    {
+        public static Parts Create(
+            ILanguageModel languageModel,
+            string workspaceRoot,
+            ICommandRunner commandRunner,
+            IApprovalService approvalService,
+            IAgentLogger logger,
+            AgentOptions options,
+            IExtensionCatalog? extensions,
+            ProductionOptions? production)
+        {
+            if (production is null)
+            {
+                return new(languageModel, commandRunner, approvalService, logger, null);
+            }
+
+            var supervision = RunSupervision.Start(production, workspaceRoot, approvalService, logger, options, extensions);
+
+            return new(
+                supervision.Supervise(languageModel),
+                supervision.Supervise(commandRunner),
+                supervision.ApprovalService,
+                supervision.Monitor,
+                supervision);
+        }
+
+        /// <returns>The criteria for the completion of a coding run, as the permissions of the agent need them.</returns>
+        public ICompletionCriteria CriteriaFor(ICompletionCriteria changes) =>
+            Supervision is null ? changes : Supervision.Supervise(changes);
     }
 }

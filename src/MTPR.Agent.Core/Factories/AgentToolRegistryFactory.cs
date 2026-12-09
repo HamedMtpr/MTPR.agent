@@ -40,7 +40,7 @@ public static class AgentToolRegistryFactory
         IExtensionCatalog? extensions = null,
         IWorkspaceKnowledge? knowledge = null)
     {
-        var tools = createTools(workspaceRoot, commandRunner, commandPolicy, approvalService, analysisOptions);
+        var tools = createTools(workspaceRoot, commandRunner, commandPolicy, approvalService, analysisOptions, canRead: null);
 
         if (knowledge is not null)
         {
@@ -85,11 +85,40 @@ public static class AgentToolRegistryFactory
         RepositoryAnalysisOptions? analysisOptions = null,
         ISubstantiveReviewer? substantiveReviewer = null,
         IExtensionCatalog? extensions = null,
-        IWorkspaceKnowledge? knowledge = null)
+        IWorkspaceKnowledge? knowledge = null) =>
+        CreateForCoding(
+            workspaceRoot,
+            commandRunner,
+            commandPolicy,
+            approvalService,
+            session,
+            criteria,
+            analysisOptions,
+            substantiveReviewer,
+            extensions,
+            knowledge,
+            canRead: null);
+
+    /// <summary>
+    /// Creates the registry of <see cref="CreateForCoding(string, ICommandRunner, ICommandPolicy, IApprovalService, CodingSession, ICompletionCriteria, RepositoryAnalysisOptions?, ISubstantiveReviewer?, IExtensionCatalog?, IWorkspaceKnowledge?)"/>
+    /// with a search that reads only the files that the permissions of the agent let it read.
+    /// </summary>
+    internal static ToolRegistry CreateForCoding(
+        string workspaceRoot,
+        ICommandRunner commandRunner,
+        ICommandPolicy commandPolicy,
+        IApprovalService approvalService,
+        CodingSession session,
+        ICompletionCriteria criteria,
+        RepositoryAnalysisOptions? analysisOptions,
+        ISubstantiveReviewer? substantiveReviewer,
+        IExtensionCatalog? extensions,
+        IWorkspaceKnowledge? knowledge,
+        Func<string, bool>? canRead)
     {
         var pathPolicy = new WorkspacePathPolicy(workspaceRoot);
         var buildParser = new BuildDiagnosticParser();
-        var tools = createTools(workspaceRoot, commandRunner, commandPolicy, approvalService, analysisOptions)
+        var tools = createTools(workspaceRoot, commandRunner, commandPolicy, approvalService, analysisOptions, canRead)
             .Select(ITool (tool) => changingTools.Contains(tool.Definition.Name) ? new ChangeTrackingTool(tool, session, workspaceRoot, commandRunner) : tool)
             .ToList();
 
@@ -136,7 +165,8 @@ public static class AgentToolRegistryFactory
         ICommandRunner commandRunner,
         ICommandPolicy commandPolicy,
         IApprovalService approvalService,
-        RepositoryAnalysisOptions? analysisOptions)
+        RepositoryAnalysisOptions? analysisOptions,
+        Func<string, bool>? canRead)
     {
         var pathPolicy = new WorkspacePathPolicy(workspaceRoot);
         var repositoryAnalyzer = createRepositoryAnalyzer(commandRunner, analysisOptions ?? new());
@@ -145,7 +175,7 @@ public static class AgentToolRegistryFactory
         [
             new ListDirectoryTool(pathPolicy),
             new ReadFileTool(pathPolicy),
-            new SearchFilesTool(pathPolicy),
+            new SearchFilesTool(pathPolicy, canRead),
             new WriteFileTool(pathPolicy, approvalService),
             new EditFileTool(pathPolicy, approvalService),
             new MoveFileTool(pathPolicy, approvalService),
