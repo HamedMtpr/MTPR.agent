@@ -17,6 +17,7 @@ namespace MTPR.Agent.Core.Tests.Knowledge;
 /// and starts a second agent that knows the workspace only through what the first one left behind.
 /// Only the language model is scripted.
 /// </summary>
+[Trait("Category", "EndToEnd")]
 public sealed partial class KnowledgeEndToEndTests : WorkspaceTestBase, IDisposable
 {
     private const string testTarget = """{"target":"tests/App.Tests.csproj"}""";

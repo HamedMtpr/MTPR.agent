@@ -19,6 +19,7 @@ namespace MTPR.Agent.Core.Tests.Engineering;
 /// Runs the engineering agent, as it is assembled in production, on a real project with the real compiler, test runner and Git.
 /// Only the language model is scripted.
 /// </summary>
+[Trait("Category", "EndToEnd")]
 public sealed partial class EngineeringEndToEndTests : WorkspaceTestBase, IDisposable
 {
     private const string testTarget = "tests/App.Tests.csproj";

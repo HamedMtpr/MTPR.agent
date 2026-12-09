@@ -19,6 +19,7 @@ namespace MTPR.Agent.Core.Tests.Extensions;
 /// Builds an extension outside this solution with the real SDK, installs it, and runs the coding agent as it is assembled in production.
 /// Only the language model is scripted.
 /// </summary>
+[Trait("Category", "EndToEnd")]
 public sealed partial class ExtensionEndToEndTests : WorkspaceTestBase, IDisposable
 {
     private const string testTarget = """{"target":"tests/App.Tests.csproj"}""";

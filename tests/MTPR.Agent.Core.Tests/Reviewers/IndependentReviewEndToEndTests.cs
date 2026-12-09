@@ -18,6 +18,7 @@ using Mtpr.TestUtilities;
 
 namespace MTPR.Agent.Core.Tests.Reviewers;
 
+[Trait("Category", "EndToEnd")]
 public sealed partial class IndependentReviewEndToEndTests : WorkspaceTestBase, IDisposable
 {
     public new void Dispose()
