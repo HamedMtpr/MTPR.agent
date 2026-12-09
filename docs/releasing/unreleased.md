@@ -2,6 +2,56 @@
 
 - [Back to index](index.md)
 
+## M12 — Production Readiness
+
+### Added
+
+- Production options: `ProductionOptions` is an optional argument of `AgentRunnerFactory.CreateForCoding` and `AgentRunnerFactory.CreateForEngineering`. With it every model call, tool call, command and approval of a runner passes the permissions, the limits, the retries, the secrets, the audit log and the measurements. Without it the agent behaves as before, except for the changes below.
+- Permissions: `PermissionOptions` with four modes (`Default`, `AcceptEdits`, `ReadOnly`, `Autonomous`) and rules that allow, ask or deny by tool, by kind of access (read, write, execute, state, extension) and by a pattern for the path, the command line or the Git operation of a call. The most restrictive rule that describes a call decides. A refused call is reported to the model with the rule or the mode that decided.
+- Sandbox for commands: `ProcessCommandRunner` accepts `SandboxOptions`. A command then is one of the listed programs, starts in the workspace, inherits only the listed environment variables, and keeps a bounded part of its output. A `SandboxLauncher` starts every command through a program of the host that isolates it.
+- Resource limits: `ResourceLimitOptions` limits the duration, the model calls, the tokens, the cost and the tool calls of a runner, and the size of a tool result. A run that used up a limit ends with the new status `ResourceLimitReached`, and an engineering task is continued afterwards by a new runner.
+- Usage and cost: the outcome of a run carries a `RunReport` with the model calls, the retries, the tokens, the cost, the tool calls, the commands and the durations, per model and per tool. `PricingOptions` holds the prices of the models; tokens are estimated when a provider reports none.
+- Measurements: `AgentTelemetry` publishes counters and durations of runs, model calls, tokens, cost, retries, tool calls, commands and permission decisions through the metrics of .NET under the meter `MTPR.Agent`.
+- Error recovery: with `RetryOptions` a model call that failed for a passing reason is tried again with a wait that doubles. `LanguageModelException.RetryAfter` carries the wait that a provider asks for, and the providers of the shared OpenAI protocol, the Anthropic provider and the Google provider read it from the response.
+- Audit log: `FileAuditLog` writes every event, model call, tool call, approval, command and run to a file with one entry per line. Every entry carries the hash of the entry before it, optionally calculated with a key of the host, and `AuditLogVerifier` finds the first entry that was changed, removed or inserted. `IAuditLog` lets a host keep the entries somewhere else.
+- Secrets: `SecretRedactor` removes the values that the host names, or the values of the environment variables whose names look like the names of secrets, from tool results, from the execution log and from the audit log.
+- Configuration: `AgentConfigurationLoader` reads the settings from JSON files in the order of the host and from environment variables with the prefix `MTPR_AGENT_`, checks them as a whole and reports every problem at once in a `ConfigurationException`. `AgentConfiguration` creates the options of the agent, of the sandbox and of production from them.
+- Execution log events: permission denied, model retried, limit reached and usage reported.
+- Guides for the people who deploy, operate and monitor the agent.
+- An end-to-end suite with the category `EndToEnd`: four new tests run the agent the way a host runs it, with the configuration read from files, the commands in the sandbox and the audit log in a file, on a real project.
+
+### Changed
+
+- A file tool reaches no file outside the workspace through a link. `WorkspacePathPolicy` resolves the links of a path and rejects a path whose real place lies outside the workspace. Before, a link inside the workspace could name a file anywhere.
+- `search_files` and the walk over the files of the repository, which the analysis, the knowledge and the package tools use, do not follow links. Before, they read the files behind a link to a directory, and `update_package` could change a project file there.
+- `ProcessCommandRunner` closes the input of every command and tells Git not to ask for a user name or a password. Before, a command that asked for input waited until its time limit.
+- `AgentRunner` ends a run as failed when the model call fails in a way that the provider did not announce, such as a broken connection or an answer that does not arrive in time, and when an unexpected error happens inside the loop. Before, such a failure left the run as an exception, and the outcome of an engineering task was not saved.
+- `AgentRunner` accepts a monitor, and `AgentResult` has a `Report` that is `null` without one.
+- A tool passes on that a limit of the run is used up instead of reporting a failed call.
+- The end-to-end tests of the earlier milestones carry the category `EndToEnd`.
+
+### Known limitations
+
+- A command is not isolated by the operating system unless the host configures a launcher. The launchers in the documentation are examples that are not tested.
+- The memory and the processor time of a command are not limited, and the limits of a run are checked between steps.
+- The rules for reading do not cover the indexes of the knowledge, the output of Git and the output of commands.
+- An approval request of an extension that the host started itself reaches the user directly.
+- Secrets are removed by their exact value. A secret in another form, and a secret that the host does not know, are not recognized.
+- An audit log without a key can be rewritten by whoever can rewrite the whole file, and a log that was cut off at its end is noticed only by a host that kept the hash of its last entry.
+- Tokens are estimated when a provider reports none. The cost is calculated from the prices of the host and is not an invoice.
+- There are no traces, a stream is not retried, and there is no second model to fall back to.
+- An engineering task cannot complete in the read-only mode.
+- Behavior with a real model provider is not validated.
+
+### Documentation
+
+- [Implementation details](../coding/m12_production_readiness.md)
+- [Build guide](../building/m12_production_readiness.md)
+- [Testing](../testing/m12_production_readiness.md)
+- [Deployment](../deployment/m12_production_readiness.md)
+- [Operations](../operations/m12_production_readiness.md)
+- [Monitoring](../monitoring/m12_production_readiness.md)
+
 ## M11 — Autonomous Software Engineering
 
 ### Added

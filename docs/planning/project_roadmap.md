@@ -292,7 +292,7 @@ An extension is a folder with a manifest and assemblies. It is built outside thi
 
 2. **Tools and context**: a tool name carries the identifier of its extension, so it cannot collide with a built-in tool or with a tool of another extension. A tool that declares that it changes the workspace discards the build, test and review results of a coding task. A change that is not declared is still found by the review of M7, which reads the changes from Git. Context is collected once per run, attributed to its extension, limited in size and appended to the instructions of the agent. The independent reviewer does not receive it.
 
-3. **Isolation**: isolation protects the agent against faulty extensions, not against hostile ones. Each extension has a load context and libraries of its own, every call into an extension has a time limit, and a failure is recorded for that extension only. Extensions run in the process of the agent with its permissions, and a call that exceeds its time limit is abandoned, not stopped. Extensions are never loaded from the workspace; this check compares paths as text. Sandboxing and a permission system are planned for M12.
+3. **Isolation**: isolation protects the agent against faulty extensions, not against hostile ones. Each extension has a load context and libraries of its own, every call into an extension has a time limit, and a failure is recorded for that extension only. Extensions run in the process of the agent with its permissions, and a call that exceeds its time limit is abandoned, not stopped. Extensions are never loaded from the workspace; this check compares paths as text. M12 decides the calls of the tools of an extension with its permissions and starts commands in a sandbox; the code of an extension itself is still not isolated.
 
 4. **Loading**: the dependencies of an extension are the assemblies next to its entry assembly. The dependency files of the SDK are not read, so native libraries, satellite resources, and assets for a runtime identifier that lie elsewhere are not loaded. A host without dynamic loading, such as the planned WebAssembly target, must supply its own discovery and loader behind the same interfaces.
 
@@ -449,23 +449,67 @@ The host gives the agent an engineering task: a description, the kind of the wor
 
 # M12 — Production Readiness
 
+Status: complete within the scope and accepted limitations below. All deliverables are implemented and tested with 100% line and branch coverage; CI validates the permissions, the sandbox, the limits, the audit log, the configuration and the end-to-end suite on Ubuntu, Windows and macOS.
+
 ### Goal
 
 Prepare the agent for real-world usage.
 
 ### Deliverables
 
-- [ ] Security model
-- [ ] Sandbox execution
-- [ ] Permission system
-- [ ] Resource limits
-- [ ] Audit logging
-- [ ] Cost/token tracking
-- [ ] Performance monitoring
-- [ ] Robust error recovery
-- [ ] Configuration management
-- [ ] Documentation
-- [ ] End-to-end test suite
+- [x] Security model
+- [x] Sandbox execution
+- [x] Permission system
+- [x] Resource limits
+- [x] Audit logging
+- [x] Cost/token tracking
+- [x] Performance monitoring
+- [x] Robust error recovery
+- [x] Configuration management
+- [x] Documentation
+- [x] End-to-end test suite
+
+### Expected Result
+
+A host can let the agent work on a repository that nobody reviewed first, without a person watching, and can show afterwards what it did.
+
+The host reads the settings of the agent from files outside the workspace and from the environment, and the agent does not start with a setting that cannot be used. Permissions decide for every tool call whether it runs, runs after the user approved it, or does not run. The commands of the agent start only as the listed programs, inside the workspace, and without the environment variables that hold the keys of the host. No file tool reaches a file outside the workspace, also not through a link. A run stops when its time, its model calls, its tokens, its cost or its tool calls are used up, and an engineering task is continued afterwards. A model call that fails for a passing reason is tried again, and every run ends with an outcome. The outcome carries what the run used and what it cost, the same numbers are published as measurements, and an audit log records every step in a form that shows later whether the record was changed. An agent without these options behaves as before.
+
+### Scope and accepted limitations
+
+1. **Security model**: the host and the user are trusted; the model and the content of the workspace are not. Workspace confinement, the command policy and the approval of the user hold for every agent; permissions, secrets, limits and the audit log are added by the production options, and the sandbox by the command runner. The layers do not judge whether a change is right, and they do not isolate the code of an extension.
+
+2. **Sandbox**: a command is one of the listed programs, starts in the workspace, inherits only the listed environment variables, has a time limit, and keeps a bounded part of its output. The agent does not isolate a process by itself: a host that needs an isolation of the operating system configures a launcher, and the examples of launchers in the documentation are not tested. Without one a command runs code of the workspace with the rights of the user and can use the network. The memory and the processor time of a command are not limited.
+
+3. **Permissions**: four modes and rules by tool, by kind of access and by a pattern for the path, the command line or the Git operation. The most restrictive rule that describes a call decides. The rules for reading cover the tools that read a file by its path and the search for text; they do not cover the indexes of the knowledge, the output of Git and the output of commands. An approval request of an extension that the host started itself reaches the user directly. In the read-only mode a coding run that changed nothing completes with its answer; an engineering task cannot complete in that mode.
+
+4. **Resource limits**: limits on the duration, the model calls, the tokens, the cost and the tool calls of a runner, and on the size of a tool result. They are checked between steps, so a run exceeds a limit by what its last step used. A run that reached a limit ends with an outcome of its own, and its task is continued by a new runner with a new budget.
+
+5. **Cost and tokens**: the tokens are what the provider reports; they are estimated from the length of the text when a provider reports none. The prices come from the host, and a cost without a price is reported as unknown. The cost is not an invoice: tokens of an attempt whose answer was lost are not counted.
+
+6. **Monitoring**: counters and durations of runs, model calls, tool calls, commands and permission decisions are published through the metrics of .NET. The host collects them; the agent has no exporter and no traces.
+
+7. **Error recovery**: a model call is tried again with growing waits when it failed for a passing reason, and the wait that a provider asks for is used. A stream is not retried, and there is no second model to fall back to. A failure of the model call or inside the loop ends the run as failed instead of leaving it as an exception.
+
+8. **Audit log**: one file per start of the host, outside the workspace, with one entry per line that carries the hash of the entry before. A changed, removed or inserted entry is found by the verification. Without a key the chain can be rewritten by whoever can rewrite the whole file, and a log that was cut off at its end is noticed only by a host that kept the hash of its last entry. The log records calls with shortened arguments, not the content of files or the conversation. When it cannot be written, the run stops.
+
+9. **Secrets**: the values that the host names, or the values of its environment variables whose names look like the names of secrets, are removed from tool results, from the execution log and from the audit log. A secret in another form, and a secret that the host does not know, are not recognized.
+
+10. **Configuration**: JSON files in the order of the host, environment variables for single values, one check that reports every problem. A configuration file inside the workspace is rejected. Rules, prices and lists cannot be set by environment variables.
+
+11. **Validation**: four end-to-end tests run the agent the way a host runs it, with the configuration read from files, the commands in the sandbox and the audit log in a file, on a real project with the real compiler, test runner and Git. A coding task runs under the configuration and leaves a record that is verified; an agent that only reads changes nothing; an engineering task stops at its cost limit and is continued by a host that raises it; and the agent stays inside the workspace although its permissions allow everything. The model is scripted in every test; validation with a real model provider remains outstanding and is not an M12 gate.
+
+### Exit Criteria for M12
+
+- [x] All deliverables implemented and tested
+- [x] 100% line and branch coverage
+- [x] A call that the permissions deny does not run, end to end, and the user is asked only for what the permissions leave to the user
+- [x] The commands of a run start in the sandbox on Ubuntu, Windows and macOS, and a test of the sample project shows that they do not see the key of the provider
+- [x] A run that used up its cost limit ends with an outcome, and its task is continued by a new runner and completes
+- [x] The audit log of a real run is verified, and a changed entry is found
+- [x] A path through a link that leads out of the workspace is refused by every file tool, and the search does not follow it
+- [x] Documentation for contributors, and for the people who deploy, operate and monitor the agent
+- [x] Build, tests and coverage gate pass in CI on Ubuntu, Windows and macOS
 
 ---
 
