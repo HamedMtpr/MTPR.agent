@@ -517,7 +517,7 @@ The host reads the settings of the agent from files outside the workspace and fr
 
 # M13 — Provider Simulator
 
-Status: planned. M13 comes before the live validation of M14, the agent service of M15 and the Desktop Application Track, and all of them use it. The simulator stands in for every provider that the agent supports, so the agent is tested through its real provider calls without a paid API.
+Status: complete within the scope and accepted limitations below. All deliverables are implemented and tested with 100% line and branch coverage; CI validates the simulator with every provider of the agent on Ubuntu, Windows and macOS. M13 comes before the live validation of M14, the agent service of M15 and the Desktop Application Track, and all of them use it. The simulator stands in for every provider that the agent supports, so the agent is tested through its real provider calls without a paid API.
 
 ### Goal
 
@@ -525,57 +525,51 @@ Stand in for the providers of the agent, so that the agent is tested through the
 
 ### Deliverables
 
-- [ ] Simulator service
-- [ ] Chat completions protocol
-- [ ] Anthropic protocol
-- [ ] Google protocol
-- [ ] Streamed answers
-- [ ] Exchange store
-- [ ] Responder interface
-- [ ] Recording and replay
-- [ ] Simulated failures
-- [ ] Documentation
+- [x] Simulator service
+- [x] Chat completions protocol
+- [x] Anthropic protocol
+- [x] Google protocol
+- [x] Streamed answers
+- [x] Exchange store
+- [x] Responder interface
+- [x] Recording and replay
+- [x] Simulated failures
+- [x] Documentation
 
 ### Expected Result
 
 A developer starts the simulator and gives a provider of the agent its address. The provider sends its requests as it sends them to the real service, and it gets answers in the format of that service, complete or as a stream. Where an answer comes from is a setting of the simulator: a responder writes it, a recorded run supplies it, or the script of a test does. The requests and the answers are kept in a database, so a run is found again, replayed and counted. The agent, the service of M15 and the desktop application are developed and tested against the simulator, without a key and without a payment.
 
-### Planned scope
+### Scope and accepted limitations
 
-1. **Protocols**: the three protocols that the providers of the agent speak. The chat completions protocol serves OpenAI, GapGPT, OpenAI-compatible servers and local servers such as Ollama, which the agent reaches through the same protocol. The Messages protocol serves Anthropic, and the generate-content protocol serves Google. For each protocol the simulator checks a request as the service would: its path, the way the key is sent, and the form of its body. It answers a complete call and a streamed call.
+1. **Protocols**: the three protocols that the providers of the agent speak. The chat completions protocol serves OpenAI, GapGPT, OpenAI-compatible services and local servers such as Ollama, which the agent reaches through the same protocol. The Messages protocol serves Anthropic, and the generate-content protocol serves Google. Every provider has a path of its own on the address of the simulator. For each protocol the simulator checks a request as the service would: its path, the way the key is sent, and the form of its body. It answers a complete call and a streamed call. A message is a text; a request with another kind of content is rejected, and so the simulator does not know the tool calls and the images of a service. Any key and any model name are accepted, and a field that a protocol does not know is ignored.
 
-2. **Where an answer comes from**: a responder, a recording or a script. With a responder the call waits until the answer is there or a time limit passes. With a recording the simulator supplies the recorded answer of the same request and reports a request that the recording does not know. With a script a test names the answers in their order.
+2. **Where an answer comes from**: a responder, a recording or a script. With a responder the call waits until the answer is there or a time limit passes, and it is given up when its caller goes away. With a recording the simulator supplies the recorded answers in their order, notes a request that is not the recorded one, and refuses it when the replay is strict. A script is a recording that holds only answers, and a test names them in their order. One run is the current one: requests of two tasks that run at the same time are recorded in the same run.
 
-3. **Exchange store**: the requests, the answers and the runs are kept in a SQLite database outside every workspace. A database keeps a request and its answer together, lets the simulator and a responder work on them safely, and answers what single files do not: what is waiting, what belongs to a run, and what a request was answered with. A key is never stored.
+3. **Exchange store**: the requests, the answers and the runs are kept in a SQLite database outside every workspace, through the data library of the .NET platform and without an object mapper. A request is stored as what it adds to the conversation of an earlier request, so the conversation of a run is stored once. One simulator owns a database for as long as it runs. A key is never stored, and a request that a protocol rejects is not stored either.
 
-4. **Responder interface**: a responder asks the simulator for the next request that waits, in full and as the part that is new since the request before, and gives the answer back. It does so through the simulator, with a command or over HTTP, and never through the database file. The responder is an assistant on a real model, a person or a program.
+4. **Responder interface**: a responder asks the simulator for the next request that waits, in full and as the part that is new since the request before, and gives the answer back. It does so through the simulator, with a command or over HTTP, and never through the database file. The responder is an assistant on a real model, a person or a program. One responder answers at a time.
 
-5. **Recording and replay**: every run is recorded. A recording is exported as text and imported again, because a recording that becomes a regression test is kept in the repository, where a change of it can be read.
+5. **Recording and replay**: every run is recorded. A recording is exported as text and imported again, because a recording that becomes a regression test is kept in the repository, where a change of it can be read: one line of a conversation is one line of the file. Two requests are the same when their conversations are, whatever their line ends and their provider are. A replay expects the requests of its recording in their order, so an agent whose requests depend on the time, on the machine or on chance departs from it.
 
-6. **Simulated failures**: the simulator answers like a provider that is busy or fails: with a status, with a wait that it asks for, late, with an answer that cannot be read, with a stream that breaks off, and with the refusal of a request that is too long for the model.
+6. **Simulated failures**: the simulator answers like a provider that is busy or fails: with a status, with a wait that it asks for, late, with an answer that cannot be read, with a connection or a stream that breaks off, and with the refusal of a request that is too long for the model. The context of the simulated model is a setting. The agent tries again what can pass and gives up what cannot, as M12 describes it. One difference showed: the Gemini reference documents the wait of a busy service in the body of its error, and the Google provider of the agent reads a wait from a header only, so the agent tries a busy Google again after its own wait.
 
-7. **Usage**: the simulator reports an estimate of the tokens as the usage of a call, in the form of each protocol, so the limits and the report of M12 work as with a provider.
+7. **Usage**: the simulator reports an estimate of the tokens as the usage of a call, in the form of each protocol, so the limits and the report of M12 work as with a provider. The estimate is the one of the agent, four characters for a token, and not what a service counts. An answer is cut off at the token limit of its request.
 
-8. **A tool, not a part of the product**: the simulator listens on the local machine only and is not shipped with the agent, and the agent does not know that it exists. The database is the first one in the repository, and it belongs to the simulator alone.
+8. **A tool, not a part of the product**: the simulator listens on the local machine only, refuses a request that is not one of a local program, and has no login: whoever can start programs on the machine can read its conversations. It is not shipped with the agent, and the agent does not know that it exists. The database is the first one in the repository, and it belongs to the simulator alone. The simulator counts for the coverage gate like the rest of the code.
 
-9. **What a simulator does not show**: the simulator and the providers of the agent are written from the same reading of the public API references. Together they show that the two agree, not that a real service answers in the same way. What was not compared with a real service is listed, and it is compared when a key exists.
-
-### Decisions before the start
-
-- The database: SQLite is proposed, through the data library of the .NET platform and without an object mapper.
-- Where the simulator lives in the repository. Proposed: it counts for the coverage gate like the rest of the code.
-- The order of the protocols. Proposed: the chat completions protocol first, because the live validation of M14 needs only this one.
+9. **What a simulator does not show**: the simulator and the providers of the agent are written from the same reading of the public API references. Together they show that the two agree, not that a real service answers in the same way. No request was sent to a real service for this milestone. What was not compared is listed in the operations guide of M13: the texts of errors, which requests a service rejects, the numbers of tokens, the details of a stream, the headers of an answer, the limits of a service, and the services that speak the protocol of OpenAI. It is compared when a key exists.
 
 ### Exit Criteria for M13
 
-- [ ] Every provider of the agent completes a call and a streamed call against the simulator, through its real HTTP code
-- [ ] A request waits in the store until a responder answers it, and the answer reaches the agent in the format of its provider
-- [ ] A recorded run replays to the same outcome, and a recording survives its export as text and its import
-- [ ] Every simulated failure is handled by the providers and by the recovery of M12 as their documentation says
-- [ ] No key is stored, and the simulator listens on the local machine only
-- [ ] The formats follow the public API references, and what was not compared with a real service is listed
-- [ ] Documentation for running the simulator, for answering as a responder and for recordings
-- [ ] Build, tests and coverage gate pass in CI on Ubuntu, Windows and macOS
+- [x] Every provider of the agent completes a call and a streamed call against the simulator, through its real HTTP code
+- [x] A request waits in the store until a responder answers it, and the answer reaches the agent in the format of its provider
+- [x] A recorded run replays to the same outcome, and a recording survives its export as text and its import
+- [x] Every simulated failure is handled by the providers and by the recovery of M12 as their documentation says
+- [x] No key is stored, and the simulator listens on the local machine only
+- [x] The formats follow the public API references, and what was not compared with a real service is listed
+- [x] Documentation for running the simulator, for answering as a responder and for recordings
+- [x] Build, tests and coverage gate pass in CI on Ubuntu, Windows and macOS
 
 ---
 
@@ -613,7 +607,7 @@ A developer runs a scenario with one command. The agent, assembled as a host ass
 
 5. **Provider verification**: the address of the first provider and its answer to a request without authorization are verified against the real service, which costs nothing. With a key, the reported usage, the wait that the provider asks for and its time limit follow.
 
-6. **Fixes**: what the runs show in the instructions, the tool call format, the workflows, the providers and the loop is fixed, or recorded as an accepted limitation. The scenarios run again after the fixes, and their recordings and their report are the reference for later milestones.
+6. **Fixes**: what the runs show in the instructions, the tool call format, the workflows, the providers and the loop is fixed, or recorded as an accepted limitation. What M13 showed belongs to it: the Google provider does not read the wait that the Gemini reference documents in the body of an error, and the agent builds its messages with the line ends of the system that it runs on. The scenarios run again after the fixes, and their recordings and their report are the reference for later milestones.
 
 7. **Optional, with an API**: a baseline with rates, measured with a low-cost model of a provider by running every scenario several times under a cost limit. It is not needed to complete M14.
 
