@@ -43,9 +43,14 @@ public sealed class ProviderProfile
     public static ProviderProfile Anthropic { get; } = new("anthropic", new MessagesProtocol(), keyRequired: true);
 
     /// <summary>
+    /// Gets Google, which speaks the generate-content protocol and needs a key.
+    /// </summary>
+    public static ProviderProfile Google { get; } = new("google", new GenerateContentProtocol(), keyRequired: true);
+
+    /// <summary>
     /// Gets every provider that the simulator stands in for.
     /// </summary>
-    public static IReadOnlyList<ProviderProfile> All { get; } = [OpenAi, GapGpt, OpenAiCompatible, Local, Anthropic];
+    public static IReadOnlyList<ProviderProfile> All { get; } = [OpenAi, GapGpt, OpenAiCompatible, Local, Anthropic, Google];
 
     /// <summary>
     /// Gets the name of the provider, which is the first part of its path and the name in the store.

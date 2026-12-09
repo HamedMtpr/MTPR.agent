@@ -12,8 +12,9 @@ public sealed class ProviderProfileTests : UnitTest
             ("gapgpt", "gapgpt/v1/", true),
             ("openai-compatible", "openai-compatible/v1/", true),
             ("local", "local/v1/", false),
-            ("anthropic", "anthropic/v1/", true));
+            ("anthropic", "anthropic/v1/", true),
+            ("google", "google/v1beta/", true));
         ProviderProfile.All.Should().Equal(
-            ProviderProfile.OpenAi, ProviderProfile.GapGpt, ProviderProfile.OpenAiCompatible, ProviderProfile.Local, ProviderProfile.Anthropic);
+            ProviderProfile.OpenAi, ProviderProfile.GapGpt, ProviderProfile.OpenAiCompatible, ProviderProfile.Local, ProviderProfile.Anthropic, ProviderProfile.Google);
     }
 }
