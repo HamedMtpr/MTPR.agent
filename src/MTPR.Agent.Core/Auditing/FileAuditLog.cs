@@ -1,0 +1,84 @@
+using System.Globalization;
+using System.Text;
+using System.Text.Encodings.Web;
+using System.Text.Json;
+using MTPR.Agent.Core.Abstractions.Auditing;
+using MTPR.Agent.Core.Models.Auditing;
+
+namespace MTPR.Agent.Core.Auditing;
+
+/// <summary>
+/// Writes the audit log to a file of its own, one JSON object per line, with the time of every entry in UTC. An entry is on the disk before the call returns.
+/// Every entry carries its number, the hash of the entry before it and the hash of its own content,
+/// so that a changed, removed or inserted entry is noticed when the file is verified.
+/// </summary>
+public sealed class FileAuditLog : IAuditLog, IDisposable
+{
+    // People read the log as well: quotation marks and the letters of every script are written as they are, not as escape sequences.
+    private static readonly JsonSerializerOptions readable = new() { Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
+
+    private readonly Lock gate = new();
+    private readonly FileStream stream;
+    private readonly byte[]? key;
+    private long sequence;
+
+    /// <summary>
+    /// Creates a new log file in a directory. The directory is created when it does not exist.
+    /// </summary>
+    /// <param name="directory">The directory of the audit logs. It should lie outside of every workspace, where the agent cannot change it.</param>
+    /// <param name="timeProvider">The clock that names the file; the system clock when omitted.</param>
+    /// <param name="key">
+    /// A secret that the hashes are calculated with. Without it, whoever can rewrite the whole file can also rewrite its hashes;
+    /// with it, only someone who has the key can.
+    /// </param>
+    public FileAuditLog(string directory, TimeProvider? timeProvider = null, byte[]? key = null)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(directory);
+
+        var created = (timeProvider ?? TimeProvider.System).GetUtcNow().ToString("yyyyMMdd'T'HHmmssfff'Z'", CultureInfo.InvariantCulture);
+
+        Directory.CreateDirectory(directory);
+        FilePath = Path.Combine(Path.GetFullPath(directory), $"audit-{created}-{Guid.NewGuid():N}.jsonl");
+        stream = new(FilePath, FileMode.CreateNew, FileAccess.Write, FileShare.Read);
+        this.key = key;
+    }
+
+    /// <summary>
+    /// Gets the absolute path of the log file.
+    /// </summary>
+    public string FilePath { get; }
+
+    /// <summary>
+    /// Gets the hash of the last entry that was written; empty before the first one.
+    /// A host that keeps it somewhere else can later show that the log is complete up to its end.
+    /// </summary>
+    public string LastHash { get; private set; } = string.Empty;
+
+    /// <inheritdoc />
+    public void Write(AuditEntry entry)
+    {
+        ArgumentNullException.ThrowIfNull(entry);
+
+        lock (gate)
+        {
+            var content = string.Create(
+                CultureInfo.InvariantCulture,
+                $"{{\"sequence\":{sequence + 1},\"time\":{text(entry.Time.UtcDateTime.ToString("O", CultureInfo.InvariantCulture))},\"run\":{text(entry.Run)},\"kind\":{text(entry.Kind)},\"data\":{entry.Data.ToJsonString(readable)},\"previous\":\"{LastHash}\"");
+            var hash = AuditHash.Of(content, key);
+
+            stream.Write(Encoding.UTF8.GetBytes($"{content}{AuditHash.Separator}{hash}{AuditHash.End}\n"));
+            stream.Flush(flushToDisk: true);
+
+            // The entry counts only when it is on the disk; a failed write leaves the chain where it was.
+            sequence++;
+            LastHash = hash;
+        }
+    }
+
+    /// <summary>
+    /// Closes the log file.
+    /// </summary>
+    public void Dispose() => stream.Dispose();
+
+    private static string text(string value) => JsonSerializer.Serialize(value, readable);
+}
