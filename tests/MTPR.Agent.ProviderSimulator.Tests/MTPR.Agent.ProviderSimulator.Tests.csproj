@@ -12,6 +12,12 @@
     <ItemGroup>
         <PackageReference Include="xunit.runner.visualstudio" />
         <ProjectReference Include="..\..\tools\MTPR.Agent.ProviderSimulator\MTPR.Agent.ProviderSimulator.csproj" />
+        <ProjectReference Include="..\..\src\MTPR.Agent.Core\MTPR.Agent.Core.csproj" />
+        <ProjectReference Include="..\..\src\MTPR.Agent.Providers.Anthropic\MTPR.Agent.Providers.Anthropic.csproj" />
+        <ProjectReference Include="..\..\src\MTPR.Agent.Providers.GapGpt\MTPR.Agent.Providers.GapGpt.csproj" />
+        <ProjectReference Include="..\..\src\MTPR.Agent.Providers.Google\MTPR.Agent.Providers.Google.csproj" />
+        <ProjectReference Include="..\..\src\MTPR.Agent.Providers.OpenAi\MTPR.Agent.Providers.OpenAi.csproj" />
+        <ProjectReference Include="..\..\src\MTPR.Agent.Providers.OpenAiCompatible\MTPR.Agent.Providers.OpenAiCompatible.csproj" />
         <ProjectReference Include="..\Mtpr.TestUtilities\Mtpr.TestUtilities.csproj" />
     </ItemGroup>
 
