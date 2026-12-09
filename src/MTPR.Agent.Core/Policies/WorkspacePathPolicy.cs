@@ -1,10 +1,11 @@
 using MTPR.Agent.Core.Abstractions;
 using MTPR.Agent.Core.Exceptions;
+using MTPR.Agent.Core.Paths;
 
 namespace MTPR.Agent.Core.Policies;
 
 /// <summary>
-/// Allows access only to paths inside a workspace root directory.
+/// Allows access only to paths inside a workspace root directory, also when a link inside the workspace leads somewhere else.
 /// </summary>
 /// <param name="root">The workspace root directory.</param>
 public sealed class WorkspacePathPolicy(string root) : IPathPolicy
@@ -18,9 +19,15 @@ public sealed class WorkspacePathPolicy(string root) : IPathPolicy
 
         var full = Path.GetFullPath(Path.Combine(rootPath, path));
 
-        if (!isInsideRoot(full))
+        if (!RepositoryPath.IsInside(rootPath, full))
         {
             throw new PolicyViolationException($"Path '{path}' is outside the workspace.");
+        }
+
+        // A link can lead anywhere, so the place that the path really names has to lie inside the workspace as well.
+        if (!RepositoryPath.IsInside(PhysicalPath.Resolve(rootPath), PhysicalPath.Resolve(full)))
+        {
+            throw new PolicyViolationException($"Path '{path}' leads outside the workspace through a link.");
         }
 
         return full;
@@ -31,14 +38,5 @@ public sealed class WorkspacePathPolicy(string root) : IPathPolicy
         ArgumentException.ThrowIfNullOrWhiteSpace(root);
 
         return Path.GetFullPath(root);
-    }
-
-    private bool isInsideRoot(string fullPath)
-    {
-        var relative = Path.GetRelativePath(rootPath, fullPath);
-
-        return relative != ".."
-            && !relative.StartsWith(".." + Path.DirectorySeparatorChar, StringComparison.Ordinal)
-            && !Path.IsPathRooted(relative);
     }
 }
