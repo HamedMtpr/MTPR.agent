@@ -30,6 +30,17 @@ The first command runs only these tests, the second one every other test. These 
 
 The tests also run under a coverage tool that attaches a profiler to the test process, as the test runners of an IDE do. The commands that the agent starts run without that profiler, so the sample projects are built and tested at their usual speed.
 
+## End-to-end tests
+
+The tests with the `EndToEnd` category run the agent as a host assembles it, on a sample repository, with a scripted model. Most of them build and test the sample with the real SDK and carry the `RealDotnet` category as well; the others need only Git.
+
+```bash
+dotnet test MTPR.Agent.slnx --filter "Category=EndToEnd"
+dotnet test MTPR.Agent.slnx --filter "Category=EndToEnd&Category!=RealDotnet"
+```
+
+The first command runs the whole suite, the second one the part of it that does not build anything.
+
 ## Table of Contents
 
 - [M0 — Project Foundation](m0_project_foundation.md)
@@ -43,3 +54,4 @@ The tests also run under a coverage tool that attaches a profiler to the test pr
 - [M8 — Extension System](m8_extension_system.md)
 - [M10 — Advanced Context](m10_advanced_context.md)
 - [M11 — Autonomous Software Engineering](m11_autonomous_software_engineering.md)
+- [M12 — Production Readiness](m12_production_readiness.md)

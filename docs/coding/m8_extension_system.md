@@ -321,7 +321,7 @@ Rules for the code of an extension:
 
 ## Limitations
 
-- Extensions run inside the process of the agent with all its permissions. The isolation protects against faults, not against hostile code. Sandboxing and a permission system are planned for M12, so only trusted extensions should be installed.
+- Extensions run inside the process of the agent with all its permissions. The isolation protects against faults, not against hostile code. M12 decides the calls of the tools of an extension with its permissions and starts commands in a sandbox, but the code of an extension is not isolated, so only trusted extensions should be installed.
 - A call that exceeded its time limit is abandoned, not stopped. Its work may continue and may still change files.
 - An extension folder is flat. `.deps.json` is not read. A managed dependency for a specific runtime identifier is found only when the extension is published for that runtime identifier, which places it next to the entry assembly. Native libraries and satellite resource assemblies are not loaded.
 - The check that an extension and its entry assembly are outside the workspace compares paths as text. Symbolic links are not resolved.
