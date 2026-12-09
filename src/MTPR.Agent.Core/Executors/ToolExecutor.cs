@@ -45,6 +45,11 @@ public sealed class ToolExecutor(IToolRegistry registry, IJsonSchemaValidator va
         {
             throw;
         }
+        catch (ResourceLimitException)
+        {
+            // A limit of the run is used up, which ends the run and is not the failure of a tool.
+            throw;
+        }
         catch (PolicyViolationException exception)
         {
             return new(call.Id, ToolStatus.Denied, exception.Message);

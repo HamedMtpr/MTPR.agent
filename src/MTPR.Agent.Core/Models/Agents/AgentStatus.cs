@@ -16,4 +16,7 @@ public enum AgentStatus
 
     /// <summary>The run was stopped because it used all allowed iterations.</summary>
     IterationLimitReached,
+
+    /// <summary>The run was stopped because it used up a resource limit: its time, its model calls, its tokens, its cost or its tool calls.</summary>
+    ResourceLimitReached,
 }

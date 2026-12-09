@@ -3,6 +3,7 @@ using MTPR.Agent.Core.Abstractions;
 using MTPR.Agent.Core.Abstractions.Agents;
 using MTPR.Agent.Core.Builders;
 using MTPR.Agent.Core.Engineering;
+using MTPR.Agent.Core.Exceptions;
 using MTPR.Agent.Core.Models;
 using MTPR.Agent.Core.Models.Agents;
 using MTPR.Agent.Core.Models.Coding;
@@ -118,6 +119,10 @@ public sealed class EngineeringTaskRunner(
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
             return new(AgentStatus.Cancelled, "The run was cancelled.");
+        }
+        catch (ResourceLimitException exception)
+        {
+            return new(AgentStatus.ResourceLimitReached, exception.Message);
         }
 
         if (result.Status == ToolStatus.Succeeded)
