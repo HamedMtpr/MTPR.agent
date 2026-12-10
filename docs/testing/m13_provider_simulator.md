@@ -127,7 +127,7 @@ For every provider of the agent:
 And for single protocols:
 
 - A wait that is asked for reaches the provider through the header, for the protocols that ask there.
-- For Google the wait is in the body of the error and in no header, and the provider of the agent does not read it.
+- For Google the wait is in the body of the error and in no header, and the provider of the agent reads it there since M14.
 - A request beyond the context of the simulated model is refused without a responder, in the words of the service, while a request that fits waits for one.
 
 ## Recovery of the agent
@@ -135,8 +135,7 @@ And for single protocols:
 - For every provider, the agent tries again after an overloaded service, a rate limit, a server error, an unreadable answer and a broken connection, and completes its task. The request that it sends again adds nothing to the first one.
 - For one provider of each protocol, the agent tries again after an answer that came too late.
 - For every provider, the agent gives up after a request that is too long, a rejected request and a wrong key, without a second attempt.
-- The agent waits as long as a provider asks, and gives up when a provider asks for more patience than the host has.
-- With Google the agent tries again after its own wait, whatever wait the service asked for.
+- For every provider, the agent waits as long as the provider asks, and gives up when the provider asks for more patience than the host has. Since M14 this holds for Google as well.
 - For every provider, the agent gives up after its last attempt.
 
 ## Agent runs
@@ -184,6 +183,7 @@ And for single protocols:
 - A command line that cannot be read is answered with the reason and with the exit code of a misuse: a missing or unknown command, an unknown option, an option without its value, a value that is no number, and a missing argument.
 - A command says that no simulator serves a database, and that the simulator of a database does not answer any more.
 - A simulator is served by a command and stopped by a cancellation. While it serves, the commands of a responder list the waiting requests, show the next one as what it adds and in full, and answer with a text, with a file and with the standard input; the commands for runs list the runs and the exchanges of one, export a run to the output and to a file, store a recording, and start a run that replays it.
+- The commands that show a request write it to a file when one is named, without a byte order mark, and say in one line what they wrote. The file says that nothing waits when nothing does, and a file that cannot be written fails the command.
 - A simulator that is served with a recording file answers from it.
 - A simulator that cannot start ends the command with the reason: a database in use, a port in use, a recording that is missing or cannot be read, and a setting that cannot be used.
 - The settings of a simulator and every form of an answer are read from the options of their commands.

@@ -156,10 +156,11 @@ The prices in the example are placeholders. The agent knows no prices, so take t
 - **Patterns for paths.** `*` stays inside one directory, `**` spans directories: `src/*.cs` is for the files directly in `src`, `src/**` for everything below it, and `**/secrets.json` for that file anywhere.
 - **Patterns for commands.** `*` stands for any characters: `dotnet test*` is for every command line that starts with these words.
 - **Deny wins.** When several rules describe a call, the most restrictive one decides, whatever file it came from. A later file can only remove a rule by replacing the whole list.
+- **A rule for a path protects it from the file tools, not from commands.** A command that a rule allows or that somebody approves can change the same file: `git apply`, for example, writes wherever its patch says. Where a path must not change, let `run_command` ask and read what is asked, or deny it, and isolate the commands with a launcher that gives them the path without the right to write.
 - **The build, the tests and the evaluation of a project** execute code of the repository. In the modes `default` and `acceptEdits` they ask, unless a rule allows them. The evaluation is not a tool of the model: the completion check runs it under the name `evaluate_project` to learn which files a project compiles, and a rule for that name decides it.
 - **Nobody answers in the autonomous mode.** A rule with the decision `ask` still asks. Without a person the host has to answer, usually with a denial.
 - **A refused call is told to the model**, which then works without it. An agent that keeps trying what is refused is stopped after `maxConsecutiveFailures` iterations.
-- **The read-only mode** suits the coding runner, which then ends a run with the answer of the model. An engineering task needs to build and test and cannot complete in this mode.
+- **The read-only mode** suits the coding runner, which then ends a run with the answer of the model and tells the model so in its instructions. An engineering task needs to build and test and cannot complete in this mode.
 
 ## Running commands
 

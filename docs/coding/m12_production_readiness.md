@@ -141,7 +141,7 @@ The default mode with no rules behaves like an agent without production options:
 
 ### An agent that only reads
 
-In the read-only mode the agent cannot build, test or review. A coding run that changed nothing has nothing to verify, so it completes with its answer. As soon as the run knows of a change, which a rule can allow, the criteria of M5 and M7 apply as in every other mode.
+In the read-only mode the agent cannot build, test or review. A coding run that changed nothing has nothing to verify, so it completes with its answer. As soon as the run knows of a change, which a rule can allow, the criteria of M5 and M7 apply as in every other mode. Since M14 the instructions of such a run say so: they describe a run that inspects and answers, in place of the coding workflow, which a model would follow into calls that are refused.
 
 ## Sandbox for commands
 
@@ -202,7 +202,7 @@ The names of the instruments are listed in the [monitoring guide](../monitoring/
 - **Failures that pass.** A model call is tried again when the provider reports a timeout, too many requests, an overload or a server error, and when the call got no usable response at all: it was not sent, the connection broke, the answer did not arrive in time or could not be read.
 - **Failures that stay.** A request that the provider rejects, for example for a wrong key or a request that is too long, is not tried again. It would fail in the same way.
 - **Waiting.** The wait before the next attempt doubles with every attempt, up to a longest wait. When the provider says how long to wait, that time is used. A provider that asks for more patience than the host configured is not asked again: the call fails at once, because an earlier attempt would only fail too.
-- **Providers say when to come back.** The providers of the shared OpenAI protocol, the Anthropic provider and the Google provider read the wait that a response asks for in its `Retry-After` header, as a number of seconds or as a date.
+- **Providers say when to come back.** The providers of the shared OpenAI protocol, the Anthropic provider and the Google provider read the wait that a response asks for in its `Retry-After` header, as a number of seconds or as a date. Since M14 the Google provider also reads the wait that its service names in the body of an error.
 - **A retry is visible.** Every retry is an event of the execution log with the reason and the wait, and the report counts the retries.
 - **A stream is not started again.** What was already received cannot be taken back.
 - **A run always has an outcome.** See [What changes for every host](#what-changes-for-every-host). The outcome is what the checkpoint of an engineering task keeps, so a task that failed for a reason outside of it can be continued when the reason is gone.
@@ -333,6 +333,7 @@ var production = new ProductionOptions(
 - The limits are checked between steps. A run exceeds a limit by what its last step used, and the duration of a model call is bounded by the provider, not by the limit on the duration.
 - The rules for reading cover the tools that read a file by its path and the search for text. They do not cover the indexes of the knowledge, the analysis of the repository, the output of Git and the output of commands.
 - A rule compares the command line as text. A rule that allows a command by its beginning also allows what follows that beginning.
+- A rule that protects a path from writing covers the file tools. It does not cover what a command writes: a command that a rule allows or that the user approves can change the file, which a run of M14 with a real model did with `git apply`.
 - An approval request of an extension that the host started itself does not pass the permissions and reaches the user directly.
 - Secrets are removed by their exact value. A secret that a tool returns in another form, for example encoded, is not recognized, and neither is a secret that the host does not know. The task that the user writes and the final answer of the model are not changed.
 - An audit log without a key can be rewritten by whoever can rewrite the whole file, and a log that was cut off at its end is noticed only by a host that kept the hash of its last entry.
@@ -342,4 +343,4 @@ var production = new ProductionOptions(
 - There are no traces, only metrics and the two logs. A stream is not retried, and there is no second model to fall back to.
 - Environment variables set single values. Rules, prices and lists are set in a file.
 - The read-only mode is meant for the coding runner. An engineering task of M11 exists to change something and always needs a build, a test run and a review, so it cannot complete in this mode.
-- Behavior with a real model provider is not validated. All tests use a scripted model.
+- Behavior with a real model was not validated in this milestone: all of its tests use a scripted model. M14 runs the agent with a real model that answers through the provider simulator.
