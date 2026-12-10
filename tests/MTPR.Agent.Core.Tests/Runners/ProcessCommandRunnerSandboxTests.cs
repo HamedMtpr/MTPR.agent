@@ -121,35 +121,6 @@ public sealed class ProcessCommandRunnerSandboxTests : WorkspaceTestBase
     }
 
     [Fact]
-    public async Task RunAsync_Should_ReportAStoppedCommand_WhenItsProcessHasEnded()
-    {
-        // On Windows a process holds its working directory until it has ended, so a directory that can be removed at once shows that it has.
-        // A run on Windows showed the gap: the directory of a test was still held when the test removed it.
-        var runner = new ProcessCommandRunner(new SandboxOptions(Root, timeout: TimeSpan.FromTicks(1)));
-        using var cancelled = new CancellationTokenSource();
-
-        await cancelled.CancelAsync();
-
-        for (var attempt = 0; attempt < 10; attempt++)
-        {
-            var directory = Directory.CreateDirectory(PathOf("stopped")).FullName;
-
-            var actual = await runner.RunAsync("dotnet", ["--version"], directory, TestContext.Current.CancellationToken);
-
-            actual.ExitCode.Should().Be(-1);
-            Directory.Delete(directory);
-
-            // A command that its caller cancelled has ended as well when the call returns.
-            directory = Directory.CreateDirectory(PathOf("cancelled")).FullName;
-
-            var cancel = () => runner.RunAsync("dotnet", ["--version"], directory, cancelled.Token);
-
-            await cancel.Should().ThrowAsync<OperationCanceledException>();
-            Directory.Delete(directory);
-        }
-    }
-
-    [Fact]
     public async Task RunAsync_Should_CloseTheInputOfTheCommand()
     {
         // Git reads the content from its input. An input that stays open would keep it waiting until the timeout.

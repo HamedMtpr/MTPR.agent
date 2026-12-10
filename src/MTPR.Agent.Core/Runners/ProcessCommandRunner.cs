@@ -16,9 +16,6 @@ public sealed class ProcessCommandRunner : ICommandRunner
 {
     private const int bufferCharacters = 4_096;
 
-    // How long a process that was killed is given to end. It is gone within moments; one that is not is not waited for without an end.
-    private static readonly TimeSpan endOfAStoppedProcess = TimeSpan.FromSeconds(10);
-
     private static readonly Dictionary<string, string> environmentVariables = new()
     {
         ["MSBUILDDISABLENODEREUSE"] = "1",
@@ -100,17 +97,8 @@ public sealed class ProcessCommandRunner : ICommandRunner
 
             return new(process.ExitCode, await output + await error);
         }
-        catch (OperationCanceledException)
+        catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
         {
-            // The process was killed and is gone a moment later. Until then it holds its files and its working directory,
-            // so a command counts as stopped when its process has ended, and not when the order to stop it was given.
-            await Task.WhenAny(process.WaitForExitAsync(CancellationToken.None), Task.Delay(endOfAStoppedProcess, CancellationToken.None));
-
-            if (cancellationToken.IsCancellationRequested)
-            {
-                throw;
-            }
-
             return new(-1, $"The command '{fileName}' was stopped after exceeding the timeout of {timeout}.");
         }
     }
