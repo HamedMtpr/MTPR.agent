@@ -1,3 +1,4 @@
+using System.Text.Json;
 using MTPR.Agent.Core.Abstractions;
 using MTPR.Agent.Core.Models;
 using MTPR.Agent.Core.Models.Coding;
@@ -43,6 +44,63 @@ public sealed class SubstantiveReviewerTests
             request.Messages[0].Content.Contains("The verification evidence names the calls that the host of the agent refused, by its permissions or by a decision of the user.")
             && request.Messages[0].Content.Contains("A requirement that only a refused call could have met is not a defect of the changes: report it with the severity Warning and name the refused call.")
             && request.Messages[1].Content.Contains("Calls that the host refused: none.")), Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task ReviewAsync_SendsTheChangesAsTheyAreWritten()
+    {
+        // A run with a real model showed it: the diff reached the reviewer with a code of six characters for every plus sign,
+        // angle bracket and quotation mark.
+        const string diff = "--- a/src/A.cs\n+++ b/src/A.cs\n@@ -1 +1,2 @@\n+    /// <summary>It's \"new\" & shiny.</summary>\n";
+        LanguageModelRequest? sent = null;
+        var model = Substitute.For<ILanguageModel>();
+        model.CompleteAsync(Arg.Do<LanguageModelRequest>(request => sent = request), Arg.Any<CancellationToken>())
+            .Returns(new LanguageModelResponse("""{"complete":true,"issues":[]}""", FinishReason.Stop, null));
+        var reviewer = new SubstantiveReviewer(model, new AgentOptions("model"));
+
+        await reviewer.ReviewAsync("Add the summary of `A`.", new ReviewChangeInput("", diff, []), "tests passed", TestContext.Current.CancellationToken);
+
+        var request = sent!.Messages[1].Content;
+
+        request.Should().Contain("+++ b/src/A.cs\\n@@ -1 +1,2 @@\\n+    /// <summary>It's \\\"new\\\" & shiny.</summary>");
+        request.Should().Contain("Add the summary of `A`.").And.NotContain("\\u00");
+
+        // The request is still JSON, and a reader of JSON gets the change back as it was.
+        JsonElement.Parse(request).GetProperty("changes").GetProperty("WorkingTreeDiff").GetString().Should().Be(diff);
+    }
+
+    [Theory]
+    [InlineData("```json\n{\"complete\":true,\"issues\":[{\"severity\":\"Warning\",\"category\":\"CodeQuality\",\"description\":\"Long method\",\"location\":\"src/A.cs:4\"}]}\n```")]
+    [InlineData("```\n{\"complete\":true,\"issues\":[{\"severity\":\"Warning\",\"category\":\"CodeQuality\",\"description\":\"Long method\",\"location\":\"src/A.cs:4\"}]}\n```\n")]
+    [InlineData("Here is the review.\n\n{\"complete\":true,\"issues\":[{\"severity\":\"Warning\",\"category\":\"CodeQuality\",\"description\":\"Long method\",\"location\":\"src/A.cs:4\"}]}\n\nNothing blocks the completion.")]
+    public async Task ReviewAsync_ReadsAReview_ThatComesInACodeFenceOrWithASentence(string content)
+    {
+        // A model often answers like this, whatever its instructions say, and a review that cannot be read never completes.
+        var model = Substitute.For<ILanguageModel>();
+        model.CompleteAsync(Arg.Any<LanguageModelRequest>(), Arg.Any<CancellationToken>())
+            .Returns(new LanguageModelResponse(content, FinishReason.Stop, null));
+        var reviewer = new SubstantiveReviewer(model, new AgentOptions("model"));
+
+        var issues = await reviewer.ReviewAsync("requirements", new ReviewChangeInput("", "working", []), "tests passed", TestContext.Current.CancellationToken);
+
+        issues.Should().Equal(new ReviewIssue(ReviewSeverity.Warning, ReviewCategory.CodeQuality, "Long method", "src/A.cs:4"));
+    }
+
+    [Theory]
+    [InlineData("The changes look fine.")]
+    [InlineData("{")]
+    [InlineData("} {")]
+    [InlineData("```json\n{\"complete\":true,\n```")]
+    public async Task ReviewAsync_SaysThatTheAnswerIsNoJson_When_NoObjectCanBeRead(string content)
+    {
+        var model = Substitute.For<ILanguageModel>();
+        model.CompleteAsync(Arg.Any<LanguageModelRequest>(), Arg.Any<CancellationToken>())
+            .Returns(new LanguageModelResponse(content, FinishReason.Stop, null));
+        var reviewer = new SubstantiveReviewer(model, new AgentOptions("model"));
+
+        var action = () => reviewer.ReviewAsync("requirements", new ReviewChangeInput("", "working", []), "tests passed", TestContext.Current.CancellationToken);
+
+        (await action.Should().ThrowAsync<InvalidOperationException>()).WithMessage("The independent reviewer did not answer with JSON.");
     }
 
     [Theory]

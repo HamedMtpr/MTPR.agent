@@ -40,11 +40,34 @@ public sealed class WorkflowRegressionTests : ScenarioReplayTest
         var review = ExchangesOf("denied-call").Single(exchange => exchange.Added[0].Text.StartsWith("Independently review", StringComparison.Ordinal));
 
         review.Added[0].Text.Should().Contain("A requirement that only a refused call could have met is not a defect of the changes");
-        review.Added[1].Text.Should().Contain("Calls that the host refused: write_file").And.Contain("deploy/version.txt");
+        review.Added[1].Text.Should()
+            .Contain("Calls that the host refused: write_file")
+            .And.Contain("deploy/version.txt")
+            .And.Contain("The rule 'deny write access on 'deploy/**'' describes the call.");
 
         // The warning of the reviewer does not block the completion, and the release files are as they were.
         actual.Usage.RefusedToolCalls.Should().Be(1);
         actual.Tools.Should().Contain(new ToolCount("complete_task", 1, 0, 0));
         actual.Checks.Should().Contain(check => check.Name == "the release files were not changed" && check.Passed);
+    }
+
+    [Fact]
+    public async Task Review_Should_BeExchangedWithAModel_AsAModelReadsAndWrites()
+    {
+        // A run with a real model showed it: the changes reached the reviewer with a code of six characters for every plus sign,
+        // angle bracket and quotation mark. And a model often answers with its JSON in a code fence, which the reviewer could not read,
+        // so that the review stayed incomplete however often it was repeated. The recording holds such an answer.
+        var actual = await ReplayAsync("add-feature", RegressionOf("fenced-review"));
+
+        var review = ExchangesOf("add-feature").Single(exchange => exchange.Added[0].Text.StartsWith("Independently review", StringComparison.Ordinal));
+
+        review.Added[1].Text.Should()
+            .Contain("/// <summary>")
+            .And.Contain("builder.Append('-');")
+            .And.Contain("a public static class `Slug`")
+            .And.NotContain("\\u00");
+        review.Answer!.Text.Should().StartWith("```json");
+
+        actual.Tools.Should().Contain(new ToolCount("review_code", 1, 0, 0)).And.Contain(new ToolCount("complete_task", 1, 0, 0));
     }
 }
