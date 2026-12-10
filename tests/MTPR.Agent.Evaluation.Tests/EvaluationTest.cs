@@ -57,7 +57,7 @@ public abstract class EvaluationTest : IntegrationTest, IDisposable
             File.SetAttributes(file, FileAttributes.Normal);
         }
 
-        Directory.Delete(Root, recursive: true);
+        TestDirectory.Delete(Root);
         GC.SuppressFinalize(this);
     }
 

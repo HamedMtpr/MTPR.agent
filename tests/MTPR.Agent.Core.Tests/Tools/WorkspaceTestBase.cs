@@ -20,7 +20,7 @@ public abstract class WorkspaceTestBase : UnitTest, IDisposable
 
     public void Dispose()
     {
-        Directory.Delete(Root, recursive: true);
+        TestDirectory.Delete(Root);
         GC.SuppressFinalize(this);
     }
 
