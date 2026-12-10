@@ -5,13 +5,14 @@ using MTPR.Agent.Evaluation.Providers;
 using MTPR.Agent.Evaluation.Reporting;
 using MTPR.Agent.Evaluation.Running;
 using MTPR.Agent.Evaluation.Scenarios;
+using MTPR.Agent.Evaluation.Verification;
 using MTPR.Agent.ProviderSimulator;
 using MTPR.Agent.ProviderSimulator.CommandLine;
 
 namespace MTPR.Agent.Evaluation.CommandLine;
 
 /// <summary>
-/// The commands of the evaluation: they list and run the scenarios, and write the report of their runs.
+/// The commands of the evaluation: they list and run the scenarios, write the report of their runs, and compare a provider with its service.
 /// </summary>
 internal static class EvaluationCommandLine
 {
@@ -31,7 +32,7 @@ internal static class EvaluationCommandLine
     public const int Misused = 2;
 
     /// <summary>
-    /// The exit code of a command that did its work and found that a run did not pass its checks.
+    /// The exit code of a command that did its work and found that a run did not pass its checks, or that a service does not answer as expected.
     /// </summary>
     public const int NotPassed = 3;
 
@@ -56,16 +57,21 @@ internal static class EvaluationCommandLine
               [--output <directory>] [--label <text>] [--repeat <count>]
           report <directory>... [--output <file>]   Writes the report of the runs that lie in the directories.
 
+        Compares a provider with its real service:
+          probe <provider> [--address <address>] [--model <model>] [--key-variable <variable>] [--timeout <seconds>]
+
         The scenarios are those of 'evaluation/scenarios' in the current directory or in a directory above it;
         --scenarios <directory> names another place. The providers are 'gapgpt', 'openai', 'openai-compatible', 'local', 'anthropic' and 'google'.
         """;
 
     private const string simulatedModel = "simulated-model";
+    private const string probeModel = "gpt-4o-mini";
     private const string scenariosOption = "--scenarios";
 
     // A responder is an assistant or a person, who takes minutes for an answer. A service and a recording answer in seconds.
     private const int responderSeconds = 1800;
     private const int serviceSeconds = 300;
+    private const int probeSeconds = 60;
 
     // The tests of a check build a copy of the workspace from nothing.
     private static readonly TimeSpan checkTimeout = TimeSpan.FromMinutes(15);
@@ -78,6 +84,7 @@ internal static class EvaluationCommandLine
             ["--all", "--live"],
             runAsync),
         ["report"] = new(["--output"], [], reportAsync),
+        ["probe"] = new(["--address", "--model", "--key-variable", "--timeout"], [], probeAsync),
     };
 
     /// <summary>
@@ -223,6 +230,19 @@ internal static class EvaluationCommandLine
         }
 
         return Task.FromResult(Succeeded);
+    }
+
+    private static async Task<int> probeAsync(Invocation invocation, CancellationToken cancellationToken)
+    {
+        var arguments = invocation.Arguments;
+        var provider = arguments.Required(0, "the name of a provider");
+        ProviderProbe probe = new(
+            provider,
+            addressOf(arguments.Value("--address") ?? ProviderCatalog.AddressOf(provider)),
+            timeoutOf(arguments, probeSeconds),
+            invocation.Output);
+
+        return await probe.RunAsync(arguments.Value("--model") ?? probeModel, keyOf(invocation), cancellationToken) ? Succeeded : NotPassed;
     }
 
     private static ScenarioCatalog catalogOf(Invocation invocation) =>

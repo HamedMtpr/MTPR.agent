@@ -1,5 +1,8 @@
 using MTPR.Agent.Evaluation.CommandLine;
 using MTPR.Agent.Evaluation.Results;
+using MTPR.Agent.ProviderSimulator;
+using MTPR.Agent.ProviderSimulator.Models;
+using MTPR.Agent.ProviderSimulator.Recordings;
 
 namespace MTPR.Agent.Evaluation.Tests.CommandLine;
 
@@ -27,7 +30,7 @@ public sealed class EvaluationCommandLineTests : EvaluationTest
 
         actual.Code.Should().Be(EvaluationCommandLine.Succeeded);
         actual.Output.Trim().Should().Be(EvaluationCommandLine.Usage);
-        actual.Output.Should().Contain("run <scenario>... | --all").And.Contain("report <directory>...");
+        actual.Output.Should().Contain("run <scenario>... | --all").And.Contain("probe <provider>").And.Contain("report <directory>...");
         actual.Error.Should().BeEmpty();
     }
 
@@ -37,6 +40,11 @@ public sealed class EvaluationCommandLineTests : EvaluationTest
     [InlineData(new[] { "list", "--verbose" }, "The option '--verbose' is not known for this command.")]
     [InlineData(new[] { "list", "--scenarios" }, "The option '--scenarios' needs a value.")]
     [InlineData(new[] { "report" }, "The command needs the directory of the runs.")]
+    [InlineData(new[] { "probe" }, "The command needs the name of a provider.")]
+    [InlineData(new[] { "probe", "gapgpt", "--address", "api.gapgpt.app/v1" }, "'api.gapgpt.app/v1' is not the address of a service.")]
+    [InlineData(new[] { "probe", "gapgpt", "--address", "ftp://api.gapgpt.app/v1/" }, "'ftp://api.gapgpt.app/v1/' is not the address of a service.")]
+    [InlineData(new[] { "probe", "gapgpt", "--timeout", "0" }, "The value of the option '--timeout' is a number from 1.")]
+    [InlineData(new[] { "probe", "gapgpt", "--timeout", "soon" }, "The value 'soon' of the option '--timeout' is not a whole number.")]
     public async Task Command_Should_SayWhatIsWrongWithACommandLine(string[] arguments, string expected)
     {
         var actual = await RunAsync(arguments);
@@ -175,6 +183,51 @@ public sealed class EvaluationCommandLineTests : EvaluationTest
         none.Error.Trim().Should().Be("No result of a run was found in 'empty'.");
         missing.Code.Should().Be(EvaluationCommandLine.Failed);
         missing.Error.Trim().Should().Be($"The directory '{PathOf("nowhere")}' does not exist.");
+    }
+
+    [Fact]
+    public async Task Probe_Should_CompareAProviderWithItsService()
+    {
+        // The simulator stands in for the service here: it refuses a request without a key and answers a request with one.
+        await using var service = await SimulatorHost.StartAsync(
+            new() { Port = 0, DatabasePath = PathOf("service.db"), Replay = Recording.OfAnswers(SimulatedAnswer.Of("ok")) },
+            Token);
+        var address = service.UrlOf(ProviderProfile.GapGpt);
+        var environment = EnvironmentOf(("GAPGPT_API_KEY", "sk-live-0123456789"));
+
+        var refused = await RunAsync("probe", "gapgpt", "--address", address);
+        var answered = await RunAsync(environment, "probe", "gapgpt", "--address", address.TrimEnd('/'), "--model", "gpt-test", "--key-variable", "GAPGPT_API_KEY", "--timeout", "30");
+
+        refused.Code.Should().Be(EvaluationCommandLine.Succeeded);
+        refused.Output.ReplaceLineEndings("\n").Should()
+            .StartWith($"Provider 'gapgpt' at {address}\nRequest without a key: POST {address}chat/completions\n  Status 401, application/json: ")
+            .And.EndWith("The service answers as the provider expects.\n");
+        answered.Code.Should().Be(EvaluationCommandLine.Succeeded);
+        answered.Output.Should().Contain($"Request with the key: POST {address}chat/completions").And.Contain("'ok', finish reason Stop, ").And.NotContain("sk-live");
+
+        using var client = service.CreateClient();
+
+        (await client.ExchangesAsync(service.Run, Token)).Should().ContainSingle().Which.Model.Should().Be("gpt-test");
+    }
+
+    [Fact]
+    public async Task Probe_Should_ReportAnAddressThatIsNotTheAddressOfTheService()
+    {
+        await using var service = await SimulatorHost.StartAsync(new() { Port = 0, DatabasePath = PathOf("service.db") }, Token);
+
+        var actual = await RunAsync("probe", "gapgpt", "--address", new Uri(service.Address, "elsewhere/v1/").ToString());
+
+        actual.Code.Should().Be(EvaluationCommandLine.NotPassed);
+        actual.Output.Should().Contain("  Status 404, ").And.Contain("The service does not answer as the provider expects.");
+    }
+
+    [Fact]
+    public async Task Probe_Should_RefuseAProviderThatItDoesNotKnow()
+    {
+        var actual = await RunAsync("probe", "mistral");
+
+        actual.Code.Should().Be(EvaluationCommandLine.Failed);
+        actual.Error.Should().StartWith("The provider 'mistral' is not known.");
     }
 
     [Fact]
