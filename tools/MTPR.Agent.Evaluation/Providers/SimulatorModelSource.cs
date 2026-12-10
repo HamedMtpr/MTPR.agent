@@ -1,0 +1,111 @@
+using MTPR.Agent.Core.Abstractions;
+using MTPR.Agent.Evaluation.Results;
+using MTPR.Agent.Evaluation.Running;
+using MTPR.Agent.ProviderSimulator;
+using MTPR.Agent.ProviderSimulator.Recordings;
+
+namespace MTPR.Agent.Evaluation.Providers;
+
+/// <summary>
+/// The provider simulator answers the runs, so they need no key and cost nothing. One simulator serves all runs of an evaluation,
+/// each in a run of its own, and the model calls of every run are written as a recording next to it.
+/// </summary>
+internal sealed class SimulatorModelSource : IModelSource
+{
+    private const string recordingExtension = ".json";
+
+    private readonly SimulatorHost simulator;
+    private readonly SimulatorClient client;
+    private readonly HttpClient http;
+    private readonly ILanguageModel model;
+    private readonly string? recordings;
+
+    private SimulatorModelSource(SimulatorHost simulator, HttpClient http, ILanguageModel model, SimulatorSettings settings)
+    {
+        this.simulator = simulator;
+        this.http = http;
+        this.model = model;
+        client = simulator.CreateClient();
+        recordings = settings.Recordings;
+        Description = new(recordings is null ? ModelDescription.Responder : ModelDescription.Recording, settings.Provider, settings.Model);
+    }
+
+    /// <inheritdoc />
+    public ModelDescription Description { get; }
+
+    /// <summary>
+    /// Gets the address that the simulator listens on.
+    /// </summary>
+    public Uri Address => simulator.Address;
+
+    /// <summary>
+    /// Starts the simulator.
+    /// </summary>
+    /// <param name="settings">How the simulator is started.</param>
+    /// <param name="output">Shows what the simulator does while a responder answers.</param>
+    /// <param name="cancellationToken">Cancels the start.</param>
+    /// <returns>The source, which the caller disposes to stop the simulator.</returns>
+    /// <exception cref="EvaluationException">No provider has the name.</exception>
+    /// <exception cref="SimulatorException">The simulator cannot start.</exception>
+    public static async Task<SimulatorModelSource> StartAsync(SimulatorSettings settings, TextWriter output, CancellationToken cancellationToken)
+    {
+        var profile = ProviderProfile.All.FirstOrDefault(candidate => candidate.Name == settings.Provider)
+            ?? throw new EvaluationException($"The provider '{settings.Provider}' is not known. The providers are {Texts.Quote(ProviderCatalog.Names)}.");
+
+        Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(settings.DatabasePath))!);
+
+        var simulator = await SimulatorHost.StartAsync(
+            new()
+            {
+                Port = settings.Port,
+                DatabasePath = settings.DatabasePath,
+                AnswerWait = settings.Timeout,
+
+                // A recording answers at once, and the events of the run say what happens. With a responder the requests are worth following.
+                Output = settings.Recordings is null ? output : TextWriter.Null,
+            },
+            cancellationToken);
+
+        // The provider waits a little longer than the simulator, so that a responder who is late is told so by the simulator.
+        HttpClient http = new() { BaseAddress = new(simulator.UrlOf(profile)), Timeout = settings.Timeout + TimeSpan.FromSeconds(30) };
+
+        return new(simulator, http, ProviderCatalog.Create(settings.Provider, http, "evaluation-without-a-key"), settings);
+    }
+
+    /// <inheritdoc />
+    public async Task<ILanguageModel> BeginAsync(string run, string scenario, CancellationToken cancellationToken)
+    {
+        if (recordings is null)
+        {
+            await client.StartRunAsync(run, cancellationToken: cancellationToken);
+
+            return model;
+        }
+
+        var file = File.Exists(recordings) ? recordings : Path.Combine(recordings, scenario + recordingExtension);
+
+        if (!File.Exists(file))
+        {
+            throw new EvaluationException($"The recording '{file}' for the scenario '{scenario}' does not exist.");
+        }
+
+        // The answers are replayed in their order whatever the requests are: the output of a build differs from machine to machine.
+        var recorded = await client.ImportAsync(Recording.Load(file), $"{run}.recorded", cancellationToken);
+
+        await client.StartRunAsync(run, recorded.Name, strict: false, cancellationToken);
+
+        return model;
+    }
+
+    /// <inheritdoc />
+    public async Task EndAsync(string run, RunLayout layout, CancellationToken cancellationToken) =>
+        (await client.ExportAsync(run, cancellationToken)).Save(layout.RecordingFile);
+
+    /// <inheritdoc />
+    public async ValueTask DisposeAsync()
+    {
+        client.Dispose();
+        http.Dispose();
+        await simulator.DisposeAsync();
+    }
+}
