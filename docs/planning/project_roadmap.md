@@ -552,7 +552,7 @@ A developer starts the simulator and gives a provider of the agent its address. 
 
 5. **Recording and replay**: every run is recorded. A recording is exported as text and imported again, because a recording that becomes a regression test is kept in the repository, where a change of it can be read: one line of a conversation is one line of the file. Two requests are the same when their conversations are, whatever their line ends and their provider are. A replay expects the requests of its recording in their order, so an agent whose requests depend on the time, on the machine or on chance departs from it.
 
-6. **Simulated failures**: the simulator answers like a provider that is busy or fails: with a status, with a wait that it asks for, late, with an answer that cannot be read, with a connection or a stream that breaks off, and with the refusal of a request that is too long for the model. The context of the simulated model is a setting. The agent tries again what can pass and gives up what cannot, as M12 describes it. One difference showed: the Gemini reference documents the wait of a busy service in the body of its error, and the Google provider of the agent reads a wait from a header only, so the agent tries a busy Google again after its own wait.
+6. **Simulated failures**: the simulator answers like a provider that is busy or fails: with a status, with a wait that it asks for, late, with an answer that cannot be read, with a connection or a stream that breaks off, and with the refusal of a request that is too long for the model. The context of the simulated model is a setting. The agent tries again what can pass and gives up what cannot, as M12 describes it. One difference showed: the Gemini reference documents the wait of a busy service in the body of its error, and the Google provider of the agent read a wait from a header only, so the agent tried a busy Google again after its own wait. M14 changed that.
 
 7. **Usage**: the simulator reports an estimate of the tokens as the usage of a call, in the form of each protocol, so the limits and the report of M12 work as with a provider. The estimate is the one of the agent, four characters for a token, and not what a service counts. An answer is cut off at the token limit of its request.
 
@@ -575,7 +575,7 @@ A developer starts the simulator and gives a provider of the agent its address. 
 
 # M14 — Live Model Validation
 
-Status: planned. M14 follows the provider simulator of M13 and comes before the agent service of M15 and the Desktop Application Track. Every milestone up to M12 was validated with a scripted model, so how well the agent works with a real model is not known yet. The service and the desktop application are built on an agent whose behavior with a real model is known. M14 needs no paid API: a real model answers through the simulator.
+Status: in progress. The evaluation runner, the scenario set, the quality report and the provider verification are implemented and tested with 100% line and branch coverage, and CI validates them on Ubuntu, Windows and macOS. Runs with a real model that knew the agent showed defects in the instructions, in the workflow and in the review, which are fixed, each with a regression test that replays a recording. The validation with a blind responder and the reference runs after it are open. M14 follows the provider simulator of M13 and comes before the agent service of M15 and the Desktop Application Track. Every milestone up to M12 was validated with a scripted model, so how well the agent works with a real model was not known. The service and the desktop application are built on an agent whose behavior with a real model is known. M14 needs no paid API: a real model answers through the simulator.
 
 ### Goal
 
@@ -583,13 +583,13 @@ Run the agent with a real language model, through the same calls that it sends t
 
 ### Deliverables
 
-- [ ] Evaluation runner
-- [ ] Scenario set
-- [ ] Quality report
+- [x] Evaluation runner
+- [x] Scenario set
+- [x] Quality report
 - [ ] Validation with a real model
-- [ ] Provider verification
+- [x] Provider verification
 - [ ] Fixes for what the live runs show
-- [ ] Documentation
+- [x] Documentation
 
 ### Expected Result
 
@@ -607,26 +607,26 @@ A developer runs a scenario with one command. The agent, assembled as a host ass
 
 5. **Provider verification**: the address of the first provider and its answer to a request without authorization are verified against the real service, which costs nothing. With a key, the reported usage, the wait that the provider asks for and its time limit follow.
 
-6. **Fixes**: what the runs show in the instructions, the tool call format, the workflows, the providers and the loop is fixed, or recorded as an accepted limitation. What M13 showed belongs to it: the Google provider does not read the wait that the Gemini reference documents in the body of an error, and the agent builds its messages with the line ends of the system that it runs on. The scenarios run again after the fixes, and their recordings and their report are the reference for later milestones.
+6. **Fixes**: what the runs show in the instructions, the tool call format, the workflows, the providers and the loop is fixed, or recorded as an accepted limitation. What M13 showed belongs to it: the Google provider did not read the wait that the Gemini reference documents in the body of an error, and the agent built its messages with the line ends of the system that it ran on. Both are fixed. The scenarios run again after the fixes, and their recordings and their report are the reference for later milestones.
 
 7. **Optional, with an API**: a baseline with rates, measured with a low-cost model of a provider by running every scenario several times under a cost limit. It is not needed to complete M14.
 
 8. **What M14 does not show**: an answer that comes through a responder is not an answer of the service of a provider. The instructions reach the responder as text, an assistant that answers has instructions of its own, and nothing is known about the real tokens and their price. The limits and the failures of a real service are simulated, not met. Public benchmarks, languages other than C# and a comparison of providers are not in scope.
 
-### Decisions before the start
+### Decisions
 
-- Which model answers as the blind responder, and who operates the responder.
-- The form of the runner: a console program of the repository, or tests.
-- Whether and when the optional baseline with an API is measured.
+- **The blind responder** is an assistant on a real model in a conversation of its own. It gets the two commands of a responder and a short set of rules, and nothing of this repository. The developer operates it, and the report of the validation names the model.
+- **The runner** is a console program of the repository. Tests replay what it records.
+- **The optional baseline with an API** is not part of M14. It is measured when a key exists.
 
 ### Exit Criteria for M14
 
-- [ ] A scenario runs with one command through the provider simulator, without a key
+- [x] A scenario runs with one command through the provider simulator, without a key
 - [ ] Every scenario of the set ran at least once with a real model that answered blind, and every run is in the report
 - [ ] Every defect that was fixed has a regression test that replays a recording
 - [ ] The scenarios ran again after the fixes, and the result is recorded as the reference for later milestones
-- [ ] The address of the first provider is verified against its real service
-- [ ] Documentation for running the scenarios, for a validation with a responder and for reading the report
+- [x] The address of the first provider is verified against its real service
+- [x] Documentation for running the scenarios, for a validation with a responder and for reading the report
 - [ ] Build, tests and coverage gate pass in CI on Ubuntu, Windows and macOS
 
 ---

@@ -2,6 +2,54 @@
 
 - [Back to index](index.md)
 
+## M14 — Live Model Validation
+
+### Added
+
+- An evaluation runner under `tools/MTPR.Agent.Evaluation`: a program that runs a scenario with one command. It is the first host of the agent in the repository: it reads the configuration of M12, starts the agent with its sandbox, its permissions, its limits and its audit log, lets the agent work on the task of the scenario, and checks what the agent left behind. The agent does not refer to the runner, and the runner is not shipped with it.
+- Three sources for the answers of the model: a responder who answers through the provider simulator of M13, which needs no key; a recording that the simulator replays; and, with `--live`, the service of a provider, with a key from an environment variable that the agent keeps to itself.
+- A scenario set under `evaluation/scenarios`: nine small repositories, each with a task, settings and checks. They cover an answer without a change, a feature with its tests, a bug fix, a refactoring, test generation, a change in several files, a task that needs the knowledge tools, a call that the permissions deny, and a task that is continued after a limit. A scenario is data: a new one needs no code.
+- Checks that do not ask the model: the tests of the repository together with tests that the agent never saw, tests that have to fail on a version of the code with a defect, the content of a file, files that must be unchanged, facts in the final answer, and calls that the permissions denied. Every run is also checked for its completion and for an audit log that verifies.
+- A sample for every scenario under `evaluation/samples`: a script of answers that solves it. The samples run with the tests, so a scenario that cannot be solved and a check that refuses a solution are found when they are written.
+- A result file for every run and a quality report in Markdown for all runs of one or several directories: whether the checks passed, the status, the iterations, the model calls, the retries, the tool calls that could not be read or were refused, the answers that the agent did not accept as final, the tokens, the cost and the duration, and the calls of every tool. A rate is given only for a scenario that ran several times, and estimates are marked.
+- The commands `list`, `run`, `report` and `probe`. `probe` sends what a provider of the agent sends to its real service and shows what comes back; without a key the request costs nothing.
+- The commands `next` and `show` of the provider simulator write what they show to a file with `--output`, for a responder whose terminal or tool shows less than the instructions of the agent.
+- Regression recordings under `evaluation/regressions`: every defect that the validation showed is kept as the recording that shows it, and a test replays it.
+- A guide for whoever runs the scenarios, validates the agent with a responder, reads the report or compares a provider with its service.
+
+### Changed
+
+- A conversation reaches the model with line feeds on every system. Before, the agent built its messages with the line ends of the system that it ran on, so a model on Windows read instructions with two kinds of line ends, and a file of Windows reached the model with carriage returns everywhere. A file keeps its own line ends.
+- A failed model call says what the service said. `LanguageModelException` carries the message of the error that the service returned, on one line and within a limit, behind the status. Before, the status was all that a user saw. The providers of the three protocols report a failure this way, for a complete call and for a stream.
+- The Google provider waits as long as a busy service asks in the details of its error. Before, it read a header only, which the service does not send.
+- An agent in the read-only mode is told how its run ends. Its instructions describe a run that inspects and answers, and say that a call that changes a file or starts a program is refused unless a rule of the host allows it. Before, they were the coding workflow, which sent a model into a build, a test run and a review that the permissions refuse. An engineering task keeps the coding workflow.
+- The coding workflow names the target of the build and of the tests: the same for both, and a project after a change of source code. Before, a model that built a solution learned from the completion check that it had to build, test and review a second time.
+- The independent reviewer is told which calls the host refused, by its permissions, by a policy or by a denial of the user, and reports a requirement that only such a call could have met as a warning. `CodingSession.RefusedCalls` keeps these calls for the run. Before, the reviewer reported what the permissions forbid as an unmet requirement, which blocks completion and which the agent cannot resolve.
+- The request to the independent reviewer keeps the characters of a change as they are written. Before, every plus sign, angle bracket, apostrophe, quotation mark and backtick was a code of six characters.
+- The independent reviewer reads a review that comes in a code fence or with a sentence around it. Before, such an answer left the review incomplete. An answer without an object that can be read is reported as no JSON.
+- `CodingSystemPromptBuilder` accepts whether the permissions are read-only.
+
+### Verified against a real service
+
+- The address of the first provider, GapGPT, is the address of its service, and the service refuses a request without a key with the status and in the error format that the provider and the simulator expect. The comparison is dated in the operations guide.
+
+### Known limitations
+
+- An answer that comes through a responder is not the answer of the service of a provider: the instructions reach the responder as a text, an assistant that answers has instructions of its own, and nothing is known about the real tokens and their price.
+- The limits and the failures of a real service are simulated in a run with the simulator, not met.
+- The runs of a validation are few. They show defects and what the agent can do, and they give no rate.
+- The scenarios are small C# repositories. Large repositories, other languages and public benchmarks are not part of the set.
+- A rule of the permissions that protects a path holds for the file tools. A command that the permissions allow or that the user approves can still change the file, which a run with a real model did with `git apply`. The check for unchanged files shows such a run.
+- The calls that a run was refused are not kept in a checkpoint. A task that is continued tells its reviewer of the calls that its current run was refused.
+- The usage that a service reports, the wait that it asks for, its time limit and its streams need a key and were not compared with a real service yet.
+
+### Documentation
+
+- [Implementation details](../coding/m14_live_model_validation.md)
+- [Build guide](../building/m14_live_model_validation.md)
+- [Testing](../testing/m14_live_model_validation.md)
+- [Operations](../operations/m14_live_model_validation.md)
+
 ## M13 — Provider Simulator
 
 ### Added
@@ -20,14 +68,13 @@
 
 ### Known limitations
 
-- The simulator and the providers of the agent were written from the same reading of the public API references. No request was sent to a real service, and what was not compared with one is listed in the operations guide.
+- The simulator and the providers of the agent were written from the same reading of the public API references. What was compared with a real service since, and what was not, is listed in the operations guides of M13 and M14.
 - A message is a text. Calls of tools of a service, images and other kinds of content are rejected.
 - Any key and any model name are accepted, a field that a protocol does not know is ignored, and the rules of a service about a conversation are not simulated.
 - The usage is an estimate of four characters for a token.
 - One run is the current one, and one responder answers at a time.
 - A replay expects the requests of its recording in their order.
 - The simulator has no login. It listens on the local machine only and refuses a request that is not one of a local program.
-- The Google provider of the agent reads the wait that a busy service asks for from a header only. The Gemini reference documents the wait in the body of the error, so the agent tries a busy Google again after its own wait.
 
 ### Documentation
 
