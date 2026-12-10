@@ -293,6 +293,7 @@ internal static class EvaluationCommandLine
             output.WriteLine("A responder answers the model calls of the agent. It reads the next request and answers it with these commands of the provider simulator:");
             output.WriteLine($"  {simulator} next --wait 600 --address {source.Address}");
             output.WriteLine($"  {simulator} answer <request> --file <file> --address {source.Address}");
+            output.WriteLine("With --output <file> the first command writes the request to a file. A request is often longer than what a terminal shows.");
         }
 
         return source;

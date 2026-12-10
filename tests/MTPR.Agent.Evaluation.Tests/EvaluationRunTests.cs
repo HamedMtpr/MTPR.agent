@@ -404,6 +404,7 @@ public sealed class EvaluationRunTests : EvaluationTest
             .Contain("A responder answers the model calls of the agent.")
             .And.Contain($"MTPR.Agent.ProviderSimulator.dll\" next --wait 600 --address {address}")
             .And.Contain($"MTPR.Agent.ProviderSimulator.dll\" answer <request> --file <file> --address {address}")
+            .And.Contain("With --output <file> the first command writes the request to a file.")
             .And.Contain("Request 1: call 1 of the run 'question' to 'gapgpt', model 'simulated-model'");
         ResultOf("question").Model.Should().Be(new ModelDescription(ModelDescription.Responder, "gapgpt", "simulated-model"));
         Recording.Load(PathOf("runs", "question", "recording.json")).Exchanges.Should().HaveCount(2);
