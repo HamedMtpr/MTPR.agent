@@ -45,7 +45,8 @@ internal static class ConversationCompactor
     {
         var kept = ContextText.Cut(content, keptCharacters);
 
-        return $"{kept}{Environment.NewLine}[{content.Length - kept.Length} more characters of this earlier message were removed"
+        // A conversation has line feeds on every system, so the length of what is put into it is the length that it keeps.
+        return $"{kept}\n[{content.Length - kept.Length} more characters of this earlier message were removed"
             + " to keep the conversation within its limit. Use a tool again when what they said is needed.]";
     }
 }

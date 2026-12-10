@@ -248,7 +248,7 @@ public sealed class ProductionRunnerFactoryTests : WorkspaceTestBase
         await runner.RunAsync(new AgentTask("Read the file."), TestContext.Current.CancellationToken);
 
         model.Conversations[1][^1].Content.Should()
-            .Contain(new string('a', 50) + Environment.NewLine + "[900 characters were removed here to keep the output within its limit.]" + Environment.NewLine + new string('z', 50));
+            .Contain(new string('a', 50) + "\n[900 characters were removed here to keep the output within its limit.]\n" + new string('z', 50));
     }
 
     [Fact]

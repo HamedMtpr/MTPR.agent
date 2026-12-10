@@ -206,7 +206,7 @@ public sealed class EngineeringRunnerFactoryTests : WorkspaceTestBase
         second.Conversations[0][1].Should().Be(new ChatMessage(ChatRole.User, "Orders with a discount get the wrong total."));
         second.Conversations[0][0].Content.Should().Contain(
             string.Join(
-                Environment.NewLine,
+                '\n',
                 "The task is continued. An earlier run worked on it. It ended with IterationLimitReached: Stopped after 2 iterations without completing the task.",
                 "The conversation of that run is gone. This is what it left:",
                 "Plan:",

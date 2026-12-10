@@ -33,8 +33,8 @@ public sealed class ConversationCompactorTests : UnitTest
         actual.Should().Be(2);
         conversation.Messages.Select(message => message.Content).Should().Equal(
             "task",
-            $"{text('a', 300)}{Environment.NewLine}[700{notice}",
-            $"{text('b', 300)}{Environment.NewLine}[700{notice}",
+            $"{text('a', 300)}\n[700{notice}",
+            $"{text('b', 300)}\n[700{notice}",
             text('c', 1_000),
             "d",
             "e",
@@ -80,7 +80,7 @@ public sealed class ConversationCompactorTests : UnitTest
 
         actual.Should().Be(1);
         conversation.Messages[1].Content.Should().Be(text('a', 599));
-        conversation.Messages[2].Content.Should().Be($"{text('b', 300)}{Environment.NewLine}[300{notice}");
+        conversation.Messages[2].Content.Should().Be($"{text('b', 300)}\n[300{notice}");
     }
 
     [Fact]
@@ -116,7 +116,7 @@ public sealed class ConversationCompactorTests : UnitTest
 
         ConversationCompactor.Compact(conversation, 100);
 
-        conversation.Messages[1].Content.Should().Be($"{text('a', 299)}{Environment.NewLine}[702{notice}");
+        conversation.Messages[1].Content.Should().Be($"{text('a', 299)}\n[702{notice}");
     }
 
     private static Conversation createConversation(string? instructions, params string[] messages)
