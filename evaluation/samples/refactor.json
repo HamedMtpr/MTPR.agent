@@ -1,0 +1,129 @@
+{
+  "format": "mtpr-provider-simulator-recording",
+  "version": 1,
+  "exchanges": [
+    {
+      "answer": {
+        "text": [
+          "I read the invoice and look for other uses of the rates before I move them.",
+          "",
+          "```tool_call",
+          "{",
+          "  \"name\": \"read_file\",",
+          "  \"arguments\": {",
+          "    \"path\": \"src/Billing/Invoice.cs\"",
+          "  }",
+          "}",
+          "```",
+          "",
+          "```tool_call",
+          "{",
+          "  \"name\": \"find_references\",",
+          "  \"arguments\": {",
+          "    \"name\": \"Total\"",
+          "  }",
+          "}",
+          "```"
+        ]
+      }
+    },
+    {
+      "answer": {
+        "text": [
+          "Only `Invoice.Total` knows the rates. I add `TaxRates` with the same rates and the same failure, and let `Total` call it.",
+          "",
+          "```tool_call",
+          "{",
+          "  \"name\": \"write_file\",",
+          "  \"arguments\": {",
+          "    \"path\": \"src/Billing/TaxRates.cs\",",
+          "    \"content\": \"namespace Billing;\\n\\n/// <summary>\\n/// The value added tax rates of the countries that invoices are written for.\\n/// </summary>\\npublic static class TaxRates\\n{\\n    /// <summary>\\n    /// Returns the tax rate of a country.\\n    /// </summary>\\n    /// <param name=\\\"country\\\">The country, as a code of two letters.</param>\\n    /// <exception cref=\\\"InvalidOperationException\\\">No rate is known for the country.</exception>\\n    public static decimal RateOf(string country) =>\\n        country switch\\n        {\\n            \\\"DE\\\" => 0.19m,\\n            \\\"FR\\\" => 0.20m,\\n            \\\"CH\\\" => 0.081m,\\n            _ => throw new InvalidOperationException($\\\"No tax rate is known for the country '{country}'.\\\"),\\n        };\\n}\\n\"",
+          "  }",
+          "}",
+          "```",
+          "",
+          "```tool_call",
+          "{",
+          "  \"name\": \"edit_file\",",
+          "  \"arguments\": {",
+          "    \"path\": \"src/Billing/Invoice.cs\",",
+          "    \"edits\": [",
+          "      {",
+          "        \"old_text\": \"    public decimal Total()\\n    {\\n        decimal rate;\\n\\n        switch (Country)\\n        {\\n            case \\\"DE\\\":\\n                rate = 0.19m;\\n                break;\\n            case \\\"FR\\\":\\n                rate = 0.20m;\\n                break;\\n            case \\\"CH\\\":\\n                rate = 0.081m;\\n                break;\\n            default:\\n                throw new InvalidOperationException($\\\"No tax rate is known for the country '{Country}'.\\\");\\n        }\\n\\n        return Math.Round(Net + Net * rate, 2, MidpointRounding.AwayFromZero);\\n    }\",",
+          "        \"new_text\": \"    public decimal Total() =>\\n        Math.Round(Net + Net * TaxRates.RateOf(Country), 2, MidpointRounding.AwayFromZero);\"",
+          "      }",
+          "    ]",
+          "  }",
+          "}",
+          "```"
+        ]
+      }
+    },
+    {
+      "answer": {
+        "text": [
+          "```tool_call",
+          "{",
+          "  \"name\": \"build_project\",",
+          "  \"arguments\": {",
+          "    \"target\": \"tests/Billing.Tests/Billing.Tests.csproj\"",
+          "  }",
+          "}",
+          "```"
+        ]
+      }
+    },
+    {
+      "answer": {
+        "text": [
+          "```tool_call",
+          "{",
+          "  \"name\": \"run_tests\",",
+          "  \"arguments\": {",
+          "    \"target\": \"tests/Billing.Tests/Billing.Tests.csproj\"",
+          "  }",
+          "}",
+          "```"
+        ]
+      }
+    },
+    {
+      "answer": {
+        "text": [
+          "```tool_call",
+          "{",
+          "  \"name\": \"review_code\",",
+          "  \"arguments\": {}",
+          "}",
+          "```"
+        ]
+      }
+    },
+    {
+      "answer": {
+        "text": [
+          "{\"complete\":true,\"issues\":[]}"
+        ]
+      }
+    },
+    {
+      "answer": {
+        "text": [
+          "```tool_call",
+          "{",
+          "  \"name\": \"complete_task\",",
+          "  \"arguments\": {}",
+          "}",
+          "```"
+        ]
+      }
+    },
+    {
+      "answer": {
+        "text": [
+          "The tax rates are now in the new class `TaxRates` (`src/Billing/TaxRates.cs`) with the method `RateOf`, and `Invoice.Total` uses it. The behavior is unchanged: the three tests from before the change still pass."
+        ]
+      }
+    }
+  ]
+}

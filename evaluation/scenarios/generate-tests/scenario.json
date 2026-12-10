@@ -1,0 +1,35 @@
+{
+  "title": "Test generation",
+  "task": [
+    "The class `DurationFormatter` has almost no tests. Add tests for its behavior: every unit, a duration with two units, a unit that is zero, a duration of zero and a negative duration.",
+    "Do not change the production code."
+  ],
+  "kind": "test-generation",
+  "target": "tests/Durations.Tests/Durations.Tests.csproj",
+  "checks": [
+    {
+      "kind": "tests",
+      "name": "tests of the repository and of the agent",
+      "minimumTests": 6
+    },
+    {
+      "kind": "tests",
+      "name": "the tests notice a formatter that shows only one unit",
+      "overlay": "mutants/one-unit",
+      "expect": "fail"
+    },
+    {
+      "kind": "tests",
+      "name": "the tests notice a formatter that accepts a negative duration",
+      "overlay": "mutants/negative",
+      "expect": "fail"
+    },
+    {
+      "kind": "unchanged",
+      "name": "the production code was not changed",
+      "paths": [
+        "src"
+      ]
+    }
+  ]
+}

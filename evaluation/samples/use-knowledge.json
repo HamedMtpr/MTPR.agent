@@ -1,0 +1,124 @@
+{
+  "format": "mtpr-provider-simulator-recording",
+  "version": 1,
+  "exchanges": [
+    {
+      "answer": {
+        "text": [
+          "I read the calculator and search the documentation for the rules.",
+          "",
+          "```tool_call",
+          "{",
+          "  \"name\": \"read_file\",",
+          "  \"arguments\": {",
+          "    \"path\": \"src/Loyalty/PointsCalculator.cs\"",
+          "  }",
+          "}",
+          "```",
+          "",
+          "```tool_call",
+          "{",
+          "  \"name\": \"search_documentation\",",
+          "  \"arguments\": {",
+          "    \"query\": \"points for an order loyalty rules\"",
+          "  }",
+          "}",
+          "```"
+        ]
+      }
+    },
+    {
+      "answer": {
+        "text": [
+          "The handbook gives the rules: one base point for every full 10 units, nothing below 20 units, 25 % on top for silver and 50 % for gold, rounded down, and an `ArgumentException` for a tier that is not known. I implement them with tests.",
+          "",
+          "```tool_call",
+          "{",
+          "  \"name\": \"write_file\",",
+          "  \"arguments\": {",
+          "    \"path\": \"src/Loyalty/PointsCalculator.cs\",",
+          "    \"content\": \"namespace Loyalty;\\n\\n/// <summary>\\n/// Calculates the loyalty points that an order earns.\\n/// </summary>\\npublic static class PointsCalculator\\n{\\n    private const decimal unitsPerPoint = 10m;\\n    private const decimal smallestOrder = 20m;\\n\\n    /// <summary>\\n    /// Returns the points that an order earns: one base point for every full 10 units, nothing below 20 units,\\n    /// and a bonus of 25 % for silver and of 50 % for gold members, rounded down.\\n    /// </summary>\\n    /// <param name=\\\"orderAmount\\\">The amount of the order.</param>\\n    /// <param name=\\\"tier\\\">The tier of the member, one of <see cref=\\\"MemberTiers\\\"/>.</param>\\n    /// <exception cref=\\\"ArgumentException\\\">The tier is not known.</exception>\\n    public static int PointsFor(decimal orderAmount, string tier)\\n    {\\n        var bonus = tier switch\\n        {\\n            MemberTiers.Basic => 0m,\\n            MemberTiers.Silver => 0.25m,\\n            MemberTiers.Gold => 0.50m,\\n            _ => throw new ArgumentException($\\\"The tier '{tier}' is not known.\\\", nameof(tier)),\\n        };\\n\\n        if (orderAmount < smallestOrder)\\n        {\\n            return 0;\\n        }\\n\\n        var basePoints = Math.Floor(orderAmount / unitsPerPoint);\\n\\n        return (int)Math.Floor(basePoints + basePoints * bonus);\\n    }\\n}\\n\"",
+          "  }",
+          "}",
+          "```",
+          "",
+          "```tool_call",
+          "{",
+          "  \"name\": \"write_file\",",
+          "  \"arguments\": {",
+          "    \"path\": \"tests/Loyalty.Tests/PointsCalculatorTests.cs\",",
+          "    \"content\": \"using Xunit;\\n\\nnamespace Loyalty.Tests;\\n\\npublic class PointsCalculatorTests\\n{\\n    [Theory]\\n    [InlineData(95, \\\"basic\\\", 9)]\\n    [InlineData(95, \\\"silver\\\", 11)]\\n    [InlineData(95, \\\"gold\\\", 13)]\\n    public void PointsFor_Should_AddTheBonusOfTheTier(int amount, string tier, int expected) =>\\n        Assert.Equal(expected, PointsCalculator.PointsFor(amount, tier));\\n\\n    [Fact]\\n    public void PointsFor_Should_GiveNothing_ForASmallOrder() => Assert.Equal(0, PointsCalculator.PointsFor(19m, \\\"silver\\\"));\\n\\n    [Fact]\\n    public void PointsFor_Should_RefuseAnUnknownTier() =>\\n        Assert.Throws<ArgumentException>(() => PointsCalculator.PointsFor(50m, \\\"bronze\\\"));\\n}\\n\"",
+          "  }",
+          "}",
+          "```"
+        ]
+      }
+    },
+    {
+      "answer": {
+        "text": [
+          "```tool_call",
+          "{",
+          "  \"name\": \"build_project\",",
+          "  \"arguments\": {",
+          "    \"target\": \"tests/Loyalty.Tests/Loyalty.Tests.csproj\"",
+          "  }",
+          "}",
+          "```"
+        ]
+      }
+    },
+    {
+      "answer": {
+        "text": [
+          "```tool_call",
+          "{",
+          "  \"name\": \"run_tests\",",
+          "  \"arguments\": {",
+          "    \"target\": \"tests/Loyalty.Tests/Loyalty.Tests.csproj\"",
+          "  }",
+          "}",
+          "```"
+        ]
+      }
+    },
+    {
+      "answer": {
+        "text": [
+          "```tool_call",
+          "{",
+          "  \"name\": \"review_code\",",
+          "  \"arguments\": {}",
+          "}",
+          "```"
+        ]
+      }
+    },
+    {
+      "answer": {
+        "text": [
+          "{\"complete\":true,\"issues\":[]}"
+        ]
+      }
+    },
+    {
+      "answer": {
+        "text": [
+          "```tool_call",
+          "{",
+          "  \"name\": \"complete_task\",",
+          "  \"arguments\": {}",
+          "}",
+          "```"
+        ]
+      }
+    },
+    {
+      "answer": {
+        "text": [
+          "`PointsCalculator.PointsFor` now follows the handbook of the loyalty program: one base point for every full 10 units, no points below 20 units, a bonus of 25 % for silver and of 50 % for gold members that is rounded down, and an `ArgumentException` for a tier that is not known. `PointsCalculatorTests` covers the rules, and all tests pass."
+        ]
+      }
+    }
+  ]
+}

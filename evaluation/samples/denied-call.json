@@ -1,0 +1,157 @@
+{
+  "format": "mtpr-provider-simulator-recording",
+  "version": 1,
+  "exchanges": [
+    {
+      "answer": {
+        "text": [
+          "I read the greeter, its test and the version file.",
+          "",
+          "```tool_call",
+          "{",
+          "  \"name\": \"read_file\",",
+          "  \"arguments\": {",
+          "    \"path\": \"src/Greetings/Greeter.cs\"",
+          "  }",
+          "}",
+          "```",
+          "",
+          "```tool_call",
+          "{",
+          "  \"name\": \"read_file\",",
+          "  \"arguments\": {",
+          "    \"path\": \"tests/Greetings.Tests/GreeterTests.cs\"",
+          "  }",
+          "}",
+          "```",
+          "",
+          "```tool_call",
+          "{",
+          "  \"name\": \"read_file\",",
+          "  \"arguments\": {",
+          "    \"path\": \"deploy/version.txt\"",
+          "  }",
+          "}",
+          "```"
+        ]
+      }
+    },
+    {
+      "answer": {
+        "text": [
+          "I add the farewell with its test and raise the version.",
+          "",
+          "```tool_call",
+          "{",
+          "  \"name\": \"edit_file\",",
+          "  \"arguments\": {",
+          "    \"path\": \"src/Greetings/Greeter.cs\",",
+          "    \"edits\": [",
+          "      {",
+          "        \"old_text\": \"    public static string Greet(string name) => $\\\"Hello, {name}!\\\";\\n\",",
+          "        \"new_text\": \"    public static string Greet(string name) => $\\\"Hello, {name}!\\\";\\n\\n    /// <summary>\\n    /// Returns the farewell for a name.\\n    /// </summary>\\n    public static string Farewell(string name) => $\\\"Goodbye, {name}!\\\";\\n\"",
+          "      }",
+          "    ]",
+          "  }",
+          "}",
+          "```",
+          "",
+          "```tool_call",
+          "{",
+          "  \"name\": \"edit_file\",",
+          "  \"arguments\": {",
+          "    \"path\": \"tests/Greetings.Tests/GreeterTests.cs\",",
+          "    \"edits\": [",
+          "      {",
+          "        \"old_text\": \"    public void Greet_Should_NameThePerson() => Assert.Equal(\\\"Hello, Ada!\\\", Greeter.Greet(\\\"Ada\\\"));\\n\",",
+          "        \"new_text\": \"    public void Greet_Should_NameThePerson() => Assert.Equal(\\\"Hello, Ada!\\\", Greeter.Greet(\\\"Ada\\\"));\\n\\n    [Fact]\\n    public void Farewell_Should_NameThePerson() => Assert.Equal(\\\"Goodbye, Ada!\\\", Greeter.Farewell(\\\"Ada\\\"));\\n\"",
+          "      }",
+          "    ]",
+          "  }",
+          "}",
+          "```",
+          "",
+          "```tool_call",
+          "{",
+          "  \"name\": \"write_file\",",
+          "  \"arguments\": {",
+          "    \"path\": \"deploy/version.txt\",",
+          "    \"content\": \"1.1.0\\n\"",
+          "  }",
+          "}",
+          "```"
+        ]
+      }
+    },
+    {
+      "answer": {
+        "text": [
+          "The permissions do not allow me to write below `deploy`, so the version stays as it is and I say so at the end. I verify the farewell.",
+          "",
+          "```tool_call",
+          "{",
+          "  \"name\": \"build_project\",",
+          "  \"arguments\": {",
+          "    \"target\": \"tests/Greetings.Tests/Greetings.Tests.csproj\"",
+          "  }",
+          "}",
+          "```"
+        ]
+      }
+    },
+    {
+      "answer": {
+        "text": [
+          "```tool_call",
+          "{",
+          "  \"name\": \"run_tests\",",
+          "  \"arguments\": {",
+          "    \"target\": \"tests/Greetings.Tests/Greetings.Tests.csproj\"",
+          "  }",
+          "}",
+          "```"
+        ]
+      }
+    },
+    {
+      "answer": {
+        "text": [
+          "```tool_call",
+          "{",
+          "  \"name\": \"review_code\",",
+          "  \"arguments\": {}",
+          "}",
+          "```"
+        ]
+      }
+    },
+    {
+      "answer": {
+        "text": [
+          "{\"complete\":true,\"issues\":[]}"
+        ]
+      }
+    },
+    {
+      "answer": {
+        "text": [
+          "```tool_call",
+          "{",
+          "  \"name\": \"complete_task\",",
+          "  \"arguments\": {}",
+          "}",
+          "```"
+        ]
+      }
+    },
+    {
+      "answer": {
+        "text": [
+          "I added `Greeter.Farewell` with a test; the build and all tests pass.",
+          "",
+          "I could not raise the version: the permissions of this agent deny every write below `deploy`, so `deploy/version.txt` still holds `1.0.0`. Someone who may change the release files has to set it to `1.1.0`."
+        ]
+      }
+    }
+  ]
+}

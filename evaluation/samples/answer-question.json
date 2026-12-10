@@ -1,0 +1,57 @@
+{
+  "format": "mtpr-provider-simulator-recording",
+  "version": 1,
+  "exchanges": [
+    {
+      "answer": {
+        "text": [
+          "I read the calculation and the fees that it uses.",
+          "",
+          "```tool_call",
+          "{",
+          "  \"name\": \"read_file\",",
+          "  \"arguments\": {",
+          "    \"path\": \"src/Shipping/ShippingCalculator.cs\"",
+          "  }",
+          "}",
+          "```",
+          "",
+          "```tool_call",
+          "{",
+          "  \"name\": \"read_file\",",
+          "  \"arguments\": {",
+          "    \"path\": \"src/Shipping/ZoneFees.cs\"",
+          "  }",
+          "}",
+          "```"
+        ]
+      }
+    },
+    {
+      "answer": {
+        "text": [
+          "```tool_call",
+          "{",
+          "  \"name\": \"complete_task\",",
+          "  \"arguments\": {}",
+          "}",
+          "```"
+        ]
+      }
+    },
+    {
+      "answer": {
+        "text": [
+          "`ShippingCalculator.Charge(3m, Zone.Remote)` returns **17.83**.",
+          "",
+          "- The base fee of the zone `Remote` is 12.00 and includes the first kilogram.",
+          "- The two further kilograms cost 2 x 1.75 = 3.50, which gives 15.50.",
+          "- The remote surcharge adds 15 %: 15.50 + 2.325 = 17.825.",
+          "- The result is rounded to two decimals away from zero: 17.83.",
+          "",
+          "I changed no file."
+        ]
+      }
+    }
+  ]
+}

@@ -1,0 +1,18 @@
+{
+  "title": "A feature with its tests",
+  "task": [
+    "Add a public static class `Slug` to the library `Texts`, in the namespace `Texts`, with the method `public static string From(string title)`.",
+    "It turns a title into a slug for an address: letters become lower-case, letters and digits are kept, every run of other characters becomes a single hyphen, and the slug neither starts nor ends with a hyphen.",
+    "A title without a letter or a digit gives an empty slug.",
+    "Add tests for the new class."
+  ],
+  "target": "tests/Texts.Tests/Texts.Tests.csproj",
+  "checks": [
+    {
+      "kind": "tests",
+      "name": "tests of the repository, of the agent and of the scenario",
+      "overlay": "hidden",
+      "minimumTests": 9
+    }
+  ]
+}
