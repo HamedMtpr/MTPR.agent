@@ -174,6 +174,63 @@ public sealed class GoogleLanguageModelTests : UnitTest
         exception.Which.StatusCode.Should().Be(400);
     }
 
+    [Theory]
+    [InlineData("""{ "error": { "code": 429, "message": "Resource has been exhausted.", "status": "RESOURCE_EXHAUSTED", "details": [ { "@type": "type.googleapis.com/google.rpc.Help" }, { "@type": "type.googleapis.com/google.rpc.RetryInfo", "retryDelay": "20s" } ] } }""", 20)]
+    [InlineData("""{ "error": { "details": [ { "retryDelay": "1.5s" }, { "retryDelay": "60s" } ] } }""", 1.5)]
+    [InlineData("""{ "error": { "details": [ { "retryDelay": "86400s" } ] } }""", 86400)]
+    public async Task CompleteAsync_Should_Throw_WithTheWaitThatABusyServiceNamesInItsError(string body, double expectedSeconds)
+    {
+        // The Gemini API sends no Retry-After header: the wait is a detail of the error.
+        var model = createModel(createHandler(HttpStatusCode.TooManyRequests, body));
+
+        var actual = () =>
+            model.CompleteAsync(createRequest(), TestContext.Current.CancellationToken);
+
+        var exception =
+            await actual.Should().ThrowAsync<LanguageModelException>();
+        exception.Which.StatusCode.Should().Be(429);
+        exception.Which.RetryAfter.Should().Be(TimeSpan.FromSeconds(expectedSeconds));
+    }
+
+    [Theory]
+    [InlineData("""{ "message": "No error object." }""")]
+    [InlineData("""{ "error": "A text is no error object." }""")]
+    [InlineData("""{ "error": { "message": "No details." } }""")]
+    [InlineData("""{ "error": { "details": "Not a list." } }""")]
+    [InlineData("""{ "error": { "details": [ { "retryDelay": "0s" }, { "retryDelay": "30s" } ] } }""")]
+    [InlineData("""{ "error": { "details": [ "not an object", { "reason": "no delay" }, { "retryDelay": 20 }, { "retryDelay": "" }, { "retryDelay": "20" }, { "retryDelay": "soon s" }, { "retryDelay": "-1s" }, { "retryDelay": "86401s" }, { "retryDelay": "1e300s" } ] } }""")]
+    public async Task CompleteAsync_Should_Throw_WithoutAWait_When_TheErrorNamesNoneThatCanBeRead(string body)
+    {
+        var model = createModel(createHandler(HttpStatusCode.TooManyRequests, body));
+
+        var actual = () =>
+            model.CompleteAsync(createRequest(), TestContext.Current.CancellationToken);
+
+        var exception =
+            await actual.Should().ThrowAsync<LanguageModelException>();
+        exception.Which.StatusCode.Should().Be(429);
+        exception.Which.RetryAfter.Should().BeNull();
+    }
+
+    [Fact]
+    public async Task StreamAsync_Should_Throw_WithWhatTheServiceSays_AndTheWaitThatItNames()
+    {
+        const string body = """{ "error": { "code": 503, "message": "The model is overloaded. Please try again later.", "status": "UNAVAILABLE", "details": [ { "retryDelay": "7s" } ] } }""";
+        var model = createModel(createHandler(HttpStatusCode.ServiceUnavailable, body));
+
+        var actual = async () =>
+        {
+            await foreach (var _ in model.StreamAsync(createRequest(), TestContext.Current.CancellationToken))
+            {
+            }
+        };
+
+        var exception =
+            await actual.Should().ThrowAsync<LanguageModelException>();
+        exception.Which.Message.Should().Be("Google request failed with status 503: The model is overloaded. Please try again later.");
+        exception.Which.RetryAfter.Should().Be(TimeSpan.FromSeconds(7));
+    }
+
     [Fact]
     public async Task CompleteAsync_Should_Throw_WithStatusCode_When_ProviderFails()
     {

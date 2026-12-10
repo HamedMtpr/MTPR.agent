@@ -32,6 +32,27 @@ public sealed class RegressionTests : EvaluationTest
     }
 
     [Fact]
+    public async Task BusyGoogle_Should_BeAskedAgainAfterTheWaitThatItNames()
+    {
+        // M13 showed it: Gemini names the wait of a busy service in the body of its error, and the provider read a header only.
+        // The host is patient for ten seconds and would wait for ten milliseconds by itself; the service asks for two seconds.
+        var environment = EnvironmentOf(("MTPR_AGENT_RETRY__INITIALDELAYSECONDS", "0.01"), ("MTPR_AGENT_RETRY__MAXDELAYSECONDS", "10"));
+
+        var actual = await RunAsync(
+            environment,
+            "run", "answer-question", "--provider", "google", "--replay", recordingOf("busy-google"), "--scenarios", scenarios, "--output", Runs);
+
+        actual.Code.Should().Be(EvaluationCommandLine.Succeeded, actual.Output + actual.Error);
+        JsonLinesOf(PathOf("runs", "answer-question", "events.jsonl"))
+            .Where(entry => entry.GetProperty("kind").GetString() == "model-retried")
+            .Select(entry => entry.GetProperty("message").GetString())
+            .Should().ContainSingle()
+            .Which.Should().StartWith("Attempt 1 of the model call failed: Google request failed with status 429: Resource has been exhausted")
+            .And.EndWith("The call is tried again in 2 seconds.");
+        ResultOf("answer-question").Usage.Retries.Should().Be(1);
+    }
+
+    [Fact]
     public async Task Conversation_Should_ReachTheModelWithLineFeeds_OnEverySystem()
     {
         // M13 showed it: the agent built its messages with the line ends of the system that it ran on, so a model on Windows read

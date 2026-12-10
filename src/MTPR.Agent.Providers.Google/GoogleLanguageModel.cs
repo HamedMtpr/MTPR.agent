@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Net.Http.Json;
 using System.Runtime.CompilerServices;
 using System.Text.Json;
@@ -20,6 +21,9 @@ public sealed class GoogleLanguageModel(HttpClient httpClient,
     GoogleOptions options) : ILanguageModel
 {
     private const string providerName = "Google";
+
+    // A wait beyond a day is not a wait that a call sits out, and a number beyond every duration is not a wait at all.
+    private const double longestWaitSeconds = 86_400;
     private const string streamDataPrefix = "data:";
 
     /// <inheritdoc />
@@ -130,8 +134,40 @@ public sealed class GoogleLanguageModel(HttpClient httpClient,
 
         using (httpResponse)
         {
-            throw await LanguageModelException.FromResponseAsync(providerName, httpResponse, cancellationToken);
+            throw await LanguageModelException.FromResponseAsync(providerName, httpResponse, cancellationToken, retryDelayOf);
         }
+    }
+
+    // The Gemini API names the wait of a busy service in the details of its error, as seconds such as "20s", and sends no header for it.
+    private static TimeSpan? retryDelayOf(JsonElement body)
+    {
+        if (!body.TryGetProperty("error", out var error)
+            || error.ValueKind != JsonValueKind.Object
+            || !error.TryGetProperty("details", out var details)
+            || details.ValueKind != JsonValueKind.Array)
+        {
+            return null;
+        }
+
+        return details.EnumerateArray()
+            .Select(detail => detail.ValueKind == JsonValueKind.Object && detail.TryGetProperty("retryDelay", out var delay) ? secondsOf(delay) : null)
+            .FirstOrDefault(wait => wait is not null);
+    }
+
+    private static TimeSpan? secondsOf(JsonElement delay)
+    {
+        if (delay.ValueKind != JsonValueKind.String)
+        {
+            return null;
+        }
+
+        var text = delay.GetString()!;
+
+        return text.EndsWith('s')
+            && double.TryParse(text.AsSpan(0, text.Length - 1), NumberStyles.Float, CultureInfo.InvariantCulture, out var seconds)
+            && seconds is >= 0 and <= longestWaitSeconds
+                ? TimeSpan.FromSeconds(seconds)
+                : null;
     }
 
     private static GenerateContentRequest toGenerateContentRequest(
