@@ -5,7 +5,7 @@ namespace MTPR.Agent.Evaluation.Tests.Scenarios;
 /// </summary>
 [Trait("Category", "EndToEnd")]
 [Trait("Category", "RealDotnet")]
-public sealed class EngineeringSampleRunTests : SampleRunTest
+public sealed class EngineeringSampleRunTests : ScenarioReplayTest
 {
     [Fact]
     public async Task FixBug_Should_PassTheTestsThatReproduceTheReport()

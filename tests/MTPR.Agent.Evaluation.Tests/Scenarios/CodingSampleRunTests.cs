@@ -7,7 +7,7 @@ namespace MTPR.Agent.Evaluation.Tests.Scenarios;
 /// The scenarios that run as a coding task.
 /// </summary>
 [Trait("Category", "EndToEnd")]
-public sealed class CodingSampleRunTests : SampleRunTest
+public sealed class CodingSampleRunTests : ScenarioReplayTest
 {
     [Fact]
     public async Task AnswerQuestion_Should_BeAnsweredWithoutAChange()

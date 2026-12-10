@@ -1,7 +1,6 @@
 using MTPR.Agent.Core.Models.Agents;
 using MTPR.Agent.Evaluation.CommandLine;
-using MTPR.Agent.Evaluation.Scenarios;
-using MTPR.Agent.ProviderSimulator.Recordings;
+using MTPR.Agent.Evaluation.Tests.Scenarios;
 
 namespace MTPR.Agent.Evaluation.Tests.Regressions;
 
@@ -10,15 +9,13 @@ namespace MTPR.Agent.Evaluation.Tests.Regressions;
 /// A test replays the recording and expects what the agent does since the defect was fixed.
 /// </summary>
 [Trait("Category", "EndToEnd")]
-public sealed class RegressionTests : EvaluationTest
+public sealed class RegressionTests : ScenarioReplayTest
 {
-    private static readonly string scenarios = ScenarioCatalog.Locate(null, AppContext.BaseDirectory);
-
     [Fact]
     public async Task RefusedKey_Should_BeReportedInTheWordsOfTheService()
     {
         // The verification of the first provider showed it: the service says why it refuses a key, and the agent reported the status alone.
-        var actual = await RunAsync("run", "answer-question", "--replay", recordingOf("refused-key"), "--scenarios", scenarios, "--output", Runs);
+        var actual = await RunAsync("run", "answer-question", "--replay", RegressionOf("refused-key"), "--scenarios", RepositoryScenarios, "--output", Runs);
 
         actual.Code.Should().Be(EvaluationCommandLine.NotPassed, actual.Output + actual.Error);
 
@@ -40,7 +37,7 @@ public sealed class RegressionTests : EvaluationTest
 
         var actual = await RunAsync(
             environment,
-            "run", "answer-question", "--provider", "google", "--replay", recordingOf("busy-google"), "--scenarios", scenarios, "--output", Runs);
+            "run", "answer-question", "--provider", "google", "--replay", RegressionOf("busy-google"), "--scenarios", RepositoryScenarios, "--output", Runs);
 
         actual.Code.Should().Be(EvaluationCommandLine.Succeeded, actual.Output + actual.Error);
         JsonLinesOf(PathOf("runs", "answer-question", "events.jsonl"))
@@ -69,11 +66,11 @@ public sealed class RegressionTests : EvaluationTest
             """,
             ("docs/notes.txt", "first\r\nsecond\r\nthird\r\n"));
 
-        var actual = await RunAsync("run", "notes", "--replay", recordingOf("line-ends"), "--scenarios", Scenarios, "--output", Runs);
+        var actual = await RunAsync("run", "notes", "--replay", RegressionOf("line-ends"), "--scenarios", Scenarios, "--output", Runs);
 
         actual.Code.Should().Be(EvaluationCommandLine.Succeeded, actual.Output + actual.Error);
 
-        var requests = Recording.Load(PathOf("runs", "notes", "recording.json")).Exchanges;
+        var requests = ExchangesOf("notes");
 
         requests.SelectMany(request => request.Added).Should().OnlyContain(message => !message.Text.Contains('\r'));
         requests[1].Added[1].Text.Should().Contain("first\nsecond\nthird\n");
@@ -87,15 +84,13 @@ public sealed class RegressionTests : EvaluationTest
     {
         // A run with a real model showed it: an agent that only reads got the coding workflow as its instructions, so the model built,
         // tested and reviewed, and the permissions refused these calls. The recording holds the answers of that run.
-        var actual = await RunAsync("run", "answer-question", "--replay", recordingOf("read-only-workflow"), "--scenarios", scenarios, "--output", Runs);
+        var actual = await RunAsync("run", "answer-question", "--replay", RegressionOf("read-only-workflow"), "--scenarios", RepositoryScenarios, "--output", Runs);
 
         actual.Code.Should().Be(EvaluationCommandLine.Succeeded, actual.Output + actual.Error);
 
-        var instructions = Recording.Load(PathOf("runs", "answer-question", "recording.json")).Exchanges[0].Added[0].Text;
+        var instructions = ExchangesOf("answer-question")[0].Added[0].Text;
 
         instructions.Should().Contain("Read-only workflow.").And.Contain("2. Give the final answer from what you found.");
         instructions.Should().NotContain("Coding workflow").And.NotContain("4. Build with build_project");
     }
-
-    private static string recordingOf(string name) => Path.GetFullPath(Path.Combine(scenarios, "..", "regressions", name + ".json"));
 }

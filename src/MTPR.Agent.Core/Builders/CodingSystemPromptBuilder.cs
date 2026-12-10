@@ -21,7 +21,8 @@ public sealed class CodingSystemPromptBuilder(ISystemPromptBuilder inner, bool r
         2. Plan with update_plan, and keep the plan current as steps progress.
         3. Implement the change: edit_file changes a part of a file, write_file creates a file, move_file and delete_file move and remove one.
            Add or update tests that execute the changed production code.
-        4. Build with build_project, then run the tests with run_tests.
+        4. Build with build_project, then run the tests with run_tests. Give both the same target.
+           After a change of source code the target is a project and not a solution: the test project that references the changed code.
         5. If the build or a test fails, read the reported errors, find the cause, fix it, and build and test again.
            Do not repeat a fix that did not work; try a different approach.
         6. Review the changes with review_code after the last successful test run. A later change or test run discards the review.

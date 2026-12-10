@@ -5,7 +5,7 @@ namespace MTPR.Agent.Evaluation.Tests.Scenarios;
 /// </summary>
 [Trait("Category", "EndToEnd")]
 [Trait("Category", "RealDotnet")]
-public sealed class LongSampleRunTests : SampleRunTest
+public sealed class LongSampleRunTests : ScenarioReplayTest
 {
     [Fact]
     public async Task GenerateTests_Should_NoticeCodeWithADefect_AndLeaveTheProductionCodeAlone()

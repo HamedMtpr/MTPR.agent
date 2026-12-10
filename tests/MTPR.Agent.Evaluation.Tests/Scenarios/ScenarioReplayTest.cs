@@ -1,0 +1,68 @@
+using MTPR.Agent.Core.Models.Agents;
+using MTPR.Agent.Evaluation.CommandLine;
+using MTPR.Agent.Evaluation.Results;
+using MTPR.Agent.Evaluation.Scenarios;
+using MTPR.Agent.ProviderSimulator.Recordings;
+using Mtpr.TestUtilities;
+
+namespace MTPR.Agent.Evaluation.Tests.Scenarios;
+
+/// <summary>
+/// Base of the tests that run a scenario of the repository with recorded answers: one command, the provider simulator and no key.
+/// The agent is assembled as a host assembles it, and the compiler, the test runner and Git are real. Only the answers of the model are a script.
+/// </summary>
+public abstract class ScenarioReplayTest : EvaluationTest
+{
+    /// <summary>
+    /// Gets the directory of the scenarios of the repository.
+    /// </summary>
+    protected static string RepositoryScenarios { get; } = ScenarioCatalog.Locate(null, AppContext.BaseDirectory);
+
+    /// <returns>The path of a recording that shows a defect.</returns>
+    protected static string RegressionOf(string name) => Path.GetFullPath(Path.Combine(RepositoryScenarios, "..", "regressions", name + ".json"));
+
+    /// <summary>
+    /// Runs a scenario with its sample and expects that every check passes.
+    /// </summary>
+    /// <returns>The result of the run.</returns>
+    private protected async Task<RunResult> RunSampleAsync(string scenario)
+    {
+        var result = await ReplayAsync(scenario, Path.GetFullPath(Path.Combine(RepositoryScenarios, "..", "samples")));
+
+        result.Usage.UnreadableToolCalls.Should().Be(0);
+        result.Usage.RejectedAnswers.Should().Be(0);
+
+        return result;
+    }
+
+    /// <summary>
+    /// Runs a scenario with the answers of a recording, or of the recording of the scenario in a directory, and expects that every check passes.
+    /// </summary>
+    /// <returns>The result of the run.</returns>
+    private protected async Task<RunResult> ReplayAsync(string scenario, string recording)
+    {
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(Token);
+
+        timeout.CancelAfter(TestTimeLimits.RealDotnet);
+
+        // The command starts inside the repository and finds the scenarios by itself. The packages come from the cache that this build used.
+        var packages = Environment.GetEnvironmentVariable("NUGET_PACKAGES");
+        var environment = EnvironmentOf(packages is null ? [] : [("NUGET_PACKAGES", packages)]) with { CurrentDirectory = AppContext.BaseDirectory };
+
+        var actual = await RunAsync(environment, timeout.Token, "run", scenario, "--replay", recording, "--output", Runs);
+
+        actual.Code.Should().Be(EvaluationCommandLine.Succeeded, actual.Output + actual.Error);
+
+        var result = ResultOf(scenario);
+
+        result.Passed.Should().BeTrue(actual.Output);
+        result.Status.Should().Be(AgentStatus.Succeeded);
+        result.Checks.Should().OnlyContain(check => check.Passed);
+
+        return result;
+    }
+
+    /// <returns>The requests that the agent sent in a run, with the answers that they got.</returns>
+    protected IReadOnlyList<RecordedExchange> ExchangesOf(string run) =>
+        Recording.Load(PathOf("runs", run, "recording.json")).Exchanges;
+}

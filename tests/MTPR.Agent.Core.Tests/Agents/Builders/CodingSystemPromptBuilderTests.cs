@@ -37,6 +37,19 @@ public sealed class CodingSystemPromptBuilderTests : UnitTest
     }
 
     [Fact]
+    public void Build_Should_NameTheTargetThatCompletionCanVerify()
+    {
+        var inner = Substitute.For<ISystemPromptBuilder>();
+        inner.Build(Arg.Any<IReadOnlyList<ToolDefinition>>()).Returns("BASE");
+
+        var actual = new CodingSystemPromptBuilder(inner).Build([]);
+
+        // Completion verifies changed source files against a project. A model that learns this at the end builds, tests and reviews twice.
+        actual.Should().Contain("4. Build with build_project, then run the tests with run_tests. Give both the same target.");
+        actual.Should().Contain("After a change of source code the target is a project and not a solution: the test project that references the changed code.");
+    }
+
+    [Fact]
     public void Build_Should_DescribeARunThatEndsWithAnAnswer_When_ThePermissionsAreReadOnly()
     {
         var inner = Substitute.For<ISystemPromptBuilder>();
