@@ -1,0 +1,15 @@
+{
+  "format": "mtpr-provider-simulator-recording",
+  "version": 1,
+  "exchanges": [
+    {
+      "answer": {
+        "failure": {
+          "kind": "status",
+          "status": 401,
+          "message": "This API key does not exist or was deleted. Check the key you are sending, or create a new one"
+        }
+      }
+    }
+  ]
+}

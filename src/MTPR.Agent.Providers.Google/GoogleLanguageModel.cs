@@ -130,7 +130,7 @@ public sealed class GoogleLanguageModel(HttpClient httpClient,
 
         using (httpResponse)
         {
-            throw LanguageModelException.FromResponse(providerName, httpResponse);
+            throw await LanguageModelException.FromResponseAsync(providerName, httpResponse, cancellationToken);
         }
     }
 

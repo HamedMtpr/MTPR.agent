@@ -160,6 +160,21 @@ public sealed class GoogleLanguageModelTests : UnitTest
     }
 
     [Fact]
+    public async Task CompleteAsync_Should_Throw_WithWhatTheServiceSays_When_ProviderRefuses()
+    {
+        const string body = """{ "error": { "code": 400, "message": "API key not valid. Please pass a valid API key.", "status": "INVALID_ARGUMENT" } }""";
+        var model = createModel(createHandler(HttpStatusCode.BadRequest, body));
+
+        var actual = () =>
+            model.CompleteAsync(createRequest(), TestContext.Current.CancellationToken);
+
+        var exception =
+            await actual.Should().ThrowAsync<LanguageModelException>();
+        exception.Which.Message.Should().Be("Google request failed with status 400: API key not valid. Please pass a valid API key.");
+        exception.Which.StatusCode.Should().Be(400);
+    }
+
+    [Fact]
     public async Task CompleteAsync_Should_Throw_WithStatusCode_When_ProviderFails()
     {
         var model = createModel(createHandler(HttpStatusCode.Forbidden, "{}"));

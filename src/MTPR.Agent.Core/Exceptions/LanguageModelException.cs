@@ -1,3 +1,6 @@
+using System.Text.Json;
+using MTPR.Agent.Core.Builders;
+
 namespace MTPR.Agent.Core.Exceptions;
 
 /// <summary>
@@ -5,6 +8,9 @@ namespace MTPR.Agent.Core.Exceptions;
 /// </summary>
 public sealed class LanguageModelException : Exception
 {
+    // What a service says about a failure is a sentence or two. A longer text is cut off, so that a page of a gateway does not fill the log.
+    private const int maxServiceMessageCharacters = 500;
+
     /// <summary>
     /// Initializes a new instance without a status code.
     /// </summary>
@@ -60,6 +66,7 @@ public sealed class LanguageModelException : Exception
 
     /// <summary>
     /// Creates the exception for a response that reports a failure, with its status code and with the wait that its <c>Retry-After</c> header asks for.
+    /// The body of the response is not read; <see cref="FromResponseAsync"/> reads what the service says there.
     /// </summary>
     /// <param name="provider">The name of the provider, for the message.</param>
     /// <param name="response">The response of the provider.</param>
@@ -69,13 +76,83 @@ public sealed class LanguageModelException : Exception
     {
         ArgumentNullException.ThrowIfNull(response);
 
+        return create(provider, response, said: null, waitInHeader(response, timeProvider));
+    }
+
+    /// <summary>
+    /// Creates the exception for a response that reports a failure: with its status code, with what the service says about the failure
+    /// in the body of the response, and with the wait that the service asks for.
+    /// </summary>
+    /// <param name="provider">The name of the provider, for the message.</param>
+    /// <param name="response">The response of the provider. Its body is read.</param>
+    /// <param name="cancellationToken">Token used to cancel the reading of the body.</param>
+    /// <param name="waitInBody">
+    /// Reads the wait from the body of the response, for a service that names it there and not in the <c>Retry-After</c> header.
+    /// It is given the body when the body is a JSON object.
+    /// </param>
+    /// <param name="timeProvider">The clock that a date in the header is compared with; the system clock when omitted.</param>
+    /// <returns>The exception to throw.</returns>
+    public static async Task<LanguageModelException> FromResponseAsync(
+        string provider,
+        HttpResponseMessage response,
+        CancellationToken cancellationToken,
+        Func<JsonElement, TimeSpan?>? waitInBody = null,
+        TimeProvider? timeProvider = null)
+    {
+        ArgumentNullException.ThrowIfNull(response);
+
+        var body = await readBodyAsync(response, cancellationToken);
+        var wait = waitInHeader(response, timeProvider) ?? (body is { } read ? waitInBody?.Invoke(read) : null);
+
+        return create(provider, response, messageOf(body), wait);
+    }
+
+    private static LanguageModelException create(string provider, HttpResponseMessage response, string? said, TimeSpan? wait)
+    {
         var statusCode = (int)response.StatusCode;
-        var header = response.Headers.RetryAfter;
-        var wait = header?.Delta ?? (header?.Date - (timeProvider ?? TimeProvider.System).GetUtcNow());
 
         return new(
-            $"{provider} request failed with status {statusCode}.",
+            said is null ? $"{provider} request failed with status {statusCode}." : $"{provider} request failed with status {statusCode}: {said}",
             statusCode,
             wait > TimeSpan.Zero ? wait : null);
+    }
+
+    private static TimeSpan? waitInHeader(HttpResponseMessage response, TimeProvider? timeProvider)
+    {
+        var header = response.Headers.RetryAfter;
+
+        return header?.Delta ?? (header?.Date - (timeProvider ?? TimeProvider.System).GetUtcNow());
+    }
+
+    /// <returns>The body of the response when it is a JSON object, which is how a service describes a failure; otherwise <see langword="null"/>.</returns>
+    private static async Task<JsonElement?> readBodyAsync(HttpResponseMessage response, CancellationToken cancellationToken)
+    {
+        try
+        {
+            var body = JsonElement.Parse(await response.Content.ReadAsStringAsync(cancellationToken));
+
+            return body.ValueKind == JsonValueKind.Object ? body : null;
+        }
+        catch (Exception exception) when (exception is JsonException or HttpRequestException or IOException)
+        {
+            // A gateway in front of a service answers with a page, and the body of a failed response can break off. The status is still known.
+            return null;
+        }
+    }
+
+    /// <returns>What the service says about the failure, on one line and within a limit; <see langword="null"/> when it says nothing that can be read.</returns>
+    private static string? messageOf(JsonElement? body)
+    {
+        if (body is not { } root || !root.TryGetProperty("error", out var error))
+        {
+            return null;
+        }
+
+        // The services describe a failure in an error object with a message. Some servers that speak the protocol of OpenAI send the message itself.
+        var said = error.ValueKind == JsonValueKind.Object && error.TryGetProperty("message", out var message) ? message : error;
+
+        return said.ValueKind == JsonValueKind.String && !string.IsNullOrWhiteSpace(said.GetString())
+            ? ContextText.Shorten(ContextText.SingleLine(said.GetString()!), maxServiceMessageCharacters)
+            : null;
     }
 }

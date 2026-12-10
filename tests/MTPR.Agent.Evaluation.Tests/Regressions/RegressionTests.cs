@@ -1,3 +1,4 @@
+using MTPR.Agent.Core.Models.Agents;
 using MTPR.Agent.Evaluation.CommandLine;
 using MTPR.Agent.Evaluation.Scenarios;
 using MTPR.Agent.ProviderSimulator.Recordings;
@@ -12,6 +13,23 @@ namespace MTPR.Agent.Evaluation.Tests.Regressions;
 public sealed class RegressionTests : EvaluationTest
 {
     private static readonly string scenarios = ScenarioCatalog.Locate(null, AppContext.BaseDirectory);
+
+    [Fact]
+    public async Task RefusedKey_Should_BeReportedInTheWordsOfTheService()
+    {
+        // The verification of the first provider showed it: the service says why it refuses a key, and the agent reported the status alone.
+        var actual = await RunAsync("run", "answer-question", "--replay", recordingOf("refused-key"), "--scenarios", scenarios, "--output", Runs);
+
+        actual.Code.Should().Be(EvaluationCommandLine.NotPassed, actual.Output + actual.Error);
+
+        var result = ResultOf("answer-question");
+
+        result.Status.Should().Be(AgentStatus.Failed);
+        result.Summary.Should().Be(
+            "Language model call failed: GapGPT request failed with status 401: This API key does not exist or was deleted. "
+            + "Check the key you are sending, or create a new one");
+        result.Usage.Retries.Should().Be(0, "a refused key is not tried again");
+    }
 
     [Fact]
     public async Task Conversation_Should_ReachTheModelWithLineFeeds_OnEverySystem()

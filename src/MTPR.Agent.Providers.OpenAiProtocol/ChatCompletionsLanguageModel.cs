@@ -142,7 +142,7 @@ public abstract class ChatCompletionsLanguageModel(HttpClient httpClient)
 
         using (httpResponse)
         {
-            throw LanguageModelException.FromResponse(ProviderName, httpResponse);
+            throw await LanguageModelException.FromResponseAsync(ProviderName, httpResponse, cancellationToken);
         }
     }
 

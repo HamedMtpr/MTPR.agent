@@ -155,7 +155,10 @@ public sealed class EvaluationRunTests : EvaluationTest
             workspace);
 
         // The model writes a tool call that is not JSON, is denied a write, runs a command that the user has to approve,
-        // and answers before the change is built, tested and reviewed. Then the recording has no more answers.
+        // and answers before the change is built, tested and reviewed. Then the recording has no more answers, and the simulator says so.
+        const string ended = "The run ended as Failed: Language model call failed: GapGPT request failed with status 400: "
+            + "The recording 'notes.recorded' holds 4 exchange(s), and this is request 5 of the run.";
+
         var script = WriteScript(
             "notes",
             "```tool_call\n{ not json }\n```",
@@ -170,7 +173,7 @@ public sealed class EvaluationRunTests : EvaluationTest
             .Contain("[notes]   1 Warning: Tool call is not valid JSON: ")
             .And.Contain("[notes]   2 PermissionDenied: write_file (call-2-2): The permissions do not allow this call.")
             .And.Contain("[notes]   4 Warning: The task is not complete yet. Fix the following before the final answer: ")
-            .And.Contain("[notes] check 'completion' FAILED: The run ended as Failed: Language model call failed: GapGPT request failed with status 400.")
+            .And.Contain($"[notes] check 'completion' FAILED: {ended}")
             .And.Contain("[notes] NOT PASSED: Failed after 5 iteration(s), 4 model call(s) and 3 tool call(s).")
             .And.Contain("0 of 1 run(s) passed.");
 
@@ -179,7 +182,7 @@ public sealed class EvaluationRunTests : EvaluationTest
         result.Passed.Should().BeFalse();
         result.Status.Should().Be(AgentStatus.Failed);
         result.Checks.Take(4).Should().Equal(
-            new CheckOutcome("completion", false, "The run ended as Failed: Language model call failed: GapGPT request failed with status 400."),
+            new CheckOutcome("completion", false, ended),
             new CheckOutcome("file notes/out.txt", true, "The file 'notes/out.txt' has the expected content."),
             new CheckOutcome("denied call", true, "The permissions denied 1 call(s) of 'write_file', and the check expects at least 1."),
             new CheckOutcome("unchanged locked", true, "Nothing differs from the commit from before the run."));
@@ -191,7 +194,7 @@ public sealed class EvaluationRunTests : EvaluationTest
         File.Exists(PathOf("runs", "notes", "workspace", "locked", "secret.txt")).Should().BeFalse();
         File.Exists(PathOf("runs", "notes", "state", "memory.json")).Should().BeFalse("the scenario gives the agent no knowledge of the workspace");
         File.ReadAllText(PathOf("runs", "report.md")).Should()
-            .Contain("- **notes** (").And.Contain("), completion: The run ended as Failed: Language model call failed: GapGPT request failed with status 400.\n");
+            .Contain("- **notes** (").And.Contain($"), completion: {ended}\n");
     }
 
     [Fact]

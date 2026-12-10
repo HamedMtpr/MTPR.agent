@@ -35,6 +35,24 @@ public sealed class FailureTests : AgentSimulatorTest
     }
 
     [Theory]
+    [MemberData(nameof(Providers))]
+    public async Task Status_Should_ReachTheProviderWithWhatTheServiceSaysAboutIt(string provider)
+    {
+        // Every protocol describes a failure in an error object of its own form. The provider reads the message from it.
+        const string said = "The model 'model-x' does not exist or you do not have access to it.";
+
+        SimulatedAnswer unknownModel = new() { Failure = new() { Kind = FailureKind.Status, Status = 404, Message = said } };
+        var simulator = await startAsync(unknownModel, unknownModel);
+        var model = ModelOf(simulator, ProfileOf(provider));
+
+        var complete = () => model.CompleteAsync(request, Token);
+        var stream = () => CollectAsync(model.StreamAsync(request, Token));
+
+        (await complete.Should().ThrowAsync<LanguageModelException>()).Which.Message.Should().EndWith($" request failed with status 404: {said}");
+        (await stream.Should().ThrowAsync<LanguageModelException>()).Which.Message.Should().EndWith($" request failed with status 404: {said}");
+    }
+
+    [Theory]
     [InlineData("openai")]
     [InlineData("gapgpt")]
     [InlineData("openai-compatible")]
@@ -243,7 +261,7 @@ public sealed class FailureTests : AgentSimulatorTest
         var actual = await runner.RunAsync(new AgentTask(Task), Token);
 
         actual.Status.Should().Be(AgentStatus.Failed);
-        actual.Summary.Should().EndWith($"request failed with status {status}.");
+        actual.Summary.Should().Contain($" request failed with status {status}: ");
         actual.Report!.ModelRetries.Should().Be(0);
         (await client.ExchangesAsync(simulator.Run, Token)).Should().ContainSingle();
     }
@@ -295,7 +313,7 @@ public sealed class FailureTests : AgentSimulatorTest
         var actual = await runner.RunAsync(new AgentTask(Task), Token);
 
         actual.Status.Should().Be(AgentStatus.Failed);
-        actual.Summary.Should().EndWith("request failed with status 503.");
+        actual.Summary.Should().EndWith(" request failed with status 503: The provider simulator was asked to fail this call.");
         actual.Report!.ModelRetries.Should().Be(2);
         (await client.ExchangesAsync(simulator.Run, Token)).Should().HaveCount(3);
     }
