@@ -2,6 +2,40 @@
 
 - [Back to index](index.md)
 
+## M13 — Provider Simulator
+
+### Added
+
+- A provider simulator under `tools/MTPR.Agent.ProviderSimulator`: a program that answers the calls of the providers of the agent on the local machine. A host gives a provider the address of the simulator instead of the address of its service, and the agent is tested through the calls that it really sends, without a key and without a payment. The agent does not refer to the simulator, and the simulator is not shipped with it.
+- Six providers on one port, each under a path of its own: `openai`, `gapgpt`, `openai-compatible` and `local` speak the chat completions protocol, `anthropic` the Messages protocol and `google` the generate-content protocol. A request is checked as the service checks it: its path, the way its key is sent and the form of its body. A local server needs no key.
+- Complete and streamed answers in the format of each protocol, with an estimate of the tokens as the usage, the reason of the end, and an answer that is cut off at the token limit of its request.
+- An exchange store: a SQLite database that keeps every request as what it adds to its conversation, with its answer. A key is never stored.
+- A responder interface: a call waits until a responder answers it. `SimulatorClient` and the commands `waiting`, `next`, `show` and `answer` read the waiting requests, in full and as what is new, and answer them; the same interface is available over HTTP under `/simulator/`.
+- Runs and recordings: every run is recorded. The commands `runs`, `run`, `export` and `import` list the runs, start one, write a run as a text file and store a recording. A `Recording` is JSON with one line of a conversation per line.
+- Replay: a simulator that is started with a recording, and a run that names a stored run, answer from it in its order. A request that is not the recorded one is noted, and refused when the replay is strict. A script is a recording that holds only answers.
+- Simulated failures: a status, a wait that the provider asks for, a late answer, an answer that cannot be read, a connection and a stream that break off, and the refusal of a request that is too long, by itself for a request beyond the context that is set for the simulated model.
+- `SimulatorHost` starts a simulator inside a test on a free port, and `ProviderProfile` names a provider and its base address.
+- The package `Microsoft.Data.Sqlite`, for the simulator only.
+- A guide for whoever runs the simulator, answers as a responder or keeps recordings.
+
+### Known limitations
+
+- The simulator and the providers of the agent were written from the same reading of the public API references. No request was sent to a real service, and what was not compared with one is listed in the operations guide.
+- A message is a text. Calls of tools of a service, images and other kinds of content are rejected.
+- Any key and any model name are accepted, a field that a protocol does not know is ignored, and the rules of a service about a conversation are not simulated.
+- The usage is an estimate of four characters for a token.
+- One run is the current one, and one responder answers at a time.
+- A replay expects the requests of its recording in their order.
+- The simulator has no login. It listens on the local machine only and refuses a request that is not one of a local program.
+- The Google provider of the agent reads the wait that a busy service asks for from a header only. The Gemini reference documents the wait in the body of the error, so the agent tries a busy Google again after its own wait.
+
+### Documentation
+
+- [Implementation details](../coding/m13_provider_simulator.md)
+- [Build guide](../building/m13_provider_simulator.md)
+- [Testing](../testing/m13_provider_simulator.md)
+- [Operations](../operations/m13_provider_simulator.md)
+
 ## M12 — Production Readiness
 
 ### Added

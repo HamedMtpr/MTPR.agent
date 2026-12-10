@@ -15,6 +15,10 @@
     <Project Path="tests/MTPR.Agent.Providers.OpenAiCompatible.Tests/MTPR.Agent.Providers.OpenAiCompatible.Tests.csproj" />
     <Project Path="tests/MTPR.Agent.Providers.OpenAi.Tests/MTPR.Agent.Providers.OpenAi.Tests.csproj" />
     <Project Path="tests/MTPR.Agent.Providers.Anthropic.Tests/MTPR.Agent.Providers.Anthropic.Tests.csproj" />
+    <Project Path="tests/MTPR.Agent.ProviderSimulator.Tests/MTPR.Agent.ProviderSimulator.Tests.csproj" />
     <Project Path="tests/Mtpr.TestUtilities/Mtpr.TestUtilities.csproj" />
+  </Folder>
+  <Folder Name="/tools/">
+    <Project Path="tools/MTPR.Agent.ProviderSimulator/MTPR.Agent.ProviderSimulator.csproj" />
   </Folder>
 </Solution>
