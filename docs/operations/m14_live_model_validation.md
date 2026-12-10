@@ -206,8 +206,8 @@ Read the next request with:
 The command says which request it wrote to the file. Read the whole file: a request can be long, and its end matters most.
 Write your answer into the file answer.txt, and send it with:
   dotnet "<path>/MTPR.Agent.ProviderSimulator.dll" answer <number of the request> --file answer.txt --address http://127.0.0.1:8113/
-Then read the next request, and go on until the first command says that no simulator answers. When it says that no request waits,
-run it again: the agent is working.
+Then read the next request, and go on until the first command says that the simulator stops, or that no simulator answers. When it
+says that no request waits, run it again: the agent is working.
 
 Rules:
 - The request is all you know. Its [system] message tells you how to answer; follow it.
