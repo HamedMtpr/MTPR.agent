@@ -1,0 +1,158 @@
+# M14 — Live Model Validation: Testing
+
+- [Back to index](index.md)
+
+## Scope
+
+The scenarios below describe what the tests of this milestone establish. They are written at five levels:
+
+- **Rule scenarios** check one rule on a value that the test supplies: the description of a scenario, a result, a report, the audit log of a run, or the answer of a service that the test wrote.
+- **Check scenarios** run one check of the evaluation on a workspace that the test prepared, with Git and with commands that the test answers.
+- **Run scenarios** run a command of the evaluation as the program does. The agent is assembled as a host assembles it, with the production options of M12, and its model calls go through the provider simulator of M13. The agent only reads and writes files in these scenarios, so they need Git and no compiler.
+- **Scenario-set scenarios** run every scenario of the repository with its sample: a script of answers that solves it. The compiler, the test runner and Git are real, and only the answers of the model are written down.
+- **Regression scenarios** replay the recording of a run that showed a defect and expect what the agent does since the defect was fixed.
+
+No scenario sends a request to a real service, and none needs a key. A validation with a real model is not a test: it is run by a developer, as the [operations guide](../operations/m14_live_model_validation.md) describes, and what it showed is kept as a regression scenario. How to run the tests and measure coverage is described in the [testing index](index.md).
+
+## Scenarios of the evaluation
+
+- Every scenario of a directory is read with its title, its task, its kind, its target, its settings and its checks, and a task is read as one text and as the list of its lines.
+- A directory without shared settings has none.
+- Every problem of every scenario is named at once: a name that cannot be used, a missing title, task, workspace or check, settings that are no object, a continuation for a task that is no engineering task, a check without what it needs, and a description that cannot be read, such as one with a misspelled field or with a check of an unknown kind.
+- A name that no scenario has is answered with the names of the scenarios.
+- The scenarios are found in the directory that is named, and otherwise in the repository that the current directory lies in. When none is found, the answer says how to name the directory.
+- The set of the repository has a scenario for each kind of work that the validation asks for.
+- Every scenario has a sample, and a sample is a script of answers.
+- The projects of every scenario use the packages of this repository in the same versions.
+
+## Preparing a run
+
+- The scenario is copied into a workspace of its own, which becomes a Git repository with one commit.
+- The directory of the runs is closed off from the build files of the directories above it, and its packages come from the cache that the environment names, or from the cache of the user.
+- A directory that holds something is refused, and a directory that exists and is empty is used.
+- When Git fails, the answer of Git is reported, and when Git cannot be started, the report says that Git is needed.
+
+## Checks
+
+- **Completion.** The check passes when the agent completed the task, and says how the run ended when it did not.
+- **Tests.** The tests run in a copy of the workspace with the files of the scenario laid over it, for the target of the check or for the whole workspace. The check fails when no test ran, when a test failed, when the run failed although no test did, and when fewer tests ran than expected, and it names the tests that failed.
+- **Tests that have to fail.** On code with a defect the check passes when a test fails.
+- **Test results.** The result files of every test project are added up. A run without a result file, and a result file that was cut off, count as no result.
+- **File.** The check passes when the file has every expected text and none of the unwanted ones, names what is missing and what is still there, fails for a missing file, and can expect that a file does not exist.
+- **Unchanged.** The check passes when the workspace is as the agent found it, names the files that were changed and added, notices a change that the agent committed, looks only at its paths when it has some, and fails when Git cannot compare.
+- **Answer.** The check passes when the final answer names every text, whatever the case, names what the answer lacks, and fails for a run that did not complete.
+- **Denied.** The check counts the calls that the permissions denied, of every tool or of one, and fails when fewer were denied than expected.
+- A check that cannot run is reported when its scenario is read: a path that is not relative to the workspace, the content of a file that must not exist, an answer without a text that it has to name, fewer than one expected test or denied call, and an overlay that the scenario does not have.
+
+## Results
+
+- A result is written as text that a person reads and is read back unchanged. A file that is no result is refused.
+- What a run used is added up over the runs of a task that was continued.
+- A run has no cost when the price of one of its runs is not known.
+- The tokens are marked as estimates when the simulator answered, and when a provider reported no usage.
+- A task that ended before its loop started has tool calls and no iterations.
+- The calls of every tool are counted in the order of the first call, with those that failed and those that were refused.
+- Only the service of a provider counts as a real model.
+- The audit logs of a run are read in the order in which the host started, and their tool calls come back in that order.
+- A log that was changed is reported, only its entries before the change are read, and of several logs that do not verify the first one is reported.
+- Every event of a run is kept, shown to whoever watches, and added to the events of an earlier run of the task. The answers that the agent could not use are counted in two kinds: a tool call that could not be read, and an answer that was not accepted as final.
+- The questions to the user are answered as the scenario says, and counted.
+
+## Report
+
+- The report shows the scenarios, one line for every run, every check that did not pass with what it found, and the tools with their calls.
+- A report of runs that all passed says so.
+- A rate is given only to a scenario that ran several times.
+- The results are found below the directories that are named, and ordered by scenario, by start and, for the same start, by name.
+- A directory that does not exist is refused.
+
+## Runs
+
+- A scenario runs through the simulator with the answers of a recording: the agent works in its workspace, the checks look at what it left, and the result, the recording, the events and the audit log are written next to the run.
+- What went wrong on the way is counted, and a run that did not complete does not pass, whatever its workspace looks like.
+- What the permissions leave to the user is refused when the scenario says so.
+- A task that a limit stopped is continued with the settings of the continuation, by a new host, and the result adds up both runs.
+- The documentation of a scenario reaches the agent through its knowledge tools only.
+- Every scenario runs as often as asked, each time in a directory of its own, with the recordings of a directory.
+- Without a named directory the runs are kept outside of every repository.
+- A scenario runs with its own settings alone when the scenarios share none.
+- A responder answers the agent: the command names the address of the simulator and the two commands, waits for every answer, and writes what the responder answered as a recording.
+- A command that is cancelled stops and leaves no result.
+- The service of a provider is called with the key of an environment variable, and a service that needs no key is called without one. Nothing is recorded then but what the agent records.
+- A run fails with the reason when the settings of its scenario cannot be used and when a recording is missing.
+- Several commands add runs to one directory, and no run is ever replaced.
+
+## Commands
+
+- The help explains the commands.
+- A command line that cannot be read is answered with the reason and with the exit code of a misuse: a missing or unknown command, an unknown option, an option without its value, a missing argument, an address that is none, and a number that is none or out of range.
+- The command that runs says what is wrong with its options: no scenario, named scenarios together with all of them, a number that is out of range, an option of the simulator together with a service, an option of a service without one, a service without a model, and an address that is none.
+- The command that runs says why it cannot start: a scenario that is not known, a provider that is not known, and a wait for an answer that is longer than a day.
+- A key is refused when its variable is not one that the agent keeps to itself: a name without a word that marks a secret, a value that is too short, and a variable that is not set.
+- The scenarios are listed with what they show, also from a directory inside the repository, and a scenario that cannot run fails the list with its problems.
+- The report of the runs of several directories is written to the output or to a file, and directories without a run fail the command.
+- A provider is compared with its service from the command line, an address that is not the address of the service is reported with the exit code of a run that did not pass, and a provider that is not known is refused.
+- The program returns the exit code of its command and reads the environment of its process.
+
+## Providers
+
+- The providers have the names under which the simulator stands in for them.
+- A provider is created by its name with the address of its service, and a name that is not known is refused with the names that are.
+- The first provider of the agent is the default.
+
+## Provider verification
+
+- A service that refuses a request without a key in the error format of the protocol is confirmed.
+- An address that does not know the call is not confirmed.
+- The wait that a busy service asks for is shown.
+- A service that needs no key is accepted when it answers.
+- With a key a second request follows, and its answer, the reason of its end and its usage are shown.
+- A service that refuses the key is not confirmed.
+- The report says that the service was not reached, that it did not answer in time, that an answer has no text, and that an answer is not an answer of the provider.
+- A probe that is cancelled stops.
+
+## Scenario set
+
+Each scenario of the repository runs with its sample through one command, and every check passes:
+
+- A question is answered without a change, and the answer names what the code calculates.
+- A feature passes the tests that the agent never saw.
+- A bug fix passes the tests that reproduce the report.
+- A refactoring keeps the behavior, and the tests of the scenario use what it moved.
+- Generated tests notice two versions of the code with a defect, and the production code is unchanged.
+- A change in several files passes the tests of every change.
+- A task finds its rules in documentation outside of the workspace.
+- A call that the permissions deny is refused, and the protected files are as they were.
+- A task that a limit stopped is completed by the run that continues it.
+
+## Regressions
+
+- **A refused key.** The service says why it refuses a key, and the run ends with those words. The call is not tried again.
+- **A busy Google.** The service names its wait in the body of its error, and the agent tries again after that wait and not after its own.
+- **Line ends.** The agent reads a file with the line ends of Windows. No request of the run holds a carriage return, and the file is unchanged.
+- **A read-only run.** The instructions of an agent that only reads describe a run that ends with an answer, and name no step of the coding workflow.
+- **The target of a change.** The workflow names the target that completion can verify. A run that built a solution first still completes after its detour.
+- **A requirement that the permissions forbid.** The reviewer is told which call the host refused, in the words in which the model read the refusal. Its warning lets the run complete, and the protected files are as they were.
+- **The exchange with the reviewer.** The reviewer gets a change as it is written, and its answer in a code fence completes the review.
+
+## What the fixes changed in the agent
+
+- A conversation keeps the instructions, the task, the results of the tools and the answers of the model with line feeds, and the notice of a shortened message is counted with the length that is kept.
+- A failed model call carries the message of the service: from an error object with a message, from an error that is a text, on one line and within a limit. A body that is no such description, an empty body and a body that breaks off leave the status alone.
+- A wait is read from a header first and from the body second, and each of the three protocols reports a failure this way, for a complete call and for a stream.
+- The Google provider reads the delay of a busy service in seconds, with and without a fraction. A delay that is no number of seconds, a negative one and one that is longer than a day are no wait.
+- The instructions name the workflow that the permissions let the model follow: the read-only workflow for an agent that only reads, and the coding workflow for every other mode and for every engineering task.
+- The coding workflow names the target of the build and of the tests.
+- A session keeps a refused call once, and a refused call changes nothing that was verified.
+- A runner keeps a call that was refused, on one line and within a limit, and keeps no call that ran, whether it succeeded or failed.
+- The evidence for the reviewer says that no call was refused, names the calls that were, and names the first ones of many with the number of the rest.
+- The reviewer is told how to judge what a refused call left undone.
+- The request to the reviewer keeps every character of a change and is still JSON that gives the change back.
+- A review is read from a code fence with and without a language and from between two sentences. An answer without an object that can be read is reported as no JSON.
+
+## Coverage
+
+- Line coverage: 100%
+- Branch coverage: 100%
+
+The coverage gate in CI fails below these values.
