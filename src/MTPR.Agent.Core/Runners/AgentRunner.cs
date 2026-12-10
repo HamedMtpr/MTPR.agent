@@ -1,6 +1,7 @@
 using MTPR.Agent.Core.Abstractions.Agents;
 using MTPR.Agent.Core.Abstractions;
 using MTPR.Agent.Core.Abstractions.Coding;
+using MTPR.Agent.Core.Builders;
 using MTPR.Agent.Core.Exceptions;
 using MTPR.Agent.Core.Models;
 using MTPR.Agent.Core.Models.Agents;
@@ -34,6 +35,8 @@ public sealed class AgentRunner(
     IRunCheckpointer? checkpointer = null,
     IRunMonitor? monitor = null) : IAgentRunner
 {
+    private const int maxRefusedCallCharacters = 300;
+
     /// <inheritdoc />
     public async Task<AgentResult> RunAsync(IAgentTask task, CancellationToken cancellationToken)
     {
@@ -273,8 +276,18 @@ public sealed class AgentRunner(
         state.RecordToolCall();
         log(state, AgentEventKind.ToolCompleted, $"{call.Name} ({call.Id}): {result.Status}");
 
+        if (result.Status == ToolStatus.Denied)
+        {
+            // The independent reviewer reads the task and the changes, not this conversation. It has to learn what the agent was not
+            // allowed to do, or it reports the part of the task that is missing for that reason as a defect of the changes.
+            session.RecordRefusedCall(new(call.Name, describe(call.Arguments.GetRawText()), describe(result.Content)));
+        }
+
         return result;
     }
+
+    private static string describe(string text) =>
+        ContextText.Shorten(ContextText.SingleLine(text), maxRefusedCallCharacters);
 
     // A long run would otherwise send an ever larger conversation, until the model cannot take it any more.
     private void compact(AgentExecutionState state)

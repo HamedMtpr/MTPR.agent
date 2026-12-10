@@ -13,6 +13,7 @@ public sealed class CodingSession
     private readonly List<TestRunRecord> testRuns = [];
     private readonly List<TestRunRecord> currentRuns = [];
     private readonly List<PackageUpgrade> packageUpgrades = [];
+    private readonly List<RefusedCall> refusedCalls = [];
 
     /// <summary>
     /// Gets the kind of engineering work that the task asks for.
@@ -84,6 +85,12 @@ public sealed class CodingSession
     /// Gets the packages whose version the task changed.
     /// </summary>
     public IReadOnlyList<PackageUpgrade> PackageUpgrades => packageUpgrades;
+
+    /// <summary>
+    /// Gets the tool calls that did not run because the permissions, a policy of the host or the user refused them.
+    /// They are known for the run in which they were refused and are not kept in a checkpoint.
+    /// </summary>
+    public IReadOnlyList<RefusedCall> RefusedCalls => refusedCalls;
 
     /// <summary>
     /// Gets the latest code review report; null when no review has been performed.
@@ -239,6 +246,20 @@ public sealed class CodingSession
         ArgumentNullException.ThrowIfNull(upgrade);
 
         packageUpgrades.Add(upgrade);
+    }
+
+    /// <summary>
+    /// Records that a tool call was refused. A call that was refused before is kept once.
+    /// </summary>
+    /// <param name="call">The call with the reason of its refusal.</param>
+    public void RecordRefusedCall(RefusedCall call)
+    {
+        ArgumentNullException.ThrowIfNull(call);
+
+        if (!refusedCalls.Contains(call))
+        {
+            refusedCalls.Add(call);
+        }
     }
 
     /// <summary>

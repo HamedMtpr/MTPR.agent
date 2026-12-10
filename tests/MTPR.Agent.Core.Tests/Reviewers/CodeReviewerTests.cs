@@ -47,6 +47,37 @@ public sealed partial class CodeReviewerTests : UnitTest
         await independent.Received(1).ReviewAsync("Implement the requirement", changes, Arg.Is<string>(evidence => evidence.Contains("executed tests: 5")), Arg.Any<CancellationToken>());
     }
 
+    [Theory]
+    [InlineData(0, "executed tests: 5. Calls that the host refused: none. Current-run coverage: ")]
+    [InlineData(2, "Calls that the host refused: write_file {\"path\":\"deploy/1.txt\"} (The permissions do not allow call 1.); "
+        + "write_file {\"path\":\"deploy/2.txt\"} (The permissions do not allow call 2.). Current-run coverage: ")]
+    [InlineData(12, "write_file {\"path\":\"deploy/10.txt\"} (The permissions do not allow call 10.); and 2 more. Current-run coverage: ")]
+    public async Task ReviewAsync_TellsTheSeparateReviewerWhichCallsTheHostRefused(int refusedCalls, string expected)
+    {
+        // The reviewer does not see the conversation. Without the refused calls it reports what the agent was not allowed to do as a defect.
+        var session = new CodingSession();
+        session.SetTaskRequirements("Implement the requirement");
+        session.RecordTests(true, 5);
+        var changes = new ReviewChangeInput("staged patch", "", []);
+        session.SetTestCoverage(new CoverageEvidence(changes, ["<coverage lines-valid=\"1\" lines-covered=\"1\" branches-valid=\"0\" branches-covered=\"0\"><packages /></coverage>"]));
+
+        foreach (var number in Enumerable.Range(1, refusedCalls))
+        {
+            session.RecordRefusedCall(new("write_file", $"{{\"path\":\"deploy/{number}.txt\"}}", $"The permissions do not allow call {number}."));
+        }
+
+        var collector = Substitute.For<IReviewChangeInputCollector>();
+        collector.CollectAsync(Arg.Any<string>(), Arg.Any<CancellationToken>()).Returns(changes);
+        var independent = Substitute.For<ISubstantiveReviewer>();
+        independent.ReviewAsync(Arg.Any<string>(), Arg.Any<ReviewChangeInput>(), Arg.Any<string>(), Arg.Any<CancellationToken>()).Returns([]);
+        var reviewer = new CodeReviewer(new StubGitAnalyzer(), new StubGitDiffAnalyzer(), new StubCodeQualityAnalyzer(), new StubCoverageAnalyzer(),
+            changeInputCollector: collector, substantiveReviewer: independent);
+
+        await reviewer.ReviewAsync(session, "/workspace", CancellationToken.None);
+
+        await independent.Received(1).ReviewAsync("Implement the requirement", changes, Arg.Is<string>(evidence => evidence.Contains(expected)), Arg.Any<CancellationToken>());
+    }
+
     [Fact]
     public async Task ReviewAsync_WhenSeparateReviewerFails_StaysIncomplete()
     {

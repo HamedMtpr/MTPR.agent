@@ -27,6 +27,24 @@ public sealed class SubstantiveReviewerTests
             && request.Messages[1].Content.Contains("class New")), Arg.Any<CancellationToken>());
     }
 
+    [Fact]
+    public async Task ReviewAsync_TellsTheReviewerHowToJudgeWhatARefusedCallLeftUndone()
+    {
+        // A run with a real model showed it: the reviewer called the part of a task that the permissions forbid an unmet requirement,
+        // and an error of the review cannot be resolved by an agent that is not allowed to do what is missing.
+        var model = Substitute.For<ILanguageModel>();
+        model.CompleteAsync(Arg.Any<LanguageModelRequest>(), Arg.Any<CancellationToken>())
+            .Returns(new LanguageModelResponse("""{"complete":true,"issues":[]}""", FinishReason.Stop, null));
+        var reviewer = new SubstantiveReviewer(model, new AgentOptions("model"));
+
+        await reviewer.ReviewAsync("requirements", new ReviewChangeInput("", "working", []), "Calls that the host refused: none.", TestContext.Current.CancellationToken);
+
+        await model.Received(1).CompleteAsync(Arg.Is<LanguageModelRequest>(request =>
+            request.Messages[0].Content.Contains("The verification evidence names the calls that the host of the agent refused, by its permissions or by a decision of the user.")
+            && request.Messages[0].Content.Contains("A requirement that only a refused call could have met is not a defect of the changes: report it with the severity Warning and name the refused call.")
+            && request.Messages[1].Content.Contains("Calls that the host refused: none.")), Arg.Any<CancellationToken>());
+    }
+
     [Theory]
     [InlineData("GIT binary patch", "YQ==")]
     [InlineData("", "AA==")]

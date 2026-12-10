@@ -436,6 +436,29 @@ public sealed class AgentRunnerTests : UnitTest
             new AgentEvent(AgentEventKind.RunCompleted, 1, "Succeeded: Done."));
     }
 
+    [Fact]
+    public async Task RunAsync_Should_KeepTheCallsThatWereRefused_ForTheReviewOfTheChanges()
+    {
+        var session = new CodingSession();
+        var executor = Substitute.For<IToolExecutor>();
+        executor.ExecuteAsync(Arg.Any<ToolCall>(), Arg.Any<CancellationToken>()).Returns(
+            call => new ToolResult(call.Arg<ToolCall>().Id, ToolStatus.Denied, "The permissions do not allow this call.\nThe rule 'deny write access on 'deploy/**'' describes the call."),
+            call => new ToolResult(call.Arg<ToolCall>().Id, ToolStatus.Succeeded, "content"),
+            call => new ToolResult(call.Arg<ToolCall>().Id, ToolStatus.Failed, "The file does not exist."));
+        var refusedCall = "```tool_call\n{\"name\":\"read_file\",\"arguments\":{\n  \"path\": \"deploy/version.txt\",\n  \"content\": \"" + new string('1', 400) + "\"\n}}\n```";
+        var model = new StubLanguageModel(respond(refusedCall), respond(callBlock), respond(callBlock), respond("Done."));
+        var runner = createRunner(new StubTool("read_file"), model, executor: executor, session: session);
+
+        await runner.RunAsync(new AgentTask("task"), CancellationToken.None);
+
+        // A call that ran is not kept, whether it succeeded or failed. The call that was refused is kept on one line and within a limit.
+        var refused = session.RefusedCalls.Should().ContainSingle().Subject;
+
+        refused.Tool.Should().Be("read_file");
+        refused.Arguments.Should().StartWith("{ \"path\": \"deploy/version.txt\", \"content\": \"111").And.EndWith("1 [...]").And.HaveLength(306);
+        refused.Reason.Should().Be("The permissions do not allow this call. The rule 'deny write access on 'deploy/**'' describes the call.");
+    }
+
     private static LanguageModelResponse respond(string content) =>
         new(content, FinishReason.Stop, new TokenUsage(1, 1));
 
@@ -448,7 +471,8 @@ public sealed class AgentRunnerTests : UnitTest
         IContextBuilder? contextBuilder = null,
         IRunJournal? runJournal = null,
         IToolExecutor? executor = null,
-        IRunMonitor? monitor = null)
+        IRunMonitor? monitor = null,
+        CodingSession? session = null)
     {
         var registry = new ToolRegistry([tool]);
 
@@ -462,7 +486,7 @@ public sealed class AgentRunnerTests : UnitTest
             logger,
             new AgentOptions("m", maxIterations),
             criteria ?? new StubCompletionCriteria(),
-            new CodingSession(),
+            session ?? new CodingSession(),
             contextBuilder,
             runJournal,
             monitor: monitor);
