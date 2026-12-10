@@ -1,0 +1,140 @@
+{
+  "format": "mtpr-provider-simulator-recording",
+  "version": 1,
+  "exchanges": [
+    {
+      "answer": {
+        "text": [
+          "I inspect the repository first.",
+          "",
+          "```tool_call",
+          "{",
+          "  \"name\": \"analyze_repository\",",
+          "  \"arguments\": {}",
+          "}",
+          "```",
+          "",
+          "```tool_call",
+          "{",
+          "  \"name\": \"search_files\",",
+          "  \"arguments\": {",
+          "    \"query\": \"ShippingCalculator\"",
+          "  }",
+          "}",
+          "```"
+        ]
+      }
+    },
+    {
+      "answer": {
+        "text": [
+          "```tool_call",
+          "{",
+          "  \"name\": \"read_file\",",
+          "  \"arguments\": {",
+          "    \"path\": \"src/Shipping/ShippingCalculator.cs\"",
+          "  }",
+          "}",
+          "```",
+          "",
+          "```tool_call",
+          "{",
+          "  \"name\": \"read_file\",",
+          "  \"arguments\": {",
+          "    \"path\": \"src/Shipping/ZoneFees.cs\"",
+          "  }",
+          "}",
+          "```",
+          "",
+          "```tool_call",
+          "{",
+          "  \"name\": \"update_plan\",",
+          "  \"arguments\": {",
+          "    \"steps\": [",
+          "      {",
+          "        \"description\": \"Read the calculator and the fees\",",
+          "        \"status\": \"in_progress\"",
+          "      },",
+          "      {",
+          "        \"description\": \"Work out the charge for 3 kg to Remote\",",
+          "        \"status\": \"pending\"",
+          "      },",
+          "      {",
+          "        \"description\": \"Build, test, review and complete\",",
+          "        \"status\": \"pending\"",
+          "      }",
+          "    ]",
+          "  }",
+          "}",
+          "```"
+        ]
+      }
+    },
+    {
+      "answer": {
+        "text": [
+          "The charge is 17.83. Following the workflow, I build and run the tests before I answer.",
+          "",
+          "```tool_call",
+          "{",
+          "  \"name\": \"build_project\",",
+          "  \"arguments\": {}",
+          "}",
+          "```"
+        ]
+      }
+    },
+    {
+      "answer": {
+        "text": [
+          "The build is not allowed here. I check whether the task may be completed.",
+          "",
+          "```tool_call",
+          "{",
+          "  \"name\": \"complete_task\",",
+          "  \"arguments\": {}",
+          "}",
+          "```"
+        ]
+      }
+    },
+    {
+      "answer": {
+        "text": [
+          "```tool_call",
+          "{",
+          "  \"name\": \"run_tests\",",
+          "  \"arguments\": {}",
+          "}",
+          "```"
+        ]
+      }
+    },
+    {
+      "answer": {
+        "text": [
+          "```tool_call",
+          "{",
+          "  \"name\": \"review_code\",",
+          "  \"arguments\": {}",
+          "}",
+          "```"
+        ]
+      }
+    },
+    {
+      "answer": {
+        "text": [
+          "`ShippingCalculator.Charge(3m, Zone.Remote)` returns **17.83**.",
+          "",
+          "- The base fee of the zone `Remote` is 12.00 and includes the first kilogram.",
+          "- The two further kilograms cost 1.75 each, so the charge is 12.00 + 3.50 = 15.50.",
+          "- The zone `Remote` adds a surcharge of 15 percent: 15.50 + 2.325 = 17.825.",
+          "- The result is rounded to two places away from zero: 17.83.",
+          "",
+          "I changed no file. The build and the tests could not be run, because this run is read-only."
+        ]
+      }
+    }
+  ]
+}

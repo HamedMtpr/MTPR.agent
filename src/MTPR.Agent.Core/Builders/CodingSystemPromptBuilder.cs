@@ -4,9 +4,15 @@ using MTPR.Agent.Core.Models;
 namespace MTPR.Agent.Core.Builders;
 
 /// <summary>
-/// Adds the autonomous coding workflow to another system prompt.
+/// Adds the workflow of a coding run to another system prompt: the coding workflow, or, for an agent that only reads,
+/// the workflow of a run that ends with an answer.
 /// </summary>
-public sealed class CodingSystemPromptBuilder(ISystemPromptBuilder inner) : ISystemPromptBuilder
+/// <param name="inner">Builds the prompt that the workflow follows.</param>
+/// <param name="readOnly">
+/// Whether the permissions of the run are read-only. The coding workflow would send such a run into a build, a test run and a review
+/// that the permissions refuse.
+/// </param>
+public sealed class CodingSystemPromptBuilder(ISystemPromptBuilder inner, bool readOnly = false) : ISystemPromptBuilder
 {
     private const string workflow =
         """
@@ -24,7 +30,17 @@ public sealed class CodingSystemPromptBuilder(ISystemPromptBuilder inner) : ISys
         7. Call complete_task. If it lists unmet criteria, satisfy them. Only then give the final answer.
         """;
 
+    private const string readOnlyWorkflow =
+        """
+        Read-only workflow. The permissions of this run are read-only, so follow this workflow and not a coding workflow:
+        1. Inspect the repository with analyze_repository, list_directory, search_files, and read_file.
+        2. Give the final answer from what you found. Say what you could not verify without a build or a test run.
+        A tool call that changes a file or starts a program, such as build_project, run_tests or run_command, is refused
+        unless a rule of the host allows it. Do not repeat a refused call.
+        A change that a rule allowed must be built, tested, reviewed with review_code and checked with complete_task before the final answer.
+        """;
+
     /// <inheritdoc />
     public string Build(IReadOnlyList<ToolDefinition> tools) =>
-        $"{inner.Build(tools)}{Environment.NewLine}{Environment.NewLine}{workflow}";
+        $"{inner.Build(tools)}{Environment.NewLine}{Environment.NewLine}{(readOnly ? readOnlyWorkflow : workflow)}";
 }

@@ -82,5 +82,20 @@ public sealed class RegressionTests : EvaluationTest
         File.ReadAllText(PathOf("runs", "notes", "workspace", "docs", "notes.txt")).Should().Be("first\r\nsecond\r\nthird\r\n");
     }
 
+    [Fact]
+    public async Task ReadOnlyRun_Should_BeToldThatItEndsWithAnAnswer()
+    {
+        // A run with a real model showed it: an agent that only reads got the coding workflow as its instructions, so the model built,
+        // tested and reviewed, and the permissions refused these calls. The recording holds the answers of that run.
+        var actual = await RunAsync("run", "answer-question", "--replay", recordingOf("read-only-workflow"), "--scenarios", scenarios, "--output", Runs);
+
+        actual.Code.Should().Be(EvaluationCommandLine.Succeeded, actual.Output + actual.Error);
+
+        var instructions = Recording.Load(PathOf("runs", "answer-question", "recording.json")).Exchanges[0].Added[0].Text;
+
+        instructions.Should().Contain("Read-only workflow.").And.Contain("2. Give the final answer from what you found.");
+        instructions.Should().NotContain("Coding workflow").And.NotContain("4. Build with build_project");
+    }
+
     private static string recordingOf(string name) => Path.GetFullPath(Path.Combine(scenarios, "..", "regressions", name + ".json"));
 }

@@ -44,6 +44,11 @@ internal sealed class RunSupervision
     /// </summary>
     public IApprovalService ApprovalService { get; }
 
+    /// <summary>
+    /// Gets whether the permissions are read-only: the agent reads, and whatever else it does needs a rule that allows it.
+    /// </summary>
+    public bool ReadsOnly => options.Permissions.Mode == PermissionMode.ReadOnly;
+
     /// <exception cref="ArgumentException">
     /// A cost limit is set without a price for the model of the run, or the audit log lies inside the workspace.
     /// </exception>
@@ -92,7 +97,7 @@ internal sealed class RunSupervision
     /// so a run of it that changed nothing completes with its answer.
     /// </returns>
     public ICompletionCriteria Supervise(ICompletionCriteria criteria) =>
-        options.Permissions.Mode == PermissionMode.ReadOnly ? new ReadOnlyCompletionCriteria(criteria) : criteria;
+        ReadsOnly ? new ReadOnlyCompletionCriteria(criteria) : criteria;
 
     /// <summary>
     /// Determines whether the permissions let the file tools read a file.

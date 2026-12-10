@@ -44,8 +44,8 @@ public static class AgentRunnerFactory
     /// <param name="production">
     /// What the agent needs when it works for real: permissions, resource limits, retries of failed model calls, prices, an audit log,
     /// measurements and secrets. Every model call, tool call, command and approval of the runner then passes through them,
-    /// and the outcome of a run carries the report of what the runner used. In the read-only mode a run that changed nothing
-    /// completes with its answer, without a build, a test run and a review.
+    /// and the outcome of a run carries the report of what the runner used. In the read-only mode the instructions describe a run
+    /// that ends with an answer, and a run that changed nothing completes with it, without a build, a test run and a review.
     /// </param>
     /// <returns>A runner bound to a new coding session.</returns>
     /// <exception cref="ArgumentException">
@@ -73,6 +73,7 @@ public static class AgentRunnerFactory
             options,
             session,
             criteria,
+            parts.CodingPrompt(),
             createContextBuilder([], extensions, knowledge),
             knowledge,
             extensions,
@@ -149,6 +150,7 @@ public static class AgentRunnerFactory
             options,
             session,
             criteria,
+            new CodingSystemPromptBuilder(new SystemPromptBuilder()),
             createContextBuilder([new EngineeringContextBuilder(session, engineeringOptions.RequirePullRequest)], extensions, knowledge),
             knowledge,
             extensions,
@@ -172,6 +174,7 @@ public static class AgentRunnerFactory
         AgentOptions options,
         CodingSession session,
         ICompletionCriteria criteria,
+        ISystemPromptBuilder promptBuilder,
         IContextBuilder? contextBuilder,
         IWorkspaceKnowledge? knowledge,
         IExtensionCatalog? extensions,
@@ -201,7 +204,7 @@ public static class AgentRunnerFactory
             registry,
             executor,
             new ToolCallParser(),
-            new CodingSystemPromptBuilder(new SystemPromptBuilder()),
+            promptBuilder,
             new ToolResultFormatter(),
             parts.Logger,
             options,
@@ -272,5 +275,9 @@ public static class AgentRunnerFactory
         /// <returns>The criteria for the completion of a coding run, as the permissions of the agent need them.</returns>
         public ICompletionCriteria CriteriaFor(ICompletionCriteria changes) =>
             Supervision is null ? changes : Supervision.Supervise(changes);
+
+        /// <returns>The instructions of a coding run: the coding workflow, or the workflow of an agent that only reads.</returns>
+        public CodingSystemPromptBuilder CodingPrompt() =>
+            new(new SystemPromptBuilder(), Supervision is { ReadsOnly: true });
     }
 }

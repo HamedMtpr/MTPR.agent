@@ -125,6 +125,42 @@ public sealed class ProductionRunnerFactoryTests : WorkspaceTestBase
         model.Conversations[2][^1].Content.Should().Contain("All completion criteria are met");
     }
 
+    [Theory]
+    [InlineData(PermissionMode.ReadOnly, "Read-only workflow.", "Coding workflow.")]
+    [InlineData(PermissionMode.Default, "Coding workflow.", "Read-only workflow.")]
+    [InlineData(PermissionMode.Autonomous, "Coding workflow.", "Read-only workflow.")]
+    public async Task RunAsync_Should_GiveTheWorkflowThatThePermissionsLetTheModelFollow(PermissionMode mode, string expected, string other)
+    {
+        // A model that follows the coding workflow builds, tests and reviews, which an agent that only reads is refused.
+        var model = new StubLanguageModel(respond("Done."));
+        var runner = createRunner(model, new ProductionOptions(new PermissionOptions(mode)), maxIterations: 1);
+
+        await runner.RunAsync(new AgentTask("Describe the workspace."), TestContext.Current.CancellationToken);
+
+        model.Conversations[0][0].Content.Should().Contain(expected).And.NotContain(other);
+    }
+
+    [Fact]
+    public async Task EngineeringTask_Should_KeepTheCodingWorkflow_When_ThePermissionsAreReadOnly()
+    {
+        // An engineering task cannot end with an answer alone, so its instructions do not promise that.
+        var model = new StubLanguageModel(respond("Done."));
+        var runner = AgentRunnerFactory.CreateForEngineering(
+            model,
+            workspace,
+            new StubCommandRunner(),
+            new CommandAllowListPolicy(["git"]),
+            approval,
+            logger,
+            new AgentOptions("m", maxIterations: 1),
+            new EngineeringOptions(PathOf(Path.Combine("state", "tasks"))),
+            production: new ProductionOptions(new PermissionOptions(PermissionMode.ReadOnly)));
+
+        await runner.RunAsync(new EngineeringTask("Add a README."), TestContext.Current.CancellationToken);
+
+        model.Conversations[0][0].Content.Should().Contain("Coding workflow.").And.NotContain("Read-only workflow.");
+    }
+
     [Fact]
     public async Task RunAsync_Should_StillVerifyAChange_ThatARuleAllowedToAnAgentThatOnlyReads()
     {
