@@ -17,11 +17,13 @@ public sealed class SearchFilesTool(IPathPolicy pathPolicy, Func<string, bool>? 
     private const long maxFileBytes = 1_000_000;
 
     // A link is neither read nor followed: it can lead out of the workspace, and what it names inside the workspace is found at its own place.
+    // Hidden files are searched. Outside of Windows every name that starts with a dot counts as hidden, which is how the settings
+    // of a repository are named: its workflows, its editor settings and its ignore rules.
     private static readonly EnumerationOptions searchedEntries = new()
     {
         RecurseSubdirectories = true,
         IgnoreInaccessible = true,
-        AttributesToSkip = FileAttributes.Hidden | FileAttributes.System | FileAttributes.ReparsePoint
+        AttributesToSkip = FileAttributes.System | FileAttributes.ReparsePoint
     };
 
     /// <inheritdoc />

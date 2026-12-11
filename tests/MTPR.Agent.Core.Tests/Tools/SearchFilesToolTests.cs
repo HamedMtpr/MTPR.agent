@@ -74,6 +74,20 @@ public sealed class SearchFilesToolTests : WorkspaceTestBase
     }
 
     [Fact]
+    public async Task ExecuteAsync_Should_SearchTheFilesWhoseNamesStartWithADot_OnEverySystem()
+    {
+        // Outside of Windows such a name counts as hidden, and a search that skips hidden files finds no workflow and no editor setting there.
+        Directory.CreateDirectory(PathOf(".github/workflows"));
+        await File.WriteAllTextAsync(PathOf(".github/workflows/ci.yml"), "dotnet-version: 10.0.x", TestContext.Current.CancellationToken);
+        await File.WriteAllTextAsync(PathOf(".editorconfig"), "# the dotnet-version is set in the workflow", TestContext.Current.CancellationToken);
+        var tool = new SearchFilesTool(PathPolicy);
+
+        var actual = await tool.ExecuteAsync(CreateCall("search_files", """{ "query": "dotnet-version" }"""), TestContext.Current.CancellationToken);
+
+        actual.Content.Should().Be(".editorconfig:1: # the dotnet-version is set in the workflow\n.github/workflows/ci.yml:1: dotnet-version: 10.0.x");
+    }
+
+    [Fact]
     public async Task ExecuteAsync_Should_SearchADirectoryThatToolsWrite_When_ItIsNamed()
     {
         Directory.CreateDirectory(PathOf("src/App/obj/Debug"));
