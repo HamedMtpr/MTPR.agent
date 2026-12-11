@@ -29,6 +29,13 @@
 - The request to the independent reviewer keeps the characters of a change as they are written. Before, every plus sign, angle bracket, apostrophe, quotation mark and backtick was a code of six characters.
 - The independent reviewer reads a review that comes in a code fence or with a sentence around it. Before, such an answer left the review incomplete. An answer without an object that can be read is reported as no JSON.
 - `CodingSystemPromptBuilder` accepts whether the permissions are read-only.
+- The output of a command is read as UTF-8 on every system, and `ProcessCommandRunner` tells the command line of .NET to write UTF-8. Before, the agent read the output with the code page of the console of its host, so on Windows a letter outside of ASCII in the output of Git, of a build or of a test run reached the model as other characters.
+- `search_files` leaves out what tools write: the data of Git and of editors, build output and installed packages, by the directory names that the analysis of the repository uses. Such a directory is not entered, and it is searched when it is named as the path of the search. Before, the build output of a repository filled the hits of a search.
+- `search_files` reads the files whose names start with a dot on every system. Before, it skipped them on Linux and macOS, where such a name counts as hidden.
+
+### Validated with a real model
+
+- Every scenario ran once with a real model that answered as a blind responder, and all nine runs passed their checks. The report, the results and the recordings of the round lie in `evaluation/validation/blind-1`. The requests of that round named the scenario to the responder, which the runner no longer does; the operations guide says what the round is evidence of.
 
 ### Verified against a real service
 
@@ -42,6 +49,8 @@
 - The scenarios are small C# repositories. Large repositories, other languages and public benchmarks are not part of the set.
 - A rule of the permissions that protects a path holds for the file tools. A command that the permissions allow or that the user approves can still change the file, which a run with a real model did with `git apply`. The check for unchanged files shows such a run.
 - The calls that a run was refused are not kept in a checkpoint. A task that is continued tells its reviewer of the calls that its current run was refused.
+- The independent reviewer does not see what the knowledge tools returned, so it cannot compare a change with documentation that lies outside of the workspace.
+- The coverage reports the field of a `const decimal` as a line that never ran, and the tool for untested code names it.
 - The usage that a service reports, the wait that it asks for, its time limit and its streams need a key and were not compared with a real service yet.
 
 ### Documentation

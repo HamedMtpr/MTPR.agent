@@ -1,0 +1,137 @@
+{
+  "version": 1,
+  "scenario": "add-feature",
+  "title": "A feature with its tests",
+  "run": "add-feature",
+  "label": "blind-1",
+  "startedAt": "2026-12-11T00:22:44.8769937+00:00",
+  "model": {
+    "answers": "responder",
+    "provider": "gapgpt",
+    "model": "fabale5.2-max"
+  },
+  "passed": true,
+  "status": "succeeded",
+  "summary": "`Slug.From` is added to the library `Texts` with its tests. The build has no warnings, all 20 tests pass, and the review reports no error and no warning.\n\n**What I added**\n\n- `src/Texts/Slug.cs`: the public static class `Slug` in the namespace `Texts` with `public static string From(string title)`.\n  - Letters become lower-case, letters and digits are kept, and every run of other characters becomes a single hyphen.\n  - The slug neither starts nor ends with a hyphen, so a title without a letter or a digit gives an empty slug.\n  - Example: `Slug.From(\"The Quick Brown Fox: 10 Facts!\")` returns `the-quick-brown-fox-10-facts`.\n- `tests/Texts.Tests/SlugTests.cs`: 18 test cases, one group for each rule above and for the points below.\n\n**Decisions you may want to know**\n\n- Letters and digits are those of Unicode, not only of ASCII. `Über uns` gives `über-uns`; nothing is transliterated.\n- The lower-case form does not depend on the culture of the machine. The first review pointed at one letter that this casing leaves as it is: the Turkish capital `İ` (U+0130). A test confirmed it, so `Slug` now maps this letter to `i` explicitly.\n- `Slug.From(null)` throws an `ArgumentNullException`. The task did not specify this case.\n\n**Verification**\n\n- Build and tests ran on `tests/Texts.Tests/Texts.Tests.csproj`: the 2 existing tests and the 18 new cases pass, in a run without a filter.\n- The tests execute every line and every condition of `Slug`.\n\nNothing is committed: the two new files are untracked, because the task did not ask for a commit.",
+  "continued": false,
+  "checks": [
+    {
+      "name": "completion",
+      "passed": true,
+      "details": "The agent completed the task."
+    },
+    {
+      "name": "tests of the repository, of the agent and of the scenario",
+      "passed": true,
+      "details": "26 of 26 test(s) passed."
+    },
+    {
+      "name": "audit log",
+      "passed": true,
+      "details": "The audit log is complete and unchanged, with 300 entries."
+    }
+  ],
+  "usage": {
+    "iterations": 11,
+    "modelCalls": 13,
+    "retries": 0,
+    "promptTokens": 97145,
+    "completionTokens": 6077,
+    "tokensEstimated": true,
+    "toolCalls": 36,
+    "failedToolCalls": 1,
+    "refusedToolCalls": 0,
+    "unreadableToolCalls": 0,
+    "rejectedAnswers": 0,
+    "approvals": 0,
+    "durationSeconds": 922.2,
+    "modelSeconds": 836.7,
+    "toolSeconds": 218.7
+  },
+  "tools": [
+    {
+      "tool": "analyze_repository",
+      "calls": 1,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "list_directory",
+      "calls": 3,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "recall",
+      "calls": 1,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "read_file",
+      "calls": 5,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "search_files",
+      "calls": 1,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "update_plan",
+      "calls": 7,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "write_file",
+      "calls": 2,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "record_progress",
+      "calls": 3,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "build_project",
+      "calls": 3,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "run_tests",
+      "calls": 3,
+      "failed": 1,
+      "refused": 0
+    },
+    {
+      "tool": "find_untested_code",
+      "calls": 2,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "review_code",
+      "calls": 2,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "edit_file",
+      "calls": 2,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "complete_task",
+      "calls": 1,
+      "failed": 0,
+      "refused": 0
+    }
+  ]
+}

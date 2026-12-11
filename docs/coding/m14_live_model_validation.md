@@ -123,11 +123,16 @@ Each change has a recording that shows the defect and a test that replays it.
 | A run with a real model | The workflow did not say which target a change of source code needs, and the completion check refused the solution after the review | The workflow names the target: the same for the build and the tests, and a project after a change of source code |
 | A run with a real model | The independent reviewer called what the permissions forbid an unmet requirement, which the agent could not resolve | The reviewer is told which calls the host refused and reports what they left undone as a warning |
 | A run with a real model | The changes reached the reviewer with a code of six characters for many characters of a diff, and a review in a code fence could not be read | The request keeps the characters of a change, and the answer is read from its first brace to its last one |
+| The first blind round | The output of a command was read with the code page of the console of the host. On Windows a letter outside of ASCII reached the model as other characters | The output of every command is read as UTF-8, and the tools of .NET are told to write it |
+| The first blind round | A search went through the files that a build writes, and they filled its hits | The search does not enter a directory that tools write. It uses the names that the analysis of the repository uses, and searches such a directory when it is named |
+| The change of the search | The search skipped hidden files, which on Linux and macOS are all files whose names start with a dot | The search reads them, as the analysis of the repository does |
 
 - **The agent is told what its permissions mean before it acts.** Instructions that contradict the permissions cost iterations at best. Three iterations of refused calls in a row end a run as failed, so a model that follows its instructions carefully was closer to a failure than a careless one.
 - **The reviewer judges the changes, and the host knows what the agent may do.** A reviewer that does not know of a refusal reports what is missing as a defect, the agent cannot resolve it, and a model under that pressure looks for another way to make the change. Telling the reviewer removes the reason.
 - **A refused call is kept by the session for the run in which it was refused.** It is not part of a checkpoint. A task that is continued tells its reviewer of the calls that its current run was refused.
 - **An answer of a model is read for what it holds.** A model puts JSON into a code fence or adds a sentence to it whatever its instructions say. What the object has to hold is unchanged: a review that is incomplete or has an invalid finding is still refused.
+- **The output of a command is UTF-8, whatever console the host has.** A host with a console hands its code page to the commands that it starts, and a host without one does not, so the same agent read the same output in two ways. The tests of the agent run inside a test process, without a console, and never saw the difference. The regression test therefore starts the program in a process of its own.
+- **A search looks where the analysis looks.** One list names the directories that tools write: the data of Git and of editors, build output and installed packages. The walk over the repository and the search both leave them out, so a file that the analysis does not list is not found by a search either.
 
 ## Composition
 
@@ -193,4 +198,8 @@ A test that needs a responder starts the command, reads the address of the simul
 - One run is active at a time, and one responder answers.
 - A rule of the permissions that protects a path holds for the file tools. A command that the permissions allow or that the user approves can still change the file: a run with a real model changed a protected file with `git apply`. The check for unchanged files shows such a run; the agent does not prevent it. How to restrict commands is described in the [operations guide of M12](../operations/m12_production_readiness.md#choosing-permissions).
 - The calls that a run was refused are not kept in a checkpoint.
+- The independent reviewer is given the task, the change and what was verified. It does not see what the knowledge tools returned, so it cannot compare a change with documentation that lies outside of the workspace. In the first blind round it said so and judged what it was given.
+- The coverage reports the field of a `const decimal` as a line that never ran, and the tool for untested code names it. A model that follows the tool changes code that needs no change.
+- A limit that is used up while the independent reviewer is asked is first reported to the model as a review that failed. The run ends with the limit at its next step.
+- The requests of the first blind round named the scenario to the responder. Its runs show that a real model and the agent understand each other; they are weaker evidence of what a model does when it does not know what is looked at.
 - The provider verification compared the address and the refusal of a request without a key. The usage, the wait of a busy service, its time limit and its streams need a key and are not compared yet.

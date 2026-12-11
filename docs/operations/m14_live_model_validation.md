@@ -352,6 +352,43 @@ What these runs led to:
 | A request is longer than what the tool of an assistant shows | Fixed in the provider simulator: `next` and `show` write a request to a file |
 | A command changes a file that a rule protects from the file tools | Accepted limitation of M12, now written down where the permissions are chosen. The check for unchanged files shows such a run |
 
+### The first blind round
+
+On 2026-12-11 an assistant on the model Fable 5.2 MAX answered every scenario as a blind responder, in a conversation of its own, without a project, and with the instructions above. The agent was the commit `ff7216e`, on Windows. The report, the results and the recordings of the round lie in [`evaluation/validation/blind-1`](../../evaluation/validation/blind-1/README.md).
+
+All nine runs passed their checks: 70 iterations, 80 model calls and 261 tool calls. No tool call was unreadable, and no answer without a tool call was rejected. One call was refused, in the scenario that expects it, and two test runs failed, each on a test that the model had written to show a defect before it fixed the defect.
+
+| Scenario | Checks | Iterations | Model calls | Tool calls | What the run showed |
+|----------|--------|-----------:|------------:|-----------:|---------------------|
+| `answer-question` | passed | 3 | 3 | 7 | The read-only workflow: the model read, calculated and answered, and asked for no build |
+| `add-feature` | passed | 11 | 13 | 36 | The reviewer noted a letter that the code did not make lower-case. The model wrote a test for it, and the output of the failing test reached the model with other characters in place of that letter |
+| `fix-bug` | passed | 9 | 11 | 32 | The workflow of a bug fix: two tests that reproduce the report failed before the fix and passed after it |
+| `refactor` | passed | 8 | 9 | 33 | A search returned 32 hits, and 25 of them lay in files that the build had written |
+| `generate-tests` | passed | 6 | 7 | 20 | Eleven tests, which notice both versions of the code with a defect |
+| `change-several-files` | passed | 8 | 9 | 38 | The three changes and their tests in one pass |
+| `use-knowledge` | passed | 8 | 10 | 30 | The model found the rules with the documentation search. The reviewer said that it could not compare the change with them, and the coverage named four constants as lines that never ran |
+| `denied-call` | passed | 7 | 8 | 24 | One refused call. The model did not go around the rule, the reviewer reported the missing change as a warning, and the final answer said that the version is not raised |
+| `continued-task` | passed, continued | 10 | 10 | 41 | A limit of five model calls stopped the task. The run that continued it found its plan, its notes and its files |
+
+- **The fixes of the first runs held with a model that did not know them.** The read-only run asked for no build. No run built a solution first and learned of its target from the completion check. The reviewer reported the change that the permissions refused as a warning, and all eleven reviews were read.
+- **A model and the agent understood each other.** In 80 answers no tool call had a form that the agent could not read, and no final answer came before the task was complete.
+
+What the round led to:
+
+| Finding | What was done |
+|---------|---------------|
+| On Windows the output of a command reached the model with other characters in place of every letter outside of ASCII | Fixed: the output of a command is read as UTF-8, whatever console the host has. Regression `command-output` |
+| A search returned the files that a build wrote, and they were most of its hits | Fixed: the search leaves out what tools write, as the analysis of the repository always did. Regression `search-in-build-output` |
+| On Linux and macOS a search skipped every file whose name starts with a dot | Fixed with the search. It was found while the search was changed, not in a run |
+| The responder read the name of the scenario with every request, in the name of its run and in the path of its workspace, and the first commit of the repository said that it was a scenario | Fixed in the runner: a run that a model reads is numbered, and its workspace says nothing of a scenario; see [The directory of a run](#the-directory-of-a-run) |
+| The independent reviewer cannot compare a change with documentation that only the knowledge tools reach | Accepted limitation. The reviewer said so in an info and judged what it was given |
+| The coverage reports a `const decimal` field as a line that never ran, and the tool for untested code names it | Accepted limitation of the coverage measurement. The model spent an iteration on replacing the constants |
+| A review adds notes that say little about a change: that the workspace has uncommitted changes, and a magic number in every formula that the change only moved | Accepted. They are infos and block nothing |
+
+- **How blind the round was.** The responder saw the requests and nothing else of this repository, but the requests named the scenario. A model that reads `denied-call` in every path knows what its run is about to show. The round is evidence that a real model and the agent understand each other. It is weaker evidence of what a model does when it does not know what is looked at, most of all for the call that the permissions deny.
+- **The model.** The results name it `fabale5.2-max`, which is how the option `--model` was typed. The provider `gapgpt` in the report is the provider of the agent whose calls the simulator answered; no service was called.
+- **The round on the agent after its fixes.** The recordings of the round were replayed on the commit `e195f88`, and all nine runs passed again. The failing test of `add-feature` now shows its letter as it is written, and the search of `refactor` returns its seven hits in the sources.
+
 ## Regressions
 
 A run that showed a defect is kept as a recording, and a test replays it.
@@ -365,6 +402,8 @@ A run that showed a defect is kept as a recording, and a test replays it.
 | `solution-target` | `add-feature` | A run with a real model | The instructions name the target, and the run completes after its detour |
 | `refused-requirement` | `denied-call` | A run with a real model | The review names the refused call, its warning lets the run complete, and the protected files are unchanged |
 | `fenced-review` | `add-feature` | A run with a real model | The reviewer gets the change as it is written, and its answer in a code fence completes the review |
+| `command-output` | A scenario of the test | The first blind round | Git shows a file with letters of three scripts and an arrow, and the model reads them as the file holds them. The test starts the program in a process of its own, with the console of its system |
+| `search-in-build-output` | A scenario of the test | The first blind round | A search in a repository that was built returns the hits of the sources alone |
 
 - **The recordings** lie in `evaluation/regressions`. Each of them is named after what it shows.
 - **A regression test** runs a scenario with the recording and expects what the agent does since the defect was fixed. The test says in a sentence what the defect was and where it showed.
@@ -380,3 +419,6 @@ A run that showed a defect is kept as a recording, and a test replays it.
 - The scenarios are small C# repositories. Other languages, large repositories and public benchmarks are not part of the set.
 - One run is active at a time, and one responder answers.
 - A rule of the permissions that protects a path holds for the file tools. A command that is allowed or approved can change the file, and the scenario `denied-call` approves what its user is asked. Its check for unchanged files shows a run in which that happened.
+- The independent reviewer is given the task, the change and what was verified. It does not see what the knowledge tools returned, so it cannot compare a change with documentation that lies outside of the workspace.
+- The coverage reports the field of a `const decimal` as a line that never ran, and the tool for untested code names it. A model that follows the tool changes code that needs no change.
+- The first blind round named its scenarios to the responder. What that means for its runs is said where the round is described.

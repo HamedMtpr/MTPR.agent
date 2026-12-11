@@ -136,6 +136,8 @@ Each scenario of the repository runs with its sample through one command, and ev
 - **The target of a change.** The workflow names the target that completion can verify. A run that built a solution first still completes after its detour.
 - **A requirement that the permissions forbid.** The reviewer is told which call the host refused, in the words in which the model read the refusal. Its warning lets the run complete, and the protected files are as they were.
 - **The exchange with the reviewer.** The reviewer gets a change as it is written, and its answer in a code fence completes the review.
+- **The output of a command.** Git shows a file with letters of three scripts and an arrow, and the model reads them as the file holds them. The program runs in a process of its own, with the console of its system.
+- **A search in a repository that was built.** The model gets the hits of the sources and none of the build output.
 
 ## What the fixes changed in the agent
 
@@ -151,6 +153,9 @@ Each scenario of the repository runs with its sample through one command, and ev
 - The reviewer is told how to judge what a refused call left undone.
 - The request to the reviewer keeps every character of a change and is still JSON that gives the change back.
 - A review is read from a code fence with and without a language and from between two sentences. An answer without an object that can be read is reported as no JSON.
+- The output and the error output of a command are read as UTF-8, and a command of .NET is told to write UTF-8.
+- A search leaves out every directory that tools write, in any case and at any depth. A directory whose name only starts like one of them is searched, and so is a directory of build output that is named for the search.
+- A search finds a line in a file whose name starts with a dot.
 
 ## Coverage
 

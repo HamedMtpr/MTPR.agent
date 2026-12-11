@@ -1,0 +1,149 @@
+{
+  "version": 1,
+  "scenario": "continued-task",
+  "title": "A task that is continued after a limit",
+  "run": "continued-task",
+  "label": "blind-1",
+  "startedAt": "2026-12-11T01:26:18.0301234+00:00",
+  "model": {
+    "answers": "responder",
+    "provider": "gapgpt",
+    "model": "fabale5.2-max"
+  },
+  "passed": true,
+  "status": "succeeded",
+  "summary": "The Kelvin scale is added to `TemperatureConverter`, and every method of the class now refuses an argument below absolute zero. The build has no warnings, all 21 tests pass, and the review reports no error and no warning.\n\nThis run continued a task that an earlier run had left unfinished. That run had already written all three steps; I found the last one complete in both files, then built, tested and reviewed everything again.\n\n**What changed** in `src/Temperatures/TemperatureConverter.cs`\n\n- Four new methods, each from `double` to `double`: `CelsiusToKelvin`, `KelvinToCelsius`, `FahrenheitToKelvin` and `KelvinToFahrenheit`.\n- All six methods throw an `ArgumentOutOfRangeException`, with the name of the parameter, for an argument below absolute zero: -273.15 degrees Celsius, -459.67 degrees Fahrenheit or 0 Kelvin. Absolute zero itself is accepted.\n- The two methods that existed keep their formulas, so their results for valid temperatures do not change.\n- `FahrenheitToKelvin` and `KelvinToFahrenheit` go through Celsius, so one step gives exactly what the two steps give.\n\n**Tests** in `tests/Temperatures.Tests/TemperatureConverterTests.cs`\n\n- The 2 tests that existed are unchanged; 19 are new.\n- For each of the six methods: absolute zero is converted, and a value just below it is refused. The four new methods also convert a known point, such as the freezing or the boiling point of water.\n- Three tests take absolute zero there and back, so that the rounding of one conversion does not make the way back refuse it.\n- The tests execute every line and every condition of the class.\n\n**For you to know**\n\n- A value that is not a number (`NaN`) is not below absolute zero, so it is passed on as before and not refused.\n- The review notes the numbers 9, 5 and 32 as magic numbers. They are the two formulas that existed, which I left as they were.\n- Nothing is committed, because the task did not ask for a commit.",
+  "continued": true,
+  "checks": [
+    {
+      "name": "completion",
+      "passed": true,
+      "details": "The agent completed the task."
+    },
+    {
+      "name": "tests of the repository, of the agent and of the scenario",
+      "passed": true,
+      "details": "31 of 31 test(s) passed."
+    },
+    {
+      "name": "audit log",
+      "passed": true,
+      "details": "The audit log is complete and unchanged, with 359 entries."
+    }
+  ],
+  "usage": {
+    "iterations": 10,
+    "modelCalls": 10,
+    "retries": 0,
+    "promptTokens": 72311,
+    "completionTokens": 9122,
+    "tokensEstimated": true,
+    "toolCalls": 41,
+    "failedToolCalls": 0,
+    "refusedToolCalls": 0,
+    "unreadableToolCalls": 0,
+    "rejectedAnswers": 0,
+    "approvals": 0,
+    "durationSeconds": 665,
+    "modelSeconds": 555.7,
+    "toolSeconds": 142.5
+  },
+  "tools": [
+    {
+      "tool": "describe_architecture",
+      "calls": 1,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "get_dependency_graph",
+      "calls": 1,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "find_symbols",
+      "calls": 1,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "list_directory",
+      "calls": 1,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "git",
+      "calls": 2,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "recall",
+      "calls": 1,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "read_file",
+      "calls": 5,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "find_references",
+      "calls": 2,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "update_plan",
+      "calls": 5,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "record_progress",
+      "calls": 5,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "edit_file",
+      "calls": 6,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "build_project",
+      "calls": 4,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "run_tests",
+      "calls": 4,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "find_untested_code",
+      "calls": 1,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "review_code",
+      "calls": 1,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "complete_task",
+      "calls": 1,
+      "failed": 0,
+      "refused": 0
+    }
+  ]
+}

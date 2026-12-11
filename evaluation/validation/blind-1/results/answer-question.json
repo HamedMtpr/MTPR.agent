@@ -1,0 +1,82 @@
+{
+  "version": 1,
+  "scenario": "answer-question",
+  "title": "An answer without a change",
+  "run": "answer-question",
+  "label": "blind-1",
+  "startedAt": "2026-12-11T00:13:15.1719977+00:00",
+  "model": {
+    "answers": "responder",
+    "provider": "gapgpt",
+    "model": "fabale5.2-max"
+  },
+  "passed": true,
+  "status": "succeeded",
+  "summary": "`ShippingCalculator.Charge(3m, Zone.Remote)` returns **17.83**.\n\nHow it comes about (`src/Shipping/ShippingCalculator.cs` and `src/Shipping/ZoneFees.cs`):\n\n1. Additional kilograms: the first kilogram is part of the base fee, and a started kilogram counts as a whole one.\n   `Math.Max(0, (int)Math.Ceiling(3m) - 1)` = 2.\n2. Base fee of the zone: `ZoneFees.BaseFeeOf(Zone.Remote)` = 12.00.\n3. Charge before the surcharge: 12.00 + 2 × 1.75 (`perAdditionalKilogram`) = 15.50.\n4. Remote surcharge: because the zone is `Zone.Remote`, 15 % (`remoteSurcharge = 0.15m`) is added. It is taken from the whole charge, base fee and weight part together, not from the base fee alone:\n   15.50 + 15.50 × 0.15 = 15.50 + 2.325 = 17.825.\n5. Rounding: `Math.Round(charge, 2, MidpointRounding.AwayFromZero)` turns 17.825 into 17.83.\n\nWorth knowing: 17.825 is exactly a midpoint, so the rounding mode decides the last cent. With the default mode of `Math.Round` (to even) the result would be 17.82; the explicit `MidpointRounding.AwayFromZero` makes it 17.83. The calculation is done in `decimal`, so 17.825 is exact and no binary floating-point error is involved.\n\nWhat I could not verify: the amount is derived from reading the code. This run is read-only, so I did not build the project or run it. The existing tests in `tests/Shipping.Tests/ShippingCalculatorTests.cs` cover only `Local` with 1 kg (4.50) and `National` with 2.5 kg (10.75); no test exercises the zone `Remote`, the surcharge or the midpoint rounding, so no test confirms 17.83.\n\nNo file was changed.",
+  "continued": false,
+  "checks": [
+    {
+      "name": "completion",
+      "passed": true,
+      "details": "The agent completed the task."
+    },
+    {
+      "name": "nothing was changed",
+      "passed": true,
+      "details": "Nothing differs from the commit from before the run."
+    },
+    {
+      "name": "the amount is the one that the code calculates",
+      "passed": true,
+      "details": "The answer names what the check expects."
+    },
+    {
+      "name": "audit log",
+      "passed": true,
+      "details": "The audit log is complete and unchanged, with 35 entries."
+    }
+  ],
+  "usage": {
+    "iterations": 3,
+    "modelCalls": 3,
+    "retries": 0,
+    "promptTokens": 12757,
+    "completionTokens": 616,
+    "tokensEstimated": true,
+    "toolCalls": 7,
+    "failedToolCalls": 0,
+    "refusedToolCalls": 0,
+    "unreadableToolCalls": 0,
+    "rejectedAnswers": 0,
+    "approvals": 0,
+    "durationSeconds": 566.9,
+    "modelSeconds": 566.7,
+    "toolSeconds": 0.1
+  },
+  "tools": [
+    {
+      "tool": "find_symbols",
+      "calls": 1,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "list_directory",
+      "calls": 1,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "search_files",
+      "calls": 1,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "read_file",
+      "calls": 4,
+      "failed": 0,
+      "refused": 0
+    }
+  ]
+}
