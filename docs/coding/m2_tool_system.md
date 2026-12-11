@@ -80,7 +80,7 @@ Limitation: path checks are textual. Symbolic links inside the workspace are not
 | `ReadFileTool` | `read_file` | No | Reads a text file inside the workspace |
 | `WriteFileTool` | `write_file` | Yes | Creates parent directories as needed |
 | `ListDirectoryTool` | `list_directory` | No | Lists entries of a directory |
-| `SearchFilesTool` | `search_files` | No | Skips `.git`, binary files, and files over 1 MB; returns at most 100 matches and then `(results truncated)` |
+| `SearchFilesTool` | `search_files` | No | Skips binary files, files over 1 MB and, since M14, the directories below the search that tools write: `.git`, `.vs`, `.idea`, `bin`, `obj` and `node_modules`; returns at most 100 matches and then `(results truncated)` |
 | `RunCommandTool` | `run_command` | Yes | Checked by `ICommandPolicy`, run by `ICommandRunner` |
 | `GitTool` | `git` | `add`, `commit` only | Operations `status`, `diff`, `log` (`--oneline -n 20`), `add`, `commit`; paths go through `IPathPolicy` |
 

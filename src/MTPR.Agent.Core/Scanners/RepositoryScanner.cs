@@ -8,9 +8,6 @@ namespace MTPR.Agent.Core.Scanners;
 /// </summary>
 public sealed class RepositoryScanner : IRepositoryScanner
 {
-    private static readonly HashSet<string> ignoredDirectories =
-        new([".git", ".vs", ".idea", "bin", "obj", "node_modules"], StringComparer.OrdinalIgnoreCase);
-
     // A link is neither listed nor followed: it can lead out of the workspace, and what it names inside the workspace is listed at its own place.
     private static readonly EnumerationOptions withoutLinks = new()
     {
@@ -35,7 +32,7 @@ public sealed class RepositoryScanner : IRepositoryScanner
 
         var children = Directory.
             EnumerateDirectories(directory, "*", withoutLinks).
-            Where(child => !ignoredDirectories.Contains(Path.GetFileName(child)));
+            Where(child => !RepositoryPath.IsToolDirectory(Path.GetFileName(child)));
 
         foreach (var child in children)
         {

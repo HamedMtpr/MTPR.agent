@@ -11,6 +11,9 @@ internal static class RepositoryPath
 
     private static readonly string[] markdownExtensions = [".md", ".markdown"];
 
+    private static readonly HashSet<string> toolDirectories =
+        new([".git", ".vs", ".idea", "bin", "obj", "node_modules"], StringComparer.OrdinalIgnoreCase);
+
     public static string ToRelative(string root, string fullPath) =>
         Path.GetRelativePath(root, fullPath).Replace('\\', '/');
 
@@ -33,6 +36,12 @@ internal static class RepositoryPath
         location == "."
         || path.Equals(location, StringComparison.OrdinalIgnoreCase)
         || path.StartsWith($"{location}/", StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>
+    /// Determines by its name whether a directory holds what tools wrote and not what people wrote:
+    /// the data of Git and of editors, build output and installed packages.
+    /// </summary>
+    public static bool IsToolDirectory(string name) => toolDirectories.Contains(name);
 
     public static bool IsProject(string path) => hasExtension(path, projectExtensions);
 

@@ -45,6 +45,48 @@ public sealed class SearchFilesToolTests : WorkspaceTestBase
     }
 
     [Fact]
+    public async Task ExecuteAsync_Should_LeaveOutTheDirectoriesThatToolsWrite()
+    {
+        // The validation with a real model showed it: after a build, most hits of a search were generated files of the build output.
+        string[] generated =
+        [
+            "src/App/obj/Debug/net10.0/App.AssemblyInfo.cs",
+            "src/App/bin/Debug/net10.0/App.deps.json",
+            "web/node_modules/package/index.js",
+            ".vs/settings.json",
+            ".idea/workspace.xml",
+            "tests/App.Tests/OBJ/project.assets.json",
+        ];
+
+        foreach (var file in generated.Append("src/App/Rates.cs").Append("src/objects/Rate.cs"))
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(PathOf(file))!);
+            await File.WriteAllTextAsync(PathOf(file), "the rate", TestContext.Current.CancellationToken);
+        }
+
+        var tool = new SearchFilesTool(PathPolicy);
+
+        var actual = await tool.ExecuteAsync(CreateCall("search_files", """{ "query": "rate" }"""), TestContext.Current.CancellationToken);
+
+        // A directory is left out by its whole name, in any case, wherever it lies.
+        actual.Content.Should().Be("src/App/Rates.cs:1: the rate\nsrc/objects/Rate.cs:1: the rate");
+        tool.Definition.Description.Should().Contain("bin, obj, node_modules and .git, are left out");
+    }
+
+    [Fact]
+    public async Task ExecuteAsync_Should_SearchADirectoryThatToolsWrite_When_ItIsNamed()
+    {
+        Directory.CreateDirectory(PathOf("src/App/obj/Debug"));
+        await File.WriteAllTextAsync(PathOf("src/App/obj/project.assets.json"), "the rate", TestContext.Current.CancellationToken);
+        await File.WriteAllTextAsync(PathOf("src/App/obj/Debug/App.AssemblyInfo.cs"), "the rate", TestContext.Current.CancellationToken);
+        var tool = new SearchFilesTool(PathPolicy);
+
+        var actual = await tool.ExecuteAsync(CreateCall("search_files", """{ "query": "rate", "path": "src/App/obj" }"""), TestContext.Current.CancellationToken);
+
+        actual.Content.Should().Be("Debug/App.AssemblyInfo.cs:1: the rate\nproject.assets.json:1: the rate");
+    }
+
+    [Fact]
     public async Task ExecuteAsync_Should_TruncateResults_When_LimitIsExceeded()
     {
         await File.WriteAllLinesAsync(PathOf("a.txt"), Enumerable.Repeat("needle", 101), TestContext.Current.CancellationToken);

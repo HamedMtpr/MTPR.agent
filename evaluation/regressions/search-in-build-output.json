@@ -1,0 +1,29 @@
+{
+  "format": "mtpr-provider-simulator-recording",
+  "version": 1,
+  "exchanges": [
+    {
+      "answer": {
+        "text": [
+          "I look for every place that mentions a rate.",
+          "",
+          "```tool_call",
+          "{",
+          "  \"name\": \"search_files\",",
+          "  \"arguments\": {",
+          "    \"query\": \"rate\"",
+          "  }",
+          "}",
+          "```"
+        ]
+      }
+    },
+    {
+      "answer": {
+        "text": [
+          "The rates are in `src/Billing/Invoice.cs`, and one test names them."
+        ]
+      }
+    }
+  ]
+}
