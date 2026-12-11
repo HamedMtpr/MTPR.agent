@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Text.Json;
 using MTPR.Agent.Evaluation.CommandLine;
 using MTPR.Agent.Evaluation.Results;
@@ -137,6 +138,36 @@ public abstract class EvaluationTest : IntegrationTest, IDisposable
         var code = await EvaluationCommandLine.RunAsync(arguments, output, error, environment, cancellationToken);
 
         return new(code, output.ToString(), error.ToString());
+    }
+
+    /// <summary>
+    /// Runs a command with the program itself, in a process of its own, as a developer starts it in a console.
+    /// A process that is started like this has a console with the code page of its system, which a command inside the test process has not.
+    /// </summary>
+    protected static async Task<CommandOutcome> RunProgramAsync(params string[] arguments)
+    {
+        ProcessStartInfo start = new("dotnet")
+        {
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+            UseShellExecute = false,
+            CreateNoWindow = true,
+        };
+
+        start.ArgumentList.Add(Path.Combine(AppContext.BaseDirectory, "MTPR.Agent.Evaluation.dll"));
+
+        foreach (var argument in arguments)
+        {
+            start.ArgumentList.Add(argument);
+        }
+
+        using var process = Process.Start(start)!;
+        var output = process.StandardOutput.ReadToEndAsync(Token);
+        var error = process.StandardError.ReadToEndAsync(Token);
+
+        await process.WaitForExitAsync(Token);
+
+        return new(process.ExitCode, await output, await error);
     }
 
     /// <returns>The result that a run wrote.</returns>

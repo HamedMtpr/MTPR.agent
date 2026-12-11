@@ -80,6 +80,37 @@ public sealed class RegressionTests : ScenarioReplayTest
     }
 
     [Fact]
+    public async Task CommandOutput_Should_ReachTheModelAsItWasWritten()
+    {
+        // The validation with a blind responder showed it: a test of the model compared a text with a letter outside of ASCII, and the output
+        // of the test run reached the model with other characters in place of that letter and of the arrows of the comparison.
+        // The agent read the output of a command with the code page of the console of its host. A command inside the process of a test
+        // has no such console, so this test starts the program as the validation did.
+        const string notes = "Zo\u00eb\n\u0130stanbul\n\u2193 down, \u0633\u0644\u0627\u0645\n";
+
+        WriteScenario(
+            "names",
+            """
+            {
+              "title": "A file with letters outside of ASCII",
+              "task": "Who wrote the lines of the notes?",
+              "settings": { "permissions": { "mode": "readOnly", "rules": [] } },
+              "checks": [ { "kind": "unchanged" } ]
+            }
+            """,
+            ("docs/names.txt", notes));
+
+        var actual = await RunProgramAsync("run", "names", "--replay", RegressionOf("command-output"), "--scenarios", Scenarios, "--output", Runs);
+
+        actual.Code.Should().Be(EvaluationCommandLine.Succeeded, actual.Output + actual.Error);
+
+        // Git writes the lines of the file behind the commit of each of them, and the model reads them as the file holds them.
+        var blame = ExchangesOf("names")[1].Added[1].Text;
+
+        blame.Should().Contain(") Zo\u00eb\n").And.Contain(") \u0130stanbul\n").And.Contain(") \u2193 down, \u0633\u0644\u0627\u0645\n");
+    }
+
+    [Fact]
     public async Task ReadOnlyRun_Should_BeToldThatItEndsWithAnAnswer()
     {
         // A run with a real model showed it: an agent that only reads got the coding workflow as its instructions, so the model built,

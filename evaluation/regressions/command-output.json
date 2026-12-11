@@ -1,0 +1,32 @@
+{
+  "format": "mtpr-provider-simulator-recording",
+  "version": 1,
+  "exchanges": [
+    {
+      "answer": {
+        "text": [
+          "I look at who wrote the lines of the notes.",
+          "",
+          "```tool_call",
+          "{",
+          "  \"name\": \"git\",",
+          "  \"arguments\": {",
+          "    \"operation\": \"blame\",",
+          "    \"paths\": [",
+          "      \"docs/names.txt\"",
+          "    ]",
+          "  }",
+          "}",
+          "```"
+        ]
+      }
+    },
+    {
+      "answer": {
+        "text": [
+          "The notes have three lines, and all of them come from the first commit of the repository."
+        ]
+      }
+    }
+  ]
+}

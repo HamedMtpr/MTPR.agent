@@ -59,6 +59,57 @@ public sealed class ProcessCommandRunnerTests : UnitTest
     }
 
     [Fact]
+    public async Task RunAsync_Should_ReadTheOutputOfACommandAsUtf8()
+    {
+        // The validation with a real model showed it: a test wrote a letter outside of ASCII, and the model read other characters in its place,
+        // because the output of the command was read with the code page of the console that the host ran in.
+        const string name = "Zo\u00eb \u0130stanbul \u2193 \u0633\u0644\u0627\u0645";
+
+        var actual = await runner.RunAsync(
+            "git",
+            ["-c", $"user.name={name}", "config", "user.name"],
+            Environment.CurrentDirectory,
+            TestContext.Current.CancellationToken);
+
+        actual.ExitCode.Should().Be(0, actual.Output);
+        actual.Output.Trim().Should().Be(name);
+    }
+
+    [Fact]
+    public async Task RunAsync_Should_AskTheToolsOfDotnetForUtf8()
+    {
+        const string text = "\u0130stanbul \u2193";
+        var directory = Directory.CreateTempSubdirectory();
+        var project = Path.Combine(directory.FullName, "probe.proj");
+        await File.WriteAllTextAsync(
+            project,
+            $"""
+            <Project>
+              <PropertyGroup>
+                <Probe>$(DOTNET_CLI_FORCE_UTF8_ENCODING) {text}</Probe>
+              </PropertyGroup>
+            </Project>
+            """,
+            TestContext.Current.CancellationToken);
+
+        try
+        {
+            var actual = await runner.RunAsync(
+                "dotnet",
+                ["msbuild", project, "-nologo", "-getProperty:Probe"],
+                directory.FullName,
+                TestContext.Current.CancellationToken);
+
+            // The command line of .NET is told to write UTF-8 on every version of Windows, and what it writes arrives as it was written.
+            actual.Output.Trim().Should().Be($"1 {text}");
+        }
+        finally
+        {
+            directory.Delete(recursive: true);
+        }
+    }
+
+    [Fact]
     public async Task RunAsync_Should_DisableBuildServers_When_CommandRuns()
     {
         var directory = Directory.CreateTempSubdirectory();

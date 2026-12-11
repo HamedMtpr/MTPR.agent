@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Text;
 using MTPR.Agent.Core.Abstractions;
 using MTPR.Agent.Core.Exceptions;
 using MTPR.Agent.Core.Models;
@@ -30,7 +31,11 @@ public sealed class ProcessCommandRunner : ICommandRunner
         ["CORECLR_ENABLE_NOTIFICATION_PROFILERS"] = "0",
 
         // Nobody answers a command, so Git fails instead of waiting for a user name or a password.
-        ["GIT_TERMINAL_PROMPT"] = "0"
+        ["GIT_TERMINAL_PROMPT"] = "0",
+
+        // The output of a command is read as UTF-8. The command line of .NET writes UTF-8 by itself where the system is known
+        // to support it, and is told to do so everywhere.
+        ["DOTNET_CLI_FORCE_UTF8_ENCODING"] = "1"
     };
 
     /// <summary>
@@ -112,6 +117,12 @@ public sealed class ProcessCommandRunner : ICommandRunner
             RedirectStandardInput = true,
             RedirectStandardOutput = true,
             RedirectStandardError = true,
+
+            // Without a named encoding the output is read with the code page of the console that the host happens to run in.
+            // On Windows that is rarely UTF-8, which is what Git and the tools of .NET write, so every character outside of ASCII
+            // would reach the model as other characters.
+            StandardOutputEncoding = Encoding.UTF8,
+            StandardErrorEncoding = Encoding.UTF8,
             UseShellExecute = false,
             CreateNoWindow = true
         };
