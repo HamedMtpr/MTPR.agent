@@ -24,6 +24,10 @@ internal sealed class ScenarioRunner(
     TimeProvider timeProvider,
     TextWriter output)
 {
+    // A task is continued by its identifier. Every run keeps the checkpoint of its task in a directory of its own, so one identifier serves
+    // all runs. It says nothing about the scenario: the agent is given the task of a scenario and its repository, and never its name.
+    private const string taskIdentifier = "task";
+
     /// <summary>
     /// Runs a scenario and writes its result next to the run.
     /// </summary>
@@ -43,9 +47,9 @@ internal sealed class ScenarioRunner(
         AuditFacts audit;
         RunUsage usage;
 
-        output.WriteLine($"[{request.Run}] The agent starts in '{layout.Workspace}'.");
+        output.WriteLine($"[{request.Display}] The agent starts in '{layout.Workspace}'.");
 
-        using (EventRecorder events = new(layout.EventsFile, output, request.Run))
+        using (EventRecorder events = new(layout.EventsFile, output, request.Display))
         {
             var (outcome, auditKey) = await workAsync(request, settings, model, approval, events, resume: false, cancellationToken);
 
@@ -54,7 +58,7 @@ internal sealed class ScenarioRunner(
             if (outcome.Status == AgentStatus.ResourceLimitReached && scenario.Continuation is { } continuation)
             {
                 // The host raises what stopped the task and continues it with a new runner, as it does for a user who decides to go on.
-                output.WriteLine($"[{request.Run}] A limit stopped the task. It is continued with the settings of the continuation.");
+                output.WriteLine($"[{request.Display}] A limit stopped the task. It is continued with the settings of the continuation.");
                 settings.Add(write(layout, "continuation.json", continuation.GetRawText()));
                 (outcome, auditKey) = await workAsync(request, settings, model, approval, events, resume: true, cancellationToken);
                 runs.Add(outcome);
@@ -85,7 +89,7 @@ internal sealed class ScenarioRunner(
 
         result.Save(layout.ResultFile);
         output.WriteLine(
-            $"[{request.Run}] {(result.Passed ? "PASSED" : "NOT PASSED")}: {result.Status} after {usage.Iterations} iteration(s), "
+            $"[{request.Display}] {(result.Passed ? "PASSED" : "NOT PASSED")}: {result.Status} after {usage.Iterations} iteration(s), "
             + $"{usage.ModelCalls} model call(s) and {usage.ToolCalls} tool call(s).");
 
         return result;
@@ -183,10 +187,9 @@ internal sealed class ScenarioRunner(
 
             var engineering = host.CreateEngineeringRunner(model, approval, events, knowledge, layout.Checkpoints);
 
-            // The name of the scenario is the identifier of its task, by which the task is continued.
             return resume
-                ? token => engineering.ResumeAsync(scenario.Name, token)
-                : token => engineering.RunAsync(new EngineeringTask(scenario.Task, kind, scenario.Target, scenario.Name), token);
+                ? token => engineering.ResumeAsync(taskIdentifier, token)
+                : token => engineering.RunAsync(new EngineeringTask(scenario.Task, kind, scenario.Target, taskIdentifier), token);
         }
         catch (ArgumentException exception)
         {
@@ -217,7 +220,7 @@ internal sealed class ScenarioRunner(
 
         foreach (var found in outcomes)
         {
-            output.WriteLine($"[{request.Run}] check '{found.Name}' {(found.Passed ? "passed" : "FAILED")}: {found.Details}");
+            output.WriteLine($"[{request.Display}] check '{found.Name}' {(found.Passed ? "passed" : "FAILED")}: {found.Details}");
         }
 
         return outcomes;

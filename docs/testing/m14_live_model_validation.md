@@ -27,7 +27,7 @@ No scenario sends a request to a real service, and none needs a key. A validatio
 
 ## Preparing a run
 
-- The scenario is copied into a workspace of its own, which becomes a Git repository with one commit.
+- The scenario is copied into a workspace of its own, which becomes a Git repository with one commit. The author and the message of the commit are those of any first commit.
 - The directory of the runs is closed off from the build files of the directories above it, and its packages come from the cache that the environment names, or from the cache of the user.
 - A directory that holds something is refused, and a directory that exists and is empty is used.
 - When Git fails, the answer of Git is reported, and when Git cannot be started, the report says that Git is needed.
@@ -74,11 +74,13 @@ No scenario sends a request to a real service, and none needs a key. A validatio
 - A task that a limit stopped is continued with the settings of the continuation, by a new host, and the result adds up both runs.
 - The documentation of a scenario reaches the agent through its knowledge tools only.
 - Every scenario runs as often as asked, each time in a directory of its own, with the recordings of a directory.
-- Without a named directory the runs are kept outside of every repository.
+- Without a named directory the runs are kept outside of every repository, in a directory whose name says nothing about an evaluation.
 - A scenario runs with its own settings alone when the scenarios share none.
 - A responder answers the agent: the command names the address of the simulator and the two commands, waits for every answer, and writes what the responder answered as a recording.
+- The runs of a responder are numbered from the first number that no run of the directory has, also when a scenario runs several times, and the output, the result and the report say which scenario a number stands for.
+- A model reads the task of a scenario and nothing that names the scenario: the requests of a run hold neither its name nor its title, the workspace lies in a numbered directory, and its history starts like that of any repository.
 - A command that is cancelled stops and leaves no result.
-- The service of a provider is called with the key of an environment variable, and a service that needs no key is called without one. Nothing is recorded then but what the agent records.
+- The service of a provider is called with the key of an environment variable, and a service that needs no key is called without one. Nothing is recorded then but what the agent records, and the run is numbered as the run of a responder is.
 - A run fails with the reason when the settings of its scenario cannot be used and when a recording is missing.
 - Several commands add runs to one directory, and no run is ever replaced.
 

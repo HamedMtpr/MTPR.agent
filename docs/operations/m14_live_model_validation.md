@@ -32,7 +32,7 @@ dotnet run --project tools/MTPR.Agent.Evaluation --configuration Release -- run 
 The second command runs the scenario `add-feature` with its sample: a script of answers that solves it. It needs neither a key nor a responder, and it shows what a run looks like:
 
 ```text
-[add-feature] The agent starts in '/home/dev/.local/share/MTPR.Agent/Evaluation/20261210-183418/add-feature/workspace'.
+[add-feature] The agent starts in '/home/dev/.local/share/MTPR.Agent/Runs/20261210-183418/add-feature/workspace'.
 [add-feature]   0 RunStarted: Add a public static class `Slug` to the library `Texts`, ...
 [add-feature]   1 ToolCompleted: read_file (call-1-1): Succeeded
 [add-feature]   2 ToolCompleted: write_file (call-2-1): Succeeded
@@ -45,7 +45,7 @@ The second command runs the scenario `add-feature` with its sample: a script of 
 [add-feature] check 'tests of the repository, of the agent and of the scenario' passed: 12 of 12 test(s) passed.
 [add-feature] check 'audit log' passed: The audit log is complete and unchanged, with 129 entries.
 [add-feature] PASSED: Succeeded after 7 iteration(s), 8 model call(s) and 8 tool call(s).
-1 of 1 run(s) passed. The report of the directory is '/home/dev/.local/share/MTPR.Agent/Evaluation/20261210-183418/report.md'.
+1 of 1 run(s) passed. The report of the directory is '/home/dev/.local/share/MTPR.Agent/Runs/20261210-183418/report.md'.
 ```
 
 | Option of `run` | Default | Meaning |
@@ -57,13 +57,13 @@ The second command runs the scenario `add-feature` with its sample: a script of 
 | `--model <model>` | `simulated-model` | The model that the calls name. A service needs the name of one of its models |
 | `--timeout <seconds>` | 1800 with a responder, 300 otherwise | How long one model call may take |
 | `--port <port>` | A free port | The port of the provider simulator |
-| `--output <directory>` | A directory named after the time, in the application data of the user | Where the runs are kept |
+| `--output <directory>` | A directory named after the time, in `MTPR.Agent/Runs` of the application data of the user | Where the runs are kept |
 | `--label <text>` | — | A label that the runs of the command share in the report, such as the name of a validation round |
 | `--repeat <count>` | 1 | How often every scenario runs |
 | `--scenarios <directory>` | `evaluation/scenarios` of the current directory or of a directory above it | The scenarios |
 
 - **Without `--replay` and `--live` a responder answers.** The command waits for one; see [A validation with a responder](#a-validation-with-a-responder).
-- **A run is never replaced.** Several commands can add runs to one directory, which is how a validation is done in more than one sitting. A scenario that already has a run there is refused; name another directory, or `--repeat`, which numbers the runs.
+- **A run is never replaced.** Several commands can add runs to one directory, which is how a validation is done in more than one sitting. The runs of a responder and of a service are numbered through the directory, so another run of a scenario gets the next number. The run of a recording is named after its scenario, and a scenario that already has such a run there is refused; name another directory, or `--repeat`, which numbers the runs of a scenario.
 - **Ctrl+C stops the command.** A run that was stopped has no result.
 - **The exit code** is 0 when every run passed its checks, 3 when a run did not, 1 when the command could not do its work, and 2 for a command line that cannot be understood.
 - **Environment variables of the agent apply.** A variable that starts with `MTPR_AGENT_` replaces a single setting of every run, as for every host of the agent.
@@ -89,11 +89,19 @@ The second command runs the scenario `add-feature` with its sample: a script of 
 
 ### The directory of a run
 
-Every run has a directory of its own, named after the scenario, in the directory of the runs.
+Every run has a directory of its own in the directory of the runs.
+
+| Who answers | Name of the directory | Example |
+|-------------|-----------------------|---------|
+| A recording | The name of the scenario, with a number behind it when `--repeat` runs the scenario several times | `add-feature`, `add-feature-2` |
+| A responder or a service | `run-` and the first number that no run of the directory has | `run-1`, `run-2` |
+
+- **A model reads the name of a run.** The path of the workspace is part of what the tools return, and a responder is shown the name of the run with every request. A name such as `denied-call` says what the run is about to show, so a run that a model reads has a number, and `result.json` and the output of the command say which scenario the number stands for.
+- **A recording answers whatever it is asked**, so its run keeps the name that a person looks for.
 
 | Path | Content |
 |------|---------|
-| `workspace/` | The repository that the agent worked in, as it left it. It starts as a Git repository with one commit that holds the scenario |
+| `workspace/` | The repository that the agent worked in, as it left it. It starts as a Git repository with one commit that holds the scenario. The agent reads the history for the model, so the commit looks like the first commit of any repository |
 | `result.json` | The result of the run: the checks, the status, the answer, what the run used, and the calls of every tool |
 | `recording.json` | The model calls of the run as a recording of the provider simulator; not for a run against a service |
 | `events.jsonl` | The execution log of the agent, one event per line |
@@ -166,11 +174,11 @@ A responder is whoever writes the answers of the model: an assistant on a real m
 1. Start the run. The command starts a provider simulator, names the two commands of a responder, and waits:
 
    ```bash
-   dotnet run --project tools/MTPR.Agent.Evaluation --configuration Release -- run answer-question --output runs/blind --label blind --port 8113
+   dotnet run --project tools/MTPR.Agent.Evaluation --configuration Release -- run answer-question --output work/first --label blind-1 --port 8113
    ```
 
    ```text
-   The provider simulator listens on http://127.0.0.1:8113/ and keeps its exchanges in '.../runs/blind/simulator.db'.
+   The provider simulator listens on http://127.0.0.1:8113/ and keeps its exchanges in '.../work/first/simulator.db'.
    A responder answers the model calls of the agent. It reads the next request and answers it with these commands of the provider simulator:
      dotnet ".../MTPR.Agent.ProviderSimulator.dll" next --wait 600 --address http://127.0.0.1:8113/
      dotnet ".../MTPR.Agent.ProviderSimulator.dll" answer <request> --file <file> --address http://127.0.0.1:8113/
@@ -182,7 +190,7 @@ A responder is whoever writes the answers of the model: an assistant on a real m
 3. The command checks the outcome of every run and writes the results and the report.
 
 - **A new conversation starts with every scenario**, and with every review: the independent reviewer of M7 is a model call with instructions of its own.
-- **One simulator serves all scenarios of a command**, each in a run of its own that is named after the scenario.
+- **One simulator serves all scenarios of a command**, each in a run of its own that has the name of its directory: `run-1`, `run-2` and so on.
 - **Patience.** A call waits for `--timeout` seconds. A responder that is later is told so, and the agent tries the call again, as it does with a service that is slow.
 
 ### A blind responder
@@ -223,14 +231,15 @@ Rules:
 - **A request goes to a file** because the instructions of the agent are longer than what the tool of an assistant shows, and the task stands at their end.
 - **The wait of `next`** is shorter than the time that the tool of the assistant gives a command. The agent builds and tests between two requests, so `next` often finds nothing at first.
 - **Keep the tools away from the repository.** A copy of the output directory of the evaluation in another place gives the responder a path that says nothing about the agent.
-- **Several sittings.** Start each sitting with its own `--output` directory and the scenarios that have no result yet, and write the report for all of the directories.
+- **Nothing that reaches the responder names the scenario.** Its run has a number, its workspace starts with a commit like that of any repository, and its task has an identifier that says nothing. Choose an `--output` directory whose path says nothing either: the path of the workspace is part of what the tools return, so it names neither a validation nor a scenario.
+- **Several sittings.** A later sitting runs the scenarios that have no result yet, into the same directory or into one of its own. The report and `result.json` of every run name the scenario of a run, and the command `report` covers several directories.
 
 ## Reading the report
 
 `report.md` in the directory of the runs is written after every command, for all runs of the directory. The command `report` writes the report of any number of directories:
 
 ```bash
-dotnet run --project tools/MTPR.Agent.Evaluation --configuration Release -- report runs/blind runs/reference --output report.md
+dotnet run --project tools/MTPR.Agent.Evaluation --configuration Release -- report work/first work/second --output report.md
 ```
 
 | Part of the report | What it says |
@@ -242,7 +251,7 @@ dotnet run --project tools/MTPR.Agent.Evaluation --configuration Release -- repo
 
 | Column of a run | Meaning |
 |-----------------|---------|
-| Run | The label, the name of the run when the scenario ran several times, and the start in UTC |
+| Run | The label, the name of the run when it is not the name of the scenario, and the start in UTC |
 | Answers | Who answered, through which provider, and the model that the calls named |
 | Checks | `passed` when the agent completed the task and every check found what it expects |
 | Status | How the agent ended the run, and whether the task was continued after a limit |

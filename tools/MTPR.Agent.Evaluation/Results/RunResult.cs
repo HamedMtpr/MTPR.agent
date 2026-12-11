@@ -35,7 +35,8 @@ internal sealed record RunResult
     public string Title { get; init; } = string.Empty;
 
     /// <summary>
-    /// Gets the name of the run: the name of the scenario, with a number when the scenario ran several times.
+    /// Gets the name of the run, which is the name of its directory. Where a recording answered, it is the name of the scenario,
+    /// with a number when the scenario ran several times. Where a responder or a service answered, it is a number alone.
     /// </summary>
     public string Run { get; init; } = string.Empty;
 

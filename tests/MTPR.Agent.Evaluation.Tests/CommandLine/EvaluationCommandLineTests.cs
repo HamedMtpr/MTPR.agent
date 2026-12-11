@@ -250,7 +250,8 @@ public sealed class EvaluationCommandLineTests : EvaluationTest
             var actual = EvaluationEnvironment.OfProcess();
 
             actual.CurrentDirectory.Should().Be(Environment.CurrentDirectory);
-            actual.DataDirectory.Should().EndWith(Path.Combine("MTPR.Agent", "Evaluation"));
+            // The model reads the paths of a run, so the directory of the runs does not say that they belong to an evaluation.
+            actual.DataDirectory.Should().EndWith(Path.Combine("MTPR.Agent", "Runs"));
             actual.Variables.Should().ContainKey(variable).WhoseValue.Should().Be("a value");
             actual.TimeProvider.Should().BeSameAs(TimeProvider.System);
         }

@@ -118,7 +118,7 @@ internal sealed class ScenarioCatalog
 
     private static IEnumerable<string> problemsOf(Scenario scenario)
     {
-        // The name of a scenario names its directory, its run in the simulator and its task for the agent.
+        // The name of a scenario names its directory and, where a recording answers, its run. It is as plain as the identifier of a task.
         if (!TaskIdValidator.IsValid(scenario.Name))
         {
             yield return $"has a name that cannot be used: a name consists of {TaskIdValidator.ExpectedFormat}.";

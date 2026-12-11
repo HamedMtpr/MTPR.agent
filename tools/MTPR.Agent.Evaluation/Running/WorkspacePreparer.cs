@@ -17,15 +17,17 @@ internal sealed class WorkspacePreparer(ICommandRunner commands, IReadOnlyDictio
     private const string emptyProject = "<Project />\n";
 
     // Neither the name of the user nor a signature of the machine is needed for the commit, and the files keep their line ends.
+    // The agent reads the history of its repository, and what it reads reaches the model. The commit therefore looks like the first commit
+    // of any repository: neither its author nor its message says that the repository is a scenario.
     private static readonly string[][] repositorySteps =
     [
         ["init", "--quiet"],
-        ["config", "user.name", "Evaluation"],
-        ["config", "user.email", "evaluation@example.invalid"],
+        ["config", "user.name", "Developer"],
+        ["config", "user.email", "developer@example.invalid"],
         ["config", "commit.gpgsign", "false"],
         ["config", "core.autocrlf", "false"],
         ["add", "--all"],
-        ["commit", "--quiet", "--message", "The scenario as the agent finds it"],
+        ["commit", "--quiet", "--message", "Initial commit"],
     ];
 
     /// <summary>

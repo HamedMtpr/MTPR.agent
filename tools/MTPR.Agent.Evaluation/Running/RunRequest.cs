@@ -12,4 +12,11 @@ namespace MTPR.Agent.Evaluation.Running;
 /// <param name="Layout">The directories of the run.</param>
 /// <param name="Label">The label that the runs of one evaluation share.</param>
 /// <param name="Model">Where the answers of the run come from.</param>
-internal sealed record RunRequest(Scenario Scenario, string? SharedSettings, string Run, RunLayout Layout, string? Label, ModelDescription Model);
+internal sealed record RunRequest(Scenario Scenario, string? SharedSettings, string Run, RunLayout Layout, string? Label, ModelDescription Model)
+{
+    /// <summary>
+    /// Gets the name under which the run is shown to whoever watches it. A run with a number is shown with its scenario,
+    /// because the number alone says nothing to a person.
+    /// </summary>
+    public string Display => Run.StartsWith(Scenario.Name, StringComparison.Ordinal) ? Run : $"{Run}, {Scenario.Name}";
+}

@@ -31,9 +31,10 @@ public sealed class WorkspacePreparerTests : EvaluationTest
         File.ReadAllText(Path.Combine(layout.Workspace, "src", "App", "Greeter.cs")).Should().Be("class Greeter;\n");
         File.ReadAllText(Path.Combine(layout.Knowledge, "handbook.md")).Should().Be("# Handbook\n");
 
-        // The workspace is a repository with one commit, which holds the scenario as the agent finds it.
+        // The workspace is a repository with one commit, which holds the scenario as the agent finds it. The agent reads the history
+        // for the model, so the commit says nothing of a scenario: it looks like the first commit of any repository.
         baseline.Should().MatchRegex("^[0-9a-f]{40}$");
-        (await gitAsync("log", "--format=%H %an <%ae> %s")).Trim().Should().Be($"{baseline} Evaluation <evaluation@example.invalid> The scenario as the agent finds it");
+        (await gitAsync("log", "--format=%H %an <%ae> %s")).Trim().Should().Be($"{baseline} Developer <developer@example.invalid> Initial commit");
         (await gitAsync("status", "--porcelain")).Should().BeEmpty();
         (await gitAsync("ls-files")).Split('\n', StringSplitOptions.RemoveEmptyEntries).Should().Equal("README.md", "src/App/Greeter.cs");
     }
@@ -114,7 +115,7 @@ public sealed class WorkspacePreparerTests : EvaluationTest
         var prepare = () => new WorkspacePreparer(failing, new Dictionary<string, string>()).PrepareAsync(scenario, layout, Token);
 
         (await prepare.Should().ThrowAsync<EvaluationException>()).WithMessage(
-            $"Git could not prepare the workspace '{layout.Workspace}' ('git commit --quiet --message The scenario as the agent finds it'): error: unable to write the index");
+            $"Git could not prepare the workspace '{layout.Workspace}' ('git commit --quiet --message Initial commit'): error: unable to write the index");
         failing.Commands.Select(command => command.Arguments[0]).Should().Equal("init", "config", "config", "config", "config", "add", "commit");
     }
 

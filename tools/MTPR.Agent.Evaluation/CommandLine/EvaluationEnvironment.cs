@@ -19,10 +19,12 @@ internal sealed record EvaluationEnvironment(
     public static EvaluationEnvironment OfProcess() =>
         new(
             Environment.CurrentDirectory,
+
+            // The path of a workspace reaches the model with what the tools return, so the directory is not named after the evaluation.
             Path.Combine(
                 Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData, Environment.SpecialFolderOption.DoNotVerify),
                 "MTPR.Agent",
-                "Evaluation"),
+                "Runs"),
             Environment.GetEnvironmentVariables().Cast<DictionaryEntry>().ToDictionary(entry => (string)entry.Key, entry => (string)entry.Value!),
             TimeProvider.System);
 }
