@@ -55,7 +55,7 @@ No scenario sends a request to a real service, and none needs a key. A validatio
 - Only the service of a provider counts as a real model.
 - The audit logs of a run are read in the order in which the host started, and their tool calls come back in that order.
 - A log that was changed is reported, only its entries before the change are read, and of several logs that do not verify the first one is reported.
-- Every event of a run is kept, shown to whoever watches, and added to the events of an earlier run of the task. The answers that the agent could not use are counted in two kinds: a tool call that could not be read, and an answer that was not accepted as final.
+- Every event of a run is kept, shown to whoever watches, and added to the events of an earlier run of the task. The answers that the agent could not use are counted in two kinds: a tool call that could not be read, which includes a call in the form of another protocol, and an answer that was not accepted as final.
 - The questions to the user are answered as the scenario says, and counted.
 
 ## Report
@@ -138,6 +138,9 @@ Each scenario of the repository runs with its sample through one command, and ev
 - **The exchange with the reviewer.** The reviewer gets a change as it is written, and its answer in a code fence completes the review.
 - **The output of a command.** Git shows a file with letters of three scripts and an arrow, and the model reads them as the file holds them. The program runs in a process of its own, with the console of its system.
 - **A search in a repository that was built.** The model gets the hits of the sources and none of the build output.
+- **A review that lacks its input.** The task names documentation outside of the repository. The reviewer is given what the search of the documentation returned and is told how to judge by it. The model reads what the reviewer found missing, in the words of the reviewer. The run ends after the third final answer that leaves the task incomplete, and says what is missing; the work itself passes the tests of the scenario.
+- **A tool call in another form.** A reply in the markup of another tool protocol is answered as a tool call that cannot be read, with the form of a tool call. The run goes on to a call that the agent reads and to its answer, and counts one unreadable call and no rejected answer.
+- **Mistakes in a call.** A tool that does not exist is answered with the tools that exist, also in the read-only mode. A search takes one file. A directory that is read, a file that is listed and a path that does not exist are named as the model named them, and no answer holds the place of the workspace on the machine.
 
 ## What the fixes changed in the agent
 
@@ -156,6 +159,16 @@ Each scenario of the repository runs with its sample through one command, and ev
 - The output and the error output of a command are read as UTF-8, and a command of .NET is told to write UTF-8.
 - A search leaves out every directory that tools write, in any case and at any depth. A directory whose name only starts like one of them is searched, and so is a directory of build output that is named for the search.
 - A search finds a line in a file whose name starts with a dot.
+- A search takes a file as its path, leaves out a named file that the agent may not read, names every hit by its path in the workspace, and names a path that does not exist as the model named it.
+- Reading a directory, reading a file that does not exist, listing a file and listing or analyzing a directory that does not exist are answered with what the path is, which tool takes it, and the path as the model named it.
+- A tool that does not exist is answered with the names of the tools that exist, and with a sentence of its own when there is none. The permissions refuse nothing about such a call in any mode, the user is not asked, and the audit log says that no tool has the name.
+- A session keeps a search of the documentation once, with its latest result, and what was verified still holds.
+- The tool that searches the documentation is wrapped for a coding task: a search that succeeded is kept with its arguments on one line, with its result with line feeds, and both within a limit. A search that failed or was refused is not kept.
+- The evidence for the reviewer says that nothing was looked up, holds every search with what it returned, and holds the first ones of many with the number of the rest.
+- The reviewer is told that its evidence holds what the author looked up, and how to judge by it.
+- A review that its reviewer calls incomplete is reported with what the reviewer found missing: on one line, within a limit, the first ones of many. A reviewer that names nothing leaves the report that the review is not complete.
+- A final answer that is not accepted ends the run when it is the third iteration in a row without a successful tool call, alone or together with tool calls that failed. A tool call that succeeds in between lets the run go on. The refusal of an answer ends with how the work goes on.
+- A reply is recognized as a tool call in another form by a tool of the agent that it names in markup or in JSON, in the forms of several tool protocols, and by a block whose name is almost that of a tool call, is not closed, or does not start on a line of its own. A final answer that only mentions tools is none. Such a reply is answered as a tool call that cannot be read, and three in a row end the run.
 
 ## Coverage
 

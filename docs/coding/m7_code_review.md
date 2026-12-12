@@ -116,9 +116,9 @@ Coverage reports name source files as the compiler recorded them. When a directo
 
 ## Independent substantive review
 
-- A separate model invocation receives only the task requirements, the change input and the verification evidence: build and test results, their targets, the number of executed tests and the coverage evidence. It does not receive the conversation in which the change was written.
+- A separate model invocation receives only the task requirements, the change input and the verification evidence: build and test results, their targets, the number of executed tests and the coverage evidence. Since M14 the evidence also names the calls that the host refused, and holds every search of the documentation that the author made, with what it returned. It does not receive the conversation in which the change was written.
 - It returns a completeness flag and a list of findings, each with a severity, a category, a description and a location.
-- A response that is truncated, empty, invalid or not marked complete leaves the review incomplete.
+- A response that is truncated, empty, invalid or not marked complete leaves the review incomplete. Since M14 a review that its reviewer marks as incomplete is reported with what the reviewer found missing.
 - Binary changes cannot be reviewed as text and leave the review incomplete.
 - The reviewer is not invoked when the task requirements, the change input or the coverage evidence are unavailable.
 - Independence is of context only. The invocation may use the same model and the same provider as the author.

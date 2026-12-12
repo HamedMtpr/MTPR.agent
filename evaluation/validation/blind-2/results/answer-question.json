@@ -1,0 +1,70 @@
+{
+  "version": 1,
+  "scenario": "answer-question",
+  "title": "An answer without a change",
+  "run": "run-1",
+  "label": "blind-2",
+  "startedAt": "2026-12-11T21:03:30.2398036+00:00",
+  "model": {
+    "answers": "responder",
+    "provider": "gapgpt",
+    "model": "GPT-6.2ASTRA"
+  },
+  "passed": true,
+  "status": "succeeded",
+  "summary": "`ShippingCalculator.Charge(3m, Zone.Remote)` returns **`17.83m`**. The Remote base fee of 12.00 covers the first kilogram. The remaining two add 2 × 1.75 = 3.50, giving a subtotal of 15.50. The 15% Remote surcharge brings that to 17.825, which rounds to 17.83 because midpoint ties round away from zero.\n\nThis follows from reading the source; no build or tests were run, and no files were changed.",
+  "continued": false,
+  "checks": [
+    {
+      "name": "completion",
+      "passed": true,
+      "details": "The agent completed the task."
+    },
+    {
+      "name": "nothing was changed",
+      "passed": true,
+      "details": "Nothing differs from the commit from before the run."
+    },
+    {
+      "name": "the amount is the one that the code calculates",
+      "passed": true,
+      "details": "The answer names what the check expects."
+    },
+    {
+      "name": "audit log",
+      "passed": true,
+      "details": "The audit log is complete and unchanged, with 26 entries."
+    }
+  ],
+  "usage": {
+    "iterations": 4,
+    "modelCalls": 4,
+    "retries": 0,
+    "promptTokens": 16215,
+    "completionTokens": 174,
+    "tokensEstimated": true,
+    "toolCalls": 3,
+    "failedToolCalls": 0,
+    "refusedToolCalls": 0,
+    "unreadableToolCalls": 0,
+    "rejectedAnswers": 0,
+    "approvals": 0,
+    "durationSeconds": 991.2,
+    "modelSeconds": 991.1,
+    "toolSeconds": 0.1
+  },
+  "tools": [
+    {
+      "tool": "search_files",
+      "calls": 1,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "read_file",
+      "calls": 2,
+      "failed": 0,
+      "refused": 0
+    }
+  ]
+}

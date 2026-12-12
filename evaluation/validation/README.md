@@ -1,0 +1,32 @@
+# Validation rounds
+
+The runs of the agent with a real model as the responder, as the [operations guide of M14](../../docs/operations/m14_live_model_validation.md#what-the-validation-showed) describes them. A round is a directory with its report, with the results and with the recordings of its runs.
+
+| Round | Date | Agent | Responder | Outcome |
+|-------|------|-------|-----------|---------|
+| [`blind-1`](blind-1/README.md) | 2026-12-11 | The commit `ff7216e` | An assistant on the model Fable 5.2 MAX, in a conversation of its own | 9 of 9 runs passed |
+| [`blind-2`](blind-2/README.md) | 2026-12-11 and 2026-12-12 | The commit `e195f88` | Chats of the GapGPT application with six models, relayed by the developer | 8 of 9 runs passed |
+
+- **A round is kept as it was.** Its report and its results are those of its day and of its agent. The name of the user and the name of the machine are replaced, and each round says what else was.
+- **A run that did not pass is part of its round**, and so is the name of every run that was given up.
+
+## The reference
+
+The recordings of both rounds are the reference for later milestones. They hold what real models answered to the requests of the agent, and they answer the agent again without a model:
+
+```bash
+dotnet run --project tools/MTPR.Agent.Evaluation --configuration Release -- run --all --replay evaluation/validation/blind-1/recordings
+dotnet run --project tools/MTPR.Agent.Evaluation --configuration Release -- run --all --replay evaluation/validation/blind-2/recordings
+```
+
+On the commit `885aeb1`, which holds every fix that the rounds led to:
+
+| Round | Replayed | Report |
+|-------|----------|--------|
+| `blind-1` | 9 of 9 runs pass | [`blind-1/replay.md`](blind-1/replay.md) |
+| `blind-2` | 7 of 9 runs pass. The runs of `use-knowledge` and `fix-bug` end as failed at the third final answer in a row that the agent does not accept, which is what the agent does since that round | [`blind-2/replay.md`](blind-2/replay.md) |
+
+- **Replay a round after a change** of the instructions, of the form of a tool call, of a workflow, of a tool or of the loop. An outcome that differs from the table shows that the agent now does something else with the answers of a real model. Whether that is intended is for the change to say.
+- **A replay is not strict.** A recording supplies its answers in their order, whatever the agent asks, because the output of a build differs from machine to machine. A replay in which the agent takes another way gets answers that do not fit its requests.
+- **A replay cannot show what a model answers to a request that has changed.** One run of the second round was therefore made again with a responder, on the agent after the fixes. It is no blind run, and it is described with [its round](blind-2/README.md#the-run-that-confirmed-the-review).
+- **The replays are not part of CI.** A round builds and tests the repositories of nine runs, which takes several minutes. The defects that the rounds showed are kept as recordings in `evaluation/regressions`, and CI runs their tests.

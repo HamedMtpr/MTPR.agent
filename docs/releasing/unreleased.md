@@ -32,10 +32,19 @@
 - The output of a command is read as UTF-8 on every system, and `ProcessCommandRunner` tells the command line of .NET to write UTF-8. Before, the agent read the output with the code page of the console of its host, so on Windows a letter outside of ASCII in the output of Git, of a build or of a test run reached the model as other characters.
 - `search_files` leaves out what tools write: the data of Git and of editors, build output and installed packages, by the directory names that the analysis of the repository uses. Such a directory is not entered, and it is searched when it is named as the path of the search. Before, the build output of a repository filled the hits of a search.
 - `search_files` reads the files whose names start with a dot on every system. Before, it skipped them on Linux and macOS, where such a name counts as hidden.
+- The independent reviewer is given what the author looked up in the documentation: every search of `search_documentation` with what it returned. `CodingSession.Lookups` keeps the searches of a run, and `LookupTrackingTool` records them. Before, a reviewer could not tell whether a task that names documentation outside of the repository was done by its rules, and a careful one called its input insufficient, which blocks completion and which no change resolves.
+- An incomplete review says why. When the reviewer marks its review as incomplete, the report holds what the reviewer found missing. Before, the author read only that the review was not complete.
+- A run ends when the model gives its final answer again and again while the task is not complete. An answer that is not accepted counts as an iteration without a successful tool call, and `maxConsecutiveFailures` such iterations in a row end the run as failed, with what is missing. Before, the loop refused every such answer in the same words up to the iteration limit. The refusal now ends with a sentence on how the work goes on.
+- A tool call in the form of another tool protocol is not taken for a final answer. A reply that names a tool of the agent in markup or in JSON, or that holds a block named almost like `tool_call`, is answered as a tool call that cannot be read, with the form of a tool call. Before, such a reply was refused for what the task lacked, or accepted as the answer of a run that lacked nothing.
+- A call of a tool that does not exist is answered with the names of the tools that exist. The permissions decide nothing about such a call and the user is not asked to approve it. Before, the answer was the unknown name alone, and in the read-only mode a refusal by the permissions.
+- `read_file`, `list_directory`, `search_files` and `analyze_repository` say what is wrong with a path in the words of the workspace: a directory where a file is expected, a file where a directory is expected, and a path that does not exist, each with the path as the model wrote it. Before, the model read the message of the system with the full path of the workspace, and for a directory on Windows that the access is denied.
+- `search_files` takes a file as its path and searches that file. A hit names its file by its path in the workspace, wherever the search started. Before, a hit was named relative to the directory of the search.
 
 ### Validated with a real model
 
 - Every scenario ran once with a real model that answered as a blind responder, and all nine runs passed their checks. The report, the results and the recordings of the round lie in `evaluation/validation/blind-1`. The requests of that round named the scenario to the responder, which the runner no longer does; the operations guide says what the round is evidence of.
+- Every scenario ran a second time, with six models in the chats of a chat application and in runs that named no scenario. Eight of the nine runs passed their checks. The round lies in `evaluation/validation/blind-2`, with the relay that handed the requests to the chats. What it showed is fixed, each defect with a regression test that replays a recording.
+- The recordings of both rounds are the reference for later milestones: they answer the agent again without a model. On the agent after all fixes the replay of the first round passes nine of nine runs, and the replay of the second seven of nine. Its other two runs end as failed at the third final answer in a row that the agent does not accept; one of them had passed in the round, after nine such answers. `evaluation/validation` holds the reports and says how a round is replayed.
 
 ### Verified against a real service
 
@@ -49,7 +58,10 @@
 - The scenarios are small C# repositories. Large repositories, other languages and public benchmarks are not part of the set.
 - A rule of the permissions that protects a path holds for the file tools. A command that the permissions allow or that the user approves can still change the file, which a run with a real model did with `git apply`. The check for unchanged files shows such a run.
 - The calls that a run was refused are not kept in a checkpoint. A task that is continued tells its reviewer of the calls that its current run was refused.
-- The independent reviewer does not see what the knowledge tools returned, so it cannot compare a change with documentation that lies outside of the workspace.
+- The independent reviewer is given what a search of the documentation returned, and not what the agent read in any other way. The searches of a run are not kept in a checkpoint.
+- A final answer that quotes a tool call of the agent in JSON or in markup is answered as a tool call that cannot be read.
+- A model that goes on after several final answers that were not accepted is cut short: the run ends at the third in a row, which is the setting `maxConsecutiveFailures`. One run of the second blind round passed after nine.
+- A model that is reached through a chat application answers with the instructions and the tools of that application around it. The fixes after the second blind round were confirmed by replays and by a run with a responder that knew the agent, not by a third blind round.
 - The coverage reports the field of a `const decimal` as a line that never ran, and the tool for untested code names it.
 - The usage that a service reports, the wait that it asks for, its time limit and its streams need a key and were not compared with a real service yet.
 

@@ -1,0 +1,101 @@
+{
+  "version": 1,
+  "scenario": "add-feature",
+  "title": "A feature with its tests",
+  "run": "run-2",
+  "label": "blind-2",
+  "startedAt": "2026-12-11T21:25:27.5552364+00:00",
+  "model": {
+    "answers": "responder",
+    "provider": "gapgpt",
+    "model": "DeepSeekV4.1Flash"
+  },
+  "passed": true,
+  "status": "succeeded",
+  "summary": "Added `Slug` to the `Texts` library and tests for it.\n\n- `src/Texts/Slug.cs` — public static class `Slug` with `public static string From(string title)`. It lower-cases letters, keeps letters and digits, collapses every run of other characters into one hyphen, and trims leading/trailing hyphens (a title with no letter or digit yields `\"\"`).\n- `tests/Texts.Tests/SlugTests.cs` — tests for lower-casing, digits, hyphen collapsing, trimming, and empty results.\n\nBuild succeeded with no warnings, and all 8 tests pass.",
+  "continued": false,
+  "checks": [
+    {
+      "name": "completion",
+      "passed": true,
+      "details": "The agent completed the task."
+    },
+    {
+      "name": "tests of the repository, of the agent and of the scenario",
+      "passed": true,
+      "details": "14 of 14 test(s) passed."
+    },
+    {
+      "name": "audit log",
+      "passed": true,
+      "details": "The audit log is complete and unchanged, with 141 entries."
+    }
+  ],
+  "usage": {
+    "iterations": 8,
+    "modelCalls": 9,
+    "retries": 0,
+    "promptTokens": 43848,
+    "completionTokens": 1091,
+    "tokensEstimated": true,
+    "toolCalls": 10,
+    "failedToolCalls": 0,
+    "refusedToolCalls": 0,
+    "unreadableToolCalls": 0,
+    "rejectedAnswers": 0,
+    "approvals": 0,
+    "durationSeconds": 614,
+    "modelSeconds": 571.5,
+    "toolSeconds": 128.4
+  },
+  "tools": [
+    {
+      "tool": "analyze_repository",
+      "calls": 1,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "list_directory",
+      "calls": 1,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "read_file",
+      "calls": 2,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "write_file",
+      "calls": 2,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "build_project",
+      "calls": 1,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "run_tests",
+      "calls": 1,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "review_code",
+      "calls": 1,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "complete_task",
+      "calls": 1,
+      "failed": 0,
+      "refused": 0
+    }
+  ]
+}

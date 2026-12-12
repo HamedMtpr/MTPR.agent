@@ -23,9 +23,11 @@ The model writes fenced `tool_call` blocks with a JSON object (`name`, `argument
 
 A reply without any `tool_call` block is the final answer and ends the run with `Succeeded`.
 The runner always receives `ICompletionCriteria` and `CodingSession` (see [M5](m5_autonomous_coding.md)), so a final answer is accepted only if no criterion is unmet.
-Otherwise a warning listing the unmet criteria is added to the conversation and the loop continues until the criteria are met or `MaxIterations` is reached.
+Otherwise a warning listing the unmet criteria is added to the conversation and the loop continues until the criteria are met or a stop condition is reached.
+Since M14 an answer that is not accepted counts as an iteration without a successful tool call, so a model that answers the same again and again ends its run.
 Use a criteria that is always met when no verification is needed.
 A reply with only malformed blocks is not final: the errors are returned to the model.
+Since M14 the same holds for a reply that calls a tool in the form of another tool protocol: it names a tool of the agent in markup or in JSON, or holds a block that is named almost like a tool call. The model is told that nothing was executed and how a tool is called.
 
 ## Stop conditions
 
@@ -33,11 +35,11 @@ A reply with only malformed blocks is not final: the errors are returned to the 
 | --- | --- |
 | Final answer | `Succeeded` |
 | `AgentOptions.MaxIterations` reached | `IterationLimitReached` |
-| `AgentOptions.MaxConsecutiveFailures` iterations without a successful tool call | `Failed` |
+| `AgentOptions.MaxConsecutiveFailures` iterations in a row without a successful tool call: tool calls that failed, were refused or could not be read, and final answers that were not accepted | `Failed` |
 | Model error, empty reply, content filter, truncated final answer | `Failed` |
 | Cancellation token cancelled | `Cancelled` |
 
-Tool failures (including denied or unknown tools) never throw; they are fed back to the model.
+Tool failures (including denied or unknown tools) never throw; they are fed back to the model. Since M14 the answer to an unknown tool names the tools that exist.
 
 ## Execution state and logging
 

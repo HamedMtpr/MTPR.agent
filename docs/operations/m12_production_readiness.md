@@ -24,7 +24,7 @@ Only `model` is required.
 |---------|------|---------|---------|
 | `model` | text | — | The identifier of the model |
 | `maxIterations` | whole number | 25 | The most iterations of the loop in one run |
-| `maxConsecutiveFailures` | whole number | 3 | Iterations in a row without a successful tool call that stop a run |
+| `maxConsecutiveFailures` | whole number | 3 | Iterations in a row without a successful tool call that stop a run. A final answer that is not accepted is such an iteration |
 | `temperature` | number | provider default | The sampling temperature |
 | `maxOutputTokens` | whole number | provider default | The most tokens of one answer |
 | `maxConversationCharacters` | whole number | no limit | The characters of the conversation beyond which old messages are shortened |
@@ -215,7 +215,8 @@ With a launcher the environment that the sandbox prepares belongs to the launche
 | What the outcome or the log says | Why | What to do |
 |----------------------------------|-----|------------|
 | `The run reached its limit of …` or `its time limit of …` | A limit of the run is used up | Raise the limit, or continue the task with a new run |
-| `Stopped after 3 consecutive iterations without a successful tool call.` | The model kept calling what failed or what the permissions refuse | Look at the refused calls in the log, and allow what the task needs or give the task to a mode that fits it |
+| `Stopped after 3 consecutive iterations without a successful tool call.` | The model kept calling what failed or what the permissions refuse, or wrote its tool calls in a form that the agent does not read | Look at the refused calls and at the warnings in the log, and allow what the task needs or give the task to a mode that fits it |
+| `Stopped after 3 consecutive iterations without a successful tool call. The task is not complete: …` | The model gave its final answer again and again while the completion criteria were not met | Read what is missing. Continue the task, or remove what the model cannot resolve, such as a review that stays incomplete |
 | `Language model call failed: … status 429` after retries | The provider is busy for longer than the retries wait | Raise `maxAttempts` or `maxDelaySeconds`, or run later |
 | `Language model call failed: … status 401` | The provider rejects the key | Correct the key. Such a failure is not retried |
 | `The sandbox does not allow the program '…'.` | A command needs a program that is not listed | Add it to `allowedExecutables` when it should run |

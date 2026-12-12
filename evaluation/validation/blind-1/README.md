@@ -20,6 +20,7 @@ The first validation of the agent with a real model that answered blind. Every s
 | `results/<scenario>.json` | The result of every run: its checks, its status, its final answer and what it used |
 | `recordings/<scenario>.json` | The model calls of every run as a recording of the provider simulator: every request of the agent and every answer of the model |
 | `responder-note.md` | What the responder said when the simulator stopped |
+| `replay.md` | The report of the recordings, replayed on the agent after the fixes of both rounds |
 
 The name of the user and the name of the machine are replaced in every file by `user` and `MACHINE`. Nothing else is changed.
 
@@ -43,6 +44,6 @@ The recordings answer the agent again, in the order of their answers, without a 
 dotnet run --project tools/MTPR.Agent.Evaluation --configuration Release -- run --all --replay evaluation/validation/blind-1/recordings
 ```
 
-On the commit `e195f88`, after the fixes that the round led to, this replay passed all nine scenarios.
+On the commit `e195f88`, after the fixes that the round led to, this replay passed all nine scenarios. It passed all nine again on the commit `885aeb1`, after the fixes of the [second round](../blind-2/README.md), and `replay.md` is the report of that replay.
 
 What the round showed and what was changed after it is described in the [operations guide](../../../docs/operations/m14_live_model_validation.md#what-the-validation-showed).

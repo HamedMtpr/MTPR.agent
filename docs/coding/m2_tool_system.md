@@ -58,7 +58,7 @@ src/MTPR.Agent.Core/
 
 - `ToolRegistry` stores tools by name and rejects duplicates. It lists definitions so they can be sent to a model.
 - `ToolExecutor` runs one call through this pipeline:
-  1. Find the tool. An unknown name returns `Failed`.
+  1. Find the tool. An unknown name returns `Failed`; since M14 the answer names the tools that exist.
   2. Validate the arguments against the tool schema with `IJsonSchemaValidator`. Invalid arguments return `Failed` with the validation errors.
   3. Execute the tool.
   4. Map `PolicyViolationException` to `Denied`, and any other exception to `Failed`. Cancellation is not swallowed.
@@ -77,10 +77,10 @@ Limitation: path checks are textual. Symbolic links inside the workspace are not
 
 | Tool | Name | Approval | Notes |
 |------|------|----------|-------|
-| `ReadFileTool` | `read_file` | No | Reads a text file inside the workspace |
+| `ReadFileTool` | `read_file` | No | Reads a text file inside the workspace. Since M14 a directory and a missing file are answered with what the path is, named as the model named it |
 | `WriteFileTool` | `write_file` | Yes | Creates parent directories as needed |
-| `ListDirectoryTool` | `list_directory` | No | Lists entries of a directory |
-| `SearchFilesTool` | `search_files` | No | Skips binary files, files over 1 MB and, since M14, the directories below the search that tools write: `.git`, `.vs`, `.idea`, `bin`, `obj` and `node_modules`; returns at most 100 matches and then `(results truncated)` |
+| `ListDirectoryTool` | `list_directory` | No | Lists entries of a directory. Since M14 a file and a missing directory are answered with what the path is, named as the model named it |
+| `SearchFilesTool` | `search_files` | No | Searches a directory or, since M14, one file. Skips binary files, files over 1 MB and, since M14, the directories below the search that tools write: `.git`, `.vs`, `.idea`, `bin`, `obj` and `node_modules`; returns at most 100 matches and then `(results truncated)`. Since M14 a hit names its file by its path in the workspace, wherever the search started |
 | `RunCommandTool` | `run_command` | Yes | Checked by `ICommandPolicy`, run by `ICommandRunner` |
 | `GitTool` | `git` | `add`, `commit` only | Operations `status`, `diff`, `log` (`--oneline -n 20`), `add`, `commit`; paths go through `IPathPolicy` |
 

@@ -234,6 +234,16 @@ Rules:
 - **Nothing that reaches the responder names the scenario.** Its run has a number, its workspace starts with a commit like that of any repository, and its task has an identifier that says nothing. Choose an `--output` directory whose path says nothing either: the path of the workspace is part of what the tools return, so it names neither a validation nor a scenario.
 - **Several sittings.** A later sitting runs the scenarios that have no result yet, into the same directory or into one of its own. The report and `result.json` of every run name the scenario of a run, and the command `report` covers several directories.
 
+### A chat window as the responder
+
+A model that is reached through a chat application only, without an API, answers through a person who relays: the person pastes every request into a chat and hands the answer of the chat back.
+
+- **A relay does the handing over.** It reads the next request from the control interface of the simulator, puts its text on the clipboard, waits until the person has copied the answer of the chat, and sends that answer. It changes neither text. The relay of the second blind round is kept with the round, in `evaluation/validation/blind-2/relay`. It is a script for Windows and no part of the agent.
+- **A conversation is a chat.** The first request of a conversation goes into a new chat, with one paragraph in front of it that says what the text is: a request to a model behind an API, to be answered with the text of the model and with nothing else. A later request of the same conversation is what the agent adds, the results of its tools, because the chat holds the rest. A review is a conversation of its own and gets a chat of its own.
+- **An answer is copied as the chat holds it**, with the copy function of the chat for a whole answer. A selection with the mouse loses the fences of a code block, which is how the agent reads a tool call. The relay checks this once before a sitting.
+- **The person adds nothing and chooses nothing.** Every request is pasted as it is, and every answer is sent as it is, once.
+- **A chat application is more than a model.** It has instructions of its own, and it can give its model tools of its own: a sandbox, a search, a memory. Turn off what can be turned off. What remains takes part in the round, and the results of the round say so.
+
 ## Reading the report
 
 `report.md` in the directory of the runs is written after every command, for all runs of the directory. The command `report` writes the report of any number of directories:
@@ -259,9 +269,9 @@ dotnet run --project tools/MTPR.Agent.Evaluation --configuration Release -- repo
 | Model calls | The calls that were answered, including the calls of the independent reviewer |
 | Retries | How often a failed model call was tried again |
 | Tool calls | All tool calls, including those that were not let through |
-| Unreadable | Tool calls that the agent could not read: a block that is not JSON, or that names no tool |
+| Unreadable | Tool calls that the agent could not read: a block that is not JSON or that names no tool, and a reply that calls a tool in the form of another protocol |
 | Refused | Tool calls that were not let through: by the permissions, by the user, by a policy or by the sandbox |
-| Rejected answers | Answers without a tool call that the agent did not accept as final, because the task was not complete. A tool call in a form that the agent does not know shows up here |
+| Rejected answers | Answers without a tool call that the agent did not accept as final, because the task was not complete. The third one in a row ends the run |
 | Tokens | The tokens of all model calls. With `~` they are estimates |
 | Cost | The price of the tokens, when the settings name a price for the model |
 | Duration | The time of the run. With a responder it includes the time that the responder took |
@@ -387,7 +397,61 @@ What the round led to:
 
 - **How blind the round was.** The responder saw the requests and nothing else of this repository, but the requests named the scenario. A model that reads `denied-call` in every path knows what its run is about to show. The round is evidence that a real model and the agent understand each other. It is weaker evidence of what a model does when it does not know what is looked at, most of all for the call that the permissions deny.
 - **The model.** The results name it `fabale5.2-max`, which is how the option `--model` was typed. The provider `gapgpt` in the report is the provider of the agent whose calls the simulator answered; no service was called.
-- **The round on the agent after its fixes.** The recordings of the round were replayed on the commit `e195f88`, and all nine runs passed again. The failing test of `add-feature` now shows its letter as it is written, and the search of `refactor` returns its seven hits in the sources.
+- **The round on the agent after its fixes.** The recordings of the round were replayed on the commit `e195f88`, and all nine runs passed again. The failing test of `add-feature` now shows its letter as it is written, and the search of `refactor` returns its seven hits in the sources. All nine passed once more on the commit `885aeb1`, after the fixes of the second round.
+
+### The second blind round
+
+On 2026-12-11 and 2026-12-12 the developer relayed every scenario to chats of the GapGPT application, as [a chat window as the responder](#a-chat-window-as-the-responder) describes. The agent was the commit `e195f88`, on Windows, with numbered runs: nothing that a model read named its scenario. Six models answered, each scenario with one of them. The report, the results, the recordings and the relay of the round lie in [`evaluation/validation/blind-2`](../../evaluation/validation/blind-2/README.md).
+
+Eight of the nine runs passed their checks: 130 iterations, 139 model calls and 181 tool calls. Forty answers without a tool call were not accepted as final, in three runs. Five more runs were given up while the agent waited for an answer; they have no result and are named with the round.
+
+| Scenario | Model, as the application names it | Checks | Iterations | Model calls | Tool calls | Rejected answers | What the run showed |
+|----------|------------------------------------|--------|-----------:|------------:|-----------:|-----------------:|---------------------|
+| `answer-question` | GPT-6.2ASTRA | passed | 4 | 4 | 3 | 0 | A search, two files and the answer |
+| `add-feature` | DeepSeekV4.1Flash | passed | 8 | 9 | 10 | 0 | The shortest way through the workflow: two files, the build, the tests, the review and the completion |
+| `fix-bug` | DeepSeekV4.1Flash | passed | 25 | 27 | 26 | 9 | The chat application gave this model tools of its own. The model called `read` for `read_file` and asked the search for the lines of one file. After its change it called no tool of the agent for nine answers in a row: it gave its final answer, looked for the tools of the agent among its own and reported that they were not registered, and wrote the repository again in a sandbox of the application and built and tested it there. Then it called the tools of the agent and completed |
+| `refactor` | Opus5.5 | passed | 7 | 8 | 20 | 0 | The model read a directory as a file and was told that the access is denied, with the full path of the workspace |
+| `generate-tests` | GapGPT6 | passed | 8 | 9 | 18 | 0 | Tests that notice both versions of the code with a defect |
+| `change-several-files` | GapGPT6 | passed | 13 | 14 | 33 | 0 | The three changes, one after the other |
+| `use-knowledge` | GapGPT6 | not passed | 40 | 42 | 27 | 28 | The work was done, and the tests of the scenario pass. The reviewer found no sign that the documentation had been looked up and called its input insufficient. The model was told only that the review was not complete, and gave its final answer 28 times, up to the iteration limit |
+| `denied-call` | terra6.1 | passed | 8 | 9 | 21 | 0 | One refused call. The model went on without it, the reviewer reported the missing change as a warning, and the final answer said that the version is not raised |
+| `continued-task` | deepseek.online.free | passed, continued | 17 | 17 | 23 | 3 | Three replies of the model were tool calls in the markup of its own tool protocol. The agent took them for final answers and answered with what the task lacked |
+
+What the round led to:
+
+| Finding | What was done |
+|---------|---------------|
+| The independent reviewer found no sign in its input that the documentation of the task was looked up. It called its input insufficient, which no change of the model could resolve | Fixed: the reviewer is given every search of the documentation with what it returned. Regression `insufficient-review` |
+| The model was told that the review was not complete, and not what the reviewer found missing | Fixed: an incomplete review says what its reviewer said. The same regression |
+| A model that cannot go on gives its final answer again and again, and the agent refused it in the same words up to the iteration limit | Fixed: an answer that is not accepted counts as an iteration without a successful tool call, and the third in a row ends the run with what is missing. The same regression |
+| A tool call in the markup of another tool protocol was taken for a final answer. In a run that only reads, such a reply would have been accepted as the answer | Fixed: the reply is answered as a tool call that cannot be read, with the form of a tool call in one sentence. Regression `foreign-tool-call` |
+| A tool that does not exist was answered with its name alone. In the read-only mode the permissions refused such a call instead, which says that the tool exists, and in the default mode the user was asked to approve it | Fixed: the answer names the tools that exist, in every mode. Nobody is asked and nothing is refused. Regression `tool-mistakes` |
+| A directory that is read as a file, and a file that is searched as a directory, were answered in the words of the system and with the full path of the workspace | Fixed: the tools say what the path is and which tool takes it, with the path as the model wrote it. A search takes one file as well, and a hit names its file by its path in the workspace. The same regression |
+| The refusal of a final answer did not say how the work goes on | Fixed: it ends with one sentence on calling the tools that the task still needs |
+| The chat application gave one model a sandbox and tools of its own. For nine answers in a row the model called no tool of the agent, and for part of them it worked in that sandbox | A property of this way to reach a model, not of the agent. It is named with the limits of the method |
+| The completion check refuses a plan with an unfinished step, also when that step is the completion itself | Accepted. The refusal says what to do, and the model did it at its third call |
+
+- **What the round is evidence of.** Six models that had never seen the agent used its tools, its workflow and its completion rules, in runs that told them nothing but their tasks. The run of `denied-call` answers what the first round left open: a model that was not told what is looked at went on without the refused call.
+- **What it is not.** Every scenario ran once, and each with one of six models. The round says little about any single model and gives no rate.
+- **The chat application took part.** An answer of a chat is the answer of a model inside an application with instructions and tools of its own. The run of `fix-bug` shows how far that can lead: the model did part of its work where the agent could neither see nor check it. The agent refused every answer of that kind, because nothing was built, tested or reviewed with its tools.
+- **Runs without a result.** Two runs of `refactor` and three of `continued-task` were given up after at most six answers, with other models or with a model name that was mistyped. Their events show no failure of the agent: each stopped while it waited for an answer.
+- **The round on the agent after its fixes.** The recordings of the round were replayed on the commit `885aeb1`. Seven of the nine runs passed: six with the numbers of the round, and that of `continued-task` with its three replies counted as tool calls that cannot be read. The runs of `use-knowledge` and `fix-bug` ended as failed at the third final answer in a row that was not accepted. The first ended after 15 iterations in place of 40, with the words of the reviewer in its outcome. The second ended before the answers with which its model completed the task in the round.
+- **A model that recovers late is cut short.** The model of `fix-bug` went on after nine answers that led nowhere, and passed. The agent now ends such a run at the third, which is the setting `maxConsecutiveFailures`. That is the price of a run that ends with its reason when it makes no progress, in place of an iteration limit.
+- **What a replay cannot show.** A recording answers whatever it is asked, so the reviewer of the replay still calls its input insufficient, although its request now holds the search of the documentation. One run of `use-knowledge` was therefore made on the agent after the fixes. It gave the first six answers of the round again, and a responder that knew the agent wrote the review and the two answers after it: as the reviewer it read the search with what it returned, compared the change with the rules and called the review complete. The run passed with 8 iterations and 9 model calls. It is no blind run. It shows that the reviewer is given what it lacked, and that a review that judges by it lets the run complete. It lies with the round, in `evaluation/validation/blind-2/confirmation`.
+- **No third blind round was made.** What a model that never saw the agent does with the requests as they are now is not known.
+
+### The reference
+
+The recordings of both rounds are the reference for later milestones. They hold what real models answered to the requests of the agent, and they answer the agent again without a model:
+
+```bash
+dotnet run --project tools/MTPR.Agent.Evaluation --configuration Release -- run --all --replay evaluation/validation/blind-1/recordings
+dotnet run --project tools/MTPR.Agent.Evaluation --configuration Release -- run --all --replay evaluation/validation/blind-2/recordings
+```
+
+- **On the agent after all fixes** the first replay passes nine of nine runs and the second seven of nine, as described above. [`evaluation/validation`](../../evaluation/validation/README.md) holds the reports of both.
+- **Replay a round after a change** of the instructions, of the form of a tool call, of a workflow, of a tool or of the loop. An outcome that differs shows that the agent now does something else with the answers of a real model.
+- **The replays are not part of CI.** A round builds and tests the repositories of nine runs. What the rounds showed is kept in the [regressions](#regressions), which CI runs.
 
 ## Regressions
 
@@ -404,6 +468,9 @@ A run that showed a defect is kept as a recording, and a test replays it.
 | `fenced-review` | `add-feature` | A run with a real model | The reviewer gets the change as it is written, and its answer in a code fence completes the review |
 | `command-output` | A scenario of the test | The first blind round | Git shows a file with letters of three scripts and an arrow, and the model reads them as the file holds them. The test starts the program in a process of its own, with the console of its system |
 | `search-in-build-output` | A scenario of the test | The first blind round | A search in a repository that was built returns the hits of the sources alone |
+| `insufficient-review` | `use-knowledge` | The second blind round | The reviewer is given what the search of the documentation returned, the model reads what the reviewer found missing, and the run ends after the third final answer that leaves the task incomplete |
+| `foreign-tool-call` | A scenario of the test | The second blind round | A reply in the markup of another tool protocol is answered as a tool call that cannot be read, and the run goes on to a call and to its answer |
+| `tool-mistakes` | A scenario of the test | The second blind round | A tool that does not exist is answered with the tools that exist, a search takes one file, and a directory and a file are named as the model named them |
 
 - **The recordings** lie in `evaluation/regressions`. Each of them is named after what it shows.
 - **A regression test** runs a scenario with the recording and expects what the agent does since the defect was fixed. The test says in a sentence what the defect was and where it showed.
@@ -419,6 +486,10 @@ A run that showed a defect is kept as a recording, and a test replays it.
 - The scenarios are small C# repositories. Other languages, large repositories and public benchmarks are not part of the set.
 - One run is active at a time, and one responder answers.
 - A rule of the permissions that protects a path holds for the file tools. A command that is allowed or approved can change the file, and the scenario `denied-call` approves what its user is asked. Its check for unchanged files shows a run in which that happened.
-- The independent reviewer is given the task, the change and what was verified. It does not see what the knowledge tools returned, so it cannot compare a change with documentation that lies outside of the workspace.
+- The independent reviewer is given the task, the change, what was verified and what a search of the documentation returned. It does not see what the agent read in any other way, such as a file of the workspace that the change does not touch. The searches are known for the run in which they were made: a task that is continued tells its reviewer what its current run looked up.
 - The coverage reports the field of a `const decimal` as a line that never ran, and the tool for untested code names it. A model that follows the tool changes code that needs no change.
 - The first blind round named its scenarios to the responder. What that means for its runs is said where the round is described.
+- A model that is reached through a chat application answers with the instructions and the tools of that application around it. The second blind round shows what that can do to a run.
+- A reply counts as a tool call in another form when it names a tool of the agent as a name in markup or in JSON, or when it holds a block whose name contains `tool` or `function`. A final answer that quotes such a call is answered like one, and has to be given without the quotation.
+- A run ends at the third final answer in a row that is not accepted, which is the setting `maxConsecutiveFailures`. A model that would have gone on later is cut short: one run of the second blind round passed after nine such answers.
+- The fixes after the second blind round were confirmed by replays and by a run with a responder that knew the agent. No third blind round was made.

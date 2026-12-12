@@ -575,7 +575,7 @@ A developer starts the simulator and gives a provider of the agent its address. 
 
 # M14 — Live Model Validation
 
-Status: in progress. The evaluation runner, the scenario set, the quality report and the provider verification are implemented and tested with 100% line and branch coverage, and CI validates them on Ubuntu, Windows and macOS. Runs with a real model that knew the agent showed defects in the instructions, in the workflow and in the review, which are fixed, each with a regression test that replays a recording. A first round with a blind responder on a real model passed all nine scenarios; its report, its results and its recordings lie in `evaluation/validation/blind-1`. It showed two more defects of the agent, in the output of a command and in the search, which are fixed with their regression tests, and one of the method: the requests named the scenario to the responder, which the runner no longer does. A second blind round, with the fixed agent and with runs that do not name their scenarios, is open. Its recordings and its report become the reference. M14 follows the provider simulator of M13 and comes before the agent service of M15 and the Desktop Application Track. Every milestone up to M12 was validated with a scripted model, so how well the agent works with a real model was not known. The service and the desktop application are built on an agent whose behavior with a real model is known. M14 needs no paid API: a real model answers through the simulator.
+Status: complete within the scope and accepted limitations below. All deliverables are implemented and tested with 100% line and branch coverage, and CI validates them on Ubuntu, Windows and macOS. Every scenario of the set ran with real models that answered blind, in two rounds: an assistant on one model passed all nine scenarios, and chats of an application with six models, relayed by the developer, passed eight of nine. The reports, the results and the recordings of both rounds lie in `evaluation/validation`. What the runs showed in the instructions, the workflows, the review, the tools and the loop is fixed, each defect with a regression test that replays a recording, or it is written down as an accepted limitation. The fixes after the second round were confirmed by replays of both rounds and by one run that was not blind; a third blind round was not made. M14 follows the provider simulator of M13 and comes before the agent service of M15 and the Desktop Application Track. Every milestone up to M12 was validated with a scripted model, so how well the agent works with a real model was not known. The service and the desktop application are built on an agent whose behavior with a real model is known. M14 needed no paid API: real models answered through the simulator.
 
 ### Goal
 
@@ -586,48 +586,61 @@ Run the agent with a real language model, through the same calls that it sends t
 - [x] Evaluation runner
 - [x] Scenario set
 - [x] Quality report
-- [ ] Validation with a real model
+- [x] Validation with a real model
 - [x] Provider verification
-- [ ] Fixes for what the live runs show
+- [x] Fixes for what the live runs show
 - [x] Documentation
 
 ### Expected Result
 
 A developer runs a scenario with one command. The agent, assembled as a host assembles it in M12, sends its model calls to the simulator of M13, and a real model answers them as the responder. Every scenario has a check that does not rely on what the model says, and the report shows for every run whether the check passed and where the run went wrong. A run that showed a defect is kept as a recording and becomes a regression test. The limitation that every milestone since M5 carries, that behavior with a real model provider is not validated, is replaced by runs with a real model. What stays open is named below.
 
-### Planned scope
+### Scope and accepted limitations
 
-1. **Evaluation runner**: it runs a scenario through the production composition of M12: configuration, sandbox, permissions, limits and audit log, with the simulator of M13 or with a real provider as the model. It is the first host of the agent in the repository: it assembles the agent by itself, and it creates the provider from its kind, its address, its key and its model. It needs M12 and M13 and nothing of a later milestone. Live runs never run in CI; replayed runs do.
+1. **Evaluation runner**: it runs a scenario through the production composition of M12: configuration, sandbox, permissions, limits and audit log, with the simulator of M13 or with a real provider as the model. It is the first host of the agent in the repository: it assembles the agent by itself, and it creates the provider from its kind, its address, its key and its model. It needs M12 and M13 and nothing of a later milestone. Every run has a directory of its own with its workspace, its result, its recording, its events and its audit log, and no run is replaced. A run that a model reads has a number, and nothing in it names its scenario. Live runs never run in CI; replayed runs do.
 
-2. **Scenario set**: small .NET repositories, each with a task and a check that does not rely on what the model says: the build and the tests of the repository, tests that the agent never saw, or the expected content of a file. The scenarios cover an answer without a change, a feature with its tests, a bug fix, a refactoring, test generation, a change in several files, a task that needs the knowledge tools, a call that the permissions deny, and a task that is continued after a limit.
+2. **Scenario set**: nine small .NET repositories, each with a task and checks that do not rely on what the model says: the build and the tests of the repository, tests that the agent never saw, the expected content of a file, files that have to stay unchanged, facts that an answer has to name, and what the audit log holds. The scenarios cover an answer without a change, a feature with its tests, a bug fix, a refactoring, test generation, a change in several files, a task that needs the knowledge tools, a call that the permissions deny, and a task that is continued after a limit. Every scenario has a sample, a script of answers that solves it, and a test runs every scenario with its sample.
 
-3. **Quality report**: for every run of a scenario whether its check passed, the iterations, the tool calls that could not be read or were refused, the retries and the duration, and for a scenario that ran several times its rate. The tokens are estimates, and no cost is known, when the simulator answers.
+3. **Quality report**: for every run of a scenario whether its checks passed, how the run ended, the iterations, the model calls, the tool calls, those that could not be read or were refused, the final answers that were not accepted, the retries and the duration, and for a scenario that ran several times its rate. The tokens are estimates, and no cost is known, when the simulator answers.
 
-4. **Validation with a real model**: every scenario runs at least once with a real model as the responder. The responder that counts answers blind: it sees the requests of the agent and nothing else of this repository, because a responder that knows the code of the agent answers better than a model that only reads the request. The runs are few. They show defects and what the agent can do; they do not give a rate.
+4. **Validation with a real model**: before the blind rounds, the model that wrote the samples answered four scenarios as a responder that knew the agent, to find what a model stumbles over. In the first blind round an assistant on one model, in a conversation without this repository, answered all nine scenarios, and all nine runs passed. Its requests named the scenario to the responder, which the runner no longer does. In the second blind round the developer relayed every request to chats of an application, because the models were reached through that application alone. Six models answered, each scenario with one of them, and eight of the nine runs passed. The run that did not pass had done its work and could not complete it, for the two defects of the review that are named below. Five more runs of that round were given up while the agent waited for an answer; they have no result and are named with the round. The runs are few. They show defects and what the agent can do; they do not give a rate.
 
-5. **Provider verification**: the address of the first provider and its answer to a request without authorization are verified against the real service, which costs nothing. With a key, the reported usage, the wait that the provider asks for and its time limit follow.
+5. **Provider verification**: the address of the first provider and its answer to a request without authorization are verified against the real service, which costs nothing. A command compares any provider with its service in this way. With a key, the reported usage, the wait that the provider asks for, its time limit and its streams follow; they are not compared yet.
 
-6. **Fixes**: what the runs show in the instructions, the tool call format, the workflows, the providers and the loop is fixed, or recorded as an accepted limitation. What M13 showed belongs to it: the Google provider did not read the wait that the Gemini reference documents in the body of an error, and the agent built its messages with the line ends of the system that it ran on. Both are fixed. The scenarios run again after the fixes, and their recordings and their report are the reference for later milestones.
+6. **Fixes**: what the runs showed in the instructions, the tool call format, the workflows, the review, the tools, the providers and the loop is fixed, or recorded as an accepted limitation. Every defect that a run showed and that was fixed has a recording in `evaluation/regressions` and a test that replays it.
+   - **From M13**: the Google provider did not read the wait that the Gemini reference documents in the body of an error, and the agent built its messages with the line ends of the system that it ran on.
+   - **From the provider verification**: a model call that failed was reported with its status alone, although the service says what is wrong.
+   - **From the runs with a responder that knew the agent**: a run that only reads was given the workflow of a change; the workflow did not name the target that completion can verify; the reviewer did not know which calls the host had refused; and the request to the reviewer escaped the characters of a change, while a review in a code fence could not be read.
+   - **From the first blind round**: on Windows the output of a command reached the model with other characters in place of every letter outside of ASCII, and a search returned the files that a build had written. A search that skipped every file whose name starts with a dot on Linux and macOS was found while the search was changed, and has tests of its own.
+   - **From the second blind round**: the reviewer was not given what the agent had looked up in the documentation and called its input insufficient; the agent was not told what the reviewer found missing; a final answer that was not accepted was refused in the same words up to the iteration limit; a tool call in the markup of another tool protocol was taken for a final answer; a tool that does not exist was answered with its name alone, or by the permissions; and a path of the wrong kind was answered in the words of the system.
 
-7. **Optional, with an API**: a baseline with rates, measured with a low-cost model of a provider by running every scenario several times under a cost limit. It is not needed to complete M14.
+7. **The reference**: the recordings of both rounds are kept with their reports, and they answer the agent again without a model. On the agent after all fixes the replay of the first round passes all nine scenarios, and the replay of the second passes seven. Its other two end as failed at the third final answer in a row that the agent does not accept, which is what the agent does since that round. One of the two had passed in the round, after nine such answers: a model that recovers that late is now cut short, and the number is a setting. A recording answers whatever it is asked, so a replay cannot show that the reviewer now accepts the work of the run that did not pass. One run with a responder that knew the agent showed it: the first answers of the round again, and a reviewer that read what the agent had looked up and called the review complete. A third blind round was not made, so what a model that never saw the agent does with the requests as they are now is not known.
 
-8. **What M14 does not show**: an answer that comes through a responder is not an answer of the service of a provider. The instructions reach the responder as text, an assistant that answers has instructions of its own, and nothing is known about the real tokens and their price. The limits and the failures of a real service are simulated, not met. Public benchmarks, languages other than C# and a comparison of providers are not in scope.
+8. **Accepted limitations of the agent** that the runs showed:
+   - A rule of the permissions that protects a path holds for the file tools. A command that is allowed or approved can change the file; a check for unchanged files shows such a run.
+   - The independent reviewer is given the task, the change, what was verified and what a search of the documentation returned. It does not see what the agent read in any other way, and the searches of a run are not kept in a checkpoint.
+   - The coverage reports the field of a `const decimal` as a line that never ran, and the tool for untested code names it.
+   - A limit that is used up while the independent reviewer is asked is first reported to the model as a review that failed.
+   - The completion check refuses a plan with an unfinished step, also when that step is the completion itself.
+   - A final answer that quotes a tool call of the agent in JSON or in markup is answered as a tool call that cannot be read.
+
+9. **What M14 does not show**: an answer that comes through a responder is not an answer of the service of a provider. The instructions reach the responder as text, an assistant or a chat application that answers has instructions and tools of its own, and nothing is known about the real tokens and their price. In the second round the chat application gave one model a sandbox of its own, and the model did part of its work there. The limits and the failures of a real service are simulated, not met. Every scenario ran once in a round, so there is no rate. The optional baseline with an API, which gives rates with a low-cost model under a cost limit, was not measured: it needs a key. Public benchmarks, languages other than C# and a comparison of providers are not in scope.
 
 ### Decisions
 
-- **The blind responder** is an assistant on a real model in a conversation of its own. It gets the two commands of a responder and a short set of rules, and nothing of this repository. The developer operates it, and the report of the validation names the model.
+- **The blind responder** is an assistant on a real model in a conversation of its own, or a chat of an application to which a person relays. It gets the requests of the agent and a short set of rules, and nothing of this repository. The developer operates it, and the report of the validation names the model.
 - **The runner** is a console program of the repository. Tests replay what it records.
 - **The optional baseline with an API** is not part of M14. It is measured when a key exists.
 
 ### Exit Criteria for M14
 
 - [x] A scenario runs with one command through the provider simulator, without a key
-- [ ] Every scenario of the set ran at least once with a real model that answered blind, and every run is in the report
-- [ ] Every defect that was fixed has a regression test that replays a recording
-- [ ] The scenarios ran again after the fixes, and the result is recorded as the reference for later milestones
+- [x] Every scenario of the set ran at least once with a real model that answered blind. Every run that ended is in the report of its round, and the runs that were given up are named with it
+- [x] Every defect that a run showed and that was fixed has a regression test that replays a recording
+- [x] The scenarios ran again after the fixes, as replays of the answers of both rounds, and the result is recorded as the reference for later milestones. A third blind round was not made
 - [x] The address of the first provider is verified against its real service
 - [x] Documentation for running the scenarios, for a validation with a responder and for reading the report
-- [ ] Build, tests and coverage gate pass in CI on Ubuntu, Windows and macOS
+- [x] Build, tests and coverage gate pass in CI on Ubuntu, Windows and macOS
 
 ---
 
