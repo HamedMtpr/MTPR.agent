@@ -460,6 +460,71 @@ public sealed class AgentRunnerTests : UnitTest
     }
 
     [Fact]
+    public async Task RunAsync_Should_EndTheRun_When_TheModelGivesAFinalAnswerAgainAndAgain_WhileTheTaskIsNotComplete()
+    {
+        // A run with a real model showed it: the reviewer could not complete its review, the model could not change that,
+        // and it gave its final answer twenty-eight times, up to the iteration limit. The run now ends after the third one.
+        var criteria = Substitute.For<ICompletionCriteria>();
+        criteria.GetUnmetAsync(Arg.Any<CodingSession>(), Arg.Any<CancellationToken>()).Returns(
+            Task.FromResult<IReadOnlyList<string>>(["The build must pass after the last change.", "The code review is incomplete."]));
+        var model = new StubLanguageModel(respond("Done."), respond("It is done."), respond("I cannot do more."), respond("never asked for"));
+        var runner = createRunner(new StubTool("read_file"), model, criteria: criteria);
+
+        var actual = await runner.RunAsync(new AgentTask("task"), CancellationToken.None);
+
+        actual.Should().Be(new AgentResult(
+            AgentStatus.Failed,
+            "Stopped after 3 consecutive iterations without a successful tool call. "
+            + "The task is not complete: The build must pass after the last change. The code review is incomplete.",
+            3));
+        model.RequestCount.Should().Be(3);
+
+        // Every refusal says what is missing and how the work goes on.
+        model.Conversations[1][^1].Should().Be(new ChatMessage(
+            ChatRole.User,
+            "The task is not complete yet. Fix the following before the final answer:\n"
+            + "- The build must pass after the last change.\n"
+            + "- The code review is incomplete.\n"
+            + "Call the tools that this needs, each in a fenced block named tool_call as the instructions describe, and give the final answer after them."));
+    }
+
+    [Fact]
+    public async Task RunAsync_Should_GoOn_When_AToolCallSucceedsBetweenAnswersThatAreNotAccepted()
+    {
+        var criteria = Substitute.For<ICompletionCriteria>();
+        criteria.GetUnmetAsync(Arg.Any<CodingSession>(), Arg.Any<CancellationToken>()).Returns(
+            Task.FromResult<IReadOnlyList<string>>(["build"]),
+            Task.FromResult<IReadOnlyList<string>>(["build"]),
+            Task.FromResult<IReadOnlyList<string>>(["build"]),
+            Task.FromResult<IReadOnlyList<string>>(["build"]),
+            Task.FromResult<IReadOnlyList<string>>([]));
+        var model = new StubLanguageModel(respond("Done."), respond("Done."), respond(callBlock), respond("Done."), respond("Done."), respond("Verified."));
+        var runner = createRunner(new StubTool("read_file"), model, criteria: criteria);
+
+        var actual = await runner.RunAsync(new AgentTask("task"), CancellationToken.None);
+
+        // Two answers that were not accepted, a call that succeeded, and two more: never three iterations in a row without progress.
+        actual.Should().Be(new AgentResult(AgentStatus.Succeeded, "Verified.", 6));
+    }
+
+    [Fact]
+    public async Task RunAsync_Should_CountAnAnswerThatIsNotAccepted_LikeAnIterationWithoutASuccessfulToolCall()
+    {
+        var criteria = Substitute.For<ICompletionCriteria>();
+        criteria.GetUnmetAsync(Arg.Any<CodingSession>(), Arg.Any<CancellationToken>()).Returns(
+            Task.FromResult<IReadOnlyList<string>>(["build"]));
+        var model = new StubLanguageModel(respond("Done."), respond(callBlock), respond("Done."));
+        var runner = createRunner(new FailingTool(), model, criteria: criteria);
+
+        var actual = await runner.RunAsync(new AgentTask("task"), CancellationToken.None);
+
+        actual.Should().Be(new AgentResult(
+            AgentStatus.Failed,
+            "Stopped after 3 consecutive iterations without a successful tool call. The task is not complete: build",
+            3));
+    }
+
+    [Fact]
     public async Task RunAsync_Should_TellTheModelThatNothingWasExecuted_When_ItCallsAToolInTheFormOfAnotherProtocol()
     {
         // A run with a real model showed it: the model wrote its calls in the markup of its own tool protocol. The agent took the reply
