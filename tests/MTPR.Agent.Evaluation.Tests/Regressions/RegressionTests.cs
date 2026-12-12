@@ -142,6 +142,36 @@ public sealed class RegressionTests : ScenarioReplayTest
     }
 
     [Fact]
+    public async Task ToolCall_Should_NotBeTakenForAnAnswer_WhenItComesInTheFormOfAnotherProtocol()
+    {
+        // The second blind round showed it: a model wrote its calls in the markup of its own tool protocol. The agent took such a reply
+        // for a final answer and answered with what the task still lacked. A run that only reads lacks nothing, so there the markup
+        // would have been accepted as the answer. The recording starts with the reply of that run.
+        WriteScenario(
+            "motto",
+            """
+            {
+              "title": "A question about a file",
+              "task": "What is the motto of the project?",
+              "settings": { "permissions": { "mode": "readOnly", "rules": [] } },
+              "checks": [ { "kind": "answer", "contains": [ "stay curious" ] } ]
+            }
+            """,
+            ("docs/notes.md", "# Notes\n\nThe motto is: stay curious.\n"));
+
+        var actual = await RunAsync("run", "motto", "--replay", RegressionOf("foreign-tool-call"), "--scenarios", Scenarios, "--output", Runs);
+
+        actual.Code.Should().Be(EvaluationCommandLine.Succeeded, actual.Output + actual.Error);
+
+        // The model is told that nothing was executed and how a tool is called. Its next reply is a call that the agent reads.
+        ExchangesOf("motto")[1].Added[1].Text.Should().Be(
+            "<tool_error>The reply holds the tool 'list_directory' in another form than a tool call, which cannot be read as a tool call, "
+            + "so nothing was executed. To call a tool, write a fenced block named tool_call that contains a JSON object with the tool \"name\" "
+            + "and its \"arguments\". A final answer holds no call of a tool.</tool_error>");
+        ResultOf("motto").Usage.Should().BeEquivalentTo(new { Iterations = 3, ToolCalls = 1, UnreadableToolCalls = 1, RejectedAnswers = 0 });
+    }
+
+    [Fact]
     public async Task Tools_Should_SayWhatIsWrongWithACall_InTheWordsOfTheWorkspace()
     {
         // The second blind round showed it: a model brought the name of a tool from another program, asked the search for the lines

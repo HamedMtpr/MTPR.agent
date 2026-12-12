@@ -1,0 +1,41 @@
+{
+  "format": "mtpr-provider-simulator-recording",
+  "version": 1,
+  "exchanges": [
+    {
+      "answer": {
+        "text": [
+          "<\uff5c\uff5cDSML\uff5c\uff5c calls>",
+          "<\uff5c\uff5cDSML\uff5c\uff5c invoke name=\"list_directory\">",
+          "<\uff5c\uff5cDSML\uff5c\uff5c parameter name=\"arguments\": { \"path\": \"src/Temperatures\" }",
+          "</\uff5c\uff5cDSML\uff5c\uff5c parameter>",
+          "</\uff5c\uff5cDSML\uff5c\uff5c invoke>",
+          "<\uff5c\uff5cDSML\uff5c\uff5c invoke name=\"list_directory\">",
+          "<\uff5c\uff5cDSML\uff5c\uff5c parameter name=\"arguments\": { \"path\": \"tests/Temperatures.Tests\" }",
+          "</\uff5c\uff5cDSML\uff5c\uff5c parameter>",
+          "</\uff5c\uff5cDSML\uff5c\uff5c invoke>",
+          "</\uff5c\uff5cDSML\uff5c\uff5c calls>"
+        ]
+      }
+    },
+    {
+      "answer": {
+        "text": [
+          "```tool_call",
+          "{",
+          "  \"name\": \"read_file\",",
+          "  \"arguments\": { \"path\": \"docs/notes.md\" }",
+          "}",
+          "```"
+        ]
+      }
+    },
+    {
+      "answer": {
+        "text": [
+          "The motto of the project is 'stay curious'."
+        ]
+      }
+    }
+  ]
+}

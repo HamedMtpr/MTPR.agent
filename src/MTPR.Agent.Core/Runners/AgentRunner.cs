@@ -7,6 +7,7 @@ using MTPR.Agent.Core.Models;
 using MTPR.Agent.Core.Models.Agents;
 using MTPR.Agent.Core.Models.Coding;
 using MTPR.Agent.Core.Options;
+using MTPR.Agent.Core.Parsers;
 
 namespace MTPR.Agent.Core.Runners;
 
@@ -204,14 +205,22 @@ public sealed class AgentRunner(
 
         var parsed = parser.Parse(response.Content, $"call-{state.Iteration}");
 
-        if (parsed.IsFinalAnswer)
+        if (!parsed.IsFinalAnswer)
         {
-            return response.FinishReason == FinishReason.Length
-                ? finish(state, AgentStatus.Failed, "The response was cut off by the token limit.")
-                : await acceptFinalAnswerAsync(state, parsed.Text, cancellationToken);
+            return await observeAsync(state, parsed, cancellationToken);
         }
 
-        return await observeAsync(state, parsed, cancellationToken);
+        if (response.FinishReason == FinishReason.Length)
+        {
+            return finish(state, AgentStatus.Failed, "The response was cut off by the token limit.");
+        }
+
+        // A model that knows another tool protocol sometimes writes its calls in that form. Such a reply is no final answer:
+        // taken for one, it would be refused for what the task still lacks, or accepted with markup as its answer.
+        // The model is told that nothing was executed, as it is for a tool call that cannot be read.
+        return ToolCallAttempt.Describe(parsed.Text, registry.Definitions.Select(definition => definition.Name)) is { } unreadable
+            ? await observeAsync(state, new(parsed.Text, [], [unreadable]), cancellationToken)
+            : await acceptFinalAnswerAsync(state, parsed.Text, cancellationToken);
     }
 
     private async Task<AgentResult?> observeAsync(

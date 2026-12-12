@@ -459,6 +459,46 @@ public sealed class AgentRunnerTests : UnitTest
         refused.Reason.Should().Be("The permissions do not allow this call. The rule 'deny write access on 'deploy/**'' describes the call.");
     }
 
+    [Fact]
+    public async Task RunAsync_Should_TellTheModelThatNothingWasExecuted_When_ItCallsAToolInTheFormOfAnotherProtocol()
+    {
+        // A run with a real model showed it: the model wrote its calls in the markup of its own tool protocol. The agent took the reply
+        // for a final answer and answered with what the task still lacked, which says nothing about the form of a call.
+        const string foreign = "<\uff5c\uff5cDSML\uff5c\uff5c calls>\n<\uff5c\uff5cDSML\uff5c\uff5c invoke name=\"read_file\">\n"
+            + "<\uff5c\uff5cDSML\uff5c\uff5c parameter name=\"arguments\": { \"path\": \"src\" }\n</\uff5c\uff5cDSML\uff5c\uff5c parameter>\n"
+            + "</\uff5c\uff5cDSML\uff5c\uff5c invoke>\n</\uff5c\uff5cDSML\uff5c\uff5c calls>";
+        var criteria = Substitute.For<ICompletionCriteria>();
+        criteria.GetUnmetAsync(Arg.Any<CodingSession>(), Arg.Any<CancellationToken>()).Returns(Task.FromResult<IReadOnlyList<string>>([]));
+        var tool = new StubTool("read_file");
+        var model = new StubLanguageModel(respond(foreign), respond(callBlock), respond("Done."));
+        var runner = createRunner(tool, model, criteria: criteria);
+
+        var actual = await runner.RunAsync(new AgentTask("task"), CancellationToken.None);
+
+        const string expected = "The reply holds the tool 'read_file' in another form than a tool call, which cannot be read as a tool call, so nothing was executed. "
+            + "To call a tool, write a fenced block named tool_call that contains a JSON object with the tool \"name\" and its \"arguments\". "
+            + "A final answer holds no call of a tool.";
+
+        // The reply is no final answer: nobody asked whether the task is complete, and the run went on to the call and to the answer.
+        actual.Should().Be(new AgentResult(AgentStatus.Succeeded, "Done.", 3));
+        await criteria.Received(1).GetUnmetAsync(Arg.Any<CodingSession>(), Arg.Any<CancellationToken>());
+        model.Conversations[1][^1].Should().Be(new ChatMessage(ChatRole.User, $"<tool_error>{expected}</tool_error>"));
+        logger.Events.Should().Contain(new AgentEvent(AgentEventKind.Warning, 1, expected));
+        tool.ExecutionCount.Should().Be(1);
+    }
+
+    [Fact]
+    public async Task RunAsync_Should_EndTheRun_When_TheModelKeepsCallingToolsInAnotherForm()
+    {
+        const string foreign = "```json\n{ \"name\": \"read_file\", \"arguments\": { \"path\": \"README.md\" } }\n```";
+        var model = new StubLanguageModel(respond(foreign), respond(foreign), respond(foreign));
+        var runner = createRunner(new StubTool("read_file"), model);
+
+        var actual = await runner.RunAsync(new AgentTask("task"), CancellationToken.None);
+
+        actual.Should().Be(new AgentResult(AgentStatus.Failed, "Stopped after 3 consecutive iterations without a successful tool call.", 3));
+    }
+
     private static LanguageModelResponse respond(string content) =>
         new(content, FinishReason.Stop, new TokenUsage(1, 1));
 
