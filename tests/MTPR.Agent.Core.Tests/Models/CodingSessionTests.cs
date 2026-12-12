@@ -293,6 +293,36 @@ public sealed class CodingSessionTests : UnitTest
     }
 
     [Fact]
+    public void RecordLookup_Should_KeepASearchOnce_WithItsLatestResult_AndLeaveTheVerificationAsItIs()
+    {
+        var first = new DocumentationLookup("search_documentation", """{"query":"points"}""", "No documentation found.");
+        var second = new DocumentationLookup("search_documentation", """{"query":"tiers"}""", "handbook.md:5: Membership");
+        var again = first with { Result = "handbook.md:10: Points for an order" };
+
+        session.RecordBuild(true);
+        session.SetReview(new ReviewReport([], "No issues.", []));
+        session.RecordLookup(first);
+        session.RecordLookup(second);
+        session.RecordLookup(again);
+
+        // A search that is repeated keeps its place, and the reviewer reads what it returned last.
+        session.Lookups.Should().Equal(again, second);
+
+        // Looking something up changes nothing, so what was verified still holds.
+        session.Build.Should().Be(VerificationState.Passed);
+        session.Review.Should().NotBeNull();
+    }
+
+    [Fact]
+    public void RecordLookup_Should_Throw_When_TheLookupIsMissing()
+    {
+        var act = () => session.RecordLookup(null!);
+
+        act.Should().Throw<ArgumentNullException>();
+        session.Lookups.Should().BeEmpty();
+    }
+
+    [Fact]
     public void EarlierOutcome_Should_BeNull_When_TheTaskStartsNow()
     {
         session.EarlierOutcome.Should().BeNull();

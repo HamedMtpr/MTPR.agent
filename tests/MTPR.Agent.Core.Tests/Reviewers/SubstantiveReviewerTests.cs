@@ -103,6 +103,83 @@ public sealed class SubstantiveReviewerTests
         (await action.Should().ThrowAsync<InvalidOperationException>()).WithMessage("The independent reviewer did not answer with JSON.");
     }
 
+    [Fact]
+    public async Task ReviewAsync_TellsTheReviewerThatTheEvidenceHoldsWhatTheAuthorLookedUp()
+    {
+        // A run with a real model showed it: a task named documentation outside of the repository, and the reviewer found no sign in its
+        // input that the author had read it.
+        var model = Substitute.For<ILanguageModel>();
+        model.CompleteAsync(Arg.Any<LanguageModelRequest>(), Arg.Any<CancellationToken>())
+            .Returns(new LanguageModelResponse("""{"complete":true,"issues":[]}""", FinishReason.Stop, null));
+        var reviewer = new SubstantiveReviewer(model, new AgentOptions("model"));
+
+        await reviewer.ReviewAsync("requirements", new ReviewChangeInput("", "working", []), "Documentation that the author looked up: none", TestContext.Current.CancellationToken);
+
+        await model.Received(1).CompleteAsync(Arg.Is<LanguageModelRequest>(request =>
+            request.Messages[0].Content.Contains("The verification evidence also holds what the author looked up in documentation that is no part of the changes: every search with what it returned.")
+            && request.Messages[0].Content.Contains("Judge a requirement that refers to such documentation by what the searches returned.")
+            && request.Messages[0].Content.Contains("Set complete to false if the input is insufficient, and say in an issue what is missing.")
+            && request.Messages[1].Content.Contains("Documentation that the author looked up: none")), Arg.Any<CancellationToken>());
+    }
+
+    [Theory]
+    [InlineData(
+        "{\"complete\":false,\"issues\":[{\"severity\":\"Error\",\"category\":\"CodeQuality\",\"description\":\"The required documentation lookup\\nis not evidenced.\",\"location\":\"src/A.cs:13\"}]}",
+        "The reviewer found its input insufficient. It said: The required documentation lookup is not evidenced.")]
+    [InlineData(
+        "{\"complete\":false,\"issues\":[null,{\"description\":5},{\"description\":\"   \"},{\"severity\":\"Error\"},{\"description\":\"The diff of the tests is missing.\"},{\"description\":\"The task names no target.\"}]}",
+        "The reviewer found its input insufficient. It said: The diff of the tests is missing. The task names no target.")]
+    [InlineData(
+        "{\"complete\":false,\"issues\":[{\"description\":\"One.\"},{\"description\":\"Two.\"},{\"description\":\"Three.\"},{\"description\":\"Four.\"},{\"description\":\"Five.\"}]}",
+        "The reviewer found its input insufficient. It said: One. Two. Three. (2 more)")]
+    public async Task ReviewAsync_SaysWhatTheReviewerFoundMissing_When_TheReviewerCallsItsInputInsufficient(string content, string expected)
+    {
+        // A run with a real model showed it: the reviewer said what it lacked, the author was told only that the review was not complete,
+        // and could not act on that.
+        var model = Substitute.For<ILanguageModel>();
+        model.CompleteAsync(Arg.Any<LanguageModelRequest>(), Arg.Any<CancellationToken>())
+            .Returns(new LanguageModelResponse(content, FinishReason.Stop, null));
+        var reviewer = new SubstantiveReviewer(model, new AgentOptions("model"));
+
+        var action = () => reviewer.ReviewAsync("requirements", new ReviewChangeInput("", "working", []), "tests passed", TestContext.Current.CancellationToken);
+
+        (await action.Should().ThrowAsync<InvalidOperationException>()).WithMessage(expected);
+    }
+
+    [Fact]
+    public async Task ReviewAsync_KeepsWhatTheReviewerFoundMissingWithinALimit()
+    {
+        var content = JsonSerializer.Serialize(new { complete = false, issues = new[] { new { description = new string('x', 700) } } });
+        var model = Substitute.For<ILanguageModel>();
+        model.CompleteAsync(Arg.Any<LanguageModelRequest>(), Arg.Any<CancellationToken>())
+            .Returns(new LanguageModelResponse(content, FinishReason.Stop, null));
+        var reviewer = new SubstantiveReviewer(model, new AgentOptions("model"));
+
+        var action = () => reviewer.ReviewAsync("requirements", new ReviewChangeInput("", "working", []), "tests passed", TestContext.Current.CancellationToken);
+
+        (await action.Should().ThrowAsync<InvalidOperationException>())
+            .WithMessage($"The reviewer found its input insufficient. It said: {new string('x', 600)} [...]");
+    }
+
+    [Theory]
+    [InlineData("{\"complete\":false}")]
+    [InlineData("{\"complete\":false,\"issues\":{}}")]
+    [InlineData("{\"complete\":false,\"issues\":[]}")]
+    [InlineData("{\"complete\":false,\"issues\":[{\"severity\":\"Error\"}]}")]
+    [InlineData("{\"complete\":\"yes\",\"issues\":[]}")]
+    [InlineData("{\"complete\":null,\"issues\":[]}")]
+    public async Task ReviewAsync_SaysThatTheReviewIsNotComplete_When_TheReviewerNamesNothingThatIsMissing(string content)
+    {
+        var model = Substitute.For<ILanguageModel>();
+        model.CompleteAsync(Arg.Any<LanguageModelRequest>(), Arg.Any<CancellationToken>())
+            .Returns(new LanguageModelResponse(content, FinishReason.Stop, null));
+        var reviewer = new SubstantiveReviewer(model, new AgentOptions("model"));
+
+        var action = () => reviewer.ReviewAsync("requirements", new ReviewChangeInput("", "working", []), "tests passed", TestContext.Current.CancellationToken);
+
+        (await action.Should().ThrowAsync<InvalidOperationException>()).WithMessage("The independent reviewer did not provide a complete review.");
+    }
+
     [Theory]
     [InlineData("GIT binary patch", "YQ==")]
     [InlineData("", "AA==")]

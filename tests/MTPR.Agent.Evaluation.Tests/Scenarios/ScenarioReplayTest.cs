@@ -41,15 +41,7 @@ public abstract class ScenarioReplayTest : EvaluationTest
     /// <returns>The result of the run.</returns>
     private protected async Task<RunResult> ReplayAsync(string scenario, string recording)
     {
-        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(Token);
-
-        timeout.CancelAfter(TestTimeLimits.RealDotnet);
-
-        // The command starts inside the repository and finds the scenarios by itself. The packages come from the cache that this build used.
-        var packages = Environment.GetEnvironmentVariable("NUGET_PACKAGES");
-        var environment = EnvironmentOf(packages is null ? [] : [("NUGET_PACKAGES", packages)]) with { CurrentDirectory = AppContext.BaseDirectory };
-
-        var actual = await RunAsync(environment, timeout.Token, "run", scenario, "--replay", recording, "--output", Runs);
+        var actual = await RunRecordingAsync(scenario, recording);
 
         actual.Code.Should().Be(EvaluationCommandLine.Succeeded, actual.Output + actual.Error);
 
@@ -60,6 +52,23 @@ public abstract class ScenarioReplayTest : EvaluationTest
         result.Checks.Should().OnlyContain(check => check.Passed);
 
         return result;
+    }
+
+    /// <summary>
+    /// Runs a scenario of the repository with the answers of a recording, whatever the outcome of the run is.
+    /// </summary>
+    /// <returns>What the command returned and wrote.</returns>
+    protected async Task<CommandOutcome> RunRecordingAsync(string scenario, string recording)
+    {
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(Token);
+
+        timeout.CancelAfter(TestTimeLimits.RealDotnet);
+
+        // The command starts inside the repository and finds the scenarios by itself. The packages come from the cache that this build used.
+        var packages = Environment.GetEnvironmentVariable("NUGET_PACKAGES");
+        var environment = EnvironmentOf(packages is null ? [] : [("NUGET_PACKAGES", packages)]) with { CurrentDirectory = AppContext.BaseDirectory };
+
+        return await RunAsync(environment, timeout.Token, "run", scenario, "--replay", recording, "--output", Runs);
     }
 
     /// <returns>The requests that the agent sent in a run, with the answers that they got.</returns>

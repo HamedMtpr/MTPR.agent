@@ -14,6 +14,7 @@ public sealed class CodingSession
     private readonly List<TestRunRecord> currentRuns = [];
     private readonly List<PackageUpgrade> packageUpgrades = [];
     private readonly List<RefusedCall> refusedCalls = [];
+    private readonly List<DocumentationLookup> lookups = [];
 
     /// <summary>
     /// Gets the kind of engineering work that the task asks for.
@@ -91,6 +92,12 @@ public sealed class CodingSession
     /// They are known for the run in which they were refused and are not kept in a checkpoint.
     /// </summary>
     public IReadOnlyList<RefusedCall> RefusedCalls => refusedCalls;
+
+    /// <summary>
+    /// Gets the searches in the documentation that the task made, each with what it returned, in the order of the first search.
+    /// They are known for the run in which they were made and are not kept in a checkpoint.
+    /// </summary>
+    public IReadOnlyList<DocumentationLookup> Lookups => lookups;
 
     /// <summary>
     /// Gets the latest code review report; null when no review has been performed.
@@ -259,6 +266,26 @@ public sealed class CodingSession
         if (!refusedCalls.Contains(call))
         {
             refusedCalls.Add(call);
+        }
+    }
+
+    /// <summary>
+    /// Records a search in the documentation. A search that was made before keeps its place and gets the latest result.
+    /// </summary>
+    /// <param name="lookup">The search with what it returned.</param>
+    public void RecordLookup(DocumentationLookup lookup)
+    {
+        ArgumentNullException.ThrowIfNull(lookup);
+
+        var earlier = lookups.FindIndex(candidate => candidate.Tool == lookup.Tool && candidate.Arguments == lookup.Arguments);
+
+        if (earlier < 0)
+        {
+            lookups.Add(lookup);
+        }
+        else
+        {
+            lookups[earlier] = lookup;
         }
     }
 

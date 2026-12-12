@@ -20,6 +20,9 @@ public static class AgentToolRegistryFactory
 {
     private static readonly HashSet<string> changingTools = ["write_file", "edit_file", "move_file", "delete_file", "run_command", "git"];
 
+    // What these tools return is evidence for the reviewer of a task: it comes from documentation that is no part of the changes.
+    private static readonly HashSet<string> lookupTools = ["search_documentation"];
+
     /// <summary>
     /// Creates a registry with every built-in tool bound to the workspace.
     /// </summary>
@@ -72,7 +75,8 @@ public static class AgentToolRegistryFactory
     /// </param>
     /// <param name="knowledge">
     /// The knowledge of the workspace whose tools are added after the coding tools and before the tools of the extensions.
-    /// They only read, so they keep the build, test and review results of the session.
+    /// They only read, so they keep the build, test and review results of the session. What a search of the documentation returns
+    /// is kept by the session for the reviewer of the task.
     /// </param>
     /// <returns>An immutable tool registry.</returns>
     public static ToolRegistry CreateForCoding(
@@ -145,7 +149,7 @@ public static class AgentToolRegistryFactory
 
         if (knowledge is not null)
         {
-            tools.AddRange(knowledge.Tools);
+            tools.AddRange(knowledge.Tools.Select(ITool (tool) => lookupTools.Contains(tool.Definition.Name) ? new LookupTrackingTool(tool, session) : tool));
         }
 
         if (extensions is not null)

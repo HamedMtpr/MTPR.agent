@@ -78,6 +78,45 @@ public sealed partial class CodeReviewerTests : UnitTest
         await independent.Received(1).ReviewAsync("Implement the requirement", changes, Arg.Is<string>(evidence => evidence.Contains(expected)), Arg.Any<CancellationToken>());
     }
 
+    [Theory]
+    [InlineData(0, ". Documentation that the author looked up: none")]
+    [InlineData(2, ". Documentation that the author looked up: 2 search(es), each with what it returned.\n"
+        + "[1] search_documentation {\"query\":\"rule 1\"} returned:\nrules.md:1: Rule 1\nThe text of rule 1.\n"
+        + "[2] search_documentation {\"query\":\"rule 2\"} returned:\nrules.md:2: Rule 2\nThe text of rule 2.")]
+    [InlineData(7, ". Documentation that the author looked up: 7 search(es), each with what it returned.\n"
+        + "[1] search_documentation {\"query\":\"rule 1\"} returned:\nrules.md:1: Rule 1\nThe text of rule 1.\n"
+        + "[2] search_documentation {\"query\":\"rule 2\"} returned:\nrules.md:2: Rule 2\nThe text of rule 2.\n"
+        + "[3] search_documentation {\"query\":\"rule 3\"} returned:\nrules.md:3: Rule 3\nThe text of rule 3.\n"
+        + "[4] search_documentation {\"query\":\"rule 4\"} returned:\nrules.md:4: Rule 4\nThe text of rule 4.\n"
+        + "[5] search_documentation {\"query\":\"rule 5\"} returned:\nrules.md:5: Rule 5\nThe text of rule 5.\n"
+        + "and 2 more")]
+    public async Task ReviewAsync_TellsTheSeparateReviewerWhatTheAuthorLookedUpInTheDocumentation(int lookups, string expected)
+    {
+        // A run with a real model showed it: the task named rules in documentation outside of the repository. The reviewer does not see
+        // the conversation, found no sign that the rules were looked up, and called its input insufficient, which no change could resolve.
+        var session = new CodingSession();
+        session.SetTaskRequirements("Implement the requirement");
+        session.RecordTests(true, 5);
+        var changes = new ReviewChangeInput("staged patch", "", []);
+        session.SetTestCoverage(new CoverageEvidence(changes, ["<coverage lines-valid=\"1\" lines-covered=\"1\" branches-valid=\"0\" branches-covered=\"0\"><packages /></coverage>"]));
+
+        foreach (var number in Enumerable.Range(1, lookups))
+        {
+            session.RecordLookup(new("search_documentation", $"{{\"query\":\"rule {number}\"}}", $"rules.md:{number}: Rule {number}\nThe text of rule {number}."));
+        }
+
+        var collector = Substitute.For<IReviewChangeInputCollector>();
+        collector.CollectAsync(Arg.Any<string>(), Arg.Any<CancellationToken>()).Returns(changes);
+        var independent = Substitute.For<ISubstantiveReviewer>();
+        independent.ReviewAsync(Arg.Any<string>(), Arg.Any<ReviewChangeInput>(), Arg.Any<string>(), Arg.Any<CancellationToken>()).Returns([]);
+        var reviewer = new CodeReviewer(new StubGitAnalyzer(), new StubGitDiffAnalyzer(), new StubCodeQualityAnalyzer(), new StubCoverageAnalyzer(),
+            changeInputCollector: collector, substantiveReviewer: independent);
+
+        await reviewer.ReviewAsync(session, "/workspace", CancellationToken.None);
+
+        await independent.Received(1).ReviewAsync("Implement the requirement", changes, Arg.Is<string>(evidence => evidence.EndsWith(expected)), Arg.Any<CancellationToken>());
+    }
+
     [Fact]
     public async Task ReviewAsync_WhenSeparateReviewerFails_StaysIncomplete()
     {
