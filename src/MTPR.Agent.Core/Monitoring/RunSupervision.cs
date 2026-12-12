@@ -89,8 +89,8 @@ internal sealed class RunSupervision
     public ICommandRunner Supervise(ICommandRunner commandRunner) =>
         new MonitoredCommandRunner(commandRunner, Monitor);
 
-    public IToolExecutor Supervise(IToolExecutor executor) =>
-        new GovernedToolExecutor(executor, evaluator, scope, user, Monitor, options.Secrets, options.Limits.MaxToolOutputCharacters);
+    public IToolExecutor Supervise(IToolExecutor executor, IToolRegistry registry) =>
+        new GovernedToolExecutor(executor, registry, evaluator, scope, user, Monitor, options.Secrets, options.Limits.MaxToolOutputCharacters);
 
     /// <returns>
     /// The criteria for the completion of a coding run. An agent in the read-only mode cannot build, test or review,

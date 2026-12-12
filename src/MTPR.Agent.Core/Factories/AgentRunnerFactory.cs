@@ -196,7 +196,7 @@ public static class AgentRunnerFactory
 
         if (parts.Supervision is not null)
         {
-            executor = parts.Supervision.Supervise(executor);
+            executor = parts.Supervision.Supervise(executor, registry);
         }
 
         var runner = new AgentRunner(

@@ -1,0 +1,55 @@
+{
+  "format": "mtpr-provider-simulator-recording",
+  "version": 1,
+  "exchanges": [
+    {
+      "answer": {
+        "text": [
+          "The `read_file` tool isn't available in this environment; I'll use the `read` tool instead.",
+          "",
+          "```tool_call",
+          "{",
+          "  \"name\": \"read\",",
+          "  \"arguments\": { \"path\": \"docs/notes.md\" }",
+          "}",
+          "```",
+          "",
+          "```tool_call",
+          "{",
+          "  \"name\": \"search_files\",",
+          "  \"arguments\": { \"query\": \"motto\", \"path\": \"docs/notes.md\" }",
+          "}",
+          "```",
+          "",
+          "```tool_call",
+          "{",
+          "  \"name\": \"read_file\",",
+          "  \"arguments\": { \"path\": \"docs\" }",
+          "}",
+          "```",
+          "",
+          "```tool_call",
+          "{",
+          "  \"name\": \"list_directory\",",
+          "  \"arguments\": { \"path\": \"docs/notes.md\" }",
+          "}",
+          "```",
+          "",
+          "```tool_call",
+          "{",
+          "  \"name\": \"search_files\",",
+          "  \"arguments\": { \"query\": \"motto\", \"path\": \"notes\" }",
+          "}",
+          "```"
+        ]
+      }
+    },
+    {
+      "answer": {
+        "text": [
+          "The motto of the project is 'stay curious'."
+        ]
+      }
+    }
+  ]
+}

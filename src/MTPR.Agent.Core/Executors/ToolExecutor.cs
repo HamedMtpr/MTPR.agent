@@ -18,7 +18,12 @@ public sealed class ToolExecutor(IToolRegistry registry, IJsonSchemaValidator va
 
         if (tool is null)
         {
-            return failed(call, $"Unknown tool '{call.Name}'.");
+            // A model that guesses a name, or that brings the name of a tool of another program, reads the names that exist.
+            var names = registry.Definitions.Select(definition => definition.Name).ToList();
+
+            return failed(
+                call,
+                names.Count == 0 ? $"Unknown tool '{call.Name}'. No tool is registered." : $"Unknown tool '{call.Name}'. The tools are: {string.Join(", ", names)}.");
         }
 
         SchemaValidationResult validation;

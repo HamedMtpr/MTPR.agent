@@ -142,6 +142,41 @@ public sealed class RegressionTests : ScenarioReplayTest
     }
 
     [Fact]
+    public async Task Tools_Should_SayWhatIsWrongWithACall_InTheWordsOfTheWorkspace()
+    {
+        // The second blind round showed it: a model brought the name of a tool from another program, asked the search for the lines
+        // of one file, and read a directory as a file. It was told that the tool is unknown, that a directory was not found, and that
+        // the access is denied, the last two with the full path of the workspace. The recording holds these calls.
+        WriteScenario(
+            "motto",
+            """
+            {
+              "title": "A question about a file",
+              "task": "What is the motto of the project?",
+              "settings": { "permissions": { "mode": "readOnly", "rules": [] } },
+              "checks": [ { "kind": "answer", "contains": [ "stay curious" ] } ]
+            }
+            """,
+            ("docs/notes.md", "# Notes\n\nThe motto is: stay curious.\n"));
+
+        var actual = await RunAsync("run", "motto", "--replay", RegressionOf("tool-mistakes"), "--scenarios", Scenarios, "--output", Runs);
+
+        actual.Code.Should().Be(EvaluationCommandLine.Succeeded, actual.Output + actual.Error);
+
+        var results = ExchangesOf("motto")[1].Added[1].Text;
+
+        results.Should()
+            .Contain("<tool_result id=\"call-1-1\" status=\"Failed\">\nUnknown tool 'read'. The tools are: list_directory, read_file, search_files, ")
+            .And.Contain("<tool_result id=\"call-1-2\" status=\"Succeeded\">\ndocs/notes.md:3: The motto is: stay curious.\n</tool_result>")
+            .And.Contain("<tool_result id=\"call-1-3\" status=\"Failed\">\n'docs' is a directory. Use list_directory to see what it holds.\n</tool_result>")
+            .And.Contain("<tool_result id=\"call-1-4\" status=\"Failed\">\n'docs/notes.md' is a file. Use read_file to read it.\n</tool_result>")
+            .And.Contain("<tool_result id=\"call-1-5\" status=\"Failed\">\nThe path 'notes' does not exist.\n</tool_result>");
+
+        // What is wrong with a path is said with the path as the model wrote it, not with the place of the workspace on the machine.
+        results.Should().NotContain(Root).And.NotContain("workspace");
+    }
+
+    [Fact]
     public async Task ReadOnlyRun_Should_BeToldThatItEndsWithAnAnswer()
     {
         // A run with a real model showed it: an agent that only reads got the coding workflow as its instructions, so the model built,

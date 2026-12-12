@@ -24,13 +24,13 @@ public sealed class AnalyzeRepositoryToolTests : WorkspaceTestBase
     }
 
     [Fact]
-    public async Task ExecuteAsync_Should_Throw_When_DirectoryIsMissing()
+    public async Task ExecuteAsync_Should_NameAMissingDirectory_AsTheModelNamedIt()
     {
-        var act = () => CreateTool().ExecuteAsync(
+        var actual = await CreateTool().ExecuteAsync(
             CreateCall("analyze_repository", """{ "path": "missing" }"""),
             TestContext.Current.CancellationToken);
 
-        await act.Should().ThrowAsync<DirectoryNotFoundException>();
+        actual.Should().Be(new ToolResult("call-1", ToolStatus.Failed, "The directory 'missing' does not exist."));
     }
 
     private AnalyzeRepositoryTool CreateTool() =>

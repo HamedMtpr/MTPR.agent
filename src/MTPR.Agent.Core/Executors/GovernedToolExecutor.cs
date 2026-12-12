@@ -17,6 +17,7 @@ namespace MTPR.Agent.Core.Executors;
 /// </summary>
 internal sealed class GovernedToolExecutor(
     IToolExecutor inner,
+    IToolRegistry registry,
     PermissionEvaluator evaluator,
     PermissionScope scope,
     IApprovalService user,
@@ -35,6 +36,14 @@ internal sealed class GovernedToolExecutor(
 
         var started = monitor.TimeProvider.GetTimestamp();
         var evaluation = evaluator.Evaluate(call);
+
+        // A tool that does not exist cannot run, so the permissions refuse nothing here and the user is not asked to approve it.
+        // The call goes on to the answer that names the tools that exist, which is what its model needs to read.
+        if (registry.Find(call.Name) is null)
+        {
+            evaluation = evaluation with { Decision = PermissionDecision.Allow, Reason = "No tool has this name, so the permissions decide nothing about the call." };
+        }
+
         var result = await authorizeAndExecuteAsync(call, evaluation, cancellationToken);
 
         result = result with { Content = BoundedOutput.Shorten(redactor.Redact(result.Content), maxOutputCharacters) };

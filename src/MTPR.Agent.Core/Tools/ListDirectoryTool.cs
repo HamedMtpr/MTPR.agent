@@ -26,11 +26,18 @@ public sealed class ListDirectoryTool(IPathPolicy pathPolicy) : ITool
     /// <inheritdoc />
     public Task<ToolResult> ExecuteAsync(ToolCall call, CancellationToken cancellationToken)
     {
-        var path = pathPolicy.Resolve(ToolJson.GetOptionalString(call.Arguments, "path", "."));
+        var named = ToolJson.GetOptionalString(call.Arguments, "path", ".");
+        var path = pathPolicy.Resolve(named);
+
+        // The model reads what is wrong and what to do instead, with the path as it wrote it.
+        if (File.Exists(path))
+        {
+            return Task.FromResult(new ToolResult(call.Id, ToolStatus.Failed, $"'{named}' is a file. Use read_file to read it."));
+        }
 
         if (!Directory.Exists(path))
         {
-            throw new DirectoryNotFoundException($"Directory not found: {path}");
+            return Task.FromResult(new ToolResult(call.Id, ToolStatus.Failed, $"The directory '{named}' does not exist."));
         }
 
         var entries = Directory.

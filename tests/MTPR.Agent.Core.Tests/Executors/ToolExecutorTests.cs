@@ -22,14 +22,25 @@ public sealed class ToolExecutorTests : UnitTest
         """;
 
     [Fact]
-    public async Task ExecuteAsync_Should_ReturnFailed_When_ToolIsUnknown()
+    public async Task ExecuteAsync_Should_ReturnFailed_AndNameTheTools_When_ToolIsUnknown()
     {
-        var executor = createExecutor(new StubTool("file_read"));
+        // A run with a real model showed it: the model brought the name 'read' from another program and learned only that it is unknown.
+        var executor = createExecutor(new StubTool("read_file"), new StubTool("list_directory"));
 
-        var actual = await executor.ExecuteAsync(createCall("missing", "{}"), CancellationToken.None);
+        var actual = await executor.ExecuteAsync(createCall("read", "{}"), CancellationToken.None);
 
         actual.Status.Should().Be(ToolStatus.Failed);
-        actual.Content.Should().Be("Unknown tool 'missing'.");
+        actual.Content.Should().Be("Unknown tool 'read'. The tools are: read_file, list_directory.");
+    }
+
+    [Fact]
+    public async Task ExecuteAsync_Should_SayThatNoToolIsRegistered_When_ThereIsNone()
+    {
+        var executor = createExecutor();
+
+        var actual = await executor.ExecuteAsync(createCall("read", "{}"), CancellationToken.None);
+
+        actual.Content.Should().Be("Unknown tool 'read'. No tool is registered.");
     }
 
     [Fact]

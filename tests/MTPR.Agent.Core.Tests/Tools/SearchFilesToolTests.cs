@@ -97,7 +97,36 @@ public sealed class SearchFilesToolTests : WorkspaceTestBase
 
         var actual = await tool.ExecuteAsync(CreateCall("search_files", """{ "query": "rate", "path": "src/App/obj" }"""), TestContext.Current.CancellationToken);
 
-        actual.Content.Should().Be("Debug/App.AssemblyInfo.cs:1: the rate\nproject.assets.json:1: the rate");
+        // A hit names its file by its path in the workspace, which is what the other tools take, wherever the search started.
+        actual.Content.Should().Be("src/App/obj/Debug/App.AssemblyInfo.cs:1: the rate\nsrc/App/obj/project.assets.json:1: the rate");
+        tool.Definition.Description.Should().Contain("with paths relative to the workspace");
+    }
+
+    [Fact]
+    public async Task ExecuteAsync_Should_SearchOneFile_When_ThePathNamesAFile()
+    {
+        // A run with a real model showed it: the model asked for the lines of one file and was told that a directory was not found.
+        Directory.CreateDirectory(PathOf("src/Paging"));
+        await File.WriteAllTextAsync(PathOf("src/Paging/Pager.cs"), "class Pager\n{\n    int PageCount;\n}", TestContext.Current.CancellationToken);
+        await File.WriteAllTextAsync(PathOf("src/Paging/Other.cs"), "int PageCount;", TestContext.Current.CancellationToken);
+        var tool = new SearchFilesTool(PathPolicy);
+
+        var actual = await tool.ExecuteAsync(CreateCall("search_files", """{ "query": "pagecount", "path": "src/Paging/Pager.cs" }"""), TestContext.Current.CancellationToken);
+
+        actual.Should().Be(new ToolResult("call-1", ToolStatus.Succeeded, "src/Paging/Pager.cs:3: int PageCount;"));
+        tool.Definition.Description.Should().StartWith("Searches the text files of a directory, or one file, ");
+    }
+
+    [Fact]
+    public async Task ExecuteAsync_Should_NotSearchANamedFile_ThatItMayNotRead()
+    {
+        Directory.CreateDirectory(PathOf("config"));
+        await File.WriteAllTextAsync(PathOf("config/secrets.json"), """{ "token": "needle" }""", TestContext.Current.CancellationToken);
+        var tool = new SearchFilesTool(PathPolicy, file => Path.GetFileName(file) != "secrets.json");
+
+        var actual = await tool.ExecuteAsync(CreateCall("search_files", """{ "query": "needle", "path": "config/secrets.json" }"""), TestContext.Current.CancellationToken);
+
+        actual.Content.Should().Be("No matches.");
     }
 
     [Fact]
@@ -179,12 +208,12 @@ public sealed class SearchFilesToolTests : WorkspaceTestBase
     }
 
     [Fact]
-    public async Task ExecuteAsync_Should_Throw_When_DirectoryIsMissing()
+    public async Task ExecuteAsync_Should_NameAMissingPath_AsTheModelNamedIt()
     {
         var tool = new SearchFilesTool(PathPolicy);
 
-        var act = () => tool.ExecuteAsync(CreateCall("search_files", """{ "query": "x", "path": "none" }"""), TestContext.Current.CancellationToken);
+        var actual = await tool.ExecuteAsync(CreateCall("search_files", """{ "query": "x", "path": "none" }"""), TestContext.Current.CancellationToken);
 
-        await act.Should().ThrowAsync<DirectoryNotFoundException>();
+        actual.Should().Be(new ToolResult("call-1", ToolStatus.Failed, "The path 'none' does not exist."));
     }
 }

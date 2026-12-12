@@ -19,6 +19,28 @@ public sealed class ReadFileToolTests : WorkspaceTestBase
     }
 
     [Fact]
+    public async Task ExecuteAsync_Should_SayThatThePathIsADirectory_AndWhatListsIt()
+    {
+        // A run with a real model showed it: on Windows the system answers a directory with a denied access and with its full path.
+        Directory.CreateDirectory(PathOf("tests/App.Tests"));
+        var tool = new ReadFileTool(PathPolicy);
+
+        var actual = await tool.ExecuteAsync(CreateCall("read_file", """{ "path": "tests/App.Tests" }"""), TestContext.Current.CancellationToken);
+
+        actual.Should().Be(new ToolResult("call-1", ToolStatus.Failed, "'tests/App.Tests' is a directory. Use list_directory to see what it holds."));
+    }
+
+    [Fact]
+    public async Task ExecuteAsync_Should_NameAMissingFile_AsTheModelNamedIt()
+    {
+        var tool = new ReadFileTool(PathPolicy);
+
+        var actual = await tool.ExecuteAsync(CreateCall("read_file", """{ "path": "src/None.cs" }"""), TestContext.Current.CancellationToken);
+
+        actual.Should().Be(new ToolResult("call-1", ToolStatus.Failed, "The file 'src/None.cs' does not exist."));
+    }
+
+    [Fact]
     public async Task ExecuteAsync_Should_Throw_When_PathEscapesWorkspace()
     {
         var tool = new ReadFileTool(PathPolicy);
