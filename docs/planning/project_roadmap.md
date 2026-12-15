@@ -631,6 +631,8 @@ A developer runs a scenario with one command. The agent, assembled as a host ass
 - **The blind responder** is an assistant on a real model in a conversation of its own, or a chat of an application to which a person relays. It gets the requests of the agent and a short set of rules, and nothing of this repository. The developer operates it, and the report of the validation names the model.
 - **The runner** is a console program of the repository. Tests replay what it records.
 - **The optional baseline with an API** is not part of M14. It is measured when a key exists.
+- **CI**: one workflow builds the solution and runs every test once on Ubuntu, Windows and macOS, and measures the coverage on each. The gate of 100% line and branch coverage is enforced on Ubuntu; Windows and macOS report what they reach. It replaces the cross-platform workflow and the coverage workflow, which built and tested the solution on Ubuntu twice.
+- **The SDK**: CI installs the newest .NET 10 SDK, and the repository pins none with a `global.json`, so the newest SDK of a runner builds the solution.
 
 ### Exit Criteria for M14
 

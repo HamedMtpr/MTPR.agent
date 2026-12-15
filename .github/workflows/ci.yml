@@ -11,10 +11,19 @@ permissions:
 
 jobs:
   build-and-test:
+    name: build, test and coverage (${{ matrix.os }})
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest, macos-latest]
+        include:
+          # Every system builds once, runs every test once with coverage, and reports its coverage.
+          # The systems that enforce coverage fail below 100% of lines and branches; the others report what they reach.
+          - os: ubuntu-latest
+            enforce-coverage: true
+          - os: windows-latest
+            enforce-coverage: false
+          - os: macos-latest
+            enforce-coverage: false
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
@@ -24,11 +33,105 @@ jobs:
         with:
           dotnet-version: 10.0.x
 
+      - name: Show the .NET SDK
+        run: dotnet --version
+
       - name: Restore
         run: dotnet restore MTPR.Agent.slnx
 
       - name: Build
         run: dotnet build MTPR.Agent.slnx --no-restore --configuration Release
 
-      - name: Test
-        run: dotnet test MTPR.Agent.slnx --no-build --configuration Release --settings coverlet.runsettings --collect:"XPlat Code Coverage"
+      - name: Test Coverage Gate
+        shell: pwsh
+        run: ./.github/scripts/test-coverage-gate.ps1
+
+      - name: Test with Coverage
+        id: test_result
+        shell: bash
+        run: |
+          set +e
+          dotnet test MTPR.Agent.slnx --no-build --configuration Release --settings coverlet.runsettings \
+            --collect:"XPlat Code Coverage" --logger trx --logger "console;verbosity=minimal" \
+            -- 'DataCollectionRunSettings.DataCollectors.DataCollector.Configuration.Include=[MTPR.Agent.*]*' \
+            'DataCollectionRunSettings.DataCollectors.DataCollector.Configuration.Exclude=[*.Tests]*' \
+            > dotnet-test.log 2>&1
+          test_exit_code=$?
+          set -e
+          echo "exit_code=$test_exit_code" >> "$GITHUB_OUTPUT"
+          cat dotnet-test.log
+
+      - name: Generate Coverage Report
+        if: steps.test_result.outputs.exit_code == '0'
+        shell: pwsh
+        run: |
+          dotnet tool install dotnet-reportgenerator-globaltool --tool-path .tools
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          & ./.tools/reportgenerator `
+            '-reports:tests/*.Tests/TestResults/**/coverage.cobertura.xml' `
+            '-targetdir:coveragereport' `
+            '-assemblyfilters:+MTPR.Agent.*;-*.Tests' `
+            '-reporttypes:Html;TextSummary;Cobertura'
+          exit $LASTEXITCODE
+
+      - name: Organize Test Results
+        if: always()
+        shell: pwsh
+        run: |
+          foreach ($directory in 'TestResults/cobertura', 'TestResults/trx', 'TestResults/coveragereport') {
+            New-Item -ItemType Directory -Force -Path $directory | Out-Null
+          }
+          if (Test-Path dotnet-test.log) {
+            Copy-Item dotnet-test.log TestResults/
+          }
+          if (Test-Path coveragereport/Summary.txt) {
+            Copy-Item coveragereport/Summary.txt TestResults/test-summary.txt
+          }
+          else {
+            Set-Content -Path TestResults/test-summary.txt -Value 'Coverage summary unavailable. See dotnet-test.log and the workflow log.'
+          }
+          if (Test-Path coveragereport) {
+            Copy-Item -Path coveragereport/* -Destination TestResults/coveragereport -Recurse -Force
+          }
+          foreach ($project in Get-ChildItem -Path tests -Directory) {
+            $results = Join-Path $project.FullName 'TestResults'
+            if (-not (Test-Path $results)) {
+              continue
+            }
+            $coverage = Get-ChildItem -Path $results -Recurse -Filter coverage.cobertura.xml | Select-Object -First 1
+            if ($coverage) {
+              Copy-Item $coverage.FullName "TestResults/cobertura/coverage.cobertura-$($project.Name).xml"
+            }
+            $trx = Get-ChildItem -Path $results -Recurse -Filter *.trx | Select-Object -First 1
+            if ($trx) {
+              Copy-Item $trx.FullName "TestResults/trx/$($project.Name).trx"
+            }
+          }
+          Get-Content TestResults/test-summary.txt
+
+      - name: Upload TestResults
+        uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: TestResults-${{ matrix.os }}
+          path: TestResults
+          retention-days: 30
+
+      - name: Enforce Test and Coverage Results
+        if: always()
+        shell: pwsh
+        env:
+          TEST_EXIT_CODE: ${{ steps.test_result.outputs.exit_code }}
+          ENFORCE_COVERAGE: ${{ matrix.enforce-coverage }}
+          SYSTEM: ${{ matrix.os }}
+        run: |
+          $gate = @{
+            TestExitCode = "$env:TEST_EXIT_CODE"
+            CoverageReport = 'coveragereport/Cobertura.xml'
+            Label = $env:SYSTEM
+          }
+          if ($env:ENFORCE_COVERAGE -ne 'true') {
+            $gate.ReportOnly = $true
+          }
+          & ./.github/scripts/check-coverage-gate.ps1 @gate
+          exit $LASTEXITCODE

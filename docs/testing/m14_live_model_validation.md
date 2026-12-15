@@ -175,4 +175,4 @@ Each scenario of the repository runs with its sample through one command, and ev
 - Line coverage: 100%
 - Branch coverage: 100%
 
-The coverage gate in CI fails below these values.
+The job of every system in CI measures the coverage and shows it as a notice. The job on Ubuntu fails below these values. The jobs on Windows and macOS report what they reach, and fail when a test fails or no coverage report can be written; on Windows the tests that need the privilege to create links are skipped.

@@ -36,13 +36,15 @@ dotnet build --no-restore --configuration Release
 
 ## Build in CI
 
-Two workflows build the solution with the same two commands, in the Release configuration.
+One workflow builds the solution with the same two commands, in the Release configuration.
 
 | Workflow | Runs on | Triggers |
 |----------|---------|----------|
-| Cross-platform build and test (`.github/workflows/ci.yml`) | Ubuntu, Windows and macOS | Pushes to `main`, `M*` and `temp/**` branches, and pull requests to `main` |
-| Coverage gate (`.github/workflows/coverage.yml`) | Ubuntu | The same pushes and pull requests |
+| Build, test and coverage (`.github/workflows/ci.yml`) | Ubuntu, Windows and macOS | Pushes to `main`, `M*` and `temp/**` branches, and pull requests to `main` |
 
-Each job checks out the repository, installs the .NET SDK, restores and builds. A failed build fails the job before any test runs. This milestone changes neither workflow: the tool and its tests are built because they are part of the solution, and the scenarios are checked out with the repository.
+Each job checks out the repository, installs the .NET SDK, restores and builds. A failed build fails the job before any test runs. The tool and its tests are built because they are part of the solution, and the scenarios are checked out with the repository.
+
+- **Every system builds and tests once.** The job of a system builds the solution, runs every test once with coverage, writes the coverage report and uploads the results. Before M14 a second workflow built and tested the solution on Ubuntu again, only to measure the coverage.
+- **The SDK** is the newest .NET 10 SDK that `actions/setup-dotnet` installs, and the repository pins none with a `global.json`: without one, `dotnet` builds with the newest SDK that the runner has. The step "Show the .NET SDK" names the SDK of every run.
 
 What the workflows test after the build is described in the [testing guide](../testing/m14_live_model_validation.md). How the tool is started is described in the [operations guide](../operations/m14_live_model_validation.md).
