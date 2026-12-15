@@ -17,6 +17,7 @@
 - The commands `next` and `show` of the provider simulator write what they show to a file with `--output`, for a responder whose terminal or tool shows less than the instructions of the agent.
 - Regression recordings under `evaluation/regressions`: every defect that the validation showed is kept as the recording that shows it, and a test replays it.
 - A guide for whoever runs the scenarios, validates the agent with a responder, reads the report or compares a provider with its service.
+- A workflow `Replay` that is started by hand. It replays the recordings of the validation rounds on the agent of a branch, compares every run with `evaluation/validation/replay-reference.json`, and uploads the reports of the runs. `.github/scripts/replay-reference.ps1` does the same on a developer machine.
 
 ### Changed
 

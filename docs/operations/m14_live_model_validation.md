@@ -473,7 +473,8 @@ dotnet run --project tools/MTPR.Agent.Evaluation --configuration Release -- run 
 
 - **On the agent after all fixes** the replay of the first round passes nine of nine runs, that of the second seven of nine, as described above, and that of the third six of six. [`evaluation/validation`](../../evaluation/validation/README.md) holds the reports of all three.
 - **Replay a round after a change** of the instructions, of the form of a tool call, of a workflow, of a tool or of the loop. An outcome that differs shows that the agent now does something else with the answers of a real model.
-- **The replays are not part of CI.** A round builds and tests the repositories of nine runs. What the rounds showed is kept in the [regressions](#regressions), which CI runs.
+- **The workflow `Replay` replays the rounds in CI when it is started by hand.** It compares every run with `evaluation/validation/replay-reference.json`: a run that passes, ends or is continued otherwise fails the workflow, and a run that reaches its outcome after another number of iterations or model calls is a warning. A change that alters an outcome on purpose updates the reference and the replay report of the round with it. The replays are no part of the CI of a push, because a round builds and tests the repositories of up to nine runs; what the rounds showed is kept in the [regressions](#regressions), which CI runs on every push.
+- **The same comparison on a developer machine** is `.github/scripts/replay-reference.ps1`, with `-Rounds` for a part of the rounds and `-Output` for the directory of the runs.
 
 ## Regressions
 

@@ -100,4 +100,4 @@ dotnet run --project tools/MTPR.Agent.Evaluation --configuration Release -- run 
 dotnet run --project tools/MTPR.Agent.Evaluation --configuration Release -- run use-knowledge answer-question add-feature --replay evaluation/validation/blind-3/recordings/reference
 ```
 
-On the commit `bea6c11` every run replays to the outcome, the iterations and the model calls of the round, and `replay.md` is the report of that replay.
+On the commit `bea6c11` every run replays to the outcome, the iterations and the model calls of the round, and `replay.md` is the report of that replay. The workflow `Replay` compares the replays with `evaluation/validation/replay-reference.json`, where the round has the names `blind-3-paired` and `blind-3-reference`; see [the validation rounds](../README.md#the-reference).

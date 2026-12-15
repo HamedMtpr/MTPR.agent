@@ -170,6 +170,19 @@ Each scenario of the repository runs with its sample through one command, and ev
 - A final answer that is not accepted ends the run when it is the third iteration in a row without a successful tool call, alone or together with tool calls that failed. A tool call that succeeds in between lets the run go on. The refusal of an answer ends with how the work goes on.
 - A reply is recognized as a tool call in another form by a tool of the agent that it names in markup or in JSON, in the forms of several tool protocols, and by a block whose name is almost that of a tool call, is not closed, or does not start on a line of its own. A final answer that only mentions tools is none. Such a reply is answered as a tool call that cannot be read, and three in a row end the run.
 
+## Replay of the validation rounds
+
+The workflow `Replay` replays the recordings of the validation rounds on the agent of a branch, when it is started by hand. It is no part of the CI of a push or a pull request: a round builds and tests the repositories of up to nine runs, and the defects that the rounds showed are tested on every push by the regressions.
+
+- **Every run is compared with `evaluation/validation/replay-reference.json`**: whether it passes its checks, how it ends, and whether its task was continued. A run that differs in one of them fails the workflow, and the summary of the run names it.
+- **A run with its expected outcome after another number of iterations or model calls** took another way to it. The workflow warns and does not fail.
+- **The reports, results, events and recordings of the replayed runs** are uploaded with the run of the workflow.
+- **The script of the workflow** is `.github/scripts/replay-reference.ps1`. It runs on Windows PowerShell 5.1 and on PowerShell 7, so a developer can run it on a machine where the solution is built:
+
+  ```powershell
+  ./.github/scripts/replay-reference.ps1 -Output ../replays -Rounds "blind-3-paired"
+  ```
+
 ## Coverage
 
 - Line coverage: 100%
