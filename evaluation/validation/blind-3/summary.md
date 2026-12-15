@@ -1,6 +1,6 @@
 # Summary of the blind round 3 (blind-3)
 
-6 run(s) ended and 6 of them passed their checks; 0 run(s) have no result.
+12 run(s) ended and 12 of them passed their checks; 0 run(s) have no result.
 
 The script counts what the results and the recordings hold. What counts as an answer to a question was fixed before the round, in `DESIGN.md`.
 A count of 0 for a mistake of the model means that the round did not exercise the fix for it; it does not mean that the fix works.
@@ -15,15 +15,15 @@ A count of 0 for a mistake of the model means that the round did not exercise th
 | A1 | use-knowledge | fable-5.2-max | set-3a/run-1 | fable-5.2-max | passed | succeeded | 17 | 29.3 |
 | A1 | answer-question | fable-5.2-max | set-3a/run-2 | fable-5.2-max | passed | succeeded | 3 | 1.6 |
 | A1 | add-feature | fable-5.2-max | set-3a/run-3 | fable-5.2-max | passed | succeeded | 15 | 24.3 |
-| A2 | fix-bug | fable-5.2-max | - | - | - | not run | - | - |
-| A2 | denied-call | fable-5.2-max | - | - | - | not run | - | - |
-| A2 | refactor | fable-5.2-max | - | - | - | not run | - | - |
-| A3 | continued-task | fable-5.2-max | - | - | - | not run | - | - |
-| A3 | generate-tests | fable-5.2-max | - | - | - | not run | - | - |
-| A3 | change-several-files | fable-5.2-max | - | - | - | not run | - | - |
+| A2 | fix-bug | fable-5.2-max | set-3a/run-4 | fable-5.2-max | passed | succeeded | 8 | 94.4 |
+| A2 | denied-call | fable-5.2-max | set-3a/run-5 | fable-5.2-max | passed | succeeded | 8 | 5.4 |
+| A2 | refactor | fable-5.2-max | set-3a/run-6 | fable-5.2-max | passed | succeeded | 9 | 10.2 |
+| A3 | continued-task | fable-5.2-max | set-3a/run-7 | fable-5.2-max | passed | succeeded, continued | 10 | 21.4 |
+| A3 | generate-tests | fable-5.2-max | set-3a/run-8 | fable-5.2-max | passed | succeeded | 5 | 7 |
+| A3 | change-several-files | fable-5.2-max | set-3a/run-9 | fable-5.2-max | passed | succeeded | 6 | 7.2 |
 | B2X (optional) | fix-bug | DeepSeekV4.1Flash | - | - | - | not run | - | - |
 
-**Q5, the reference:** 3 of 3 run(s) of the part A passed; the part has 9 scenario(s).
+**Q5, the reference:** 9 of 9 run(s) of the part A passed; the part has 9 scenario(s).
 
 ## Every run that ended
 
@@ -35,6 +35,12 @@ A count of 0 for a mistake of the model means that the round did not exercise th
 | set-3a/run-1 | use-knowledge | fable-5.2-max | passed | succeeded | 15 | 17 | 44 | 0 | 0 | 0 | 0 | - |
 | set-3a/run-2 | answer-question | fable-5.2-max | passed | succeeded | 3 | 3 | 8 | 0 | 0 | 0 | 0 | - |
 | set-3a/run-3 | add-feature | fable-5.2-max | passed | succeeded | 13 | 15 | 37 | 1 | 0 | 0 | 0 | - |
+| set-3a/run-4 | fix-bug | fable-5.2-max | passed | succeeded | 7 | 8 | 21 | 1 | 0 | 0 | 0 | - |
+| set-3a/run-5 | denied-call | fable-5.2-max | passed | succeeded | 7 | 8 | 20 | 0 | 1 | 0 | 0 | - |
+| set-3a/run-6 | refactor | fable-5.2-max | passed | succeeded | 8 | 9 | 25 | 0 | 0 | 0 | 0 | - |
+| set-3a/run-7 | continued-task | fable-5.2-max | passed | succeeded, continued | 10 | 10 | 34 | 0 | 0 | 0 | 0 | - |
+| set-3a/run-8 | generate-tests | fable-5.2-max | passed | succeeded | 4 | 5 | 17 | 0 | 0 | 0 | 0 | - |
+| set-3a/run-9 | change-several-files | fable-5.2-max | passed | succeeded | 5 | 6 | 30 | 0 | 0 | 0 | 0 | - |
 
 ## Q1: the review of a task that names documentation outside of the repository
 
@@ -75,3 +81,5 @@ Every run has a result.
 | B2 | 2026-12-15T01:31:38Z | 2026-12-15T01:50:51Z | DeepSeekV4.1Flash | run-2 | - | - | - | e92e7b0319c7 |
 | B3 | 2026-12-15T01:52:46Z | 2026-12-15T02:02:02Z | deepseek.online.free | run-3 | - | - | - | e92e7b0319c7 |
 | A1 | 2026-12-15T02:04:06Z | 2026-12-15T03:05:04Z | fable-5.2-max | run-1, run-2, run-3 |  | - | - | e92e7b0319c7 |
+| A2 | 2026-12-15T17:43:35Z | 2026-12-15T19:40:38Z | fable-5.2-max | run-4, run-5, run-6 |  | - | - | e92e7b0319c7 |
+| A3 | 2026-12-15T19:44:08Z | 2026-12-15T20:47:48Z | fable-5.2-max | run-7, run-8, run-9 |  | - | - | e92e7b0319c7 |

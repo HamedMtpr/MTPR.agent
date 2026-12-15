@@ -45,7 +45,13 @@
       "runs": {
         "use-knowledge": {"passed": true, "status": "succeeded", "continued": false, "iterations": 15, "modelCalls": 17},
         "answer-question": {"passed": true, "status": "succeeded", "continued": false, "iterations": 3, "modelCalls": 3},
-        "add-feature": {"passed": true, "status": "succeeded", "continued": false, "iterations": 13, "modelCalls": 15}
+        "add-feature": {"passed": true, "status": "succeeded", "continued": false, "iterations": 13, "modelCalls": 15},
+        "fix-bug": {"passed": true, "status": "succeeded", "continued": false, "iterations": 7, "modelCalls": 8},
+        "denied-call": {"passed": true, "status": "succeeded", "continued": false, "iterations": 7, "modelCalls": 8},
+        "refactor": {"passed": true, "status": "succeeded", "continued": false, "iterations": 8, "modelCalls": 9},
+        "continued-task": {"passed": true, "status": "succeeded", "continued": true, "iterations": 10, "modelCalls": 10},
+        "generate-tests": {"passed": true, "status": "succeeded", "continued": false, "iterations": 4, "modelCalls": 5},
+        "change-several-files": {"passed": true, "status": "succeeded", "continued": false, "iterations": 5, "modelCalls": 6}
       }
     }
   ]
