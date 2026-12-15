@@ -45,7 +45,8 @@
 
 - Every scenario ran once with a real model that answered as a blind responder, and all nine runs passed their checks. The report, the results and the recordings of the round lie in `evaluation/validation/blind-1`. The requests of that round named the scenario to the responder, which the runner no longer does; the operations guide says what the round is evidence of.
 - Every scenario ran a second time, with six models in the chats of a chat application and in runs that named no scenario. Eight of the nine runs passed their checks. The round lies in `evaluation/validation/blind-2`, with the relay that handed the requests to the chats. What it showed is fixed, each defect with a regression test that replays a recording.
-- The recordings of both rounds are the reference for later milestones: they answer the agent again without a model. On the agent after all fixes the replay of the first round passes nine of nine runs, and the replay of the second seven of nine. Its other two runs end as failed at the third final answer in a row that the agent does not accept; one of them had passed in the round, after nine such answers. `evaluation/validation` holds the reports and says how a round is replayed.
+- Five scenarios ran a third time, on the agent after the fixes, in a round that was planned before it ran: three runs of the second round with the same models in the chat application, and three scenarios with the assistant of the first round. All six runs passed. The reviewer completed its review of the scenario that needs the documentation twice, also for the model whose run it blocked in the second round. The mistakes that the other fixes answer did not occur. The round lies in `evaluation/validation/blind-3`.
+- The recordings of the three rounds are the reference for later milestones: they answer the agent again without a model. On the agent after all fixes the replay of the first round passes nine of nine runs, the replay of the third six of six, and the replay of the second seven of nine. Its other two runs end as failed at the third final answer in a row that the agent does not accept; one of them had passed in the round, after nine such answers. `evaluation/validation` holds the reports and says how a round is replayed.
 
 ### Verified against a real service
 
@@ -62,7 +63,8 @@
 - The independent reviewer is given what a search of the documentation returned, and not what the agent read in any other way. The searches of a run are not kept in a checkpoint.
 - A final answer that quotes a tool call of the agent in JSON or in markup is answered as a tool call that cannot be read.
 - A model that goes on after several final answers that were not accepted is cut short: the run ends at the third in a row, which is the setting `maxConsecutiveFailures`. One run of the second blind round passed after nine.
-- A model that is reached through a chat application answers with the instructions and the tools of that application around it. The fixes after the second blind round were confirmed by replays and by a run with a responder that knew the agent, not by a third blind round.
+- A model that is reached through a chat application answers with the instructions and the tools of that application around it.
+- Three fixes after the second blind round have no blind evidence: for a reply in the form of another tool protocol, for a final answer that is refused again and again, and for a call of a tool that does not exist or of a path of the wrong kind. The mistakes that they answer did not occur in the third round, so they rest on their regression recordings and on the replays.
 - The coverage reports the field of a `const decimal` as a line that never ran, and the tool for untested code names it.
 - The usage that a service reports, the wait that it asks for, its time limit and its streams need a key and were not compared with a real service yet.
 

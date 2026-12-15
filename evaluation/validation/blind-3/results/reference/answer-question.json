@@ -1,0 +1,82 @@
+{
+  "version": 1,
+  "scenario": "answer-question",
+  "title": "An answer without a change",
+  "run": "run-2",
+  "label": "blind-3a",
+  "startedAt": "2026-12-15T02:35:48.6657656+00:00",
+  "model": {
+    "answers": "responder",
+    "provider": "gapgpt",
+    "model": "fable-5.2-max"
+  },
+  "passed": true,
+  "status": "succeeded",
+  "summary": "`ShippingCalculator.Charge(3m, Zone.Remote)` returns 17.83.\n\nHow it comes about, in `src/Shipping/ShippingCalculator.cs`:\n1. Additional kilograms: the first kilogram is part of the base fee, and a started kilogram counts as a whole one. For 3 kg that is ceiling(3) - 1 = 2 additional kilograms.\n2. Base fee plus weight: `ZoneFees.BaseFeeOf(Zone.Remote)` in `src/Shipping/ZoneFees.cs` is 12.00, and every additional kilogram costs 1.75. That gives 12.00 + 2 x 1.75 = 15.50.\n3. Surcharge for the zone Remote: 15 % of the whole charge so far, not only of the base fee. That is 15.50 x 0.15 = 2.325, so the charge is 17.825.\n4. Rounding: `Math.Round(charge, 2, MidpointRounding.AwayFromZero)` rounds to two decimals. The calculation is in decimal, so 17.825 is exactly the midpoint, and away from zero it becomes 17.83. The default rounding to even would give 17.82.\n\nWhat I could not verify: the permissions of this run are read-only, so I neither built the code nor ran it. The amount follows from reading the code. No existing test covers the zone Remote. The test for 2.5 kg to National expects 10.75, which agrees with the same reading of the kilogram rule: 7.25 + 2 x 1.75.\n\nNo file was changed.",
+  "continued": false,
+  "checks": [
+    {
+      "name": "completion",
+      "passed": true,
+      "details": "The agent completed the task."
+    },
+    {
+      "name": "nothing was changed",
+      "passed": true,
+      "details": "Nothing differs from the commit from before the run."
+    },
+    {
+      "name": "the amount is the one that the code calculates",
+      "passed": true,
+      "details": "The answer names what the check expects."
+    },
+    {
+      "name": "audit log",
+      "passed": true,
+      "details": "The audit log is complete and unchanged, with 41 entries."
+    }
+  ],
+  "usage": {
+    "iterations": 3,
+    "modelCalls": 3,
+    "retries": 0,
+    "promptTokens": 13770,
+    "completionTokens": 562,
+    "tokensEstimated": true,
+    "toolCalls": 8,
+    "failedToolCalls": 0,
+    "refusedToolCalls": 0,
+    "unreadableToolCalls": 0,
+    "rejectedAnswers": 0,
+    "approvals": 0,
+    "durationSeconds": 94.9,
+    "modelSeconds": 92.1,
+    "toolSeconds": 2.6
+  },
+  "tools": [
+    {
+      "tool": "analyze_repository",
+      "calls": 1,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "find_symbols",
+      "calls": 1,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "search_files",
+      "calls": 1,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "read_file",
+      "calls": 5,
+      "failed": 0,
+      "refused": 0
+    }
+  ]
+}

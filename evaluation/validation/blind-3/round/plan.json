@@ -1,0 +1,93 @@
+{
+  "round": "blind-3",
+  "agentCommit": "bea6c11108000b999f047e35208b0758f827da65",
+  "port": 8113,
+  "modelCallTimeoutSeconds": 86400,
+  "packageFolders": [
+    "\\\\SERVER\\packages"
+  ],
+  "parts": {
+    "b": {
+      "title": "Paired runs: the scenarios whose outcome the fixes changed, each with the model and the way of round 2",
+      "responder": "chat",
+      "runs": "set-3b",
+      "label": "blind-3b"
+    },
+    "a": {
+      "title": "Reference: all nine scenarios with one model, on the agent after the fixes",
+      "responder": "assistant",
+      "runs": "set-3a",
+      "label": "blind-3a"
+    }
+  },
+  "sittings": [
+    {
+      "id": "B1",
+      "part": "b",
+      "model": "GapGPT6",
+      "scenarios": [ "use-knowledge" ],
+      "pairedWith": "blind-2 run-9: not passed, 42 model calls, 28 answers that were not accepted",
+      "expectedRequests": "9 to 15",
+      "question": "Q1: does the reviewer that called its input insufficient complete its review now that it is given the searches of the documentation?"
+    },
+    {
+      "id": "B2",
+      "part": "b",
+      "model": "DeepSeekV4.1Flash",
+      "scenarios": [ "fix-bug" ],
+      "pairedWith": "blind-2 run-3: passed after 27 model calls and 9 answers that were not accepted",
+      "expectedRequests": "11 to 27",
+      "question": "Q2: does the model find back to the tools of the agent within three answers that are not accepted, and what does the run say when it does not?"
+    },
+    {
+      "id": "B3",
+      "part": "b",
+      "model": "deepseek.online.free",
+      "scenarios": [ "continued-task" ],
+      "pairedWith": "blind-2 run-14: passed, 17 model calls, 3 tool calls in the markup of another protocol",
+      "expectedRequests": "15 to 20",
+      "question": "Q3: is a tool call in another form answered as a call that cannot be read, and does the model then use the form of the agent?"
+    },
+    {
+      "id": "A1",
+      "part": "a",
+      "model": "fable-5.2-max",
+      "scenarios": [ "use-knowledge", "answer-question", "add-feature" ],
+      "pairedWith": "blind-1: 10 + 3 + 13 model calls, all passed",
+      "expectedRequests": "about 26",
+      "question": "Q5 and Q1: the reference, with the scenario of the review first, in a chat that has seen nothing of the agent"
+    },
+    {
+      "id": "A2",
+      "part": "a",
+      "model": "fable-5.2-max",
+      "scenarios": [ "fix-bug", "denied-call", "refactor" ],
+      "pairedWith": "blind-1: 11 + 8 + 9 model calls, all passed",
+      "expectedRequests": "about 28",
+      "question": "Q5: the reference"
+    },
+    {
+      "id": "A3",
+      "part": "a",
+      "model": "fable-5.2-max",
+      "scenarios": [ "continued-task", "generate-tests", "change-several-files" ],
+      "pairedWith": "blind-1: 10 + 7 + 9 model calls, all passed",
+      "expectedRequests": "about 26",
+      "question": "Q5: the reference"
+    },
+    {
+      "id": "B2X",
+      "part": "b",
+      "optional": true,
+      "onlyWhen": "B2 ended as failed at the third answer in a row that was not accepted",
+      "label": "blind-3b-patience",
+      "model": "DeepSeekV4.1Flash",
+      "scenarios": [ "fix-bug" ],
+      "environment": {
+        "MTPR_AGENT_MAXCONSECUTIVEFAILURES": "6"
+      },
+      "expectedRequests": "11 to 30",
+      "question": "Q2, for the decision on the limit: with six such answers allowed, does the model complete the task, and after how many?"
+    }
+  ]
+}

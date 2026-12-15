@@ -1,0 +1,143 @@
+{
+  "version": 1,
+  "scenario": "add-feature",
+  "title": "A feature with its tests",
+  "run": "run-3",
+  "label": "blind-3a",
+  "startedAt": "2026-12-15T02:37:32.0435435+00:00",
+  "model": {
+    "answers": "responder",
+    "provider": "gapgpt",
+    "model": "fable-5.2-max"
+  },
+  "passed": true,
+  "status": "succeeded",
+  "summary": "The class `Texts.Slug` with `public static string From(string title)` is added to the library `Texts`, with tests. The build succeeds without warnings and all 36 tests pass: the 2 that existed and 34 new ones.\n\nWhat changed:\n- `src/Texts/Slug.cs` (new): `From` keeps letters and digits, makes letters lower-case, puts a single hyphen for every run of other characters, and never starts or ends the slug with a hyphen. A title without a letter or a digit gives an empty slug. For example, \"What's new in C# 14?\" becomes \"what-s-new-in-c-14\".\n- `tests/Texts.Tests/SlugTests.cs` (new): tests for each of these rules and for the cases below. They execute every line and every condition of `Slug`.\n\nThe task left some cases open, which I decided as follows:\n- Letters and digits are those of every script, not only ASCII. Accented, Greek or Japanese letters are kept and not transliterated.\n- The lower case does not depend on the current culture. A test showed that .NET then leaves the Turkish capital I with a dot above (U+0130) as it is, so `Slug` maps this one letter to \"i\" itself.\n- A null title gives an `ArgumentNullException`.\n- A combining mark counts as another character, because the task speaks of letters and digits only. An accented letter is kept when the title holds it in composed form (normalization form C). In decomposed form its mark is dropped, and inside a word a hyphen stands in its place. The same happens to words in scripts whose marks have no composed form, such as Devanagari or Thai. Say so if such titles matter and marks should be kept with their letters.\n\nThe first review had one warning, about U+0130, which the fix above resolves. The last review reports no errors and no warnings.\n\nNothing is committed, because a commit was not asked for: both files are new and untracked.",
+  "continued": false,
+  "checks": [
+    {
+      "name": "completion",
+      "passed": true,
+      "details": "The agent completed the task."
+    },
+    {
+      "name": "tests of the repository, of the agent and of the scenario",
+      "passed": true,
+      "details": "42 of 42 test(s) passed."
+    },
+    {
+      "name": "audit log",
+      "passed": true,
+      "details": "The audit log is complete and unchanged, with 336 entries."
+    }
+  ],
+  "usage": {
+    "iterations": 13,
+    "modelCalls": 15,
+    "retries": 0,
+    "promptTokens": 126593,
+    "completionTokens": 7971,
+    "tokensEstimated": true,
+    "toolCalls": 37,
+    "failedToolCalls": 1,
+    "refusedToolCalls": 0,
+    "unreadableToolCalls": 0,
+    "rejectedAnswers": 0,
+    "approvals": 0,
+    "durationSeconds": 1457.8,
+    "modelSeconds": 895,
+    "toolSeconds": 734.7
+  },
+  "tools": [
+    {
+      "tool": "analyze_repository",
+      "calls": 1,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "recall",
+      "calls": 1,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "search_documentation",
+      "calls": 1,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "read_file",
+      "calls": 4,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "find_symbols",
+      "calls": 1,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "update_plan",
+      "calls": 7,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "write_file",
+      "calls": 2,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "record_progress",
+      "calls": 5,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "build_project",
+      "calls": 3,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "run_tests",
+      "calls": 3,
+      "failed": 1,
+      "refused": 0
+    },
+    {
+      "tool": "find_untested_code",
+      "calls": 2,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "review_code",
+      "calls": 2,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "edit_file",
+      "calls": 3,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "remember",
+      "calls": 1,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "complete_task",
+      "calls": 1,
+      "failed": 0,
+      "refused": 0
+    }
+  ]
+}

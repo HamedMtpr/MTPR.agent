@@ -438,18 +438,40 @@ What the round led to:
 - **The round on the agent after its fixes.** The recordings of the round were replayed on the commit `885aeb1`. Seven of the nine runs passed: six with the numbers of the round, and that of `continued-task` with its three replies counted as tool calls that cannot be read. The runs of `use-knowledge` and `fix-bug` ended as failed at the third final answer in a row that was not accepted. The first ended after 15 iterations in place of 40, with the words of the reviewer in its outcome. The second ended before the answers with which its model completed the task in the round.
 - **A model that recovers late is cut short.** The model of `fix-bug` went on after nine answers that led nowhere, and passed. The agent now ends such a run at the third, which is the setting `maxConsecutiveFailures`. That is the price of a run that ends with its reason when it makes no progress, in place of an iteration limit.
 - **What a replay cannot show.** A recording answers whatever it is asked, so the reviewer of the replay still calls its input insufficient, although its request now holds the search of the documentation. One run of `use-knowledge` was therefore made on the agent after the fixes. It gave the first six answers of the round again, and a responder that knew the agent wrote the review and the two answers after it: as the reviewer it read the search with what it returned, compared the change with the rules and called the review complete. The run passed with 8 iterations and 9 model calls. It is no blind run. It shows that the reviewer is given what it lacked, and that a review that judges by it lets the run complete. It lies with the round, in `evaluation/validation/blind-2/confirmation`.
-- **No third blind round was made.** What a model that never saw the agent does with the requests as they are now is not known.
+- **A third blind round followed**, on the agent after these fixes; see [The third blind round](#the-third-blind-round).
+
+### The third blind round
+
+On 2026-12-14 and 2026-12-15 the agent after the fixes of the second round, the commit `bea6c11`, ran again with real models that answered blind. Unlike the rounds before it, the round was planned before it ran: the questions that it answers, the model of every sitting, the order of the sittings and what counts as an answer were written down first, and a script counted what the results and the recordings hold. The plan, the scripts, the reports, the results and the recordings lie in [`evaluation/validation/blind-3`](../../evaluation/validation/blind-3/README.md).
+
+| Question | Fix | Outcome |
+|----------|-----|---------|
+| Does the reviewer that called its input insufficient complete its review now that it is given the searches of the documentation? | `885aeb1` | Confirmed twice |
+| Does a model whose final answer is refused go back to the tools within three answers, and does a run that cannot go on end with what is missing? | `b530749` | Not exercised: no final answer was refused |
+| Is a tool call in the markup of another tool protocol answered as a tool call that cannot be read? | `226ee45` | Not exercised: no model wrote one |
+| Are a tool that does not exist and a path of the wrong kind answered in the words of the workspace? | `c6070fd` | Not exercised: no model made either mistake |
+| Do the scenarios pass on the agent after the fixes? | All | 6 of 6 runs passed; 5 of the 9 scenarios ran |
+
+- **Part B repeated three runs of the second round**: the same scenario, the same model, the same chat application and the same relay. GapGPT6 completed `use-knowledge` in 9 model calls, where in the second round the iteration limit stopped it after 42: its reviewer was given the one search of the documentation with what it returned, and called the review complete without an issue. DeepSeekV4.1Flash completed `fix-bug` in 11 model calls without a refused answer, where it gave nine in a row in the second round. deepseek.online.free completed `continued-task` after its limit in 15 model calls, and wrote no tool call in the markup of its own protocol.
+- **Part A was the reference**: an assistant on the model Fable 5.2 MAX in a conversation of its own, three scenarios to a sitting. Its first sitting ran `use-knowledge`, `answer-question` and `add-feature`, and all three passed; both reviews of `use-knowledge` were given the two searches of the documentation and were complete. Its other two sittings, with the other six scenarios, were not run.
+- **No tool call was unreadable or refused, and no final answer was rejected**, in 70 model calls and 143 tool calls. One call of `complete_task` was refused because the plan named the completion as an unfinished step, which is an accepted limitation; the model finished the step and completed at its next call.
+- **What the round is evidence of.** A model that never saw the agent completes the scenario of the documentation through the reviewer as it is now, and the model whose run that reviewer blocked in the second round passes it. Every run that was made on the agent after the fixes completed, with three models in a chat application and with an assistant.
+- **What it is not.** The mistakes that the other fixes answer did not occur: the paired models answered without them, so those fixes rest on their regression recordings and on the replays. The limit of three refused answers, `maxConsecutiveFailures`, was not reached, so the round says nothing about it. `denied-call`, `refactor`, `generate-tests` and `change-several-files` did not run again blind. Every run is one sample of one model.
+- **How blind.** Part B as the second round; the chat application and its models had seen the same tasks two days before. Part A in a new conversation without a project, and the developer did not have to tell it to go on. Fable 5.2 MAX is of the family of models that wrote most of the agent.
+- **The replay of the round** on the commit `bea6c11` gives every run its outcome, its iterations and its model calls again.
 
 ### The reference
 
-The recordings of both rounds are the reference for later milestones. They hold what real models answered to the requests of the agent, and they answer the agent again without a model:
+The recordings of the three rounds are the reference for later milestones. They hold what real models answered to the requests of the agent, and they answer the agent again without a model:
 
 ```bash
 dotnet run --project tools/MTPR.Agent.Evaluation --configuration Release -- run --all --replay evaluation/validation/blind-1/recordings
 dotnet run --project tools/MTPR.Agent.Evaluation --configuration Release -- run --all --replay evaluation/validation/blind-2/recordings
+dotnet run --project tools/MTPR.Agent.Evaluation --configuration Release -- run use-knowledge fix-bug continued-task --replay evaluation/validation/blind-3/recordings/paired
+dotnet run --project tools/MTPR.Agent.Evaluation --configuration Release -- run use-knowledge answer-question add-feature --replay evaluation/validation/blind-3/recordings/reference
 ```
 
-- **On the agent after all fixes** the first replay passes nine of nine runs and the second seven of nine, as described above. [`evaluation/validation`](../../evaluation/validation/README.md) holds the reports of both.
+- **On the agent after all fixes** the replay of the first round passes nine of nine runs, that of the second seven of nine, as described above, and that of the third six of six. [`evaluation/validation`](../../evaluation/validation/README.md) holds the reports of all three.
 - **Replay a round after a change** of the instructions, of the form of a tool call, of a workflow, of a tool or of the loop. An outcome that differs shows that the agent now does something else with the answers of a real model.
 - **The replays are not part of CI.** A round builds and tests the repositories of nine runs. What the rounds showed is kept in the [regressions](#regressions), which CI runs.
 
@@ -492,4 +514,4 @@ A run that showed a defect is kept as a recording, and a test replays it.
 - A model that is reached through a chat application answers with the instructions and the tools of that application around it. The second blind round shows what that can do to a run.
 - A reply counts as a tool call in another form when it names a tool of the agent as a name in markup or in JSON, or when it holds a block whose name contains `tool` or `function`. A final answer that quotes such a call is answered like one, and has to be given without the quotation.
 - A run ends at the third final answer in a row that is not accepted, which is the setting `maxConsecutiveFailures`. A model that would have gone on later is cut short: one run of the second blind round passed after nine such answers.
-- The fixes after the second blind round were confirmed by replays and by a run with a responder that knew the agent. No third blind round was made.
+- The fixes after the second blind round were confirmed by replays and by a third blind round. That round confirmed the fix of the review twice. The mistakes that the other fixes answer did not occur in it, and it re-ran five of the nine scenarios.
