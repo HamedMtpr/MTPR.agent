@@ -15,15 +15,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include:
-          # Every system builds once, runs every test once with coverage, and reports its coverage.
-          # The systems that enforce coverage fail below 100% of lines and branches; the others report what they reach.
-          - os: ubuntu-latest
-            enforce-coverage: true
-          - os: windows-latest
-            enforce-coverage: false
-          - os: macos-latest
-            enforce-coverage: false
+        # Every system builds once, runs every test once with coverage, and fails below 100% of lines and branches.
+        os: [ubuntu-latest, windows-latest, macos-latest]
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v7
@@ -122,16 +115,5 @@ jobs:
         shell: pwsh
         env:
           TEST_EXIT_CODE: ${{ steps.test_result.outputs.exit_code }}
-          ENFORCE_COVERAGE: ${{ matrix.enforce-coverage }}
           SYSTEM: ${{ matrix.os }}
-        run: |
-          $gate = @{
-            TestExitCode = "$env:TEST_EXIT_CODE"
-            CoverageReport = 'coveragereport/Cobertura.xml'
-            Label = $env:SYSTEM
-          }
-          if ($env:ENFORCE_COVERAGE -ne 'true') {
-            $gate.ReportOnly = $true
-          }
-          & ./.github/scripts/check-coverage-gate.ps1 @gate
-          exit $LASTEXITCODE
+        run: ./.github/scripts/check-coverage-gate.ps1 -TestExitCode "$env:TEST_EXIT_CODE" -CoverageReport 'coveragereport/Cobertura.xml' -Label $env:SYSTEM

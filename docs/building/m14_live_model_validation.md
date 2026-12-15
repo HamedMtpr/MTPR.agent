@@ -45,7 +45,8 @@ Two workflows build the solution with the same two commands, in the Release conf
 
 Each job checks out the repository, installs the .NET SDK, restores and builds. A failed build fails the job before any test runs. The tool and its tests are built because they are part of the solution, and the scenarios are checked out with the repository.
 
-- **Every system builds and tests once.** The job of a system builds the solution, runs every test once with coverage, writes the coverage report and uploads the results. Before M14 a second workflow built and tested the solution on Ubuntu again, only to measure the coverage.
+- **Every system builds and tests once.** The job of a system builds the solution, runs every test once with coverage, writes the coverage report, uploads the results, and fails below 100% line and branch coverage. Before M14 a second workflow built and tested the solution on Ubuntu again, only to measure the coverage.
+- **The actions** are those that run on Node 24: `actions/checkout@v7`, `actions/setup-dotnet@v6` and `actions/upload-artifact@v7`.
 - **The SDK** is the newest .NET 10 SDK that `actions/setup-dotnet` installs, and the repository pins none with a `global.json`: without one, `dotnet` builds with the newest SDK that the runner has. The step "Show the .NET SDK" names the SDK of every run.
 - **The replay** runs only when it is started by hand, in the Actions tab or with `gh workflow run replay.yml`. It builds the solution and replays the recordings of the validation rounds, which builds and tests the repository of every run. GitHub offers a workflow that is started by hand once the workflow lies on the default branch.
 

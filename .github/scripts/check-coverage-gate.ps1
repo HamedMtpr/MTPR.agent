@@ -2,8 +2,6 @@ param(
     [AllowEmptyString()]
     [string] $TestExitCode,
     [string] $CoverageReport,
-    # Reports the coverage without requiring 100%. Failed tests and a missing, malformed or empty report still fail.
-    [switch] $ReportOnly,
     # Names the coverage in the notice that GitHub Actions shows, such as the operating system of the job.
     [string] $Label = ''
 )
@@ -44,10 +42,7 @@ try {
     }
 
     if ($incomplete.Count -gt 0) {
-        if (-not $ReportOnly) {
-            throw ("Expected 100% coverage; got {0}." -f ($incomplete -join ', '))
-        }
-        Write-Output ("Coverage below 100% is reported and not enforced here: {0}." -f ($incomplete -join ', '))
+        throw ("Expected 100% coverage; got {0}." -f ($incomplete -join ', '))
     }
 }
 catch {

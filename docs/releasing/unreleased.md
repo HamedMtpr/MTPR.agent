@@ -40,7 +40,7 @@
 - A call of a tool that does not exist is answered with the names of the tools that exist. The permissions decide nothing about such a call and the user is not asked to approve it. Before, the answer was the unknown name alone, and in the read-only mode a refusal by the permissions.
 - `read_file`, `list_directory`, `search_files` and `analyze_repository` say what is wrong with a path in the words of the workspace: a directory where a file is expected, a file where a directory is expected, and a path that does not exist, each with the path as the model wrote it. Before, the model read the message of the system with the full path of the workspace, and for a directory on Windows that the access is denied.
 - `search_files` takes a file as its path and searches that file. A hit names its file by its path in the workspace, wherever the search started. Before, a hit was named relative to the directory of the search.
-- One CI workflow builds the solution and runs every test once on Ubuntu, Windows and macOS, and measures the coverage on each. Before, the coverage workflow built and tested the solution on Ubuntu a second time. The gate of 100% line and branch coverage is still enforced on Ubuntu; Windows and macOS show what they reach, and every job uploads its test results and its coverage report.
+- One CI workflow builds the solution and runs every test once on Ubuntu, Windows and macOS, and enforces 100% line and branch coverage on each. Before, the coverage workflow built and tested the solution on Ubuntu a second time, and only Ubuntu enforced the coverage. Every job shows its coverage as a notice and uploads its test results and its coverage report. The workflows use the actions that run on Node 24.
 
 ### Validated with a real model
 

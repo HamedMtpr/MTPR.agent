@@ -188,4 +188,4 @@ The workflow `Replay` replays the recordings of the validation rounds on the age
 - Line coverage: 100%
 - Branch coverage: 100%
 
-The job of every system in CI measures the coverage and shows it as a notice. The job on Ubuntu fails below these values. The jobs on Windows and macOS report what they reach, and fail when a test fails or no coverage report can be written; on Windows the tests that need the privilege to create links are skipped.
+The job of every system in CI measures the coverage, shows it as a notice, and fails below these values: on Ubuntu, on Windows and on macOS. On Windows the tests that need the privilege to create a link to a file are skipped, and other tests cover the code that they reach.
