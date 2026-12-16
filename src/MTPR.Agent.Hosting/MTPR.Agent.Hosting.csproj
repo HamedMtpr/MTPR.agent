@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <RootNamespace>MTPR.Agent.Hosting</RootNamespace>
+    <AssemblyName>MTPR.Agent.Hosting</AssemblyName>
+    <Description>Session host of the MTPR coding agent: it turns the settings of a host into sessions that run tasks, publish their events and ask for approvals.</Description>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\MTPR.Agent.Core\MTPR.Agent.Core.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="MTPR.Agent.Hosting.Tests" />
+  </ItemGroup>
+
+</Project>

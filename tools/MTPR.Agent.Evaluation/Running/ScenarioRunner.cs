@@ -2,17 +2,16 @@ using System.Globalization;
 using System.Text.Json.Nodes;
 using MTPR.Agent.Core.Abstractions;
 using MTPR.Agent.Core.Exceptions;
-using MTPR.Agent.Core.Factories;
 using MTPR.Agent.Core.Models.Agents;
-using MTPR.Agent.Core.Models.Engineering;
 using MTPR.Agent.Evaluation.Checks;
 using MTPR.Agent.Evaluation.Results;
+using MTPR.Agent.Hosting;
 
 namespace MTPR.Agent.Evaluation.Running;
 
 /// <summary>
-/// Runs one scenario: it prepares the workspace, starts a host of the agent with the settings of the scenario, lets the agent work on the task,
-/// continues the task when a limit stopped it and the scenario says so, and checks what the run left behind.
+/// Runs one scenario: it prepares the workspace, opens a session of the session host on it with the settings of the scenario,
+/// lets the agent work on the task, continues the task when a limit stopped it and the scenario says so, and checks what the run left behind.
 /// </summary>
 /// <param name="commands">Runs the commands of the host: Git for the workspace, and the tests of the checks. The agent has a runner of its own, in its sandbox.</param>
 /// <param name="environment">The environment variables of the host.</param>
@@ -28,6 +27,9 @@ internal sealed class ScenarioRunner(
     // all runs. It says nothing about the scenario: the agent is given the task of a scenario and its repository, and never its name.
     private const string taskIdentifier = "task";
 
+    // The runner is the client of its sessions: it starts their runs, and answers in place of the user what the permissions leave to the user.
+    private const string client = "evaluation";
+
     /// <summary>
     /// Runs a scenario and writes its result next to the run.
     /// </summary>
@@ -41,32 +43,46 @@ internal sealed class ScenarioRunner(
         var (scenario, layout) = (request.Scenario, request.Layout);
         var startedAt = timeProvider.GetUtcNow();
         var baseline = await new WorkspacePreparer(commands, environment).PrepareAsync(scenario, layout, cancellationToken);
-        var settings = writeSettings(request);
-        ScriptedApprovalService approval = new(scenario.Approve);
+        RunSettings settings = new(writeSettings(request), environment);
         List<AgentResult> runs = [];
+        var approvals = 0;
         AuditFacts audit;
         RunUsage usage;
 
         output.WriteLine($"[{request.Display}] The agent starts in '{layout.Workspace}'.");
 
+        await using (SessionHost host = new())
         using (EventRecorder events = new(layout.EventsFile, output, request.Display))
         {
-            var (outcome, auditKey) = await workAsync(request, settings, model, approval, events, resume: false, cancellationToken);
+            var session = host.Open(new()
+            {
+                Workspace = layout.Workspace,
+                Settings = settings,
+
+                // Documentation of the scenario that lies outside the workspace is reached through the knowledge tools only.
+                Knowledge = scenario.Knowledge ? new(Directory.Exists(layout.Knowledge) ? [layout.Knowledge] : [], layout.MemoryFile) : null,
+                CheckpointDirectory = layout.Checkpoints,
+            });
+            var task = scenario.Kind is { } kind
+                ? SessionTask.Engineering(scenario.Task, kind, scenario.Target, taskIdentifier)
+                : SessionTask.Coding(scenario.Task);
+            var (outcome, auditKey, asked) = await workAsync(request, session, task, model, events, cancellationToken);
 
             runs.Add(outcome);
+            approvals += asked;
 
             if (outcome.Status == AgentStatus.ResourceLimitReached && scenario.Continuation is { } continuation)
             {
-                // The host raises what stopped the task and continues it with a new runner, as it does for a user who decides to go on.
+                // The host raises what stopped the task and continues it in a new run, as it does for a user who decides to go on.
                 output.WriteLine($"[{request.Display}] A limit stopped the task. It is continued with the settings of the continuation.");
-                settings.Add(write(layout, "continuation.json", continuation.GetRawText()));
-                (outcome, auditKey) = await workAsync(request, settings, model, approval, events, resume: true, cancellationToken);
+                settings.Files.Add(write(layout, "continuation.json", continuation.GetRawText()));
+                (outcome, auditKey, asked) = await workAsync(request, session, SessionTask.Continue(taskIdentifier), model, events, cancellationToken);
                 runs.Add(outcome);
+                approvals += asked;
             }
 
-            cancellationToken.ThrowIfCancellationRequested();
             audit = await AuditFacts.ReadAsync(layout.Audit, auditKey, cancellationToken);
-            usage = RunUsage.Of(runs, audit, events, approval.Requests, request.Model.Simulated);
+            usage = RunUsage.Of(runs, audit, events, approvals, request.Model.Simulated);
         }
 
         var checks = await checkAsync(request, baseline, runs[^1], audit, cancellationToken);
@@ -130,71 +146,64 @@ internal sealed class ScenarioRunner(
         return path;
     }
 
-    private async Task<(AgentResult Outcome, byte[]? AuditKey)> workAsync(
+    /// <returns>How the run ended, the key of its audit log, and the number of requests that the permissions left to the user.</returns>
+    private static async Task<(AgentResult Outcome, byte[]? AuditKey, int Approvals)> workAsync(
         RunRequest request,
-        List<string> settings,
+        Session session,
+        SessionTask task,
         ILanguageModel model,
-        ScriptedApprovalService approval,
         EventRecorder events,
-        bool resume,
         CancellationToken cancellationToken)
     {
-        using var host = start(request, settings);
-        var work = assemble(host, request, model, approval, events, resume);
-
-        return (await work(cancellationToken), host.Configuration.GetAuditKey());
-    }
-
-    private AgentHost start(RunRequest request, List<string> settings)
-    {
-        try
-        {
-            return AgentHost.Start(settings, environment, request.Layout.Workspace);
-        }
-        catch (ConfigurationException exception)
-        {
-            throw new EvaluationException($"The settings of the scenario '{request.Scenario.Name}' cannot be used. {exception.Message}", exception);
-        }
-    }
-
-    /// <returns>The work of the run: a coding task, an engineering task, or the continuation of an engineering task.</returns>
-    private static Func<CancellationToken, Task<AgentResult>> assemble(
-        AgentHost host,
-        RunRequest request,
-        ILanguageModel model,
-        ScriptedApprovalService approval,
-        EventRecorder events,
-        bool resume)
-    {
-        var (scenario, layout) = (request.Scenario, request.Layout);
+        var scenario = request.Scenario;
+        var seen = session.LastSequence;
+        SessionRun run;
 
         try
         {
-            // Documentation of the scenario that lies outside the workspace is reached through the knowledge tools only.
-            var knowledge = scenario.Knowledge
-                ? WorkspaceKnowledgeFactory.Create(
-                    layout.Workspace,
-                    new(Directory.Exists(layout.Knowledge) ? [layout.Knowledge] : [], layout.MemoryFile),
-                    events)
-                : null;
-
-            if (scenario.Kind is not { } kind)
-            {
-                var coding = host.CreateCodingRunner(model, approval, events, knowledge);
-
-                return token => coding.RunAsync(new AgentTask(scenario.Task), token);
-            }
-
-            var engineering = host.CreateEngineeringRunner(model, approval, events, knowledge, layout.Checkpoints);
-
-            return resume
-                ? token => engineering.ResumeAsync(taskIdentifier, token)
-                : token => engineering.RunAsync(new EngineeringTask(scenario.Task, kind, scenario.Target, taskIdentifier), token);
+            run = session.Start(task, model, client);
         }
-        catch (ArgumentException exception)
+        catch (HostingException exception) when (exception.InnerException is ConfigurationException)
+        {
+            throw new EvaluationException($"The settings of the scenario '{scenario.Name}' cannot be used. {exception.Message}", exception);
+        }
+        catch (HostingException exception)
         {
             throw new EvaluationException($"The agent cannot be assembled for the scenario '{scenario.Name}'. {exception.Message}", exception);
         }
+
+        AgentResult? outcome = null;
+        var approvals = 0;
+
+        // A run that is stopped ends as cancelled. Its events are read to its end, so that its audit log is closed when the run is given up.
+        using (cancellationToken.Register(run.Stop))
+        {
+            await foreach (var happened in session.ReadEventsAsync(seen, CancellationToken.None))
+            {
+                switch (happened)
+                {
+                    case AgentProgressEvent progress:
+                        events.Log(progress.Event);
+                        break;
+                    case ApprovalRequestedEvent asked:
+                        approvals++;
+                        run.Answer(asked.Request.Id, scenario.Approve, client);
+                        break;
+                    case RunEndedEvent ended:
+                        outcome = ended.Result;
+                        break;
+                }
+
+                if (outcome is not null)
+                {
+                    break;
+                }
+            }
+        }
+
+        cancellationToken.ThrowIfCancellationRequested();
+
+        return (outcome!, run.Configuration.GetAuditKey(), approvals);
     }
 
     private async Task<List<CheckOutcome>> checkAsync(RunRequest request, string baseline, AgentResult outcome, AuditFacts audit, CancellationToken cancellationToken)

@@ -1,3 +1,4 @@
+using System.Text.Json.Nodes;
 using MTPR.Agent.Core.Abstractions;
 using MTPR.Agent.Core.Abstractions.Agents;
 using MTPR.Agent.Core.Abstractions.Knowledge;
@@ -8,25 +9,28 @@ using MTPR.Agent.Core.Options;
 using MTPR.Agent.Core.Policies;
 using MTPR.Agent.Core.Runners;
 
-namespace MTPR.Agent.Evaluation.Running;
+namespace MTPR.Agent.Hosting;
 
 /// <summary>
-/// Does what a host of the agent does when it starts: it reads the configuration, and creates the command runner in its sandbox,
-/// the audit log and the production options from it. The runners that it assembles work under them.
+/// Does what a host of the agent does when a run starts: it reads the configuration, and creates the command runner in its sandbox,
+/// the audit log and the production options from it. The runners that it assembles work under them. This is the one place
+/// where the agent is assembled: the evaluation runner and the agent service both start their runs through a session.
 /// </summary>
-internal sealed class AgentHost : IDisposable
+internal sealed class AgentAssembly : IDisposable
 {
     private readonly string workspace;
     private readonly ProcessCommandRunner commands;
     private readonly CommandAllowListPolicy commandPolicy;
-    private readonly FileAuditLog auditLog;
+    private readonly FileAuditLog? auditLog;
     private readonly ProductionOptions production;
+    private readonly TimeProvider timeProvider;
 
-    private AgentHost(AgentConfiguration configuration, string workspace, SandboxOptions sandbox, FileAuditLog auditLog)
+    private AgentAssembly(AgentConfiguration configuration, string workspace, SandboxOptions sandbox, FileAuditLog? auditLog, TimeProvider timeProvider)
     {
         Configuration = configuration;
         this.workspace = workspace;
         this.auditLog = auditLog;
+        this.timeProvider = timeProvider;
         commands = new(sandbox);
 
         // The commands that the agent may ask for are the programs that the sandbox starts.
@@ -40,20 +44,23 @@ internal sealed class AgentHost : IDisposable
     public AgentConfiguration Configuration { get; }
 
     /// <summary>
-    /// Starts a host for a workspace.
+    /// Reads the settings and opens the audit log of a run.
     /// </summary>
-    /// <param name="settingsFiles">The configuration files, the most general one first. They name the directory of the audit logs.</param>
-    /// <param name="environment">The environment variables that set single settings and that hold the secrets.</param>
+    /// <param name="settings">The configuration files and the environment variables.</param>
     /// <param name="workspace">The workspace root.</param>
-    /// <returns>The host, which the caller disposes to close its audit log.</returns>
+    /// <param name="timeProvider">The clock of the entries that the session host writes.</param>
+    /// <returns>The assembly, which the caller disposes to close the audit log.</returns>
     /// <exception cref="Core.Exceptions.ConfigurationException">The configuration cannot be used.</exception>
     /// <exception cref="ArgumentException">A configuration file lies inside the workspace.</exception>
-    public static AgentHost Start(IEnumerable<string> settingsFiles, IReadOnlyDictionary<string, string> environment, string workspace)
+    public static AgentAssembly Start(ISessionSettings settings, string workspace, TimeProvider timeProvider)
     {
-        var configuration = AgentConfigurationLoader.Load(settingsFiles, environment);
-        var sandbox = configuration.CreateSandboxOptions(workspace);
+        var configuration = AgentConfigurationLoader.Load(settings.Files, settings.Environment);
 
-        return new(configuration, workspace, sandbox, new(configuration.AuditDirectory!, key: configuration.GetAuditKey()));
+        // The sandbox refuses a configuration file inside the workspace before the audit log is opened.
+        var sandbox = configuration.CreateSandboxOptions(workspace);
+        var auditLog = configuration.AuditDirectory is { } directory ? new FileAuditLog(directory, key: configuration.GetAuditKey()) : null;
+
+        return new(configuration, workspace, sandbox, auditLog, timeProvider);
     }
 
     /// <summary>
@@ -75,7 +82,7 @@ internal sealed class AgentHost : IDisposable
     /// <summary>
     /// Assembles the runner of an engineering task.
     /// </summary>
-    /// <exception cref="ArgumentException">The production options cannot be used for the model of the run.</exception>
+    /// <exception cref="ArgumentException">The checkpoint directory lies inside the workspace, or the production options cannot be used for the model of the run.</exception>
     public EngineeringTaskRunner CreateEngineeringRunner(
         ILanguageModel model,
         IApprovalService approval,
@@ -95,7 +102,16 @@ internal sealed class AgentHost : IDisposable
             production: production);
 
     /// <summary>
+    /// Writes an entry of the session host to the audit log of the run. Its texts are names and identifiers, never what a user wrote.
+    /// Nothing is written when the configuration names no directory for the audit logs.
+    /// </summary>
+    /// <param name="run">The run.</param>
+    /// <param name="kind">What happened.</param>
+    /// <param name="data">The details.</param>
+    public void Audit(string run, string kind, JsonObject data) => auditLog?.Write(new(timeProvider.GetUtcNow(), run, kind, data));
+
+    /// <summary>
     /// Closes the audit log.
     /// </summary>
-    public void Dispose() => auditLog.Dispose();
+    public void Dispose() => auditLog?.Dispose();
 }
