@@ -1,0 +1,23 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <RootNamespace>MTPR.Agent.Service</RootNamespace>
+    <AssemblyName>MTPR.Agent.Service</AssemblyName>
+    <Description>Agent service of MTPR: it runs the agent in a process of its own, and clients drive it over a protocol on the local machine.</Description>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\MTPR.Agent.Client\MTPR.Agent.Client.csproj" />
+    <ProjectReference Include="..\MTPR.Agent.Hosting\MTPR.Agent.Hosting.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="MTPR.Agent.Service.Tests" />
+  </ItemGroup>
+
+</Project>

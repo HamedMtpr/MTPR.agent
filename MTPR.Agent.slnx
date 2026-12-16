@@ -1,5 +1,7 @@
 <Solution>
   <Folder Name="/src/">
+    <Project Path="src/MTPR.Agent.Cli/MTPR.Agent.Cli.csproj" />
+    <Project Path="src/MTPR.Agent.Client/MTPR.Agent.Client.csproj" />
     <Project Path="src/MTPR.Agent.Core/MTPR.Agent.Core.csproj" />
     <Project Path="src/MTPR.Agent.Hosting/MTPR.Agent.Hosting.csproj" />
     <Project Path="src/MTPR.Agent.Providers.GapGpt/MTPR.Agent.Providers.GapGpt.csproj" />
@@ -8,8 +10,10 @@
     <Project Path="src/MTPR.Agent.Providers.OpenAiCompatible/MTPR.Agent.Providers.OpenAiCompatible.csproj" />
     <Project Path="src/MTPR.Agent.Providers.OpenAi/MTPR.Agent.Providers.OpenAi.csproj" />
     <Project Path="src/MTPR.Agent.Providers.Anthropic/MTPR.Agent.Providers.Anthropic.csproj" />
+    <Project Path="src/MTPR.Agent.Service/MTPR.Agent.Service.csproj" />
   </Folder>
   <Folder Name="/tests/">
+    <Project Path="tests/MTPR.Agent.Cli.Tests/MTPR.Agent.Cli.Tests.csproj" />
     <Project Path="tests/MTPR.Agent.Core.Tests/MTPR.Agent.Core.Tests.csproj" />
     <Project Path="tests/MTPR.Agent.Evaluation.Tests/MTPR.Agent.Evaluation.Tests.csproj" />
     <Project Path="tests/MTPR.Agent.Hosting.Tests/MTPR.Agent.Hosting.Tests.csproj" />
@@ -19,6 +23,7 @@
     <Project Path="tests/MTPR.Agent.Providers.OpenAi.Tests/MTPR.Agent.Providers.OpenAi.Tests.csproj" />
     <Project Path="tests/MTPR.Agent.Providers.Anthropic.Tests/MTPR.Agent.Providers.Anthropic.Tests.csproj" />
     <Project Path="tests/MTPR.Agent.ProviderSimulator.Tests/MTPR.Agent.ProviderSimulator.Tests.csproj" />
+    <Project Path="tests/MTPR.Agent.Service.Tests/MTPR.Agent.Service.Tests.csproj" />
     <Project Path="tests/Mtpr.TestUtilities/Mtpr.TestUtilities.csproj" />
   </Folder>
   <Folder Name="/tools/">

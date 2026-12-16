@@ -1,0 +1,121 @@
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using MTPR.Agent.Client;
+using MTPR.Agent.Core.Configuration;
+using MTPR.Agent.Core.Exceptions;
+using MTPR.Agent.Hosting;
+using MTPR.Agent.Service.Protocol;
+
+namespace MTPR.Agent.Service.Settings;
+
+/// <summary>
+/// The settings of the runs of a service, as configuration files of M12 that every run reads when it starts: the defaults of the service,
+/// the files that the service was started with, and the changes of its clients, in this order. The defaults keep the audit logs
+/// in the data directory of the service. The changes lie in the data directory as well, and replace single settings of the files before them.
+/// </summary>
+internal sealed class SettingsStore : ISessionSettings
+{
+    private readonly Lock gate = new();
+    private readonly string defaults;
+    private readonly string changes;
+    private readonly IReadOnlyList<string> started;
+
+    /// <summary>
+    /// Initializes the store, and writes the defaults of the service. Changes that clients made before are kept.
+    /// </summary>
+    /// <param name="files">The configuration files that the service was started with.</param>
+    /// <param name="dataDirectory">The data directory of the service.</param>
+    /// <param name="environment">The environment variables that the runs read.</param>
+    public SettingsStore(IReadOnlyList<string> files, string dataDirectory, IReadOnlyDictionary<string, string> environment)
+    {
+        started = files;
+        Environment = environment;
+        defaults = Path.Combine(dataDirectory, "defaults.json");
+        changes = Path.Combine(dataDirectory, "settings.json");
+
+        JsonObject audit = new() { ["audit"] = new JsonObject { ["directory"] = Path.Combine(dataDirectory, "audit") } };
+
+        File.WriteAllText(defaults, audit.ToJsonString());
+
+        if (!File.Exists(changes))
+        {
+            File.WriteAllText(changes, "{}");
+        }
+    }
+
+    /// <inheritdoc />
+    public IReadOnlyList<string> Files => [defaults, .. started, changes];
+
+    /// <inheritdoc />
+    public IReadOnlyDictionary<string, string> Environment { get; }
+
+    /// <summary>
+    /// Describes the settings: the files, the changes and the settings in effect.
+    /// </summary>
+    /// <returns>The settings.</returns>
+    public SettingsInfo Describe()
+    {
+        lock (gate)
+        {
+            var (configuration, problem) = load();
+            var effective = configuration is null ? null : JsonNode.Parse(configuration.Describe())!.AsObject();
+
+            return new(started, JsonNode.Parse(File.ReadAllText(changes))!.AsObject(), effective, problem);
+        }
+    }
+
+    /// <summary>
+    /// Gets the model of the settings in effect.
+    /// </summary>
+    /// <returns>The model, or <see langword="null"/> when the settings cannot be used.</returns>
+    public string? Model()
+    {
+        lock (gate)
+        {
+            return load().Configuration?.Agent.Model;
+        }
+    }
+
+    /// <summary>
+    /// Replaces the changes of the clients. Changes that the agent would refuse are not kept.
+    /// </summary>
+    /// <param name="replacement">The settings that replace single settings of the files, in the form of a configuration file.</param>
+    /// <returns>The settings after the change.</returns>
+    /// <exception cref="ProtocolException">The agent cannot use the settings with the changes.</exception>
+    public SettingsInfo Change(JsonObject replacement)
+    {
+        lock (gate)
+        {
+            var proposed = changes + ".proposed";
+
+            File.WriteAllText(proposed, replacement.ToJsonString(new JsonSerializerOptions { WriteIndented = true }));
+
+            try
+            {
+                AgentConfigurationLoader.Load([defaults, .. started, proposed], Environment);
+            }
+            catch (ConfigurationException exception)
+            {
+                File.Delete(proposed);
+
+                throw new ProtocolException(400, exception.Message);
+            }
+
+            File.Move(proposed, changes, overwrite: true);
+        }
+
+        return Describe();
+    }
+
+    private (AgentConfiguration? Configuration, string? Problem) load()
+    {
+        try
+        {
+            return (AgentConfigurationLoader.Load(Files, Environment), null);
+        }
+        catch (ConfigurationException exception)
+        {
+            return (null, exception.Message);
+        }
+    }
+}

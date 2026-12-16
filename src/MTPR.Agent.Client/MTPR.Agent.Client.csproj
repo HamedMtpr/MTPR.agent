@@ -1,0 +1,9 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <RootNamespace>MTPR.Agent.Client</RootNamespace>
+    <AssemblyName>MTPR.Agent.Client</AssemblyName>
+    <Description>Client of the MTPR agent service: the messages of its protocol, and a client that sends its commands and follows the events of a session.</Description>
+  </PropertyGroup>
+
+</Project>
