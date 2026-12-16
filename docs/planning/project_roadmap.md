@@ -714,7 +714,7 @@ Made on 2026-12-16, before the start.
 - [ ] The scenarios of M14 ran live with DeepSeek V4.1 Flash through the API of GapGPT, and the report holds the rate of every scenario and the usage that the service reported
 - [x] The protocol is documented and has a version
 - [x] Documentation for the people who write a client and who run the service
-- [ ] Build, tests and coverage gate pass in CI on Ubuntu, Windows and macOS
+- [x] Build, tests and coverage gate pass in CI on Ubuntu, Windows and macOS
 
 ---
 
