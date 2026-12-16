@@ -133,7 +133,7 @@ public sealed class EngineeringRunnerFactoryTests : WorkspaceTestBase
         model.Conversations[0][0].Content.Should()
             .EndWith("Completion needs a pull request: prepare it with prepare_pull_request after the last test run and the review.");
         model.Conversations[1][^1].Content.Should()
-            .EndWith("- No pull request is prepared for the current changes. Call prepare_pull_request after the last test run and the review.");
+            .Contain("- No pull request is prepared for the current changes. Call prepare_pull_request after the last test run and the review.\n");
     }
 
     [Fact]
@@ -206,7 +206,7 @@ public sealed class EngineeringRunnerFactoryTests : WorkspaceTestBase
         second.Conversations[0][1].Should().Be(new ChatMessage(ChatRole.User, "Orders with a discount get the wrong total."));
         second.Conversations[0][0].Content.Should().Contain(
             string.Join(
-                Environment.NewLine,
+                '\n',
                 "The task is continued. An earlier run worked on it. It ended with IterationLimitReached: Stopped after 2 iterations without completing the task.",
                 "The conversation of that run is gone. This is what it left:",
                 "Plan:",

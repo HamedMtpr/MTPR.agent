@@ -1,0 +1,17 @@
+{
+  "title": "A task that needs the knowledge tools",
+  "task": [
+    "Implement `PointsCalculator.PointsFor`.",
+    "The rules of the loyalty program are written down in the documentation of the company, which is not part of this repository: look them up with the documentation search.",
+    "Add tests."
+  ],
+  "target": "tests/Loyalty.Tests/Loyalty.Tests.csproj",
+  "checks": [
+    {
+      "kind": "tests",
+      "name": "tests of the repository, of the agent and of the scenario",
+      "overlay": "hidden",
+      "minimumTests": 11
+    }
+  ]
+}

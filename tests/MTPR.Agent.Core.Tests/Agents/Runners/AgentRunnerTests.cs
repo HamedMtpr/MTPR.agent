@@ -176,8 +176,9 @@ public sealed class AgentRunnerTests : UnitTest
 
         actual.Status.Should().Be(AgentStatus.Succeeded);
         instructions.Role.Should().Be(ChatRole.System);
+        // The instructions reach the model with line feeds, whatever system built them.
         instructions.Content.Should().Be(
-            $"{new SystemPromptBuilder().Build([new StubTool("read_file").Definition])}{Environment.NewLine}{Environment.NewLine}Extension context.");
+            $"{new SystemPromptBuilder().Build([new StubTool("read_file").Definition])}\n\nExtension context.".ReplaceLineEndings("\n"));
         model.Conversations[0][1].Should().Be(new ChatMessage(ChatRole.User, "task"));
     }
 
@@ -191,7 +192,7 @@ public sealed class AgentRunnerTests : UnitTest
 
         await runner.RunAsync(new AgentTask("task"), CancellationToken.None);
 
-        model.Conversations[0][0].Content.Should().Be(new SystemPromptBuilder().Build([new StubTool("read_file").Definition]));
+        model.Conversations[0][0].Content.Should().Be(new SystemPromptBuilder().Build([new StubTool("read_file").Definition]).ReplaceLineEndings("\n"));
     }
 
     [Fact]
@@ -435,6 +436,134 @@ public sealed class AgentRunnerTests : UnitTest
             new AgentEvent(AgentEventKind.RunCompleted, 1, "Succeeded: Done."));
     }
 
+    [Fact]
+    public async Task RunAsync_Should_KeepTheCallsThatWereRefused_ForTheReviewOfTheChanges()
+    {
+        var session = new CodingSession();
+        var executor = Substitute.For<IToolExecutor>();
+        executor.ExecuteAsync(Arg.Any<ToolCall>(), Arg.Any<CancellationToken>()).Returns(
+            call => new ToolResult(call.Arg<ToolCall>().Id, ToolStatus.Denied, "The permissions do not allow this call.\nThe rule 'deny write access on 'deploy/**'' describes the call."),
+            call => new ToolResult(call.Arg<ToolCall>().Id, ToolStatus.Succeeded, "content"),
+            call => new ToolResult(call.Arg<ToolCall>().Id, ToolStatus.Failed, "The file does not exist."));
+        var refusedCall = "```tool_call\n{\"name\":\"read_file\",\"arguments\":{\n  \"path\": \"deploy/version.txt\",\n  \"content\": \"" + new string('1', 400) + "\"\n}}\n```";
+        var model = new StubLanguageModel(respond(refusedCall), respond(callBlock), respond(callBlock), respond("Done."));
+        var runner = createRunner(new StubTool("read_file"), model, executor: executor, session: session);
+
+        await runner.RunAsync(new AgentTask("task"), CancellationToken.None);
+
+        // A call that ran is not kept, whether it succeeded or failed. The call that was refused is kept on one line and within a limit.
+        var refused = session.RefusedCalls.Should().ContainSingle().Subject;
+
+        refused.Tool.Should().Be("read_file");
+        refused.Arguments.Should().StartWith("{ \"path\": \"deploy/version.txt\", \"content\": \"111").And.EndWith("1 [...]").And.HaveLength(306);
+        refused.Reason.Should().Be("The permissions do not allow this call. The rule 'deny write access on 'deploy/**'' describes the call.");
+    }
+
+    [Fact]
+    public async Task RunAsync_Should_EndTheRun_When_TheModelGivesAFinalAnswerAgainAndAgain_WhileTheTaskIsNotComplete()
+    {
+        // A run with a real model showed it: the reviewer could not complete its review, the model could not change that,
+        // and it gave its final answer twenty-eight times, up to the iteration limit. The run now ends after the third one.
+        var criteria = Substitute.For<ICompletionCriteria>();
+        criteria.GetUnmetAsync(Arg.Any<CodingSession>(), Arg.Any<CancellationToken>()).Returns(
+            Task.FromResult<IReadOnlyList<string>>(["The build must pass after the last change.", "The code review is incomplete."]));
+        var model = new StubLanguageModel(respond("Done."), respond("It is done."), respond("I cannot do more."), respond("never asked for"));
+        var runner = createRunner(new StubTool("read_file"), model, criteria: criteria);
+
+        var actual = await runner.RunAsync(new AgentTask("task"), CancellationToken.None);
+
+        actual.Should().Be(new AgentResult(
+            AgentStatus.Failed,
+            "Stopped after 3 consecutive iterations without a successful tool call. "
+            + "The task is not complete: The build must pass after the last change. The code review is incomplete.",
+            3));
+        model.RequestCount.Should().Be(3);
+
+        // Every refusal says what is missing and how the work goes on.
+        model.Conversations[1][^1].Should().Be(new ChatMessage(
+            ChatRole.User,
+            "The task is not complete yet. Fix the following before the final answer:\n"
+            + "- The build must pass after the last change.\n"
+            + "- The code review is incomplete.\n"
+            + "Call the tools that this needs, each in a fenced block named tool_call as the instructions describe, and give the final answer after them."));
+    }
+
+    [Fact]
+    public async Task RunAsync_Should_GoOn_When_AToolCallSucceedsBetweenAnswersThatAreNotAccepted()
+    {
+        var criteria = Substitute.For<ICompletionCriteria>();
+        criteria.GetUnmetAsync(Arg.Any<CodingSession>(), Arg.Any<CancellationToken>()).Returns(
+            Task.FromResult<IReadOnlyList<string>>(["build"]),
+            Task.FromResult<IReadOnlyList<string>>(["build"]),
+            Task.FromResult<IReadOnlyList<string>>(["build"]),
+            Task.FromResult<IReadOnlyList<string>>(["build"]),
+            Task.FromResult<IReadOnlyList<string>>([]));
+        var model = new StubLanguageModel(respond("Done."), respond("Done."), respond(callBlock), respond("Done."), respond("Done."), respond("Verified."));
+        var runner = createRunner(new StubTool("read_file"), model, criteria: criteria);
+
+        var actual = await runner.RunAsync(new AgentTask("task"), CancellationToken.None);
+
+        // Two answers that were not accepted, a call that succeeded, and two more: never three iterations in a row without progress.
+        actual.Should().Be(new AgentResult(AgentStatus.Succeeded, "Verified.", 6));
+    }
+
+    [Fact]
+    public async Task RunAsync_Should_CountAnAnswerThatIsNotAccepted_LikeAnIterationWithoutASuccessfulToolCall()
+    {
+        var criteria = Substitute.For<ICompletionCriteria>();
+        criteria.GetUnmetAsync(Arg.Any<CodingSession>(), Arg.Any<CancellationToken>()).Returns(
+            Task.FromResult<IReadOnlyList<string>>(["build"]));
+        var model = new StubLanguageModel(respond("Done."), respond(callBlock), respond("Done."));
+        var runner = createRunner(new FailingTool(), model, criteria: criteria);
+
+        var actual = await runner.RunAsync(new AgentTask("task"), CancellationToken.None);
+
+        actual.Should().Be(new AgentResult(
+            AgentStatus.Failed,
+            "Stopped after 3 consecutive iterations without a successful tool call. The task is not complete: build",
+            3));
+    }
+
+    [Fact]
+    public async Task RunAsync_Should_TellTheModelThatNothingWasExecuted_When_ItCallsAToolInTheFormOfAnotherProtocol()
+    {
+        // A run with a real model showed it: the model wrote its calls in the markup of its own tool protocol. The agent took the reply
+        // for a final answer and answered with what the task still lacked, which says nothing about the form of a call.
+        const string foreign = "<\uff5c\uff5cDSML\uff5c\uff5c calls>\n<\uff5c\uff5cDSML\uff5c\uff5c invoke name=\"read_file\">\n"
+            + "<\uff5c\uff5cDSML\uff5c\uff5c parameter name=\"arguments\": { \"path\": \"src\" }\n</\uff5c\uff5cDSML\uff5c\uff5c parameter>\n"
+            + "</\uff5c\uff5cDSML\uff5c\uff5c invoke>\n</\uff5c\uff5cDSML\uff5c\uff5c calls>";
+        var criteria = Substitute.For<ICompletionCriteria>();
+        criteria.GetUnmetAsync(Arg.Any<CodingSession>(), Arg.Any<CancellationToken>()).Returns(Task.FromResult<IReadOnlyList<string>>([]));
+        var tool = new StubTool("read_file");
+        var model = new StubLanguageModel(respond(foreign), respond(callBlock), respond("Done."));
+        var runner = createRunner(tool, model, criteria: criteria);
+
+        var actual = await runner.RunAsync(new AgentTask("task"), CancellationToken.None);
+
+        const string expected = "The reply holds the tool 'read_file' in another form than a tool call, which cannot be read as a tool call, so nothing was executed. "
+            + "To call a tool, write a fenced block named tool_call that contains a JSON object with the tool \"name\" and its \"arguments\". "
+            + "A final answer holds no call of a tool.";
+
+        // The reply is no final answer: nobody asked whether the task is complete, and the run went on to the call and to the answer.
+        actual.Should().Be(new AgentResult(AgentStatus.Succeeded, "Done.", 3));
+        await criteria.Received(1).GetUnmetAsync(Arg.Any<CodingSession>(), Arg.Any<CancellationToken>());
+        model.Conversations[1][^1].Should().Be(new ChatMessage(ChatRole.User, $"<tool_error>{expected}</tool_error>"));
+        logger.Events.Should().Contain(new AgentEvent(AgentEventKind.Warning, 1, expected));
+        tool.ExecutionCount.Should().Be(1);
+    }
+
+    [Fact]
+    public async Task RunAsync_Should_EndTheRun_When_TheModelKeepsCallingToolsInAnotherForm()
+    {
+        const string foreign = "```json\n{ \"name\": \"read_file\", \"arguments\": { \"path\": \"README.md\" } }\n```";
+        var model = new StubLanguageModel(respond(foreign), respond(foreign), respond(foreign));
+        var runner = createRunner(new StubTool("read_file"), model);
+
+        var actual = await runner.RunAsync(new AgentTask("task"), CancellationToken.None);
+
+        actual.Should().Be(new AgentResult(AgentStatus.Failed, "Stopped after 3 consecutive iterations without a successful tool call.", 3));
+    }
+
     private static LanguageModelResponse respond(string content) =>
         new(content, FinishReason.Stop, new TokenUsage(1, 1));
 
@@ -447,7 +576,8 @@ public sealed class AgentRunnerTests : UnitTest
         IContextBuilder? contextBuilder = null,
         IRunJournal? runJournal = null,
         IToolExecutor? executor = null,
-        IRunMonitor? monitor = null)
+        IRunMonitor? monitor = null,
+        CodingSession? session = null)
     {
         var registry = new ToolRegistry([tool]);
 
@@ -461,7 +591,7 @@ public sealed class AgentRunnerTests : UnitTest
             logger,
             new AgentOptions("m", maxIterations),
             criteria ?? new StubCompletionCriteria(),
-            new CodingSession(),
+            session ?? new CodingSession(),
             contextBuilder,
             runJournal,
             monitor: monitor);

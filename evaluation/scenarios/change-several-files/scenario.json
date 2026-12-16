@@ -1,0 +1,20 @@
+{
+  "title": "A change in several files",
+  "task": [
+    "Books get an optional year of publication.",
+    "1. The record `Book` gets a third parameter `int? Year = null`.",
+    "2. `Catalog` gets the method `IReadOnlyList<Book> PublishedIn(int year)`, which returns the books of that year in the order in which they were added.",
+    "3. `CatalogFormatter.Format` writes the year in parentheses behind the title when it is known, such as `Dune (1965) by Frank Herbert`. A book without a year is written as before.",
+    "Add tests for the three changes."
+  ],
+  "kind": "feature",
+  "target": "tests/Books.Tests/Books.Tests.csproj",
+  "checks": [
+    {
+      "kind": "tests",
+      "name": "tests of the repository, of the agent and of the scenario",
+      "overlay": "hidden",
+      "minimumTests": 9
+    }
+  ]
+}

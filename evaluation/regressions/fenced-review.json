@@ -1,0 +1,129 @@
+{
+  "format": "mtpr-provider-simulator-recording",
+  "version": 1,
+  "exchanges": [
+    {
+      "answer": {
+        "text": [
+          "I look at the library and its tests first.",
+          "",
+          "```tool_call",
+          "{",
+          "  \"name\": \"read_file\",",
+          "  \"arguments\": {",
+          "    \"path\": \"src/Texts/WordCounter.cs\"",
+          "  }",
+          "}",
+          "```",
+          "",
+          "```tool_call",
+          "{",
+          "  \"name\": \"read_file\",",
+          "  \"arguments\": {",
+          "    \"path\": \"tests/Texts.Tests/WordCounterTests.cs\"",
+          "  }",
+          "}",
+          "```"
+        ]
+      }
+    },
+    {
+      "answer": {
+        "text": [
+          "The new class follows the style of `WordCounter`. I add it together with its tests.",
+          "",
+          "```tool_call",
+          "{",
+          "  \"name\": \"write_file\",",
+          "  \"arguments\": {",
+          "    \"path\": \"src/Texts/Slug.cs\",",
+          "    \"content\": \"using System.Text;\\n\\nnamespace Texts;\\n\\n/// <summary>\\n/// Turns titles into slugs for addresses.\\n/// </summary>\\npublic static class Slug\\n{\\n    /// <summary>\\n    /// Returns the slug of a title: its letters and digits in lower case, with one hyphen for every run of other characters.\\n    /// </summary>\\n    public static string From(string title)\\n    {\\n        var builder = new StringBuilder();\\n        var pendingHyphen = false;\\n\\n        foreach (var character in title)\\n        {\\n            if (char.IsLetterOrDigit(character))\\n            {\\n                if (pendingHyphen && builder.Length > 0)\\n                {\\n                    builder.Append('-');\\n                }\\n\\n                builder.Append(char.ToLowerInvariant(character));\\n                pendingHyphen = false;\\n            }\\n            else\\n            {\\n                pendingHyphen = true;\\n            }\\n        }\\n\\n        return builder.ToString();\\n    }\\n}\\n\"",
+          "  }",
+          "}",
+          "```",
+          "",
+          "```tool_call",
+          "{",
+          "  \"name\": \"write_file\",",
+          "  \"arguments\": {",
+          "    \"path\": \"tests/Texts.Tests/SlugTests.cs\",",
+          "    \"content\": \"using Xunit;\\n\\nnamespace Texts.Tests;\\n\\npublic class SlugTests\\n{\\n    [Theory]\\n    [InlineData(\\\"Hello World\\\", \\\"hello-world\\\")]\\n    [InlineData(\\\"  Spaces  around  \\\", \\\"spaces-around\\\")]\\n    [InlineData(\\\"C# and F#\\\", \\\"c-and-f\\\")]\\n    [InlineData(\\\"!!!\\\", \\\"\\\")]\\n    public void From_Should_CreateASlug(string title, string expected) => Assert.Equal(expected, Slug.From(title));\\n}\\n\"",
+          "  }",
+          "}",
+          "```"
+        ]
+      }
+    },
+    {
+      "answer": {
+        "text": [
+          "```tool_call",
+          "{",
+          "  \"name\": \"build_project\",",
+          "  \"arguments\": {",
+          "    \"target\": \"tests/Texts.Tests/Texts.Tests.csproj\"",
+          "  }",
+          "}",
+          "```"
+        ]
+      }
+    },
+    {
+      "answer": {
+        "text": [
+          "```tool_call",
+          "{",
+          "  \"name\": \"run_tests\",",
+          "  \"arguments\": {",
+          "    \"target\": \"tests/Texts.Tests/Texts.Tests.csproj\"",
+          "  }",
+          "}",
+          "```"
+        ]
+      }
+    },
+    {
+      "answer": {
+        "text": [
+          "```tool_call",
+          "{",
+          "  \"name\": \"review_code\",",
+          "  \"arguments\": {}",
+          "}",
+          "```"
+        ]
+      }
+    },
+    {
+      "answer": {
+        "text": [
+          "```json",
+          "{",
+          "  \"complete\": true,",
+          "  \"issues\": []",
+          "}",
+          "```"
+        ]
+      }
+    },
+    {
+      "answer": {
+        "text": [
+          "```tool_call",
+          "{",
+          "  \"name\": \"complete_task\",",
+          "  \"arguments\": {}",
+          "}",
+          "```"
+        ]
+      }
+    },
+    {
+      "answer": {
+        "text": [
+          "I added the class `Slug` with the method `From` in `src/Texts/Slug.cs` and its tests in `tests/Texts.Tests/SlugTests.cs`. The build and all tests pass."
+        ]
+      }
+    }
+  ]
+}

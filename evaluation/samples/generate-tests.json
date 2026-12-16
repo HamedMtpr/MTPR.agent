@@ -1,0 +1,121 @@
+{
+  "format": "mtpr-provider-simulator-recording",
+  "version": 1,
+  "exchanges": [
+    {
+      "answer": {
+        "text": [
+          "I read the formatter and its test, and ask which of its lines the tests do not execute.",
+          "",
+          "```tool_call",
+          "{",
+          "  \"name\": \"read_file\",",
+          "  \"arguments\": {",
+          "    \"path\": \"src/Durations/DurationFormatter.cs\"",
+          "  }",
+          "}",
+          "```",
+          "",
+          "```tool_call",
+          "{",
+          "  \"name\": \"read_file\",",
+          "  \"arguments\": {",
+          "    \"path\": \"tests/Durations.Tests/DurationFormatterTests.cs\"",
+          "  }",
+          "}",
+          "```",
+          "",
+          "```tool_call",
+          "{",
+          "  \"name\": \"find_untested_code\",",
+          "  \"arguments\": {}",
+          "}",
+          "```"
+        ]
+      }
+    },
+    {
+      "answer": {
+        "text": [
+          "The existing test covers seconds only. I add tests for every unit, for two units, for a unit that is zero, for zero and for a negative duration.",
+          "",
+          "```tool_call",
+          "{",
+          "  \"name\": \"write_file\",",
+          "  \"arguments\": {",
+          "    \"path\": \"tests/Durations.Tests/DurationFormatterBehaviorTests.cs\",",
+          "    \"content\": \"using Xunit;\\n\\nnamespace Durations.Tests;\\n\\npublic class DurationFormatterBehaviorTests\\n{\\n    [Theory]\\n    [InlineData(2, 0, 0, 0, \\\"2d\\\")]\\n    [InlineData(0, 3, 0, 0, \\\"3h\\\")]\\n    [InlineData(0, 0, 4, 0, \\\"4m\\\")]\\n    [InlineData(0, 0, 0, 5, \\\"5s\\\")]\\n    public void Format_Should_WriteEveryUnit(int days, int hours, int minutes, int seconds, string expected) =>\\n        Assert.Equal(expected, DurationFormatter.Format(new TimeSpan(days, hours, minutes, seconds)));\\n\\n    [Theory]\\n    [InlineData(2, 3, 0, 0, \\\"2d 3h\\\")]\\n    [InlineData(0, 1, 5, 0, \\\"1h 5m\\\")]\\n    [InlineData(0, 0, 1, 30, \\\"1m 30s\\\")]\\n    public void Format_Should_WriteTheTwoLargestUnits(int days, int hours, int minutes, int seconds, string expected) =>\\n        Assert.Equal(expected, DurationFormatter.Format(new TimeSpan(days, hours, minutes, seconds)));\\n\\n    [Fact]\\n    public void Format_Should_LeaveOutTheThirdUnit() =>\\n        Assert.Equal(\\\"2d 3h\\\", DurationFormatter.Format(new TimeSpan(2, 3, 4, 5)));\\n\\n    [Fact]\\n    public void Format_Should_LeaveOutAUnitThatIsZero() =>\\n        Assert.Equal(\\\"1h\\\", DurationFormatter.Format(new TimeSpan(0, 1, 0, 5)));\\n\\n    [Fact]\\n    public void Format_Should_WriteZeroSeconds_ForADurationOfZero() =>\\n        Assert.Equal(\\\"0s\\\", DurationFormatter.Format(TimeSpan.Zero));\\n\\n    [Fact]\\n    public void Format_Should_WriteZeroSeconds_ForLessThanASecond() =>\\n        Assert.Equal(\\\"0s\\\", DurationFormatter.Format(TimeSpan.FromMilliseconds(999)));\\n\\n    [Fact]\\n    public void Format_Should_RejectANegativeDuration() =>\\n        Assert.Throws<ArgumentOutOfRangeException>(() => DurationFormatter.Format(TimeSpan.FromSeconds(-1)));\\n}\\n\"",
+          "  }",
+          "}",
+          "```"
+        ]
+      }
+    },
+    {
+      "answer": {
+        "text": [
+          "```tool_call",
+          "{",
+          "  \"name\": \"build_project\",",
+          "  \"arguments\": {",
+          "    \"target\": \"tests/Durations.Tests/Durations.Tests.csproj\"",
+          "  }",
+          "}",
+          "```"
+        ]
+      }
+    },
+    {
+      "answer": {
+        "text": [
+          "```tool_call",
+          "{",
+          "  \"name\": \"run_tests\",",
+          "  \"arguments\": {",
+          "    \"target\": \"tests/Durations.Tests/Durations.Tests.csproj\"",
+          "  }",
+          "}",
+          "```"
+        ]
+      }
+    },
+    {
+      "answer": {
+        "text": [
+          "```tool_call",
+          "{",
+          "  \"name\": \"review_code\",",
+          "  \"arguments\": {}",
+          "}",
+          "```"
+        ]
+      }
+    },
+    {
+      "answer": {
+        "text": [
+          "{\"complete\":true,\"issues\":[]}"
+        ]
+      }
+    },
+    {
+      "answer": {
+        "text": [
+          "```tool_call",
+          "{",
+          "  \"name\": \"complete_task\",",
+          "  \"arguments\": {}",
+          "}",
+          "```"
+        ]
+      }
+    },
+    {
+      "answer": {
+        "text": [
+          "I added `DurationFormatterBehaviorTests` with tests for every unit, for durations with two units, for a unit that is zero, for a duration of zero and below one second, and for a negative duration. The production code is unchanged, and all tests pass."
+        ]
+      }
+    }
+  ]
+}

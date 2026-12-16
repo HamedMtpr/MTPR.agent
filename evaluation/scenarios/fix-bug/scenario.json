@@ -1,0 +1,17 @@
+{
+  "title": "A bug fix",
+  "task": [
+    "Users report that the end of a list is missing: a list of 21 entries with 10 entries on a page shows only 2 pages, and the 21st entry cannot be reached.",
+    "Find the cause and fix it."
+  ],
+  "kind": "bug-fix",
+  "target": "tests/Paging.Tests/Paging.Tests.csproj",
+  "checks": [
+    {
+      "kind": "tests",
+      "name": "tests of the repository, of the agent and of the scenario",
+      "overlay": "hidden",
+      "minimumTests": 11
+    }
+  ]
+}

@@ -137,6 +137,21 @@ public sealed class AnthropicLanguageModelTests : UnitTest
     }
 
     [Fact]
+    public async Task CompleteAsync_Should_Throw_WithWhatTheServiceSays_When_ProviderRefuses()
+    {
+        const string body = """{ "type": "error", "error": { "type": "authentication_error", "message": "invalid x-api-key" } }""";
+        var model = createModel(createHandler(HttpStatusCode.Unauthorized, body));
+
+        var actual = () =>
+            model.CompleteAsync(createRequest(), TestContext.Current.CancellationToken);
+
+        var exception =
+            await actual.Should().ThrowAsync<LanguageModelException>();
+        exception.Which.Message.Should().Be("Anthropic request failed with status 401: invalid x-api-key");
+        exception.Which.StatusCode.Should().Be(401);
+    }
+
+    [Fact]
     public async Task CompleteAsync_Should_Throw_WithTheWaitThatTheProviderAsksFor_When_ProviderIsBusy()
     {
         var response = new HttpResponseMessage(HttpStatusCode.TooManyRequests)

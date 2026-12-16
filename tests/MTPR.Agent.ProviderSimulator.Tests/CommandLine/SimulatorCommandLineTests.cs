@@ -328,6 +328,46 @@ public sealed class SimulatorCommandLineTests : SimulatorTest
     }
 
     [Fact]
+    public async Task NextAndShow_Should_WriteWhatTheyShowToAFile_WhenOneIsNamed()
+    {
+        // The instructions of an agent are longer than what the tool of an assistant shows, so a responder reads a request from a file.
+        var simulator = await StartAsync(Options with { RunName = "written" });
+        var model = ModelOf(simulator, ProviderProfile.OpenAi);
+        var file = PathOf("request.txt");
+
+        // Nothing waits yet, and the file says so: whoever reads the file does not take an old request for a new one.
+        var nothing = await runAsync(["next", "--output", file, "--database", database]);
+
+        nothing.Should().Be((SimulatorCommandLine.Succeeded, "No request waits for an answer.\n", string.Empty));
+        (await File.ReadAllTextAsync(file, Token)).Should().Be("No request waits for an answer.\n");
+
+        var call = model.CompleteAsync(request, Token);
+        var next = await runAsync(["next", "--wait", "60", "--output", file, "--database", database]);
+
+        next.Should().Be((SimulatorCommandLine.Succeeded, $"Request 1 was written to '{file}'.\n", string.Empty));
+        (await File.ReadAllBytesAsync(file, Token)).Should().StartWith("Request 1: call 1"u8.ToArray(), "the file starts with its text and with no mark");
+        (await File.ReadAllTextAsync(file, Token)).Should().Be(
+            "Request 1: call 1 of the run 'written' to 'openai', model 'gpt-4o', 8 + 0 tokens, waiting.\n"
+            + "The caller expects a complete answer.\n"
+            + "The conversation has 2 message(s):\n\n[system]\nYou are an agent.\n\n[user]\nList the files.\n");
+
+        (await runAsync(["answer", "1", "--text", "list_directory", "--database", database])).Code.Should().Be(SimulatorCommandLine.Succeeded);
+        (await call).Content.Should().Be("list_directory");
+
+        // The command that shows a request writes it in the same way, with its answer.
+        var shown = await runAsync(["show", "1", "--full", "--output", file, "--address", simulator.Address.ToString()]);
+
+        shown.Output.Should().Be($"Request 1 was written to '{file}'.\n");
+        (await File.ReadAllTextAsync(file, Token)).Should().EndWith("[user]\nList the files.\n\n[answer: Stop]\nlist_directory\n");
+
+        // A file that cannot be written fails the command with the reason.
+        var unwritable = await runAsync(["show", "1", "--output", Path.Combine(PathOf("missing"), "request.txt"), "--database", database]);
+
+        unwritable.Code.Should().Be(SimulatorCommandLine.Failed);
+        unwritable.Error.Should().Contain("missing");
+    }
+
+    [Fact]
     public async Task Program_Should_ReportACommandLineThatItCannotRead()
     {
         // Without a command the program writes only to the standard error, which nothing else in a test run reads.

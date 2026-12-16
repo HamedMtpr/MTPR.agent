@@ -1,0 +1,23 @@
+{
+  "maxIterations": 40,
+  "permissions": {
+    "mode": "acceptEdits",
+    "rules": [
+      {
+        "tool": "build_project",
+        "decision": "allow"
+      },
+      {
+        "tool": "run_tests",
+        "decision": "allow"
+      },
+      {
+        "tool": "evaluate_project",
+        "decision": "allow"
+      }
+    ]
+  },
+  "sandbox": {
+    "commandTimeoutSeconds": 600
+  }
+}

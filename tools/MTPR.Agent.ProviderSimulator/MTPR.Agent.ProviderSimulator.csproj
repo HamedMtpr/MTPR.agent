@@ -18,6 +18,8 @@
 
   <ItemGroup>
     <InternalsVisibleTo Include="MTPR.Agent.ProviderSimulator.Tests" />
+    <!-- The evaluation runner is a command line tool as well, and reads its arguments and its texts in the same way. -->
+    <InternalsVisibleTo Include="MTPR.Agent.Evaluation" />
   </ItemGroup>
 
 </Project>

@@ -1,0 +1,148 @@
+{
+  "version": 1,
+  "scenario": "refactor",
+  "title": "A refactoring",
+  "run": "refactor",
+  "label": "blind-1",
+  "startedAt": "2026-12-11T00:48:19.7435762+00:00",
+  "model": {
+    "answers": "responder",
+    "provider": "gapgpt",
+    "model": "fabale5.2-max"
+  },
+  "passed": true,
+  "status": "succeeded",
+  "summary": "The tax rates are moved out of `Invoice.Total` into the new class `TaxRates`, and the behavior is unchanged. The build has no warnings, all 11 tests pass, among them the 3 unchanged tests of the baseline, and the review reports no error and no warning.\n\n**What changed**\n\n- `src/Billing/TaxRates.cs` is new: the public static class `TaxRates` with `public static decimal RateOf(string country)`. It holds the same three rates, for `DE`, `FR` and `CH`, and throws the same `InvalidOperationException` with the same message for any other country.\n- `Invoice.Total` in `src/Billing/Invoice.cs` no longer has the `switch`. It asks `TaxRates.RateOf(Country)` for the rate, and its rounding is untouched.\n\n**How the behavior is kept**\n\n- Before I changed the library, I added two tests on the old code for what no test covered: the total for `CH` and the message of the exception. They passed before the change and pass after it.\n- The codes are still compared exactly, so `de` has no rate.\n- `RateOf` has no null check on purpose: a `null` country failed with the `InvalidOperationException` before, and it still does.\n- The rates are written as before. `0.20m` stays `0.20m`, because `0.2m` would make a total print as `12.0` and not as `12.00`.\n\n**Tests**\n\n- `tests/Billing.Tests/InvoiceTests.cs`: the 3 existing tests are unchanged; the 2 tests named above are added.\n- `tests/Billing.Tests/TaxRatesTests.cs` is new, with 6 cases for `RateOf`: the three rates, the failure with its message for `XX` and `de`, and the failure for `null`.\n- The tests execute every line and every condition of the library.\n\n**Left as it is**\n\n- The review notes the three rates and the `2` of the rounding as magic numbers. The rates each stand once next to the code of their country, and the rounding line is not part of this refactoring, so I changed neither.\n- Nothing is committed, because the task did not ask for a commit.",
+  "continued": false,
+  "checks": [
+    {
+      "name": "completion",
+      "passed": true,
+      "details": "The agent completed the task."
+    },
+    {
+      "name": "tests of the repository and of the scenario",
+      "passed": true,
+      "details": "16 of 16 test(s) passed."
+    },
+    {
+      "name": "the invoice uses the new class",
+      "passed": true,
+      "details": "The file 'src/Billing/Invoice.cs' has the expected content."
+    },
+    {
+      "name": "audit log",
+      "passed": true,
+      "details": "The audit log is complete and unchanged, with 305 entries."
+    }
+  ],
+  "usage": {
+    "iterations": 8,
+    "modelCalls": 9,
+    "retries": 0,
+    "promptTokens": 75722,
+    "completionTokens": 5345,
+    "tokensEstimated": true,
+    "toolCalls": 33,
+    "failedToolCalls": 0,
+    "refusedToolCalls": 0,
+    "unreadableToolCalls": 0,
+    "rejectedAnswers": 0,
+    "approvals": 0,
+    "durationSeconds": 525.4,
+    "modelSeconds": 410.5,
+    "toolSeconds": 144.1
+  },
+  "tools": [
+    {
+      "tool": "run_tests",
+      "calls": 4,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "analyze_repository",
+      "calls": 1,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "list_directory",
+      "calls": 2,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "recall",
+      "calls": 1,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "read_file",
+      "calls": 4,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "find_references",
+      "calls": 1,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "search_files",
+      "calls": 1,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "update_plan",
+      "calls": 5,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "record_progress",
+      "calls": 3,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "edit_file",
+      "calls": 2,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "build_project",
+      "calls": 4,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "write_file",
+      "calls": 2,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "find_untested_code",
+      "calls": 1,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "review_code",
+      "calls": 1,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "complete_task",
+      "calls": 1,
+      "failed": 0,
+      "refused": 0
+    }
+  ]
+}

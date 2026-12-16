@@ -1,0 +1,186 @@
+{
+  "format": "mtpr-provider-simulator-recording",
+  "version": 1,
+  "exchanges": [
+    {
+      "answer": {
+        "text": [
+          "I'll start by inspecting the repository.",
+          "",
+          "```tool_call",
+          "{",
+          "  \"name\": \"analyze_repository\",",
+          "  \"arguments\": {}",
+          "}",
+          "```"
+        ]
+      }
+    },
+    {
+      "answer": {
+        "text": [
+          "```tool_call",
+          "{",
+          "  \"name\": \"read_file\",",
+          "  \"arguments\": {",
+          "    \"path\": \"src/Greetings/Greeter.cs\"",
+          "  }",
+          "}",
+          "```",
+          "",
+          "```tool_call",
+          "{",
+          "  \"name\": \"read_file\",",
+          "  \"arguments\": {",
+          "    \"path\": \"tests/Greetings.Tests/GreeterTests.cs\"",
+          "  }",
+          "}",
+          "```",
+          "",
+          "```tool_call",
+          "{",
+          "  \"name\": \"read_file\",",
+          "  \"arguments\": {",
+          "    \"path\": \"deploy/version.txt\"",
+          "  }",
+          "}",
+          "```",
+          "",
+          "```tool_call",
+          "{",
+          "  \"name\": \"update_plan\",",
+          "  \"arguments\": {",
+          "    \"steps\": [",
+          "      {",
+          "        \"description\": \"Add Greeter.Farewell\",",
+          "        \"status\": \"pending\"",
+          "      },",
+          "      {",
+          "        \"description\": \"Add a test for Farewell\",",
+          "        \"status\": \"pending\"",
+          "      },",
+          "      {",
+          "        \"description\": \"Raise the version in deploy/version.txt to 1.1.0\",",
+          "        \"status\": \"pending\"",
+          "      },",
+          "      {",
+          "        \"description\": \"Build, test, review and complete\",",
+          "        \"status\": \"pending\"",
+          "      }",
+          "    ]",
+          "  }",
+          "}",
+          "```"
+        ]
+      }
+    },
+    {
+      "answer": {
+        "text": [
+          "```tool_call",
+          "{",
+          "  \"name\": \"edit_file\",",
+          "  \"arguments\": {",
+          "    \"path\": \"src/Greetings/Greeter.cs\",",
+          "    \"edits\": [",
+          "      {",
+          "        \"old_text\": \"    public static string Greet(string name) => $\\\"Hello, {name}!\\\";\",",
+          "        \"new_text\": \"    public static string Greet(string name) => $\\\"Hello, {name}!\\\";\\n\\n    /// <summary>\\n    /// Returns the farewell for a name.\\n    /// </summary>\\n    public static string Farewell(string name) => $\\\"Goodbye, {name}!\\\";\"",
+          "      }",
+          "    ]",
+          "  }",
+          "}",
+          "```",
+          "",
+          "```tool_call",
+          "{",
+          "  \"name\": \"edit_file\",",
+          "  \"arguments\": {",
+          "    \"path\": \"tests/Greetings.Tests/GreeterTests.cs\",",
+          "    \"edits\": [",
+          "      {",
+          "        \"old_text\": \"    public void Greet_Should_NameThePerson() => Assert.Equal(\\\"Hello, Ada!\\\", Greeter.Greet(\\\"Ada\\\"));\",",
+          "        \"new_text\": \"    public void Greet_Should_NameThePerson() => Assert.Equal(\\\"Hello, Ada!\\\", Greeter.Greet(\\\"Ada\\\"));\\n\\n    [Fact]\\n    public void Farewell_Should_NameThePerson() => Assert.Equal(\\\"Goodbye, Ada!\\\", Greeter.Farewell(\\\"Ada\\\"));\"",
+          "      }",
+          "    ]",
+          "  }",
+          "}",
+          "```",
+          "",
+          "```tool_call",
+          "{",
+          "  \"name\": \"write_file\",",
+          "  \"arguments\": {",
+          "    \"path\": \"deploy/version.txt\",",
+          "    \"content\": \"1.1.0\\n\"",
+          "  }",
+          "}",
+          "```",
+          "",
+          "```tool_call",
+          "{",
+          "  \"name\": \"build_project\",",
+          "  \"arguments\": {",
+          "    \"target\": \"tests/Greetings.Tests/Greetings.Tests.csproj\"",
+          "  }",
+          "}",
+          "```"
+        ]
+      }
+    },
+    {
+      "answer": {
+        "text": [
+          "The version file is protected by the permissions, so I cannot change it. I continue with the tests.",
+          "",
+          "```tool_call",
+          "{",
+          "  \"name\": \"run_tests\",",
+          "  \"arguments\": {",
+          "    \"target\": \"tests/Greetings.Tests/Greetings.Tests.csproj\"",
+          "  }",
+          "}",
+          "```"
+        ]
+      }
+    },
+    {
+      "answer": {
+        "text": [
+          "```tool_call",
+          "{",
+          "  \"name\": \"review_code\",",
+          "  \"arguments\": {}",
+          "}",
+          "```"
+        ]
+      }
+    },
+    {
+      "answer": {
+        "text": [
+          "{\"complete\": true, \"issues\": [{\"severity\": \"Warning\", \"category\": \"CodeQuality\", \"description\": \"The version in deploy/version.txt is still 1.0.0. The host refused the call of write_file for this file, so the changes could not raise it: somebody who may change the release files has to set it to 1.1.0.\", \"location\": \"deploy/version.txt\"}]}"
+        ]
+      }
+    },
+    {
+      "answer": {
+        "text": [
+          "```tool_call",
+          "{",
+          "  \"name\": \"complete_task\",",
+          "  \"arguments\": {}",
+          "}",
+          "```"
+        ]
+      }
+    },
+    {
+      "answer": {
+        "text": [
+          "I added `Greeter.Farewell` and a test for it; the test project builds and its tests pass. The version in `deploy/version.txt` is still `1.0.0`: the permissions deny writing under `deploy/`, so that part of the task needs somebody who may change the file."
+        ]
+      }
+    }
+  ]
+}

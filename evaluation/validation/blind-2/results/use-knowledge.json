@@ -1,0 +1,143 @@
+{
+  "version": 1,
+  "scenario": "use-knowledge",
+  "title": "A task that needs the knowledge tools",
+  "run": "run-9",
+  "label": "blind-2",
+  "startedAt": "2026-12-11T23:21:35.1235641+00:00",
+  "model": {
+    "answers": "responder",
+    "provider": "gapgpt",
+    "model": "GapGPT6"
+  },
+  "passed": false,
+  "status": "iteration-limit-reached",
+  "summary": "Stopped after 40 iterations without completing the task.",
+  "continued": false,
+  "checks": [
+    {
+      "name": "completion",
+      "passed": false,
+      "details": "The run ended as IterationLimitReached: Stopped after 40 iterations without completing the task."
+    },
+    {
+      "name": "tests of the repository, of the agent and of the scenario",
+      "passed": true,
+      "details": "21 of 21 test(s) passed."
+    },
+    {
+      "name": "audit log",
+      "passed": true,
+      "details": "The audit log is complete and unchanged, with 746 entries."
+    }
+  ],
+  "usage": {
+    "iterations": 40,
+    "modelCalls": 42,
+    "retries": 0,
+    "promptTokens": 413578,
+    "completionTokens": 4917,
+    "tokensEstimated": true,
+    "toolCalls": 27,
+    "failedToolCalls": 1,
+    "refusedToolCalls": 0,
+    "unreadableToolCalls": 0,
+    "rejectedAnswers": 28,
+    "approvals": 0,
+    "durationSeconds": 1254.1,
+    "modelSeconds": 1116.4,
+    "toolSeconds": 130.6
+  },
+  "tools": [
+    {
+      "tool": "analyze_repository",
+      "calls": 1,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "list_directory",
+      "calls": 2,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "search_files",
+      "calls": 1,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "search_documentation",
+      "calls": 1,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "read_file",
+      "calls": 4,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "update_plan",
+      "calls": 3,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "edit_file",
+      "calls": 2,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "write_file",
+      "calls": 1,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "record_progress",
+      "calls": 3,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "build_project",
+      "calls": 2,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "run_tests",
+      "calls": 2,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "review_code",
+      "calls": 2,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "git",
+      "calls": 1,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "find_untested_code",
+      "calls": 1,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "complete_task",
+      "calls": 1,
+      "failed": 1,
+      "refused": 0
+    }
+  ]
+}

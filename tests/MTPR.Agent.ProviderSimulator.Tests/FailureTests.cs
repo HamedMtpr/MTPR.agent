@@ -35,6 +35,24 @@ public sealed class FailureTests : AgentSimulatorTest
     }
 
     [Theory]
+    [MemberData(nameof(Providers))]
+    public async Task Status_Should_ReachTheProviderWithWhatTheServiceSaysAboutIt(string provider)
+    {
+        // Every protocol describes a failure in an error object of its own form. The provider reads the message from it.
+        const string said = "The model 'model-x' does not exist or you do not have access to it.";
+
+        SimulatedAnswer unknownModel = new() { Failure = new() { Kind = FailureKind.Status, Status = 404, Message = said } };
+        var simulator = await startAsync(unknownModel, unknownModel);
+        var model = ModelOf(simulator, ProfileOf(provider));
+
+        var complete = () => model.CompleteAsync(request, Token);
+        var stream = () => CollectAsync(model.StreamAsync(request, Token));
+
+        (await complete.Should().ThrowAsync<LanguageModelException>()).Which.Message.Should().EndWith($" request failed with status 404: {said}");
+        (await stream.Should().ThrowAsync<LanguageModelException>()).Which.Message.Should().EndWith($" request failed with status 404: {said}");
+    }
+
+    [Theory]
     [InlineData("openai")]
     [InlineData("gapgpt")]
     [InlineData("openai-compatible")]
@@ -54,7 +72,7 @@ public sealed class FailureTests : AgentSimulatorTest
     }
 
     [Fact]
-    public async Task AskedWait_Should_BeInTheBodyOfTheError_ForGoogle_WhereTheProviderOfTheAgentDoesNotReadIt()
+    public async Task AskedWait_Should_ReachTheGoogleProviderInTheBodyOfTheError()
     {
         var simulator = await startAsync(SimulatedAnswer.Failing(FailureKind.Status, 429, retryAfterSeconds: 7), SimulatedAnswer.Failing(FailureKind.Status, 429, retryAfterSeconds: 7));
         var model = ModelOf(simulator, ProviderProfile.Google);
@@ -62,11 +80,11 @@ public sealed class FailureTests : AgentSimulatorTest
 
         var actual = () => model.CompleteAsync(request, Token);
 
-        // The Gemini reference documents the wait as a RetryInfo detail of the error. The provider of the agent reads the header only.
+        // The Gemini reference documents the wait as a RetryInfo detail of the error, and no header carries it.
         var failure = (await actual.Should().ThrowAsync<LanguageModelException>()).Which;
 
         failure.StatusCode.Should().Be(429);
-        failure.RetryAfter.Should().BeNull();
+        failure.RetryAfter.Should().Be(TimeSpan.FromSeconds(7));
 
         using HttpRequestMessage message = new(HttpMethod.Post, "models/gemini:generateContent")
         {
@@ -243,7 +261,7 @@ public sealed class FailureTests : AgentSimulatorTest
         var actual = await runner.RunAsync(new AgentTask(Task), Token);
 
         actual.Status.Should().Be(AgentStatus.Failed);
-        actual.Summary.Should().EndWith($"request failed with status {status}.");
+        actual.Summary.Should().Contain($" request failed with status {status}: ");
         actual.Report!.ModelRetries.Should().Be(0);
         (await client.ExchangesAsync(simulator.Run, Token)).Should().ContainSingle();
     }
@@ -251,6 +269,7 @@ public sealed class FailureTests : AgentSimulatorTest
     [Theory]
     [InlineData("openai")]
     [InlineData("anthropic")]
+    [InlineData("google")]
     public async Task Agent_Should_WaitAsLongAsTheProviderAsks(string provider)
     {
         await CreateWorkspaceAsync();
@@ -263,21 +282,6 @@ public sealed class FailureTests : AgentSimulatorTest
 
         // The own wait of the agent after a first failure is ten milliseconds here, so a second was the wait that the provider asked for.
         watch.Elapsed.Should().BeGreaterThan(TimeSpan.FromMilliseconds(900));
-        actual.Status.Should().Be(AgentStatus.Succeeded, actual.Summary);
-        actual.Report!.ModelRetries.Should().Be(1);
-    }
-
-    [Fact]
-    public async Task Agent_Should_NotWaitAsLongAsGoogleAsks_BecauseItsProviderDoesNotReadTheWait()
-    {
-        await CreateWorkspaceAsync();
-
-        // More patience than the host has: a provider that reads the wait gives up, as the other protocols show in the test above this one.
-        var simulator = await startAsync(SimulatedAnswer.Failing(FailureKind.Status, 429, retryAfterSeconds: 3600), SimulatedAnswer.Of(FinalAnswer));
-        var runner = CreateRunner(ModelOf(simulator, ProviderProfile.Google));
-
-        var actual = await runner.RunAsync(new AgentTask(Task), Token);
-
         actual.Status.Should().Be(AgentStatus.Succeeded, actual.Summary);
         actual.Report!.ModelRetries.Should().Be(1);
     }
@@ -295,7 +299,7 @@ public sealed class FailureTests : AgentSimulatorTest
         var actual = await runner.RunAsync(new AgentTask(Task), Token);
 
         actual.Status.Should().Be(AgentStatus.Failed);
-        actual.Summary.Should().EndWith("request failed with status 503.");
+        actual.Summary.Should().EndWith(" request failed with status 503: The provider simulator was asked to fail this call.");
         actual.Report!.ModelRetries.Should().Be(2);
         (await client.ExchangesAsync(simulator.Run, Token)).Should().HaveCount(3);
     }
@@ -332,8 +336,8 @@ public sealed class FailureTests : AgentSimulatorTest
             data.Add(provider.Name, "wrong-key", 401);
         }
 
-        // A provider that asks for more patience than the host has is not asked again. Google asks in the body, which its provider does not read.
-        foreach (var provider in ProviderProfile.All.Where(profile => profile != ProviderProfile.Google))
+        // A provider that asks for more patience than the host has is not asked again, whether it asks in a header or in the body of its error.
+        foreach (var provider in ProviderProfile.All)
         {
             data.Add(provider.Name, "impatient", 429);
         }

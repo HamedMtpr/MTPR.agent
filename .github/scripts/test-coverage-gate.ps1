@@ -12,6 +12,7 @@ try {
         @{ Name = 'missing test status'; TestExitCode = ''; Xml = '<coverage lines-covered="10" lines-valid="10" branches-covered="4" branches-valid="4" />'; Expected = 1 },
         @{ Name = 'uncovered line'; TestExitCode = '0'; Xml = '<coverage lines-covered="9" lines-valid="10" branches-covered="4" branches-valid="4" />'; Expected = 1 },
         @{ Name = 'uncovered branch'; TestExitCode = '0'; Xml = '<coverage lines-covered="10" lines-valid="10" branches-covered="3" branches-valid="4" />'; Expected = 1 },
+        @{ Name = 'more covered than valid'; TestExitCode = '0'; Xml = '<coverage lines-covered="11" lines-valid="10" branches-covered="4" branches-valid="4" />'; Expected = 1 },
         @{ Name = 'empty coverage'; TestExitCode = '0'; Xml = '<coverage lines-covered="0" lines-valid="0" branches-covered="0" branches-valid="0" />'; Expected = 1 },
         @{ Name = 'malformed report'; TestExitCode = '0'; Xml = '<coverage'; Expected = 1 }
     )

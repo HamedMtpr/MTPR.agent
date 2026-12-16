@@ -2,6 +2,80 @@
 
 - [Back to index](index.md)
 
+## M14 — Live Model Validation
+
+### Added
+
+- An evaluation runner under `tools/MTPR.Agent.Evaluation`: a program that runs a scenario with one command. It is the first host of the agent in the repository: it reads the configuration of M12, starts the agent with its sandbox, its permissions, its limits and its audit log, lets the agent work on the task of the scenario, and checks what the agent left behind. The agent does not refer to the runner, and the runner is not shipped with it.
+- Three sources for the answers of the model: a responder who answers through the provider simulator of M13, which needs no key; a recording that the simulator replays; and, with `--live`, the service of a provider, with a key from an environment variable that the agent keeps to itself.
+- A scenario set under `evaluation/scenarios`: nine small repositories, each with a task, settings and checks. They cover an answer without a change, a feature with its tests, a bug fix, a refactoring, test generation, a change in several files, a task that needs the knowledge tools, a call that the permissions deny, and a task that is continued after a limit. A scenario is data: a new one needs no code.
+- Checks that do not ask the model: the tests of the repository together with tests that the agent never saw, tests that have to fail on a version of the code with a defect, the content of a file, files that must be unchanged, facts in the final answer, and calls that the permissions denied. Every run is also checked for its completion and for an audit log that verifies.
+- Runs that tell a model nothing but the task: a run that a responder or a service answers is numbered, its workspace starts with a commit like that of any repository, and its task has an identifier that says nothing. The result and the output of the command say which scenario a number stands for. The run of a recording keeps the name of its scenario.
+- A sample for every scenario under `evaluation/samples`: a script of answers that solves it. The samples run with the tests, so a scenario that cannot be solved and a check that refuses a solution are found when they are written.
+- A result file for every run and a quality report in Markdown for all runs of one or several directories: whether the checks passed, the status, the iterations, the model calls, the retries, the tool calls that could not be read or were refused, the answers that the agent did not accept as final, the tokens, the cost and the duration, and the calls of every tool. A rate is given only for a scenario that ran several times, and estimates are marked.
+- The commands `list`, `run`, `report` and `probe`. `probe` sends what a provider of the agent sends to its real service and shows what comes back; without a key the request costs nothing.
+- The commands `next` and `show` of the provider simulator write what they show to a file with `--output`, for a responder whose terminal or tool shows less than the instructions of the agent.
+- Regression recordings under `evaluation/regressions`: every defect that the validation showed is kept as the recording that shows it, and a test replays it.
+- A guide for whoever runs the scenarios, validates the agent with a responder, reads the report or compares a provider with its service.
+- A workflow `Replay` that is started by hand. It replays the recordings of the validation rounds on the agent of a branch, compares every run with `evaluation/validation/replay-reference.json`, and uploads the reports of the runs. `.github/scripts/replay-reference.ps1` does the same on a developer machine.
+
+### Changed
+
+- A conversation reaches the model with line feeds on every system. Before, the agent built its messages with the line ends of the system that it ran on, so a model on Windows read instructions with two kinds of line ends, and a file of Windows reached the model with carriage returns everywhere. A file keeps its own line ends.
+- A failed model call says what the service said. `LanguageModelException` carries the message of the error that the service returned, on one line and within a limit, behind the status. Before, the status was all that a user saw. The providers of the three protocols report a failure this way, for a complete call and for a stream.
+- The Google provider waits as long as a busy service asks in the details of its error. Before, it read a header only, which the service does not send.
+- An agent in the read-only mode is told how its run ends. Its instructions describe a run that inspects and answers, and say that a call that changes a file or starts a program is refused unless a rule of the host allows it. Before, they were the coding workflow, which sent a model into a build, a test run and a review that the permissions refuse. An engineering task keeps the coding workflow.
+- The coding workflow names the target of the build and of the tests: the same for both, and a project after a change of source code. Before, a model that built a solution learned from the completion check that it had to build, test and review a second time.
+- The independent reviewer is told which calls the host refused, by its permissions, by a policy or by a denial of the user, and reports a requirement that only such a call could have met as a warning. `CodingSession.RefusedCalls` keeps these calls for the run. Before, the reviewer reported what the permissions forbid as an unmet requirement, which blocks completion and which the agent cannot resolve.
+- The request to the independent reviewer keeps the characters of a change as they are written. Before, every plus sign, angle bracket, apostrophe, quotation mark and backtick was a code of six characters.
+- The independent reviewer reads a review that comes in a code fence or with a sentence around it. Before, such an answer left the review incomplete. An answer without an object that can be read is reported as no JSON.
+- `CodingSystemPromptBuilder` accepts whether the permissions are read-only.
+- The output of a command is read as UTF-8 on every system, and `ProcessCommandRunner` tells the command line of .NET to write UTF-8. Before, the agent read the output with the code page of the console of its host, so on Windows a letter outside of ASCII in the output of Git, of a build or of a test run reached the model as other characters.
+- `search_files` leaves out what tools write: the data of Git and of editors, build output and installed packages, by the directory names that the analysis of the repository uses. Such a directory is not entered, and it is searched when it is named as the path of the search. Before, the build output of a repository filled the hits of a search.
+- `search_files` reads the files whose names start with a dot on every system. Before, it skipped them on Linux and macOS, where such a name counts as hidden.
+- The independent reviewer is given what the author looked up in the documentation: every search of `search_documentation` with what it returned. `CodingSession.Lookups` keeps the searches of a run, and `LookupTrackingTool` records them. Before, a reviewer could not tell whether a task that names documentation outside of the repository was done by its rules, and a careful one called its input insufficient, which blocks completion and which no change resolves.
+- An incomplete review says why. When the reviewer marks its review as incomplete, the report holds what the reviewer found missing. Before, the author read only that the review was not complete.
+- A run ends when the model gives its final answer again and again while the task is not complete. An answer that is not accepted counts as an iteration without a successful tool call, and `maxConsecutiveFailures` such iterations in a row end the run as failed, with what is missing. Before, the loop refused every such answer in the same words up to the iteration limit. The refusal now ends with a sentence on how the work goes on.
+- A tool call in the form of another tool protocol is not taken for a final answer. A reply that names a tool of the agent in markup or in JSON, or that holds a block named almost like `tool_call`, is answered as a tool call that cannot be read, with the form of a tool call. Before, such a reply was refused for what the task lacked, or accepted as the answer of a run that lacked nothing.
+- A call of a tool that does not exist is answered with the names of the tools that exist. The permissions decide nothing about such a call and the user is not asked to approve it. Before, the answer was the unknown name alone, and in the read-only mode a refusal by the permissions.
+- `read_file`, `list_directory`, `search_files` and `analyze_repository` say what is wrong with a path in the words of the workspace: a directory where a file is expected, a file where a directory is expected, and a path that does not exist, each with the path as the model wrote it. Before, the model read the message of the system with the full path of the workspace, and for a directory on Windows that the access is denied.
+- `search_files` takes a file as its path and searches that file. A hit names its file by its path in the workspace, wherever the search started. Before, a hit was named relative to the directory of the search.
+- One CI workflow builds the solution and runs every test once on Ubuntu, Windows and macOS, and enforces 100% line and branch coverage on each. Before, the coverage workflow built and tested the solution on Ubuntu a second time, and only Ubuntu enforced the coverage. Every job shows its coverage as a notice and uploads its test results and its coverage report. The workflows use the actions that run on Node 24.
+
+### Validated with a real model
+
+- Every scenario ran once with a real model that answered as a blind responder, and all nine runs passed their checks. The report, the results and the recordings of the round lie in `evaluation/validation/blind-1`. The requests of that round named the scenario to the responder, which the runner no longer does; the operations guide says what the round is evidence of.
+- Every scenario ran a second time, with six models in the chats of a chat application and in runs that named no scenario. Eight of the nine runs passed their checks. The round lies in `evaluation/validation/blind-2`, with the relay that handed the requests to the chats. What it showed is fixed, each defect with a regression test that replays a recording.
+- Every scenario ran a third time, on the agent after the fixes, in a round that was planned before it ran: three runs of the second round with the same models in the chat application, and all nine scenarios with the assistant of the first round. All twelve runs passed. The reviewer completed its review of the scenario that needs the documentation twice, also for the model whose run it blocked in the second round. The mistakes that the other fixes answer did not occur. The round lies in `evaluation/validation/blind-3`.
+- The recordings of the three rounds are the reference for later milestones: they answer the agent again without a model. On the agent after all fixes the replay of the first round passes nine of nine runs, the replay of the third twelve of twelve, and the replay of the second seven of nine. Its other two runs end as failed at the third final answer in a row that the agent does not accept; one of them had passed in the round, after nine such answers. `evaluation/validation` holds the reports and says how a round is replayed.
+
+### Verified against a real service
+
+- The address of the first provider, GapGPT, is the address of its service, and the service refuses a request without a key with the status and in the error format that the provider and the simulator expect. The comparison is dated in the operations guide.
+
+### Known limitations
+
+- An answer that comes through a responder is not the answer of the service of a provider: the instructions reach the responder as a text, an assistant that answers has instructions of its own, and nothing is known about the real tokens and their price.
+- The limits and the failures of a real service are simulated in a run with the simulator, not met.
+- The runs of a validation are few. They show defects and what the agent can do, and they give no rate.
+- The scenarios are small C# repositories. Large repositories, other languages and public benchmarks are not part of the set.
+- A rule of the permissions that protects a path holds for the file tools. A command that the permissions allow or that the user approves can still change the file, which a run with a real model did with `git apply`. The check for unchanged files shows such a run.
+- The calls that a run was refused are not kept in a checkpoint. A task that is continued tells its reviewer of the calls that its current run was refused.
+- The independent reviewer is given what a search of the documentation returned, and not what the agent read in any other way. The searches of a run are not kept in a checkpoint.
+- A final answer that quotes a tool call of the agent in JSON or in markup is answered as a tool call that cannot be read.
+- A model that goes on after several final answers that were not accepted is cut short: the run ends at the third in a row, which is the setting `maxConsecutiveFailures`. One run of the second blind round passed after nine.
+- A model that is reached through a chat application answers with the instructions and the tools of that application around it.
+- Three fixes after the second blind round have no blind evidence: for a reply in the form of another tool protocol, for a final answer that is refused again and again, and for a call of a tool that does not exist or of a path of the wrong kind. The mistakes that they answer did not occur in the third round, so they rest on their regression recordings and on the replays.
+- The coverage reports the field of a `const decimal` as a line that never ran, and the tool for untested code names it.
+- The usage that a service reports, the wait that it asks for, its time limit and its streams need a key and were not compared with a real service yet.
+
+### Documentation
+
+- [Implementation details](../coding/m14_live_model_validation.md)
+- [Build guide](../building/m14_live_model_validation.md)
+- [Testing](../testing/m14_live_model_validation.md)
+- [Operations](../operations/m14_live_model_validation.md)
+
 ## M13 — Provider Simulator
 
 ### Added
@@ -20,14 +94,13 @@
 
 ### Known limitations
 
-- The simulator and the providers of the agent were written from the same reading of the public API references. No request was sent to a real service, and what was not compared with one is listed in the operations guide.
+- The simulator and the providers of the agent were written from the same reading of the public API references. What was compared with a real service since, and what was not, is listed in the operations guides of M13 and M14.
 - A message is a text. Calls of tools of a service, images and other kinds of content are rejected.
 - Any key and any model name are accepted, a field that a protocol does not know is ignored, and the rules of a service about a conversation are not simulated.
 - The usage is an estimate of four characters for a token.
 - One run is the current one, and one responder answers at a time.
 - A replay expects the requests of its recording in their order.
 - The simulator has no login. It listens on the local machine only and refuses a request that is not one of a local program.
-- The Google provider of the agent reads the wait that a busy service asks for from a header only. The Gemini reference documents the wait in the body of the error, so the agent tries a busy Google again after its own wait.
 
 ### Documentation
 

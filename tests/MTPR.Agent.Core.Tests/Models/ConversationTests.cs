@@ -109,6 +109,27 @@ public sealed class ConversationTests : UnitTest
     }
 
     [Fact]
+    public void Conversation_Should_KeepEveryTextWithLineFeeds_WhateverSystemWroteIt()
+    {
+        // The agent builds its instructions with the line ends of its system, and a tool result brings the line ends of a file or of a command.
+        var conversation = new Conversation("Line one.\r\nLine two.\nLine three.");
+
+        conversation.AddUserMessage("The task\r\nin two lines.");
+        conversation.AddAssistantMessage("An answer\r\nin two lines.");
+        conversation.AddUserMessage("<tool_result>\r\nfirst\r\nsecond\r\n</tool_result>");
+        conversation.ReplaceMessage(2, "<tool_result>\r\nshortened\r\n</tool_result>");
+
+        var actual = conversation.CreateRequest("model-a");
+
+        conversation.SystemInstruction.Should().Be("Line one.\nLine two.\nLine three.");
+        actual.Messages.Select(message => message.Content).Should().Equal(
+            "Line one.\nLine two.\nLine three.",
+            "The task\nin two lines.",
+            "An answer\nin two lines.",
+            "<tool_result>\nshortened\n</tool_result>");
+    }
+
+    [Fact]
     public void CreateRequest_Should_Throw_When_ModelIsBlank()
     {
         var conversation = new Conversation();

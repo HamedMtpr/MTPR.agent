@@ -12,7 +12,7 @@ The agent is delivered as a cross-platform desktop application for Windows, macO
 
 - [About MTPR Agent ](docs/planning/about_mtpr_agent.md)
 - [Project roadmap](docs/planning/project_roadmap.md)
-- [M13 Build guide](docs/building/m13_provider_simulator.md)
+- [M14 Build guide](docs/building/m14_live_model_validation.md)
 
 ## Documentation
 

@@ -1,0 +1,192 @@
+{
+  "format": "mtpr-provider-simulator-recording",
+  "version": 1,
+  "exchanges": [
+    {
+      "answer": {
+        "text": [
+          "I read the converter and its tests.",
+          "",
+          "```tool_call",
+          "{",
+          "  \"name\": \"read_file\",",
+          "  \"arguments\": {",
+          "    \"path\": \"src/Temperatures/TemperatureConverter.cs\"",
+          "  }",
+          "}",
+          "```",
+          "",
+          "```tool_call",
+          "{",
+          "  \"name\": \"read_file\",",
+          "  \"arguments\": {",
+          "    \"path\": \"tests/Temperatures.Tests/TemperatureConverterTests.cs\"",
+          "  }",
+          "}",
+          "```"
+        ]
+      }
+    },
+    {
+      "answer": {
+        "text": [
+          "```tool_call",
+          "{",
+          "  \"name\": \"update_plan\",",
+          "  \"arguments\": {",
+          "    \"steps\": [",
+          "      {",
+          "        \"description\": \"Add the four Kelvin conversions to TemperatureConverter\",",
+          "        \"status\": \"pending\"",
+          "      },",
+          "      {",
+          "        \"description\": \"Refuse arguments below absolute zero in every method\",",
+          "        \"status\": \"pending\"",
+          "      },",
+          "      {",
+          "        \"description\": \"Add tests for the conversions and for the refusal\",",
+          "        \"status\": \"pending\"",
+          "      }",
+          "    ]",
+          "  }",
+          "}",
+          "```"
+        ]
+      }
+    },
+    {
+      "answer": {
+        "text": [
+          "```tool_call",
+          "{",
+          "  \"name\": \"write_file\",",
+          "  \"arguments\": {",
+          "    \"path\": \"src/Temperatures/TemperatureConverter.cs\",",
+          "    \"content\": \"namespace Temperatures;\\n\\n/// <summary>\\n/// Converts temperatures between scales. A value below absolute zero is not a temperature, and every method refuses it.\\n/// </summary>\\npublic static class TemperatureConverter\\n{\\n    private const double absoluteZeroInCelsius = -273.15;\\n    private const double absoluteZeroInFahrenheit = -459.67;\\n\\n    /// <summary>\\n    /// Converts degrees Celsius to degrees Fahrenheit.\\n    /// </summary>\\n    public static double CelsiusToFahrenheit(double celsius)\\n    {\\n        ArgumentOutOfRangeException.ThrowIfLessThan(celsius, absoluteZeroInCelsius);\\n\\n        return celsius * 9 / 5 + 32;\\n    }\\n\\n    /// <summary>\\n    /// Converts degrees Fahrenheit to degrees Celsius.\\n    /// </summary>\\n    public static double FahrenheitToCelsius(double fahrenheit)\\n    {\\n        ArgumentOutOfRangeException.ThrowIfLessThan(fahrenheit, absoluteZeroInFahrenheit);\\n\\n        return (fahrenheit - 32) * 5 / 9;\\n    }\\n\\n    /// <summary>\\n    /// Converts degrees Celsius to Kelvin.\\n    /// </summary>\\n    public static double CelsiusToKelvin(double celsius)\\n    {\\n        ArgumentOutOfRangeException.ThrowIfLessThan(celsius, absoluteZeroInCelsius);\\n\\n        return celsius - absoluteZeroInCelsius;\\n    }\\n\\n    /// <summary>\\n    /// Converts Kelvin to degrees Celsius.\\n    /// </summary>\\n    public static double KelvinToCelsius(double kelvin)\\n    {\\n        ArgumentOutOfRangeException.ThrowIfLessThan(kelvin, 0);\\n\\n        return kelvin + absoluteZeroInCelsius;\\n    }\\n\\n    /// <summary>\\n    /// Converts degrees Fahrenheit to Kelvin.\\n    /// </summary>\\n    public static double FahrenheitToKelvin(double fahrenheit) => CelsiusToKelvin(FahrenheitToCelsius(fahrenheit));\\n\\n    /// <summary>\\n    /// Converts Kelvin to degrees Fahrenheit.\\n    /// </summary>\\n    public static double KelvinToFahrenheit(double kelvin) => CelsiusToFahrenheit(KelvinToCelsius(kelvin));\\n}\\n\"",
+          "  }",
+          "}",
+          "```"
+        ]
+      }
+    },
+    {
+      "answer": {
+        "text": [
+          "```tool_call",
+          "{",
+          "  \"name\": \"write_file\",",
+          "  \"arguments\": {",
+          "    \"path\": \"tests/Temperatures.Tests/KelvinTests.cs\",",
+          "    \"content\": \"using Xunit;\\n\\nnamespace Temperatures.Tests;\\n\\npublic class KelvinTests\\n{\\n    [Fact]\\n    public void CelsiusToKelvin_Should_ConvertTheBoilingPoint() =>\\n        Assert.Equal(373.15, TemperatureConverter.CelsiusToKelvin(100), precision: 6);\\n\\n    [Fact]\\n    public void KelvinToCelsius_Should_ConvertTheBoilingPoint() =>\\n        Assert.Equal(100, TemperatureConverter.KelvinToCelsius(373.15), precision: 6);\\n\\n    [Fact]\\n    public void FahrenheitToKelvin_Should_ConvertTheBoilingPoint() =>\\n        Assert.Equal(373.15, TemperatureConverter.FahrenheitToKelvin(212), precision: 6);\\n\\n    [Fact]\\n    public void KelvinToFahrenheit_Should_ConvertTheBoilingPoint() =>\\n        Assert.Equal(212, TemperatureConverter.KelvinToFahrenheit(373.15), precision: 6);\\n\\n    [Theory]\\n    [InlineData(-273.16)]\\n    [InlineData(-1000)]\\n    public void Conversions_Should_RefuseCelsiusBelowAbsoluteZero(double celsius)\\n    {\\n        Assert.Throws<ArgumentOutOfRangeException>(() => TemperatureConverter.CelsiusToKelvin(celsius));\\n        Assert.Throws<ArgumentOutOfRangeException>(() => TemperatureConverter.CelsiusToFahrenheit(celsius));\\n    }\\n\\n    [Fact]\\n    public void Conversions_Should_RefuseKelvinBelowZero()\\n    {\\n        Assert.Throws<ArgumentOutOfRangeException>(() => TemperatureConverter.KelvinToCelsius(-0.01));\\n        Assert.Throws<ArgumentOutOfRangeException>(() => TemperatureConverter.KelvinToFahrenheit(-0.01));\\n    }\\n\\n    [Fact]\\n    public void Conversions_Should_RefuseFahrenheitBelowAbsoluteZero()\\n    {\\n        Assert.Throws<ArgumentOutOfRangeException>(() => TemperatureConverter.FahrenheitToKelvin(-460));\\n        Assert.Throws<ArgumentOutOfRangeException>(() => TemperatureConverter.FahrenheitToCelsius(-460));\\n    }\\n}\\n\"",
+          "  }",
+          "}",
+          "```"
+        ]
+      }
+    },
+    {
+      "answer": {
+        "text": [
+          "```tool_call",
+          "{",
+          "  \"name\": \"update_plan\",",
+          "  \"arguments\": {",
+          "    \"steps\": [",
+          "      {",
+          "        \"description\": \"Add the four Kelvin conversions to TemperatureConverter\",",
+          "        \"status\": \"done\"",
+          "      },",
+          "      {",
+          "        \"description\": \"Refuse arguments below absolute zero in every method\",",
+          "        \"status\": \"done\"",
+          "      },",
+          "      {",
+          "        \"description\": \"Add tests for the conversions and for the refusal\",",
+          "        \"status\": \"done\"",
+          "      }",
+          "    ]",
+          "  }",
+          "}",
+          "```",
+          "",
+          "```tool_call",
+          "{",
+          "  \"name\": \"record_progress\",",
+          "  \"arguments\": {",
+          "    \"notes\": \"Done: TemperatureConverter has CelsiusToKelvin, KelvinToCelsius, FahrenheitToKelvin and KelvinToFahrenheit, and every method, also the two older ones, throws ArgumentOutOfRangeException below absolute zero (-273.15 C, -459.67 F, 0 K). KelvinTests covers the conversions and the refusal. Remaining: build, run all tests, review, complete.\"",
+          "  }",
+          "}",
+          "```"
+        ]
+      }
+    },
+    {
+      "answer": {
+        "text": [
+          "The notes of the earlier run say that the change is written and that it still has to be verified. I build and test it.",
+          "",
+          "```tool_call",
+          "{",
+          "  \"name\": \"build_project\",",
+          "  \"arguments\": {",
+          "    \"target\": \"tests/Temperatures.Tests/Temperatures.Tests.csproj\"",
+          "  }",
+          "}",
+          "```"
+        ]
+      }
+    },
+    {
+      "answer": {
+        "text": [
+          "```tool_call",
+          "{",
+          "  \"name\": \"run_tests\",",
+          "  \"arguments\": {",
+          "    \"target\": \"tests/Temperatures.Tests/Temperatures.Tests.csproj\"",
+          "  }",
+          "}",
+          "```"
+        ]
+      }
+    },
+    {
+      "answer": {
+        "text": [
+          "```tool_call",
+          "{",
+          "  \"name\": \"review_code\",",
+          "  \"arguments\": {}",
+          "}",
+          "```"
+        ]
+      }
+    },
+    {
+      "answer": {
+        "text": [
+          "{\"complete\":true,\"issues\":[]}"
+        ]
+      }
+    },
+    {
+      "answer": {
+        "text": [
+          "```tool_call",
+          "{",
+          "  \"name\": \"complete_task\",",
+          "  \"arguments\": {}",
+          "}",
+          "```"
+        ]
+      }
+    },
+    {
+      "answer": {
+        "text": [
+          "`TemperatureConverter` now converts to and from Kelvin with `CelsiusToKelvin`, `KelvinToCelsius`, `FahrenheitToKelvin` and `KelvinToFahrenheit`, and every method refuses a value below absolute zero with an `ArgumentOutOfRangeException`. `KelvinTests` covers the conversions and the refusal, and all tests pass."
+        ]
+      }
+    }
+  ]
+}

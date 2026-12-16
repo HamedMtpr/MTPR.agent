@@ -1,0 +1,4 @@
+<Solution>
+  <Project Path="src/Paging/Paging.csproj" />
+  <Project Path="tests/Paging.Tests/Paging.Tests.csproj" />
+</Solution>

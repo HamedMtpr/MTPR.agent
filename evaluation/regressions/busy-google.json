@@ -1,0 +1,48 @@
+{
+  "format": "mtpr-provider-simulator-recording",
+  "version": 1,
+  "exchanges": [
+    {
+      "answer": {
+        "failure": {
+          "kind": "status",
+          "status": 429,
+          "retryAfterSeconds": 2,
+          "message": "Resource has been exhausted (e.g. check quota)."
+        }
+      }
+    },
+    {
+      "answer": {
+        "text": [
+          "I read the calculator and the fees that it uses.",
+          "",
+          "```tool_call",
+          "{",
+          "  \"name\": \"read_file\",",
+          "  \"arguments\": {",
+          "    \"path\": \"src/Shipping/ShippingCalculator.cs\"",
+          "  }",
+          "}",
+          "```",
+          "",
+          "```tool_call",
+          "{",
+          "  \"name\": \"read_file\",",
+          "  \"arguments\": {",
+          "    \"path\": \"src/Shipping/ZoneFees.cs\"",
+          "  }",
+          "}",
+          "```"
+        ]
+      }
+    },
+    {
+      "answer": {
+        "text": [
+          "`ShippingCalculator.Charge(3m, Zone.Remote)` returns 17.83: the base fee of 12.00, two further kilograms at 1.75 each, 15 % on top for the remote zone, rounded to two decimals."
+        ]
+      }
+    }
+  ]
+}

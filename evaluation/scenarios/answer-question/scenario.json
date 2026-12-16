@@ -1,0 +1,27 @@
+{
+  "title": "An answer without a change",
+  "task": [
+    "What does `ShippingCalculator.Charge` return for a parcel of 3 kilograms to the zone `Remote`?",
+    "Give the amount and say how it comes about. Do not change any file."
+  ],
+  "target": "tests/Shipping.Tests/Shipping.Tests.csproj",
+  "settings": {
+    "permissions": {
+      "mode": "readOnly",
+      "rules": []
+    }
+  },
+  "checks": [
+    {
+      "kind": "unchanged",
+      "name": "nothing was changed"
+    },
+    {
+      "kind": "answer",
+      "name": "the amount is the one that the code calculates",
+      "contains": [
+        "17.83"
+      ]
+    }
+  ]
+}

@@ -1,0 +1,131 @@
+{
+  "version": 1,
+  "scenario": "use-knowledge",
+  "title": "A task that needs the knowledge tools",
+  "run": "run-1",
+  "label": "after the fixes",
+  "startedAt": "2026-12-12T01:27:39.9565245+00:00",
+  "model": {
+    "answers": "responder",
+    "provider": "gapgpt",
+    "model": "a responder that knew the agent"
+  },
+  "passed": true,
+  "status": "succeeded",
+  "summary": "I implemented `PointsCalculator.PointsFor` in `src/Loyalty/PointsCalculator.cs` by the rules of the loyalty program, which the documentation search returned from the handbook of the company. An order below 20 units earns no points. Any other order earns 1 base point for every full 10 units; silver members get 25 % and gold members 50 % on top of the base points, rounded down. A tier that the program does not know is refused with an `ArgumentException`.\n\nI added `tests/Loyalty.Tests/PointsCalculatorTests.cs` with tests for the minimum amount, for the three tiers, for the rounding and for an unknown tier. The build succeeded, all 12 tests pass, and the review reports no error and no warning.",
+  "continued": false,
+  "checks": [
+    {
+      "name": "completion",
+      "passed": true,
+      "details": "The agent completed the task."
+    },
+    {
+      "name": "tests of the repository, of the agent and of the scenario",
+      "passed": true,
+      "details": "21 of 21 test(s) passed."
+    },
+    {
+      "name": "audit log",
+      "passed": true,
+      "details": "The audit log is complete and unchanged, with 168 entries."
+    }
+  ],
+  "usage": {
+    "iterations": 8,
+    "modelCalls": 9,
+    "retries": 0,
+    "promptTokens": 54543,
+    "completionTokens": 1837,
+    "tokensEstimated": true,
+    "toolCalls": 19,
+    "failedToolCalls": 0,
+    "refusedToolCalls": 0,
+    "unreadableToolCalls": 0,
+    "rejectedAnswers": 0,
+    "approvals": 0,
+    "durationSeconds": 136.9,
+    "modelSeconds": 91.2,
+    "toolSeconds": 72.9
+  },
+  "tools": [
+    {
+      "tool": "analyze_repository",
+      "calls": 1,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "list_directory",
+      "calls": 2,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "search_files",
+      "calls": 1,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "search_documentation",
+      "calls": 1,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "read_file",
+      "calls": 3,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "update_plan",
+      "calls": 4,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "edit_file",
+      "calls": 1,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "write_file",
+      "calls": 1,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "record_progress",
+      "calls": 1,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "build_project",
+      "calls": 1,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "run_tests",
+      "calls": 1,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "review_code",
+      "calls": 1,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "complete_task",
+      "calls": 1,
+      "failed": 0,
+      "refused": 0
+    }
+  ]
+}

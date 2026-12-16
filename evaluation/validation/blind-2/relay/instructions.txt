@@ -1,0 +1,36 @@
+Validation of the MTPR agent with a chat window as the responder (round blind-2).
+
+The tools and the scenarios are a copy of the repository at the commit e195f889b5270cd5c1a61ab9482d54ed9b374a5e.
+
+Before you start
+- Open the chat application and choose one model. Use this model for every chat of the round.
+- Turn off whatever gives the model more than the conversation: web search, memory, custom instructions, canvas or artifacts, attached files.
+
+A sitting
+1. Start start-chat-validation.cmd. It asks for the name of the model and for the number of scenarios of this sitting.
+   A second window opens and runs the agent. Only watch that window, and leave it open.
+2. The first window is the relay. Once per sitting it checks that a copied answer keeps its code fences.
+3. For every request of the agent, the relay puts the text on the clipboard and says where it belongs:
+     open a NEW chat                      start a new chat with the same model, paste, send
+     the SAME chat as the last request    paste into the chat that you used last, send
+     GO BACK to chat N                    a review was answered in a new chat; go back to the chat before it, paste, send
+4. When the answer is complete, copy it with the COPY BUTTON of the answer, never by selecting text with the mouse.
+   Then press Enter in the relay. The relay shows how the answer starts and sends it to the agent.
+5. Go on until the relay says that the agent has ended the sitting. The window of the agent says how many runs passed.
+
+Rules of a blind round
+- Paste what the relay gives you and nothing else. Add no word of your own.
+- Send the answer as the chat wrote it. Do not correct it, shorten it or choose between two versions of it.
+- After Enter in the relay an answer is final. Do not regenerate it in the chat afterwards.
+- Do not tell the chat what is tested, and do not use a chat that knows this project.
+
+Good to know
+- The agent builds and tests between two requests. "The agent is working" can take a few minutes.
+- You can pause for as long as you like while both windows stay open.
+- When the window of the relay was closed by mistake, start start-chat-validation.cmd again: it goes on with the agent that is waiting.
+- When both windows are closed, the next start runs the scenarios that have no result yet. A scenario that was interrupted starts
+  again from its beginning, in new chats.
+- The first message of a chat has about 16,000 characters. When the chat application does not take it, the same text is in the file
+  that the relay names. Stop there and report it.
+- The runs, the report and everything that the relay handed over are in
+  %LOCALAPPDATA%\MTPR.Agent\Runs\set-2 (report.md, run-1, run-2, ..., relay).

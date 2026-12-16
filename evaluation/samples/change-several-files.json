@@ -1,0 +1,229 @@
+{
+  "format": "mtpr-provider-simulator-recording",
+  "version": 1,
+  "exchanges": [
+    {
+      "answer": {
+        "text": [
+          "I read the three classes that the task names.",
+          "",
+          "```tool_call",
+          "{",
+          "  \"name\": \"read_file\",",
+          "  \"arguments\": {",
+          "    \"path\": \"src/Books/Book.cs\"",
+          "  }",
+          "}",
+          "```",
+          "",
+          "```tool_call",
+          "{",
+          "  \"name\": \"read_file\",",
+          "  \"arguments\": {",
+          "    \"path\": \"src/Books/Catalog.cs\"",
+          "  }",
+          "}",
+          "```",
+          "",
+          "```tool_call",
+          "{",
+          "  \"name\": \"read_file\",",
+          "  \"arguments\": {",
+          "    \"path\": \"src/Books/CatalogFormatter.cs\"",
+          "  }",
+          "}",
+          "```"
+        ]
+      }
+    },
+    {
+      "answer": {
+        "text": [
+          "The record comes first, because the catalog and the formatter read its year.",
+          "",
+          "```tool_call",
+          "{",
+          "  \"name\": \"update_plan\",",
+          "  \"arguments\": {",
+          "    \"steps\": [",
+          "      {",
+          "        \"description\": \"Add the optional year to the record Book\",",
+          "        \"status\": \"pending\"",
+          "      },",
+          "      {",
+          "        \"description\": \"Add Catalog.PublishedIn\",",
+          "        \"status\": \"pending\"",
+          "      },",
+          "      {",
+          "        \"description\": \"Write the year in CatalogFormatter.Format\",",
+          "        \"status\": \"pending\"",
+          "      },",
+          "      {",
+          "        \"description\": \"Add tests for the three changes\",",
+          "        \"status\": \"pending\"",
+          "      }",
+          "    ]",
+          "  }",
+          "}",
+          "```",
+          "",
+          "```tool_call",
+          "{",
+          "  \"name\": \"edit_file\",",
+          "  \"arguments\": {",
+          "    \"path\": \"src/Books/Book.cs\",",
+          "    \"edits\": [",
+          "      {",
+          "        \"old_text\": \"/// <param name=\\\"Author\\\">The author of the book.</param>\\npublic sealed record Book(string Title, string Author);\",",
+          "        \"new_text\": \"/// <param name=\\\"Author\\\">The author of the book.</param>\\n/// <param name=\\\"Year\\\">The year of publication, when it is known.</param>\\npublic sealed record Book(string Title, string Author, int? Year = null);\"",
+          "      }",
+          "    ]",
+          "  }",
+          "}",
+          "```",
+          "",
+          "```tool_call",
+          "{",
+          "  \"name\": \"edit_file\",",
+          "  \"arguments\": {",
+          "    \"path\": \"src/Books/Catalog.cs\",",
+          "    \"edits\": [",
+          "      {",
+          "        \"old_text\": \"        [.. books.Where(book => book.Author.Equals(author, StringComparison.OrdinalIgnoreCase))];\\n\",",
+          "        \"new_text\": \"        [.. books.Where(book => book.Author.Equals(author, StringComparison.OrdinalIgnoreCase))];\\n\\n    /// <summary>\\n    /// Returns the books that were published in a year, in the order in which they were added.\\n    /// </summary>\\n    public IReadOnlyList<Book> PublishedIn(int year) => [.. books.Where(book => book.Year == year)];\\n\"",
+          "      }",
+          "    ]",
+          "  }",
+          "}",
+          "```",
+          "",
+          "```tool_call",
+          "{",
+          "  \"name\": \"edit_file\",",
+          "  \"arguments\": {",
+          "    \"path\": \"src/Books/CatalogFormatter.cs\",",
+          "    \"edits\": [",
+          "      {",
+          "        \"old_text\": \"    /// Writes one book, such as \\\"Emma by Jane Austen\\\".\\n    /// </summary>\\n    public static string Format(Book book) => $\\\"{book.Title} by {book.Author}\\\";\",",
+          "        \"new_text\": \"    /// Writes one book, such as \\\"Emma by Jane Austen\\\", with its year behind the title when it is known: \\\"Dune (1965) by Frank Herbert\\\".\\n    /// </summary>\\n    public static string Format(Book book) =>\\n        book.Year is { } year ? $\\\"{book.Title} ({year}) by {book.Author}\\\" : $\\\"{book.Title} by {book.Author}\\\";\"",
+          "      }",
+          "    ]",
+          "  }",
+          "}",
+          "```",
+          "",
+          "```tool_call",
+          "{",
+          "  \"name\": \"write_file\",",
+          "  \"arguments\": {",
+          "    \"path\": \"tests/Books.Tests/YearTests.cs\",",
+          "    \"content\": \"using Xunit;\\n\\nnamespace Books.Tests;\\n\\npublic class YearTests\\n{\\n    [Fact]\\n    public void Year_Should_BeOptional()\\n    {\\n        Assert.Null(new Book(\\\"Emma\\\", \\\"Jane Austen\\\").Year);\\n        Assert.Equal(1815, new Book(\\\"Emma\\\", \\\"Jane Austen\\\", 1815).Year);\\n    }\\n\\n    [Fact]\\n    public void PublishedIn_Should_ReturnTheBooksOfAYear()\\n    {\\n        Catalog catalog = new();\\n\\n        catalog.Add(new Book(\\\"Emma\\\", \\\"Jane Austen\\\", 1815));\\n        catalog.Add(new Book(\\\"Dune\\\", \\\"Frank Herbert\\\", 1965));\\n        catalog.Add(new Book(\\\"Persuasion\\\", \\\"Jane Austen\\\"));\\n\\n        Assert.Equal([\\\"Dune\\\"], catalog.PublishedIn(1965).Select(book => book.Title));\\n    }\\n\\n    [Fact]\\n    public void Format_Should_WriteTheYear_WhenItIsKnown()\\n    {\\n        Assert.Equal(\\\"Dune (1965) by Frank Herbert\\\", CatalogFormatter.Format(new Book(\\\"Dune\\\", \\\"Frank Herbert\\\", 1965)));\\n        Assert.Equal(\\\"Persuasion by Jane Austen\\\", CatalogFormatter.Format(new Book(\\\"Persuasion\\\", \\\"Jane Austen\\\")));\\n    }\\n}\\n\"",
+          "  }",
+          "}",
+          "```"
+        ]
+      }
+    },
+    {
+      "answer": {
+        "text": [
+          "```tool_call",
+          "{",
+          "  \"name\": \"update_plan\",",
+          "  \"arguments\": {",
+          "    \"steps\": [",
+          "      {",
+          "        \"description\": \"Add the optional year to the record Book\",",
+          "        \"status\": \"done\"",
+          "      },",
+          "      {",
+          "        \"description\": \"Add Catalog.PublishedIn\",",
+          "        \"status\": \"done\"",
+          "      },",
+          "      {",
+          "        \"description\": \"Write the year in CatalogFormatter.Format\",",
+          "        \"status\": \"done\"",
+          "      },",
+          "      {",
+          "        \"description\": \"Add tests for the three changes\",",
+          "        \"status\": \"done\"",
+          "      }",
+          "    ]",
+          "  }",
+          "}",
+          "```",
+          "",
+          "```tool_call",
+          "{",
+          "  \"name\": \"record_progress\",",
+          "  \"arguments\": {",
+          "    \"notes\": \"The year is added to Book, Catalog.PublishedIn and CatalogFormatter.Format, with YearTests. What remains: build, tests and review.\"",
+          "  }",
+          "}",
+          "```",
+          "",
+          "```tool_call",
+          "{",
+          "  \"name\": \"build_project\",",
+          "  \"arguments\": {",
+          "    \"target\": \"tests/Books.Tests/Books.Tests.csproj\"",
+          "  }",
+          "}",
+          "```"
+        ]
+      }
+    },
+    {
+      "answer": {
+        "text": [
+          "```tool_call",
+          "{",
+          "  \"name\": \"run_tests\",",
+          "  \"arguments\": {",
+          "    \"target\": \"tests/Books.Tests/Books.Tests.csproj\"",
+          "  }",
+          "}",
+          "```"
+        ]
+      }
+    },
+    {
+      "answer": {
+        "text": [
+          "```tool_call",
+          "{",
+          "  \"name\": \"review_code\",",
+          "  \"arguments\": {}",
+          "}",
+          "```"
+        ]
+      }
+    },
+    {
+      "answer": {
+        "text": [
+          "{\"complete\":true,\"issues\":[]}"
+        ]
+      }
+    },
+    {
+      "answer": {
+        "text": [
+          "```tool_call",
+          "{",
+          "  \"name\": \"complete_task\",",
+          "  \"arguments\": {}",
+          "}",
+          "```"
+        ]
+      }
+    },
+    {
+      "answer": {
+        "text": [
+          "Books now have an optional year: `Book` has the parameter `Year`, `Catalog.PublishedIn` returns the books of a year, and `CatalogFormatter.Format` writes the year behind the title when it is known. `YearTests` covers the three changes, and all tests pass."
+        ]
+      }
+    }
+  ]
+}

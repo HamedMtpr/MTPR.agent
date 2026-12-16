@@ -213,15 +213,27 @@ public sealed class GovernedToolExecutorTests : UnitTest
         tool.ExecutionCount.Should().Be(1);
     }
 
-    [Fact]
-    public async Task ExecuteAsync_Should_ReportACallOfAToolThatDoesNotExist()
+    [Theory]
+    [InlineData(PermissionMode.Default)]
+    [InlineData(PermissionMode.ReadOnly)]
+    public async Task ExecuteAsync_Should_ReportACallOfAToolThatDoesNotExist_WithoutAskingOrRefusing(PermissionMode mode)
     {
-        var executor = create([new StubTool("read_file", pathSchema)]);
+        // A run with a real model showed it: the model brought the name of a tool from another program. Such a call cannot run, so there
+        // is nothing to approve and nothing to refuse. Before, the user was asked to approve it, and in the read-only mode a model read
+        // that the permissions do not allow the call, which says that the tool exists.
+        var executor = create([new StubTool("read_file", pathSchema)], mode);
 
         var actual = await executor.ExecuteAsync(call("nothing", "[]"), TestContext.Current.CancellationToken);
 
-        actual.Should().Be(new ToolResult("call-1", ToolStatus.Failed, "Unknown tool 'nothing'."));
-        audit.Only("tool.called").Data["access"]!.GetValue<string>().Should().Be("Extension");
+        actual.Should().Be(new ToolResult("call-1", ToolStatus.Failed, "Unknown tool 'nothing'. The tools are: read_file."));
+        user.Requests.Should().BeEmpty();
+
+        var entry = audit.Only("tool.called").Data;
+
+        entry["access"]!.GetValue<string>().Should().Be("Extension");
+        entry["decision"]!.GetValue<string>().Should().Be("Allow");
+        entry["reason"]!.GetValue<string>().Should().Be("No tool has this name, so the permissions decide nothing about the call.");
+        entry["status"]!.GetValue<string>().Should().Be("Failed");
     }
 
     [Fact]
@@ -253,8 +265,11 @@ public sealed class GovernedToolExecutorTests : UnitTest
 
         approvalsOf?.Invoke(new PermissionApprovalService(asked, evaluator, scope, monitor));
 
+        var registry = new ToolRegistry(tools);
+
         return new(
-            new ToolExecutor(new ToolRegistry(tools), new JsonSchemaValidator()),
+            new ToolExecutor(registry, new JsonSchemaValidator()),
+            registry,
             evaluator,
             scope,
             asked,

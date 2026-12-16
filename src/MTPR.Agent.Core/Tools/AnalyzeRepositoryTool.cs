@@ -30,11 +30,12 @@ public sealed class AnalyzeRepositoryTool(IPathPolicy pathPolicy, IRepositoryAna
     /// <inheritdoc />
     public async Task<ToolResult> ExecuteAsync(ToolCall call, CancellationToken cancellationToken)
     {
-        var path = pathPolicy.Resolve(ToolJson.GetOptionalString(call.Arguments, "path", "."));
+        var named = ToolJson.GetOptionalString(call.Arguments, "path", ".");
+        var path = pathPolicy.Resolve(named);
 
         if (!Directory.Exists(path))
         {
-            throw new DirectoryNotFoundException($"Directory not found: {path}");
+            return new(call.Id, ToolStatus.Failed, $"The directory '{named}' does not exist.");
         }
 
         var repository = await repositoryAnalyzer.AnalyzeAsync(path, cancellationToken);

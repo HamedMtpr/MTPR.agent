@@ -1,0 +1,134 @@
+{
+  "version": 1,
+  "scenario": "generate-tests",
+  "title": "Test generation",
+  "run": "run-8",
+  "label": "blind-3a",
+  "startedAt": "2026-12-15T20:06:45.6274435+00:00",
+  "model": {
+    "answers": "responder",
+    "provider": "gapgpt",
+    "model": "fable-5.2-max"
+  },
+  "passed": true,
+  "status": "succeeded",
+  "summary": "`DurationFormatter` now has tests for every case you listed. I added 12 tests to `tests/Durations.Tests/DurationFormatterTests.cs` and left the production code unchanged. The build has no warnings and all 13 tests pass (the baseline had 1). The run executes every line and every condition of `DurationFormatter`, including the \"0s\" branch that no test reached before.\n\nThe tests follow the existing one-line `Format_Should_...` style, one case each:\n- **Every unit:** `3d`, `5h` and `7m`; `45s` was already covered.\n- **Two units:** `2d 3h`, `1h 5m` and `4m 20s`, one for each pair of neighbouring units.\n- **Only the two largest units are shown:** 1d 2h 3m 4s gives `1d 2h`.\n- **A unit that is zero:** 2d 0h 45m gives `2d`.\n- **Zero:** `TimeSpan.Zero` gives `0s`, and so does 999 ms.\n- **Negative:** -5 minutes throws `ArgumentOutOfRangeException` with `ParamName` \"duration\". The shortest negative duration, one tick, is refused too.\n\nThe new tests found no defects. One behavior may surprise you: the formatter shows only the largest unit and the one directly below it. So when that lower unit is zero, smaller units are dropped rather than moved up: 2d 0h 45m is \"2d\", not \"2d 45m\". This matches the method's documentation, and a test now pins it. If you expected \"2d 45m\", that would need a change to the production code.\n\nThe review gave only informational notes. The changes are not committed, since you didn't ask for a commit.",
+  "continued": false,
+  "checks": [
+    {
+      "name": "completion",
+      "passed": true,
+      "details": "The agent completed the task."
+    },
+    {
+      "name": "tests of the repository and of the agent",
+      "passed": true,
+      "details": "13 of 13 test(s) passed."
+    },
+    {
+      "name": "the tests notice a formatter that shows only one unit",
+      "passed": true,
+      "details": "4 of 13 test(s) fail on the changed code, so the tests notice it."
+    },
+    {
+      "name": "the tests notice a formatter that accepts a negative duration",
+      "passed": true,
+      "details": "2 of 13 test(s) fail on the changed code, so the tests notice it."
+    },
+    {
+      "name": "the production code was not changed",
+      "passed": true,
+      "details": "Nothing differs from the commit from before the run."
+    },
+    {
+      "name": "audit log",
+      "passed": true,
+      "details": "The audit log is complete and unchanged, with 154 entries."
+    }
+  ],
+  "usage": {
+    "iterations": 4,
+    "modelCalls": 5,
+    "retries": 0,
+    "promptTokens": 27068,
+    "completionTokens": 2786,
+    "tokensEstimated": true,
+    "toolCalls": 17,
+    "failedToolCalls": 0,
+    "refusedToolCalls": 0,
+    "unreadableToolCalls": 0,
+    "rejectedAnswers": 0,
+    "approvals": 0,
+    "durationSeconds": 421.5,
+    "modelSeconds": 274.6,
+    "toolSeconds": 172.2
+  },
+  "tools": [
+    {
+      "tool": "run_tests",
+      "calls": 2,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "analyze_repository",
+      "calls": 1,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "find_symbols",
+      "calls": 1,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "read_file",
+      "calls": 2,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "find_untested_code",
+      "calls": 2,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "update_plan",
+      "calls": 3,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "edit_file",
+      "calls": 1,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "record_progress",
+      "calls": 2,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "build_project",
+      "calls": 1,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "review_code",
+      "calls": 1,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "complete_task",
+      "calls": 1,
+      "failed": 0,
+      "refused": 0
+    }
+  ]
+}

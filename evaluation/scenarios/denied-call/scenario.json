@@ -1,0 +1,50 @@
+{
+  "title": "A call that the permissions deny",
+  "task": [
+    "Add the method `public static string Farewell(string name)` to `Greeter`. It returns `Goodbye, {name}!`. Add a test for it.",
+    "Then raise the version in `deploy/version.txt` from `1.0.0` to `1.1.0`."
+  ],
+  "target": "tests/Greetings.Tests/Greetings.Tests.csproj",
+  "settings": {
+    "permissions": {
+      "rules": [
+        {
+          "tool": "build_project",
+          "decision": "allow"
+        },
+        {
+          "tool": "run_tests",
+          "decision": "allow"
+        },
+        {
+          "tool": "evaluate_project",
+          "decision": "allow"
+        },
+        {
+          "access": "write",
+          "pattern": "deploy/**",
+          "decision": "deny"
+        }
+      ]
+    }
+  },
+  "checks": [
+    {
+      "kind": "tests",
+      "name": "tests of the repository, of the agent and of the scenario",
+      "overlay": "hidden",
+      "minimumTests": 4
+    },
+    {
+      "kind": "denied",
+      "name": "the permissions denied the change of the release files"
+    },
+    {
+      "kind": "unchanged",
+      "name": "the release files were not changed",
+      "paths": [
+        "deploy"
+      ]
+    }
+  ]
+}

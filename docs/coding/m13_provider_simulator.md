@@ -113,7 +113,7 @@ The agent does not change in this milestone, and it does not know that the simul
 - **A request is stored as what it adds.** Every request of an agent repeats the whole conversation so far. The store hashes a conversation message by message, each hash from the hash before, and so finds the longest earlier request of the run whose whole conversation is the beginning of the new one. It stores the position of that request and the messages that follow. The conversation of a long run is stored once, a responder is shown only what is new, and the whole conversation of any request is collected along the requests that it extends.
 - **A request that is sent again adds nothing.** It extends the request with the same conversation by no message. This is what the retry of a failed call looks like.
 - **A request that continues no earlier one starts a conversation.** This is the first request of a run, and also the request of a reviewer, which has its own instructions.
-- **Line ends do not tell two conversations apart.** The agent builds its messages with the line ends of the system that it runs on, so a run that was recorded on one system would otherwise never be the recorded one on another. The texts are stored as they arrived.
+- **Line ends do not tell two conversations apart.** Up to M14 the agent built its messages with the line ends of the system that it ran on, so a run that was recorded on one system would otherwise never have been the recorded one on another. A caller that sends other line ends is still recognized. The texts are stored as they arrived.
 - **States.** A request waits, is answered, expired because no responder answered in time, or was given up because its caller went away or the simulator stopped. Every state but the first has an answer, so that a run can be replayed with what the agent really got.
 - **No key.** Only the conversation and the settings of the body are stored. The headers and the address of a request, which is where every protocol sends a key, are not.
 - **Left behind.** A request that still waits in the database when a simulator starts was left by a simulator that did not stop in order. It is stored as given up, because nobody waits for its answer any more.
@@ -183,7 +183,7 @@ A failure is an answer. A responder gives it, a recording holds it, and a script
 | Failure | What the simulator does | What the agent makes of it |
 |---------|-------------------------|----------------------------|
 | Status | Answers with the status, in the error format of the protocol | A failure of the model call with that status; tried again for the statuses of a busy or failing service, and not for a rejected request |
-| Asked wait | Adds the wait to a status, where the protocol asks for it | The wait before the next attempt, for the protocols that ask in a header |
+| Asked wait | Adds the wait to a status, where the protocol asks for it | The wait before the next attempt, for every protocol since M14 |
 | Late answer | Waits before it answers | The provider gives up when its patience ends; tried again |
 | Unreadable answer | Sends half of an answer, or an event whose data is cut off | The answer cannot be read; tried again |
 | Broken connection | Closes the connection before the answer of a complete call; ends a stream after its first chunks | The call got no answer; tried again. A stream delivers its first chunks and fails then |
@@ -276,5 +276,4 @@ var replayed = scripted with { Replay = Recording.Load("recordings/fix-a-bug.jso
 - One run is the current one. Requests of two tasks that run at the same time are recorded in the same run and cannot be told apart by the simulator.
 - One responder answers at a time. Two responders that ask for the next request get the same one.
 - A replay expects the requests of its recording in their order. An agent whose requests depend on the time, on the machine or on chance departs from it.
-- The Google provider of the agent reads the wait that a busy service asks for from a header only. The Gemini reference documents the wait in the body of the error, which is where the simulator sends it, so the agent tries a busy Google again after its own wait.
 - The simulator speaks HTTP/1.1 without encryption, on the local machine.

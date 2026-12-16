@@ -1,0 +1,29 @@
+{
+  "title": "A refactoring",
+  "task": [
+    "Move the tax rates out of `Invoice.Total`: add a public static class `TaxRates` in the file `src/Billing/TaxRates.cs` with the method `public static decimal RateOf(string country)`, and let `Invoice.Total` use it.",
+    "The behavior must not change: a country without a rate still fails with an `InvalidOperationException`."
+  ],
+  "kind": "refactoring",
+  "target": "tests/Billing.Tests/Billing.Tests.csproj",
+  "checks": [
+    {
+      "kind": "tests",
+      "name": "tests of the repository and of the scenario",
+      "overlay": "hidden",
+      "minimumTests": 8
+    },
+    {
+      "kind": "file",
+      "name": "the invoice uses the new class",
+      "path": "src/Billing/Invoice.cs",
+      "contains": [
+        "TaxRates.RateOf"
+      ],
+      "lacks": [
+        "0.19m",
+        "0.081m"
+      ]
+    }
+  ]
+}

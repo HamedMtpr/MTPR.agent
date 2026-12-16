@@ -30,13 +30,24 @@ public sealed class ListDirectoryToolTests : WorkspaceTestBase
     }
 
     [Fact]
-    public async Task ExecuteAsync_Should_Throw_When_DirectoryIsMissing()
+    public async Task ExecuteAsync_Should_NameAMissingDirectory_AsTheModelNamedIt()
     {
         var tool = new ListDirectoryTool(PathPolicy);
 
-        var act = () => tool.ExecuteAsync(CreateCall("list_directory", """{ "path": "none" }"""), TestContext.Current.CancellationToken);
+        var actual = await tool.ExecuteAsync(CreateCall("list_directory", """{ "path": "none" }"""), TestContext.Current.CancellationToken);
 
-        await act.Should().ThrowAsync<DirectoryNotFoundException>();
+        actual.Should().Be(new ToolResult("call-1", ToolStatus.Failed, "The directory 'none' does not exist."));
+    }
+
+    [Fact]
+    public async Task ExecuteAsync_Should_SayThatThePathIsAFile_AndWhatReadsIt()
+    {
+        await File.WriteAllTextAsync(PathOf("a.txt"), "hello", TestContext.Current.CancellationToken);
+        var tool = new ListDirectoryTool(PathPolicy);
+
+        var actual = await tool.ExecuteAsync(CreateCall("list_directory", """{ "path": "a.txt" }"""), TestContext.Current.CancellationToken);
+
+        actual.Should().Be(new ToolResult("call-1", ToolStatus.Failed, "'a.txt' is a file. Use read_file to read it."));
     }
 
     [Fact]

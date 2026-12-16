@@ -24,7 +24,7 @@ Only `model` is required.
 |---------|------|---------|---------|
 | `model` | text | — | The identifier of the model |
 | `maxIterations` | whole number | 25 | The most iterations of the loop in one run |
-| `maxConsecutiveFailures` | whole number | 3 | Iterations in a row without a successful tool call that stop a run |
+| `maxConsecutiveFailures` | whole number | 3 | Iterations in a row without a successful tool call that stop a run. A final answer that is not accepted is such an iteration |
 | `temperature` | number | provider default | The sampling temperature |
 | `maxOutputTokens` | whole number | provider default | The most tokens of one answer |
 | `maxConversationCharacters` | whole number | no limit | The characters of the conversation beyond which old messages are shortened |
@@ -156,10 +156,11 @@ The prices in the example are placeholders. The agent knows no prices, so take t
 - **Patterns for paths.** `*` stays inside one directory, `**` spans directories: `src/*.cs` is for the files directly in `src`, `src/**` for everything below it, and `**/secrets.json` for that file anywhere.
 - **Patterns for commands.** `*` stands for any characters: `dotnet test*` is for every command line that starts with these words.
 - **Deny wins.** When several rules describe a call, the most restrictive one decides, whatever file it came from. A later file can only remove a rule by replacing the whole list.
+- **A rule for a path protects it from the file tools, not from commands.** A command that a rule allows or that somebody approves can change the same file: `git apply`, for example, writes wherever its patch says. Where a path must not change, let `run_command` ask and read what is asked, or deny it, and isolate the commands with a launcher that gives them the path without the right to write.
 - **The build, the tests and the evaluation of a project** execute code of the repository. In the modes `default` and `acceptEdits` they ask, unless a rule allows them. The evaluation is not a tool of the model: the completion check runs it under the name `evaluate_project` to learn which files a project compiles, and a rule for that name decides it.
 - **Nobody answers in the autonomous mode.** A rule with the decision `ask` still asks. Without a person the host has to answer, usually with a denial.
 - **A refused call is told to the model**, which then works without it. An agent that keeps trying what is refused is stopped after `maxConsecutiveFailures` iterations.
-- **The read-only mode** suits the coding runner, which then ends a run with the answer of the model. An engineering task needs to build and test and cannot complete in this mode.
+- **The read-only mode** suits the coding runner, which then ends a run with the answer of the model and tells the model so in its instructions. An engineering task needs to build and test and cannot complete in this mode.
 
 ## Running commands
 
@@ -214,7 +215,8 @@ With a launcher the environment that the sandbox prepares belongs to the launche
 | What the outcome or the log says | Why | What to do |
 |----------------------------------|-----|------------|
 | `The run reached its limit of …` or `its time limit of …` | A limit of the run is used up | Raise the limit, or continue the task with a new run |
-| `Stopped after 3 consecutive iterations without a successful tool call.` | The model kept calling what failed or what the permissions refuse | Look at the refused calls in the log, and allow what the task needs or give the task to a mode that fits it |
+| `Stopped after 3 consecutive iterations without a successful tool call.` | The model kept calling what failed or what the permissions refuse, or wrote its tool calls in a form that the agent does not read | Look at the refused calls and at the warnings in the log, and allow what the task needs or give the task to a mode that fits it |
+| `Stopped after 3 consecutive iterations without a successful tool call. The task is not complete: …` | The model gave its final answer again and again while the completion criteria were not met | Read what is missing. Continue the task, or remove what the model cannot resolve, such as a review that stays incomplete |
 | `Language model call failed: … status 429` after retries | The provider is busy for longer than the retries wait | Raise `maxAttempts` or `maxDelaySeconds`, or run later |
 | `Language model call failed: … status 401` | The provider rejects the key | Correct the key. Such a failure is not retried |
 | `The sandbox does not allow the program '…'.` | A command needs a program that is not listed | Add it to `allowedExecutables` when it should run |

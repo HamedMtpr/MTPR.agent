@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Text;
 using System.Text.Json;
 using MTPR.Agent.ProviderSimulator.Hosting;
 using MTPR.Agent.ProviderSimulator.Models;
@@ -39,8 +40,10 @@ internal static class SimulatorCommandLine
 
         Answers as a responder:
           waiting                                   Lists the requests that wait for an answer.
-          next [--wait <seconds>] [--full]          Shows the oldest waiting request, and waits for one to arrive.
-          show <request> [--full]                   Shows a request: what it adds to its conversation, or all of it.
+          next [--wait <seconds>] [--full] [--output <file>]
+                                                    Shows the oldest waiting request, and waits for one to arrive.
+          show <request> [--full] [--output <file>] Shows a request: what it adds to its conversation, or all of it.
+                                                    With --output both commands write what they show to the file.
           answer <request> [--text <text> | --file <file>] [--finish stop|length|filter] [--delay <milliseconds>]
                  [--fail status|unreadable|disconnect|too-long] [--status <status>] [--retry-after <seconds>]
                  [--message <text>] [--after-chunks <chunks>]
@@ -56,14 +59,16 @@ internal static class SimulatorCommandLine
         Every command but serve finds the running simulator through its database: --database <file>, or --address <address>.
         """;
 
+    private const string nothingWaits = "No request waits for an answer.";
+
     private static readonly string[] clientOptions = ["--address", "--database"];
 
     private static readonly Dictionary<string, Command> commands = new()
     {
         ["serve"] = new(["--port", "--database", "--run", "--replay", "--answer-wait", "--context-tokens", "--stream-delay"], ["--strict"], serveAsync),
         ["waiting"] = new(clientOptions, [], waitingAsync),
-        ["next"] = new([.. clientOptions, "--wait"], ["--full"], nextAsync),
-        ["show"] = new(clientOptions, ["--full"], showAsync),
+        ["next"] = new([.. clientOptions, "--wait", "--output"], ["--full"], nextAsync),
+        ["show"] = new([.. clientOptions, "--output"], ["--full"], showAsync),
         ["answer"] = new(
             [.. clientOptions, "--text", "--file", "--finish", "--delay", "--fail", "--status", "--retry-after", "--message", "--after-chunks"],
             [],
@@ -235,14 +240,7 @@ internal static class SimulatorCommandLine
         using var client = clientOf(invocation);
         var wait = TimeSpan.FromSeconds(invocation.Arguments.Number("--wait") ?? 0);
 
-        if (await client.NextAsync(wait, cancellationToken) is { } exchange)
-        {
-            ExchangePrinter.Write(invocation.Output, exchange, invocation.Arguments.Has("--full"));
-        }
-        else
-        {
-            invocation.Output.WriteLine("No request waits for an answer.");
-        }
+        show(invocation, await client.NextAsync(wait, cancellationToken));
     }
 
     private static async Task showAsync(Invocation invocation, CancellationToken cancellationToken)
@@ -250,7 +248,40 @@ internal static class SimulatorCommandLine
         var request = requestOf(invocation.Arguments);
         using var client = clientOf(invocation);
 
-        ExchangePrinter.Write(invocation.Output, await client.ExchangeAsync(request, cancellationToken), invocation.Arguments.Has("--full"));
+        show(invocation, await client.ExchangeAsync(request, cancellationToken));
+    }
+
+    // A request is often longer than what a terminal or the tool of an assistant shows, so a command can write it to a file.
+    // The file then holds what the latest command found, also when that is nothing, so that nobody reads an old request for a new one.
+    private static void show(Invocation invocation, Exchange? exchange)
+    {
+        var full = invocation.Arguments.Has("--full");
+
+        if (invocation.Arguments.Value("--output") is not { } file)
+        {
+            write(invocation.Output, exchange, full);
+
+            return;
+        }
+
+        using (StreamWriter writer = new(file, append: false, new UTF8Encoding(encoderShouldEmitUTF8Identifier: false)) { NewLine = "\n" })
+        {
+            write(writer, exchange, full);
+        }
+
+        invocation.Output.WriteLine(exchange is null ? nothingWaits : $"Request {exchange.Id} was written to '{Path.GetFullPath(file)}'.");
+    }
+
+    private static void write(TextWriter output, Exchange? exchange, bool full)
+    {
+        if (exchange is null)
+        {
+            output.WriteLine(nothingWaits);
+        }
+        else
+        {
+            ExchangePrinter.Write(output, exchange, full);
+        }
     }
 
     private static async Task answerAsync(Invocation invocation, CancellationToken cancellationToken)

@@ -27,7 +27,21 @@ public sealed class ReadFileTool(IPathPolicy pathPolicy) : ITool
     /// <inheritdoc />
     public async Task<ToolResult> ExecuteAsync(ToolCall call, CancellationToken cancellationToken)
     {
-        var path = pathPolicy.Resolve(ToolJson.GetString(call.Arguments, "path"));
+        var named = ToolJson.GetString(call.Arguments, "path");
+        var path = pathPolicy.Resolve(named);
+
+        // What the system says about a directory depends on the system: on Windows it is that the access is denied, with the full path.
+        // The model reads what is wrong and what to do instead, with the path as it wrote it.
+        if (Directory.Exists(path))
+        {
+            return new(call.Id, ToolStatus.Failed, $"'{named}' is a directory. Use list_directory to see what it holds.");
+        }
+
+        if (!File.Exists(path))
+        {
+            return new(call.Id, ToolStatus.Failed, $"The file '{named}' does not exist.");
+        }
+
         var content = await File.ReadAllTextAsync(path, cancellationToken);
 
         return new(call.Id, ToolStatus.Succeeded, content);

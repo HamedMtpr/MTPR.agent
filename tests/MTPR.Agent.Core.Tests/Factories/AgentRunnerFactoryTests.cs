@@ -59,7 +59,7 @@ public sealed class AgentRunnerFactoryTests : WorkspaceTestBase
         var instructions = model.Conversations[0][0].Content;
 
         instructions.Should().Contain("- sample__greet: Stub tool sample__greet");
-        instructions.Should().EndWith($"## sample: Greetings{Environment.NewLine}Call sample__greet to greet a person.");
+        instructions.Should().EndWith("## sample: Greetings\nCall sample__greet to greet a person.");
 
         // The context of the extensions follows the instructions of the agent and does not replace them.
         instructions.IndexOf("Extension context.", StringComparison.Ordinal)
@@ -93,9 +93,8 @@ public sealed class AgentRunnerFactoryTests : WorkspaceTestBase
             .Should().BeLessThan(instructions.IndexOf("Workspace knowledge.", StringComparison.Ordinal));
         instructions.IndexOf("Workspace knowledge.", StringComparison.Ordinal)
             .Should().BeLessThan(instructions.IndexOf("Extension context.", StringComparison.Ordinal));
-        instructions.Should().Contain(
-            $"The workspace has one project.{Environment.NewLine}{Environment.NewLine}Extension context.");
-        instructions.Should().EndWith($"## sample: Greetings{Environment.NewLine}Call sample__greet to greet a person.");
+        instructions.Should().Contain("The workspace has one project.\n\nExtension context.");
+        instructions.Should().EndWith("## sample: Greetings\nCall sample__greet to greet a person.");
         await journal.Received(1).RecordAsync(task, actual, CancellationToken.None);
     }
 
@@ -111,7 +110,7 @@ public sealed class AgentRunnerFactoryTests : WorkspaceTestBase
 
         instructions.Should().Contain("- find_symbols: Stub tool find_symbols");
         instructions.Should().Contain("Coding workflow.");
-        instructions.Should().EndWith($"{Environment.NewLine}{Environment.NewLine}Workspace knowledge. The workspace has one project.");
+        instructions.Should().EndWith("\n\nWorkspace knowledge. The workspace has one project.");
     }
 
     private static WorkspaceKnowledge knowledgeWith(string context, IRunJournal? journal)

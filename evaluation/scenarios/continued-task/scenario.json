@@ -1,0 +1,28 @@
+{
+  "title": "A task that is continued after a limit",
+  "task": [
+    "Add the Kelvin scale to `TemperatureConverter`: the methods `CelsiusToKelvin`, `KelvinToCelsius`, `FahrenheitToKelvin` and `KelvinToFahrenheit`, each from `double` to `double`.",
+    "Nothing is colder than absolute zero, which is 0 Kelvin and -273.15 degrees Celsius. An argument below it is not a temperature: every method of the class, also the two that exist, refuses it with an `ArgumentOutOfRangeException`.",
+    "Add tests."
+  ],
+  "kind": "feature",
+  "target": "tests/Temperatures.Tests/Temperatures.Tests.csproj",
+  "settings": {
+    "limits": {
+      "maxModelCalls": 5
+    }
+  },
+  "continuation": {
+    "limits": {
+      "maxModelCalls": 60
+    }
+  },
+  "checks": [
+    {
+      "kind": "tests",
+      "name": "tests of the repository, of the agent and of the scenario",
+      "overlay": "hidden",
+      "minimumTests": 13
+    }
+  ]
+}

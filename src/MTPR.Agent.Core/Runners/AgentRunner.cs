@@ -1,11 +1,13 @@
 using MTPR.Agent.Core.Abstractions.Agents;
 using MTPR.Agent.Core.Abstractions;
 using MTPR.Agent.Core.Abstractions.Coding;
+using MTPR.Agent.Core.Builders;
 using MTPR.Agent.Core.Exceptions;
 using MTPR.Agent.Core.Models;
 using MTPR.Agent.Core.Models.Agents;
 using MTPR.Agent.Core.Models.Coding;
 using MTPR.Agent.Core.Options;
+using MTPR.Agent.Core.Parsers;
 
 namespace MTPR.Agent.Core.Runners;
 
@@ -34,6 +36,12 @@ public sealed class AgentRunner(
     IRunCheckpointer? checkpointer = null,
     IRunMonitor? monitor = null) : IAgentRunner
 {
+    private const int maxRefusedCallCharacters = 300;
+
+    // A model that gives a final answer too early has often lost the way in which the work goes on, not the will to do it.
+    private const string completionReminder =
+        "Call the tools that this needs, each in a fenced block named tool_call as the instructions describe, and give the final answer after them.";
+
     /// <inheritdoc />
     public async Task<AgentResult> RunAsync(IAgentTask task, CancellationToken cancellationToken)
     {
@@ -201,14 +209,22 @@ public sealed class AgentRunner(
 
         var parsed = parser.Parse(response.Content, $"call-{state.Iteration}");
 
-        if (parsed.IsFinalAnswer)
+        if (!parsed.IsFinalAnswer)
         {
-            return response.FinishReason == FinishReason.Length
-                ? finish(state, AgentStatus.Failed, "The response was cut off by the token limit.")
-                : await acceptFinalAnswerAsync(state, parsed.Text, cancellationToken);
+            return await observeAsync(state, parsed, cancellationToken);
         }
 
-        return await observeAsync(state, parsed, cancellationToken);
+        if (response.FinishReason == FinishReason.Length)
+        {
+            return finish(state, AgentStatus.Failed, "The response was cut off by the token limit.");
+        }
+
+        // A model that knows another tool protocol sometimes writes its calls in that form. Such a reply is no final answer:
+        // taken for one, it would be refused for what the task still lacks, or accepted with markup as its answer.
+        // The model is told that nothing was executed, as it is for a tool call that cannot be read.
+        return ToolCallAttempt.Describe(parsed.Text, registry.Definitions.Select(definition => definition.Name)) is { } unreadable
+            ? await observeAsync(state, new(parsed.Text, [], [unreadable]), cancellationToken)
+            : await acceptFinalAnswerAsync(state, parsed.Text, cancellationToken);
     }
 
     private async Task<AgentResult?> observeAsync(
@@ -253,12 +269,23 @@ public sealed class AgentRunner(
 
         var message = "The task is not complete yet. Fix the following before the final answer:"
             + Environment.NewLine
-            + string.Join(Environment.NewLine, unmet.Select(item => $"- {item}"));
+            + string.Join(Environment.NewLine, unmet.Select(item => $"- {item}"))
+            + Environment.NewLine
+            + completionReminder;
 
         log(state, AgentEventKind.Warning, message);
         state.Conversation.AddUserMessage(message);
 
-        return null;
+        // An answer that is not accepted is an iteration without progress, as one in which no tool call succeeded. A model that answers
+        // the same again and again cannot go on, and the run ends instead of repeating its refusal up to the iteration limit.
+        state.RecordIterationOutcome(false);
+
+        return state.ConsecutiveFailures >= options.MaxConsecutiveFailures
+            ? finish(
+                state,
+                AgentStatus.Failed,
+                $"Stopped after {state.ConsecutiveFailures} consecutive iterations without a successful tool call. The task is not complete: {string.Join(' ', unmet)}")
+            : null;
     }
 
     private async Task<ToolResult> executeAsync(
@@ -273,8 +300,18 @@ public sealed class AgentRunner(
         state.RecordToolCall();
         log(state, AgentEventKind.ToolCompleted, $"{call.Name} ({call.Id}): {result.Status}");
 
+        if (result.Status == ToolStatus.Denied)
+        {
+            // The independent reviewer reads the task and the changes, not this conversation. It has to learn what the agent was not
+            // allowed to do, or it reports the part of the task that is missing for that reason as a defect of the changes.
+            session.RecordRefusedCall(new(call.Name, describe(call.Arguments.GetRawText()), describe(result.Content)));
+        }
+
         return result;
     }
+
+    private static string describe(string text) =>
+        ContextText.Shorten(ContextText.SingleLine(text), maxRefusedCallCharacters);
 
     // A long run would otherwise send an ever larger conversation, until the model cannot take it any more.
     private void compact(AgentExecutionState state)

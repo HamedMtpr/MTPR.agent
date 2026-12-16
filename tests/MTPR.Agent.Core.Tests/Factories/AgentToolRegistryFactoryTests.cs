@@ -303,6 +303,26 @@ public sealed class AgentToolRegistryFactoryTests : WorkspaceTestBase
     }
 
     [Fact]
+    public async Task CreateForCoding_Should_KeepWhatASearchOfTheDocumentationReturned_ForTheReviewerOfTheTask()
+    {
+        var session = new CodingSession();
+        var documentation = new StubTool("search_documentation");
+        var symbols = new StubTool("find_symbols");
+        var registry = createCodingRegistry(session, extensions: null, knowledgeWith(symbols, documentation));
+
+        session.RecordBuild(true);
+        await registry.Find("find_symbols")!.ExecuteAsync(CreateCall("find_symbols", "{}"), TestContext.Current.CancellationToken);
+        await registry.Find("search_documentation")!.ExecuteAsync(CreateCall("search_documentation", """{"query":"rules"}"""), TestContext.Current.CancellationToken);
+
+        // The reviewer of a task does not see its conversation. What the documentation said reaches it through the session.
+        registry.Find("search_documentation").Should().BeOfType<LookupTrackingTool>();
+        registry.Definitions.Select(definition => definition.Name).Should().EndWith(["find_symbols", "search_documentation"]);
+        documentation.ExecutionCount.Should().Be(1);
+        session.Lookups.Should().Equal(new DocumentationLookup("search_documentation", """{"query":"rules"}""", "search_documentation"));
+        session.Build.Should().Be(VerificationState.Passed);
+    }
+
+    [Fact]
     public void BuiltInTools_Should_NotUseNamespaceSeparatorOfExtensionTools()
     {
         var names = createRegistry().Definitions.Concat(createCodingRegistry().Definitions).Select(definition => definition.Name);

@@ -13,7 +13,7 @@ dotnet test MTPR.Agent.slnx --configuration Release --settings coverlet.runsetti
 reportgenerator "-reports:TestResultsCoverage/**/coverage.cobertura.xml" "-targetdir:TestResultsCoverage/report" "-reporttypes:Html;Cobertura;TextSummary" "-assemblyfilters:+MTPR.Agent.*"
 ```
 
-The second command requires the ReportGenerator .NET tool. Use a fresh results directory for each run so old reports do not inflate coverage. Open `TestResultsCoverage/report/index.html` for the merged report. Merging matters because multiple test projects exercise shared production assemblies; the filter omits the helper library, not production assemblies and not the provider simulator, which is measured like them. Check the report contains all seven production assemblies, the provider simulator, and nonzero coverable line and branch counts. Generated code is excluded by `coverlet.runsettings`.
+The second command requires the ReportGenerator .NET tool. Use a fresh results directory for each run so old reports do not inflate coverage. Open `TestResultsCoverage/report/index.html` for the merged report. Merging matters because multiple test projects exercise shared production assemblies; the filter omits the helper library, not production assemblies and not the two tools, the provider simulator and the evaluation runner, which are measured like them. Check the report contains all seven production assemblies, the two tools, and nonzero coverable line and branch counts. Generated code is excluded by `coverlet.runsettings`.
 
 Line coverage is the fraction of coverable lines executed; branch coverage is the fraction of instrumented branches taken. Both are useful indicators, not proofs of correctness. In CI, the coverage workflow fails below 100% line or branch coverage; the cross-platform workflow collects coverage without enforcing a percentage. Historical milestone percentages apply only to their recorded revisions.
 
@@ -51,6 +51,17 @@ dotnet test tests/MTPR.Agent.ProviderSimulator.Tests
 
 A few of them wait on purpose, for a provider that asks for a wait and for a provider that loses its patience, so the project takes longer than its number of tests suggests.
 
+## Tests that run the evaluation
+
+The tests of the evaluation runner run its commands as the program does, with the agent assembled as a host assembles it and the provider simulator as the model. They keep their runs in a temporary directory and need no key.
+
+```bash
+dotnet test tests/MTPR.Agent.Evaluation.Tests
+dotnet test tests/MTPR.Agent.Evaluation.Tests --filter "Category!=RealDotnet"
+```
+
+The first command runs all of them. The tests that run a scenario of the repository with its sample, and the regression tests whose recordings build and test, compile the repository of a scenario with the real SDK and carry the `RealDotnet` category; the second command leaves them out. The scenarios, their samples and the regression recordings lie under `evaluation/` and are read from there, so these tests run from a checkout of the repository.
+
 ## Table of Contents
 
 - [M0 — Project Foundation](m0_project_foundation.md)
@@ -66,3 +77,4 @@ A few of them wait on purpose, for a provider that asks for a wait and for a pro
 - [M11 — Autonomous Software Engineering](m11_autonomous_software_engineering.md)
 - [M12 — Production Readiness](m12_production_readiness.md)
 - [M13 — Provider Simulator](m13_provider_simulator.md)
+- [M14 — Live Model Validation](m14_live_model_validation.md)

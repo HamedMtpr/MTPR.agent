@@ -16,6 +16,9 @@ public sealed class CodeReviewer(
     IReviewChangeInputCollector? changeInputCollector = null,
     ISubstantiveReviewer? substantiveReviewer = null) : ICodeReviewer
 {
+    private const int maxListedRefusedCalls = 10;
+    private const int maxListedLookups = 5;
+
     /// <inheritdoc />
     public async Task<ReviewReport> ReviewAsync(
         CodingSession session,
@@ -74,7 +77,7 @@ public sealed class CodeReviewer(
         {
             try
             {
-                var verification = $"Build: {session.Build}; build target: {session.BuildTarget}; tests: {session.Tests}; test target: {session.TestTarget}; executed tests: {session.TestCount}. Current-run coverage: {coverageEvidence}";
+                var verification = $"Build: {session.Build}; build target: {session.BuildTarget}; tests: {session.Tests}; test target: {session.TestTarget}; executed tests: {session.TestCount}. Calls that the host refused: {describeRefusedCalls(session)}. Current-run coverage: {coverageEvidence}. Documentation that the author looked up: {describeLookups(session)}";
                 var independentIssues = await substantiveReviewer.ReviewAsync(session.TaskRequirements, changeInput, verification, cancellationToken);
                 issues.AddRange(independentIssues);
             }
@@ -105,6 +108,36 @@ public sealed class CodeReviewer(
         var summary = generateSummary(issues);
 
         return new ReviewReport(issues, summary, incompleteReasons, changeInput);
+    }
+
+    // The reviewer sees the task and the changes, not the conversation of the author. Without the refused calls it takes
+    // what the agent was not allowed to do for something that the agent forgot.
+    private static string describeRefusedCalls(CodingSession session)
+    {
+        if (session.RefusedCalls.Count == 0)
+        {
+            return "none";
+        }
+
+        var listed = session.RefusedCalls.Take(maxListedRefusedCalls).Select(call => $"{call.Tool} {call.Arguments} ({call.Reason})");
+        var more = session.RefusedCalls.Count - maxListedRefusedCalls;
+
+        return string.Join("; ", more > 0 ? listed.Append($"and {more} more") : listed);
+    }
+
+    // A task can refer to documentation that is no part of the changes. The reviewer cannot judge such a requirement by the changes alone,
+    // and a careful one says that its input is insufficient. It is given what the author found: every search with what it returned.
+    private static string describeLookups(CodingSession session)
+    {
+        if (session.Lookups.Count == 0)
+        {
+            return "none";
+        }
+
+        var listed = session.Lookups.Take(maxListedLookups).Select((lookup, index) => $"[{index + 1}] {lookup.Tool} {lookup.Arguments} returned:\n{lookup.Result}");
+        var more = session.Lookups.Count - maxListedLookups;
+
+        return $"{session.Lookups.Count} search(es), each with what it returned.\n{string.Join('\n', more > 0 ? listed.Append($"and {more} more") : listed)}";
     }
 
     private async Task analyzeChangesAsync(

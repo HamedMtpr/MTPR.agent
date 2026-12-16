@@ -1,0 +1,72 @@
+name: Replay
+
+# Replays the recordings of the validation rounds on the agent of the chosen branch and compares every run with
+# evaluation/validation/replay-reference.json. It runs only when it is started by hand: a replay builds and tests the
+# repository of every run, and it is needed after a change of what the agent does with the answers of a model.
+on:
+  workflow_dispatch:
+    inputs:
+      rounds:
+        description: Rounds to replay, separated by spaces (blind-1 blind-2 blind-3-paired blind-3-reference). Empty replays every round.
+        required: false
+        default: ""
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  replay:
+    name: replay the validation rounds
+    # The rounds were recorded on Windows.
+    runs-on: windows-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Setup .NET
+        uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: 10.0.x
+
+      - name: Show the .NET SDK
+        run: dotnet --version
+
+      # The restore also fills the package cache from which the repositories of the scenarios take their packages.
+      - name: Restore
+        run: dotnet restore MTPR.Agent.slnx
+
+      - name: Build
+        run: dotnet build MTPR.Agent.slnx --no-restore --configuration Release
+
+      - name: Replay
+        shell: pwsh
+        env:
+          ROUNDS: ${{ inputs.rounds }}
+        run: ./.github/scripts/replay-reference.ps1 -Output (Join-Path $env:RUNNER_TEMP 'replays') -Rounds "$env:ROUNDS"
+
+      - name: Collect the reports
+        if: always()
+        shell: pwsh
+        run: |
+          $replays = Join-Path $env:RUNNER_TEMP 'replays'
+          New-Item -ItemType Directory -Force -Path replay-reports | Out-Null
+          if (Test-Path $replays) {
+            $root = (Resolve-Path $replays).ProviderPath
+            foreach ($file in Get-ChildItem -Path $replays -Recurse -File -Include 'summary.md', 'report.md', 'result.json', 'events.jsonl', 'recording.json') {
+              if ($file.FullName -match '[\\/]workspace[\\/]|[\\/]checks[\\/]') {
+                continue
+              }
+              $target = Join-Path 'replay-reports' $file.FullName.Substring($root.Length).TrimStart('\', '/')
+              New-Item -ItemType Directory -Force -Path (Split-Path -Parent $target) | Out-Null
+              Copy-Item -Path $file.FullName -Destination $target
+            }
+          }
+
+      - name: Upload the reports
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: replay-reports
+          path: replay-reports
+          retention-days: 30
