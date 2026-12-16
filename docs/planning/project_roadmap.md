@@ -649,7 +649,7 @@ A developer runs a scenario with one command. The agent, assembled as a host ass
 
 # M15 — Agent Service
 
-Status: planned. M15 follows M14 and comes before the Desktop Application Track. The desktop application and the browser UI are clients of this service, so neither of them contains the agent, and a browser, which can neither start processes nor reach the files of the machine, is no obstacle.
+Status: in progress. M15 follows M14 and comes before the Desktop Application Track. The desktop application and the browser UI are clients of this service, so neither of them contains the agent, and a browser, which can neither start processes nor reach the files of the machine, is no obstacle.
 
 ### Goal
 
@@ -657,7 +657,7 @@ Run the agent as a service that a UI drives over a protocol.
 
 ### Deliverables
 
-- [ ] Session host
+- [x] Session host
 - [ ] Service process
 - [ ] Protocol for commands and events
 - [ ] Approvals over the protocol
@@ -694,13 +694,15 @@ The agent runs in a process of its own, on the machine that has the repository, 
 
 10. **Not in scope**: several users, a service that is hosted for others, and access over a network.
 
-### Decisions before the start
+### Decisions
 
-- The transport: HTTP with JSON and a stream of events, a WebSocket with messages, or a framework such as SignalR or gRPC. And whether the desktop application reaches the service over a pipe instead of a port, which no other program and no web page can reach; a browser needs a port in any case.
-- What happens to an approval request while no client is connected: it waits, or it counts as denied after a time.
-- One client per session, or several clients that follow the same session.
-- How the secret reaches the client that started the service.
-- Where the keys of the providers are kept: an environment variable of the service first and the secure store of the operating system later, or both from the start. Never as plain text in a settings file.
+Made on 2026-12-16, before the start.
+
+- **Transport**: HTTP with JSON for the commands, and Server-Sent Events for the events of a session; both are part of .NET, and a browser speaks both. A client that connects again names the last event that it saw, as the standard of the events provides. The service listens on the loopback address only. A pipe for the desktop application can follow when it is needed.
+- **A request for approval that nobody answers** waits ten minutes, a setting of the service, and then counts as denied. The audit log records that it expired.
+- **Clients of a session**: several clients can follow one session. Any client that holds the secret can answer a request for approval; the first answer decides, and the audit log records the client.
+- **The secret**: the service creates it at its start and writes one line of JSON with the version of the protocol, its address and the secret to its standard output, for the client that started it. It can write the same to an endpoint file that only its user can read, for a second client.
+- **The keys of the providers**: environment variables of the service in M15, and the secure store of the operating system later. The protocol says whether a key is set, and never shows its value.
 
 ### Exit Criteria for M15
 
