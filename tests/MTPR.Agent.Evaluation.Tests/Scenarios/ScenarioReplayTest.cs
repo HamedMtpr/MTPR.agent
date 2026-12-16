@@ -57,8 +57,12 @@ public abstract class ScenarioReplayTest : EvaluationTest
     /// <summary>
     /// Runs a scenario of the repository with the answers of a recording, whatever the outcome of the run is.
     /// </summary>
+    /// <param name="scenario">The scenario.</param>
+    /// <param name="recording">The recording, or the directory of the recordings of the scenarios.</param>
+    /// <param name="output">The directory of the runs; the one of the test when omitted.</param>
+    /// <param name="options">Further options of the command.</param>
     /// <returns>What the command returned and wrote.</returns>
-    protected async Task<CommandOutcome> RunRecordingAsync(string scenario, string recording)
+    protected async Task<CommandOutcome> RunRecordingAsync(string scenario, string recording, string? output = null, params string[] options)
     {
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(Token);
 
@@ -68,7 +72,7 @@ public abstract class ScenarioReplayTest : EvaluationTest
         var packages = Environment.GetEnvironmentVariable("NUGET_PACKAGES");
         var environment = EnvironmentOf(packages is null ? [] : [("NUGET_PACKAGES", packages)]) with { CurrentDirectory = AppContext.BaseDirectory };
 
-        return await RunAsync(environment, timeout.Token, "run", scenario, "--replay", recording, "--output", Runs);
+        return await RunAsync(environment, timeout.Token, ["run", scenario, "--replay", recording, "--output", output ?? Runs, .. options]);
     }
 
     /// <returns>The requests that the agent sent in a run, with the answers that they got.</returns>

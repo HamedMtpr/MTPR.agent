@@ -41,6 +41,11 @@ internal sealed record RunLayout(string Root)
     public string Audit => Path.Combine(Root, "audit");
 
     /// <summary>
+    /// Gets the data directory of the agent service that a run through the service starts.
+    /// </summary>
+    public string Service => Path.Combine(Root, "service");
+
+    /// <summary>
     /// Gets the directory of the checkpoints of the task.
     /// </summary>
     public string Checkpoints => Path.Combine(Root, "state", "tasks");

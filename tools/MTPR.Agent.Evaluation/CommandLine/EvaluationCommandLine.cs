@@ -52,7 +52,8 @@ internal static class EvaluationCommandLine
           run <scenario>... | --all                 Runs scenarios. A responder answers the agent through the provider simulator,
               [--replay <file or directory>]        or a recording does: a file, or a directory with <scenario>.json for every scenario,
               [--live [--address <address>]         or the service of the provider does, with its key in an environment variable.
-                      [--key-variable <variable>]]
+                      [--key-variable <variable>]]  With --through-service every run works in a session of the agent service,
+              [--through-service]                   which the runner starts for it and drives through the protocol.
               [--provider <name>] [--model <model>] [--timeout <seconds>] [--port <port>]
               [--output <directory>] [--label <text>] [--repeat <count>]
           report <directory>... [--output <file>]   Writes the report of the runs that lie in the directories.
@@ -81,7 +82,7 @@ internal static class EvaluationCommandLine
         ["list"] = new([scenariosOption], [], listAsync),
         ["run"] = new(
             [scenariosOption, "--output", "--label", "--repeat", "--provider", "--model", "--timeout", "--port", "--replay", "--address", "--key-variable"],
-            ["--all", "--live"],
+            ["--all", "--live", "--through-service"],
             runAsync),
         ["report"] = new(["--output"], [], reportAsync),
         ["probe"] = new(["--address", "--model", "--key-variable", "--timeout"], [], probeAsync),
@@ -186,7 +187,8 @@ internal static class EvaluationCommandLine
 
         await using var source = await sourceOfAsync(invocation, outputDirectory, cancellationToken);
 
-        EvaluationSession session = new(new(new ProcessCommandRunner(checkTimeout), environment.Variables, environment.TimeProvider, output), source);
+        ScenarioRunner runner = new(new ProcessCommandRunner(checkTimeout), environment.Variables, environment.TimeProvider, output, arguments.Has("--through-service"));
+        EvaluationSession session = new(runner, source);
         var results = await session.RunAsync(scenarios, catalog.SettingsFile, outputDirectory, repeat, arguments.Value("--label"), cancellationToken);
         var report = Path.Combine(outputDirectory, ReportFileName);
 

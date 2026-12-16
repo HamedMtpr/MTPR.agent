@@ -1,7 +1,8 @@
 # Replays the recordings of the validation rounds on the agent of this checkout, and compares every run with the outcome that the
 # reference file expects. A run that passes or fails otherwise than the reference says, ends otherwise or is continued otherwise is
 # a different outcome, and the script fails. A run with the expected outcome after another number of iterations or model calls took
-# another way to it; that is reported as a warning.
+# another way to it; that is reported as a warning. With -ThroughService every run works in a session of the agent service, which the
+# evaluation runner starts for it and drives through the protocol; the reference is the same, because the outcome must not change.
 # The solution has to be built in the configuration that the script is given. Runs on Windows PowerShell 5.1 and on PowerShell 7.
 param(
     # The reference: the rounds, the directory of the recordings of each, and the outcome that every run of a round is expected to have.
@@ -10,7 +11,9 @@ param(
     [string] $Output = 'replays',
     # The names of the rounds to replay, separated by spaces or commas. Every round of the reference when empty.
     [string] $Rounds = '',
-    [string] $Configuration = 'Release'
+    [string] $Configuration = 'Release',
+    # Replays every run through the agent service.
+    [switch] $ThroughService
 )
 
 $ErrorActionPreference = 'Stop'
@@ -77,7 +80,12 @@ try {
         Write-Output ''
         Write-Output ("Round {0}: {1} run(s) from '{2}'" -f $name, $scenarios.Count, $round.recordings)
 
-        $arguments = @('run') + $scenarios + @('--replay', $recordings, '--output', $roundOutput, '--label', "$name, replayed")
+        $label = if ($ThroughService) { "$name, replayed through the agent service" } else { "$name, replayed" }
+        $arguments = @('run') + $scenarios + @('--replay', $recordings, '--output', $roundOutput, '--label', $label)
+
+        if ($ThroughService) {
+            $arguments += '--through-service'
+        }
         & dotnet $evaluation.FullName @arguments
         $exitCode = $LASTEXITCODE
 
@@ -134,7 +142,7 @@ finally {
 }
 
 $lines = New-Object System.Collections.Generic.List[string]
-$lines.Add('# Replay of the validation rounds')
+$lines.Add($(if ($ThroughService) { '# Replay of the validation rounds through the agent service' } else { '# Replay of the validation rounds' }))
 $lines.Add('')
 $lines.Add(("{0} of {1} run(s) replayed as the reference expects. Reference: ``{2}``." -f @($rows | Where-Object { $_.Verdict -ne 'DIFFERENT OUTCOME' }).Count, $rows.Count, $Reference))
 $lines.Add('')

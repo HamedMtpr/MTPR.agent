@@ -3,6 +3,7 @@ name: Replay
 # Replays the recordings of the validation rounds on the agent of the chosen branch and compares every run with
 # evaluation/validation/replay-reference.json. It runs only when it is started by hand: a replay builds and tests the
 # repository of every run, and it is needed after a change of what the agent does with the answers of a model.
+# With "through service" every run works in a session of the agent service, and the reference stays the same.
 on:
   workflow_dispatch:
     inputs:
@@ -11,6 +12,11 @@ on:
         required: false
         default: ""
         type: string
+      through_service:
+        description: Replays every run through the agent service, which the evaluation runner drives through its protocol.
+        required: false
+        default: false
+        type: boolean
 
 permissions:
   contents: read
@@ -43,7 +49,8 @@ jobs:
         shell: pwsh
         env:
           ROUNDS: ${{ inputs.rounds }}
-        run: ./.github/scripts/replay-reference.ps1 -Output (Join-Path $env:RUNNER_TEMP 'replays') -Rounds "$env:ROUNDS"
+          THROUGH_SERVICE: ${{ inputs.through_service }}
+        run: ./.github/scripts/replay-reference.ps1 -Output (Join-Path $env:RUNNER_TEMP 'replays') -Rounds "$env:ROUNDS" -ThroughService:($env:THROUGH_SERVICE -eq 'true')
 
       - name: Collect the reports
         if: always()
