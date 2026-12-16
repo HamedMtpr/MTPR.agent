@@ -4,7 +4,8 @@ namespace MTPR.Agent.Hosting;
 
 /// <summary>
 /// The events of a session, numbered in the order in which they happened. The log keeps every event while its session is open,
-/// so a reader can start after any number and miss nothing.
+/// so a reader can start after any number and miss nothing. When the session is closed, the log is complete: a reader gets
+/// the events that it has not read yet, and then its reading ends.
 /// </summary>
 /// <param name="timeProvider">The clock that dates the events.</param>
 internal sealed class SessionEventLog(TimeProvider timeProvider)
@@ -12,6 +13,7 @@ internal sealed class SessionEventLog(TimeProvider timeProvider)
     private readonly Lock gate = new();
     private readonly List<SessionEvent> events = [];
     private TaskCompletionSource added = new(TaskCreationOptions.RunContinuationsAsynchronously);
+    private bool complete;
 
     /// <summary>
     /// Gets the number of the last event; 0 before the first.
@@ -53,6 +55,23 @@ internal sealed class SessionEventLog(TimeProvider timeProvider)
     }
 
     /// <summary>
+    /// Completes the log: no event follows, and the readers end after the last event.
+    /// </summary>
+    public void Complete()
+    {
+        TaskCompletionSource readers;
+
+        lock (gate)
+        {
+            complete = true;
+            readers = added;
+            added = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        }
+
+        readers.SetResult();
+    }
+
+    /// <summary>
     /// Gets the events after a number.
     /// </summary>
     /// <param name="sequence">The number of the last event that the reader has; 0 for all events.</param>
@@ -66,7 +85,7 @@ internal sealed class SessionEventLog(TimeProvider timeProvider)
     }
 
     /// <summary>
-    /// Reads the events after a number, and then every event as it happens, until the reading is cancelled.
+    /// Reads the events after a number, and then every event as it happens, until the log is complete or the reading is cancelled.
     /// </summary>
     /// <param name="sequence">The number of the last event that the reader has; 0 for all events.</param>
     /// <param name="cancellationToken">Ends the reading.</param>
@@ -79,11 +98,13 @@ internal sealed class SessionEventLog(TimeProvider timeProvider)
         {
             List<SessionEvent> next;
             Task more;
+            bool ended;
 
             lock (gate)
             {
                 next = slice(last);
                 more = added.Task;
+                ended = complete;
             }
 
             foreach (var item in next)
@@ -91,6 +112,11 @@ internal sealed class SessionEventLog(TimeProvider timeProvider)
                 last = item.Sequence;
 
                 yield return item;
+            }
+
+            if (ended)
+            {
+                yield break;
             }
 
             if (next.Count == 0)

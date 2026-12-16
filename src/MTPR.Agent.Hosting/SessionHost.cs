@@ -69,7 +69,7 @@ public sealed class SessionHost : IAsyncDisposable
             // Two sessions in one workspace would change the same files. The comparison ignores case, as the file systems of Windows and macOS do.
             if (sessions.Find(session => string.Equals(session.Workspace, workspace, StringComparison.OrdinalIgnoreCase)) is { } open)
             {
-                throw new HostingException($"The workspace '{workspace}' is open in the session '{open.Id}'.");
+                throw new HostingException(HostingProblem.Conflict, $"The workspace '{workspace}' is open in the session '{open.Id}'.");
             }
 
             opened++;

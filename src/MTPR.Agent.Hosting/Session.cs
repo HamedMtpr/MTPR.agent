@@ -108,12 +108,12 @@ public sealed class Session
         {
             if (closed)
             {
-                throw new HostingException($"The session '{Id}' is closed.");
+                throw new HostingException(HostingProblem.Conflict, $"The session '{Id}' is closed.");
             }
 
             if (active is { } busy)
             {
-                throw new HostingException($"The session '{Id}' runs '{busy.Id}'. A session runs one task at a time.");
+                throw new HostingException(HostingProblem.Conflict, $"The session '{Id}' runs '{busy.Id}'. A session runs one task at a time.");
             }
 
             run = SessionRun.Create(this, string.Create(CultureInfo.InvariantCulture, $"run-{runs.Count + 1}"), task, model, client, options, hostOptions, log);
@@ -134,7 +134,8 @@ public sealed class Session
     public IReadOnlyList<SessionEvent> EventsAfter(long sequence) => log.After(sequence);
 
     /// <summary>
-    /// Reads the events after a number, and then every event as it happens, until the reading is cancelled.
+    /// Reads the events after a number, and then every event as it happens. The reading ends after the last event of a session
+    /// that was closed, or when it is cancelled.
     /// </summary>
     /// <param name="sequence">The number of the last event that the reader has; 0 for all events.</param>
     /// <param name="cancellationToken">Ends the reading.</param>
@@ -153,7 +154,8 @@ public sealed class Session
     }
 
     /// <summary>
-    /// Closes the session: it starts no run any more, and the run that works is stopped and waited for.
+    /// Closes the session: it starts no run any more, the run that works is stopped and waited for, and the readers of its events
+    /// end after the end of that run.
     /// </summary>
     internal async Task CloseAsync()
     {
@@ -170,5 +172,7 @@ public sealed class Session
             running.Stop();
             await running.Completion;
         }
+
+        log.Complete();
     }
 }

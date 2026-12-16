@@ -55,7 +55,8 @@ public sealed class SessionHostTests : HostingTest
         // Two sessions in one workspace would change the same files, however the path of the workspace is written.
         var again = () => host.Open(optionsFor(Workspace + Path.DirectorySeparatorChar));
 
-        again.Should().Throw<HostingException>().WithMessage($"The workspace '{Path.GetFullPath(Workspace)}' is open in the session 'session-1'.");
+        again.Should().Throw<HostingException>().WithMessage($"The workspace '{Path.GetFullPath(Workspace)}' is open in the session 'session-1'.")
+            .Which.Problem.Should().Be(HostingProblem.Conflict);
     }
 
     [Fact]
@@ -66,7 +67,7 @@ public sealed class SessionHostTests : HostingTest
 
         var act = () => host.Open(optionsFor(missing));
 
-        act.Should().Throw<HostingException>().WithMessage($"The workspace '{missing}' does not exist.");
+        act.Should().Throw<HostingException>().WithMessage($"The workspace '{missing}' does not exist.").Which.Problem.Should().Be(HostingProblem.Invalid);
     }
 
     [Fact]
@@ -92,13 +93,15 @@ public sealed class SessionHostTests : HostingTest
         (await host.CloseAsync(session.Id)).Should().BeTrue();
         (await host.CloseAsync(session.Id)).Should().BeFalse();
 
+        // No event follows in a closed session, so a reader of its events ends after the last one.
+        (await session.ReadEventsAsync(0, Token).ToListAsync(Token)).Should().BeEmpty();
         host.Sessions.Should().BeEmpty();
         host.Find(session.Id).Should().BeNull();
         host.Open(optionsFor(Workspace)).Id.Should().Be("session-2");
 
         var start = () => session.Start(SessionTask.Coding("Greet Ada."), new ScriptedModel(), "tests");
 
-        start.Should().Throw<HostingException>().WithMessage("The session 'session-1' is closed.");
+        start.Should().Throw<HostingException>().WithMessage("The session 'session-1' is closed.").Which.Problem.Should().Be(HostingProblem.Conflict);
     }
 
     [Fact]
@@ -110,6 +113,7 @@ public sealed class SessionHostTests : HostingTest
         await host.DisposeAsync();
 
         host.Sessions.Should().BeEmpty();
+        (await session.ReadEventsAsync(0, Token).ToListAsync(Token)).Should().BeEmpty();
 
         var start = () => session.Start(SessionTask.Coding("Greet Ada."), new ScriptedModel(), "tests");
 

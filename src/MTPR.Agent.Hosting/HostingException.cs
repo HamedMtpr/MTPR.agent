@@ -7,21 +7,38 @@ namespace MTPR.Agent.Hosting;
 public sealed class HostingException : Exception
 {
     /// <summary>
-    /// Initializes an exception with what went wrong.
+    /// Initializes an exception about something that cannot be done as it was asked.
     /// </summary>
     /// <param name="message">What went wrong, in words for the user.</param>
     public HostingException(string message)
-        : base(message)
+        : this(HostingProblem.Invalid, message)
     {
     }
 
     /// <summary>
-    /// Initializes an exception with what went wrong and its reason.
+    /// Initializes an exception about something that cannot be done as it was asked, with the reason that the agent gave.
     /// </summary>
     /// <param name="message">What went wrong, in words for the user.</param>
     /// <param name="innerException">The reason that the agent gave.</param>
     public HostingException(string message, Exception innerException)
         : base(message, innerException)
     {
+        Problem = HostingProblem.Invalid;
     }
+
+    /// <summary>
+    /// Initializes an exception with the kind of its problem.
+    /// </summary>
+    /// <param name="problem">What kind of problem it is.</param>
+    /// <param name="message">What went wrong, in words for the user.</param>
+    public HostingException(HostingProblem problem, string message)
+        : base(message)
+    {
+        Problem = problem;
+    }
+
+    /// <summary>
+    /// Gets what kind of problem it is.
+    /// </summary>
+    public HostingProblem Problem { get; }
 }

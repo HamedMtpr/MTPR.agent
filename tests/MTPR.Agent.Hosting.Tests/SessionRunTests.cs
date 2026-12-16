@@ -105,7 +105,8 @@ public sealed class SessionRunTests : HostingTest
         var second = () => session.Start(SessionTask.Coding("Greet Ada."), new ScriptedModel(answer), client);
 
         session.ActiveRun.Should().BeSameAs(run);
-        second.Should().Throw<HostingException>().WithMessage("The session 'session-1' runs 'run-1'. A session runs one task at a time.");
+        second.Should().Throw<HostingException>().WithMessage("The session 'session-1' runs 'run-1'. A session runs one task at a time.")
+            .Which.Problem.Should().Be(HostingProblem.Conflict);
 
         run.Stop();
 
@@ -126,11 +127,17 @@ public sealed class SessionRunTests : HostingTest
         await using SessionHost host = new();
         var session = host.Open(new() { Workspace = Workspace, Settings = ReadOnlySettings() });
         var run = session.Start(SessionTask.Coding("What does the sample do?"), new ScriptedModel(ScriptedModel.Forever), client);
+        var reading = session.ReadEventsAsync(0, Token).ToListAsync(Token).AsTask();
 
         (await host.CloseAsync(session.Id).WaitAsync(longestRun, Token)).Should().BeTrue();
 
         run.Result!.Status.Should().Be(AgentStatus.Cancelled);
-        session.EventsAfter(0)[^1].Should().BeOfType<RunEndedEvent>();
+
+        // A reader of the events gets the end of the run, and then its reading ends.
+        var events = await reading.WaitAsync(longestRun, Token);
+
+        events[^1].Should().BeOfType<RunEndedEvent>();
+        events.Should().Equal(session.EventsAfter(0));
     }
 
     [Fact]
@@ -141,7 +148,10 @@ public sealed class SessionRunTests : HostingTest
 
         var act = () => session.Start(SessionTask.Coding("Greet Ada."), new ScriptedModel(answer), client);
 
-        act.Should().Throw<HostingException>().WithMessage("The configuration of the agent is not valid.*").WithInnerException<ConfigurationException>();
+        var refused = act.Should().Throw<HostingException>().WithMessage("The configuration of the agent is not valid.*").Which;
+
+        refused.InnerException.Should().BeOfType<ConfigurationException>();
+        refused.Problem.Should().Be(HostingProblem.Invalid);
         session.Runs.Should().BeEmpty();
         session.ActiveRun.Should().BeNull();
         session.LastSequence.Should().Be(0);
@@ -190,7 +200,7 @@ public sealed class SessionRunTests : HostingTest
         var continuation = () => session.Start(SessionTask.Continue("explain"), new ScriptedModel(answer), client);
 
         engineering.Should().Throw<HostingException>().WithMessage("The session 'session-1' keeps no checkpoints, so it runs coding tasks only.");
-        continuation.Should().Throw<HostingException>();
+        continuation.Should().Throw<HostingException>().Which.Problem.Should().Be(HostingProblem.Invalid);
     }
 
     [Fact]

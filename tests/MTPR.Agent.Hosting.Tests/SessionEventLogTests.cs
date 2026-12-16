@@ -94,6 +94,34 @@ public sealed class SessionEventLogTests : UnitTest
         read.Should().Equal(1);
     }
 
+    [Fact]
+    public async Task ReadAsync_Should_GiveTheEventsThatAreLeft_AndEnd_WhenTheLogIsComplete()
+    {
+        started("run-1");
+
+        List<long> read = [];
+        var reading = Task.Run(
+            async () =>
+            {
+                await foreach (var found in log.ReadAsync(0, Token))
+                {
+                    read.Add(found.Sequence);
+                }
+            },
+            Token);
+
+        // The reader waits for more until the log is complete, and misses nothing that happened before.
+        await waitUntilAsync(() => read.Count == 1);
+        started("run-2");
+        log.Complete();
+        await reading.WaitAsync(TimeSpan.FromSeconds(30), Token);
+
+        read.Should().Equal(1, 2);
+
+        // A reader of a complete log gets its events and ends at once.
+        (await log.ReadAsync(1, Token).ToListAsync(Token)).Select(found => found.Sequence).Should().Equal(2);
+    }
+
     private static CancellationToken Token => TestContext.Current.CancellationToken;
 
     private static async Task waitUntilAsync(Func<bool> condition)
