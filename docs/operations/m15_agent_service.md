@@ -1,0 +1,170 @@
+# M15 — Agent Service: Operations
+
+- [Back to index](index.md)
+
+## Scope
+
+This guide is for whoever runs the agent service and uses the console client: how the service is started, where it keeps its data, how a key reaches it, how it is stopped, and how a task is run, followed, answered and found again from the command line. Whoever writes a client finds the protocol in the [protocol reference](../protocol/agent_service_v1.md). How the service is built and tested is described in the [building guide](../building/m15_agent_service.md) and the [testing guide](../testing/m15_agent_service.md).
+
+## The pieces
+
+| Program | What it does |
+|---|---|
+| `MTPR.Agent.Service` | Runs the agent as a service on the local machine. It holds the sessions, the settings and the key of the provider, and its runs work in the workspaces of the machine. |
+| `MTPR.Agent.Cli` | The console client: it starts a task in a workspace, shows the run live, answers its requests for approval, and finds a run again. |
+
+The service runs apart from its clients. A run goes on when the console client is closed, and the console client, or any other client, follows it again. Several clients can follow one session at a time.
+
+## Starting the service
+
+From the output of a build, or with `dotnet run --project src/MTPR.Agent.Service --`:
+
+```bash
+dotnet MTPR.Agent.Service.dll --settings ~/mtpr/agent.json --provider gapgpt --key-variable GAPGPT_API_KEY
+```
+
+The first line of the output is the handshake, one line of JSON with the version of the protocol, the address and the secret:
+
+```json
+{"protocol":1,"address":"http://127.0.0.1:51234/","secret":"q9W2h0yXxP6iCq1J4m2dX9-4hHqX0p8vXo3w0kz7r_U"}
+```
+
+The service runs until a client asks it to stop or until the process is asked to stop with Ctrl+C or a termination signal. Then it closes its sessions, so a run that works ends as cancelled and its audit log is complete, and it removes its endpoint file.
+
+| Option | Meaning | Default |
+|---|---|---|
+| `--port <port>` | The port on `127.0.0.1` | `0`, a free port that the system chooses |
+| `--settings <file>` | A configuration file of M12; repeat it for several, the most general one first | none |
+| `--data <directory>` | The data directory: the settings that clients change, and the audit logs | `MTPR.Agent/Service` in the application data of the user |
+| `--provider <name>` | `gapgpt`, `openai`, `openai-compatible`, `local`, `anthropic` or `google` | `gapgpt` |
+| `--address <address>` | The address of the service of the provider, or of the provider simulator | the address of the provider |
+| `--key-variable <variable>` | The environment variable that holds the key of the provider | no key |
+| `--timeout <seconds>` | How long one call of the model may take | `600` |
+| `--approval-timeout <seconds>` | How long a request for approval waits for an answer before it counts as denied; `none` waits until the run stops | `600` |
+| `--endpoint-file <file>` | Where the handshake is left for a client that did not start the service; `none` leaves it nowhere | `endpoint.json` in `MTPR.Agent/Service` of the application data of the user |
+| `--help` | Shows the options | |
+
+Relative paths start from the current directory. The exit code is `0` when the service ran and stopped, `1` when it could not start, because its port is in use or its data directory cannot be used, and `2` when the options cannot be understood; the reason is written to the error output.
+
+### The settings
+
+The settings of the runs are the configuration files of M12. A run reads them when it starts, in this order:
+
+1. `defaults.json` in the data directory, which the service writes at its start: it keeps the audit logs in `audit/` of the data directory.
+2. The files of `--settings`, in their order.
+3. `settings.json` in the data directory: the changes that clients made through the protocol, which outlive the service. `MTPR.Agent.Cli settings --change <file>` replaces them, and a file with `{}` removes them.
+
+A later file replaces single settings of an earlier one, and the environment variables `MTPR_AGENT_*` replace single settings of all of them, as in M12. A configuration file that lies inside a workspace is refused, as in M12. A change that the agent would refuse is not kept. When the settings cannot be used, the service still starts: `MTPR.Agent.Cli status` says that there is no model, `MTPR.Agent.Cli settings` says why, and no run starts until they are fixed.
+
+### The key
+
+The key of the provider lies in an environment variable of the service, never in a file and never in a request. The variable must hold at least 8 characters, and its name must contain a word such as `KEY`, `TOKEN` or `SECRET`, so that the agent removes the value from what it sends to the model and from what it records; otherwise the service refuses to start. The protocol says whether a key is set and never shows it. A provider that needs no key, such as a local server, runs without `--key-variable`. The secure store of the operating system follows in a later milestone.
+
+### The endpoint file
+
+The service leaves its handshake in an endpoint file, by default `endpoint.json` in `MTPR.Agent/Service` of the application data of the user: `%LOCALAPPDATA%\MTPR.Agent\Service` on Windows, `~/.local/share/MTPR.Agent/Service` on Linux and `~/Library/Application Support/MTPR.Agent/Service` on macOS. The console client finds the service through this file. On Linux and macOS only the owner can read it; on Windows it lies in the profile of the user. The file holds the secret, so it must not be copied to another user. The service removes it when it stops, unless a second service has written its own handshake into it meanwhile.
+
+One service per user is the usual case. A second service needs its own `--endpoint-file` and `--data`, and its clients name the file with `--endpoint-file`.
+
+### The data directory
+
+| Path | Content |
+|---|---|
+| `defaults.json` | The defaults of the service, written at every start |
+| `settings.json` | The changes of the clients |
+| `audit/` | The audit logs of the runs, unless the settings name another directory |
+| `endpoint.json` | The handshake, when the endpoint file has its default place |
+
+The audit log records which client started a run (`session.run.started`) and which client answered a request for approval (`session.approval.answered`), and that a request expired (`session.approval.expired`), besides what M12 records.
+
+## Security
+
+- The service listens on `127.0.0.1` only, so another machine cannot reach it. Access from another machine needs encryption and credentials and is not part of M15.
+- Every request needs the secret of the current start of the service. A request from another origin, under another host name or from another address is refused, so a web page that the user visits cannot call the service.
+- Whoever holds the secret is the user. The secret lies in the output of the service and in the endpoint file, which only the user can read.
+- The service changes files and starts commands with the rights of its user, within the permissions and the sandbox of M12. The permissions decide what is asked; the client answers what is asked.
+
+## The console client
+
+`MTPR.Agent.Cli` finds the service through its endpoint file; `--endpoint-file <file>` names another one. It names itself `console` to the service, so the audit log records it.
+
+```bash
+dotnet MTPR.Agent.Cli.dll run "Add a test for an empty line to the parser."
+```
+
+```text
+Session session-1 opened on '/home/dev/repo'.
+Run run-1 started by console: coding task: Add a test for an empty line to the parser.
+   0 runStarted: Add a test for an empty line to the parser.
+   1 toolCompleted: read_file (call-1-1): Succeeded
+   2 toolCompleted: write_file (call-2-1): Succeeded
+Approval run-1-approval-1 requested: run_tests: Run the tests of 'tests/Parser.Tests'. Without an answer it counts as denied at 18:52:09.
+Approve run-1-approval-1 (run_tests)? [y/N] y
+Approval run-1-approval-1 approved by console.
+   4 toolCompleted: run_tests (call-4-1): Succeeded
+   6 usageReported: 7 model call(s), 61234 + 1890 tokens, 0.0123 USD; 9 tool call(s), 2 command(s); 42.1 s in total, 30.5 s in the model, 9.8 s in tools.
+   6 runCompleted: Succeeded: The parser has a test for an empty line.
+Run run-1 ended: succeeded after 6 iteration(s).
+The parser has a test for an empty line.
+Usage: 7 model call(s), 61234 + 1890 tokens, 0.0123 USD; 9 tool call(s), 2 command(s); 42.1 s.
+```
+
+| Command | What it does |
+|---|---|
+| `run <task>` | Starts a task in the workspace, shows the run live and answers its requests for approval. The words of the task need no quotes. |
+| `attach` | Follows the latest run of a session again, from its start, with what happened while no client followed it. |
+| `sessions` | Shows the open sessions and their runs. |
+| `close <session>` | Closes a session; a run that works in it ends as cancelled. |
+| `settings` | Shows the settings of the runs; `--change <file>` replaces the changes with the settings of a file. |
+| `status` | Shows the version, the provider, whether a key is set, the model, how long a request for approval waits, and the open sessions. |
+| `stop` | Asks the service to stop. |
+
+Options of `run`:
+
+| Option | Meaning |
+|---|---|
+| `--workspace <directory>` | The workspace; the current directory by default. A session that is open on it already takes the run. |
+| `--kind <kind>` | Runs an engineering task of this kind: `general`, `feature`, `refactoring`, `bugFix`, `regressionFix`, `testGeneration`, `migration` or `dependencyUpgrade`. Without it, `--target` or `--id`, the task is a coding task. |
+| `--target <project>` | The project or solution with which an engineering task is verified |
+| `--id <identifier>` | The identifier of an engineering task |
+| `--continue <identifier>` | Continues the engineering task with this identifier, in place of a new task |
+| `--checkpoints <directory>` | The checkpoints of the engineering tasks, for a new session; an engineering task needs them |
+| `--documentation <directory>` | Documentation of the workspace for a new session; repeat it for several |
+| `--memory <file>` | The memory of the workspace for a new session |
+| `--approve <ask\|yes\|no>` | Asks about every request for approval, the default, or approves or denies every one |
+
+Options of `attach`: `--session <session>`, `--workspace <directory>` and `--approve`. Without `--session` it follows the session of the workspace, which is the current directory unless named, and otherwise the only open session.
+
+- **Answers.** With `--approve ask` the client asks `[y/N]` and reads a line: `y` or `yes` approves, anything else denies. When the input ends, every request is denied. When another client answers first, or nobody answers in time, the line that the user writes then is not used, and the client says so.
+- **Ctrl+C** asks the service to stop the run that `run` or `attach` follows, and the client shows how the run ended. To leave a run working, close the console instead, and follow the run again later with `attach`.
+- **Exit codes.** `0` when the command was done and its run succeeded, `1` when the command could not be done, such as when no service runs or the service refused it, `2` when it cannot be understood, and `3` when its run ended without success: failed, stopped or at a limit.
+
+## Running the evaluation through the service
+
+The evaluation runner of M14 runs a scenario through the agent service with `--through-service`: it starts a service for the run, with the settings of the run, opens a session on its workspace and drives it through the protocol as a client does. A recorded run has the same outcome through the service as without it:
+
+```bash
+dotnet tools/MTPR.Agent.Evaluation/bin/Release/net10.0/MTPR.Agent.Evaluation.dll run answer-question --replay evaluation/validation/blind-1/recordings --through-service
+pwsh .github/scripts/replay-reference.ps1 -ThroughService
+```
+
+The workflow `Replay` replays the validation rounds through the service when it is started with the input `through service`. The data of the service of a run lies in `service/` of the directory of the run.
+
+## Troubleshooting
+
+| What the client says | What to do |
+|---|---|
+| `No agent service runs: the endpoint file '...' does not exist.` | Start the service, or name its endpoint file with `--endpoint-file`. |
+| `The agent service cannot be reached.` | The service stopped without removing its endpoint file, for example when its process was killed. Start it again. |
+| `The request needs the secret of the agent service.` | The endpoint file belongs to an earlier start of the service. Start the service again; it writes a new file. |
+| `The session 'session-1' keeps no checkpoints, so it runs coding tasks only.` | The session of the workspace was opened without `--checkpoints`. Close it and run the engineering task with `--checkpoints`. |
+| `The session 'session-1' runs 'run-1'. A session runs one task at a time.` | Wait for the run, follow it with `attach`, or stop it with Ctrl+C in `attach`. |
+| `The agent service cannot listen on the port 5000.` | Another program uses the port. Start the service without `--port`. |
+
+## Limitations
+
+- The service serves one user on one machine. Several users, a service that is hosted for others, and access over a network are not part of M15.
+- The key of the provider lies in an environment variable; the secure store of the operating system follows later.
+- The sessions and their events live in the memory of the service. When the service stops, its sessions are closed; an engineering task is continued in a new session from its checkpoint.
+- The events of a session are kept while it is open, so a session with very many runs holds all their events until it is closed.
+- Version 1 serves no page, so a UI in the browser is not yet possible, and the desktop application of the next track is its first graphical client.

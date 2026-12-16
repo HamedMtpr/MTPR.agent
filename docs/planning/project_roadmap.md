@@ -649,7 +649,7 @@ A developer runs a scenario with one command. The agent, assembled as a host ass
 
 # M15 — Agent Service
 
-Status: in progress. M15 follows M14 and comes before the Desktop Application Track. The desktop application and the browser UI are clients of this service, so neither of them contains the agent, and a browser, which can neither start processes nor reach the files of the machine, is no obstacle.
+Status: in progress; everything but the baseline with an API is done, and the baseline needs a key of GapGPT and its budget. M15 follows M14 and comes before the Desktop Application Track. The desktop application and the browser UI are clients of this service, so neither of them contains the agent, and a browser, which can neither start processes nor reach the files of the machine, is no obstacle.
 
 ### Goal
 
@@ -658,15 +658,15 @@ Run the agent as a service that a UI drives over a protocol.
 ### Deliverables
 
 - [x] Session host
-- [ ] Service process
-- [ ] Protocol for commands and events
-- [ ] Approvals over the protocol
-- [ ] Access control
-- [ ] Reconnection
-- [ ] Settings and keys of the service
-- [ ] Client library
-- [ ] Console client
-- [ ] Documentation
+- [x] Service process
+- [x] Protocol for commands and events
+- [x] Approvals over the protocol
+- [x] Access control
+- [x] Reconnection
+- [x] Settings and keys of the service
+- [x] Client library
+- [x] Console client
+- [x] Documentation
 
 ### Expected Result
 
@@ -706,14 +706,14 @@ Made on 2026-12-16, before the start.
 
 ### Exit Criteria for M15
 
-- [ ] A client starts a run, follows its events, answers an approval and reads the outcome through the real service, in tests with a scripted model
-- [ ] A request without the secret, from another origin or from another machine is refused
-- [ ] A client that disconnects and connects again follows its run to the end
-- [ ] The evaluation runner of M14 runs its scenarios through the session host
-- [ ] A recorded run of M14 replays through the service with the same outcome as without it
+- [x] A client starts a run, follows its events, answers an approval and reads the outcome through the real service, in tests with a scripted model
+- [x] A request without the secret, from another origin or from another machine is refused
+- [x] A client that disconnects and connects again follows its run to the end
+- [x] The evaluation runner of M14 runs its scenarios through the session host
+- [x] A recorded run of M14 replays through the service with the same outcome as without it
 - [ ] The scenarios of M14 ran live with DeepSeek V4.1 Flash through the API of GapGPT, and the report holds the rate of every scenario and the usage that the service reported
-- [ ] The protocol is documented and has a version
-- [ ] Documentation for the people who write a client and who run the service
+- [x] The protocol is documented and has a version
+- [x] Documentation for the people who write a client and who run the service
 - [ ] Build, tests and coverage gate pass in CI on Ubuntu, Windows and macOS
 
 ---
