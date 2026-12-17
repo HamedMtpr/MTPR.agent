@@ -9,7 +9,14 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\MTPR.Agent.Client\MTPR.Agent.Client.csproj" />
     <ProjectReference Include="..\..\src\MTPR.Agent.Core\MTPR.Agent.Core.csproj" />
+    <ProjectReference Include="..\..\src\MTPR.Agent.Hosting\MTPR.Agent.Hosting.csproj" />
+    <ProjectReference Include="..\..\src\MTPR.Agent.Service\MTPR.Agent.Service.csproj" />
     <ProjectReference Include="..\..\src\MTPR.Agent.Providers.Anthropic\MTPR.Agent.Providers.Anthropic.csproj" />
     <ProjectReference Include="..\..\src\MTPR.Agent.Providers.GapGpt\MTPR.Agent.Providers.GapGpt.csproj" />
     <ProjectReference Include="..\..\src\MTPR.Agent.Providers.Google\MTPR.Agent.Providers.Google.csproj" />

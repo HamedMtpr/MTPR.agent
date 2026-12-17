@@ -8,11 +8,20 @@ namespace MTPR.Agent.Evaluation.Running;
 /// </summary>
 /// <param name="Scenario">The scenario.</param>
 /// <param name="SharedSettings">The configuration file that all scenarios share; <see langword="null"/> when there is none.</param>
+/// <param name="CommandSettings">The configuration file that the command adds to every run, such as the prices and the limits of a run
+/// against a service; <see langword="null"/> when it adds none.</param>
 /// <param name="Run">The name of the run.</param>
 /// <param name="Layout">The directories of the run.</param>
 /// <param name="Label">The label that the runs of one evaluation share.</param>
 /// <param name="Model">Where the answers of the run come from.</param>
-internal sealed record RunRequest(Scenario Scenario, string? SharedSettings, string Run, RunLayout Layout, string? Label, ModelDescription Model)
+internal sealed record RunRequest(
+    Scenario Scenario,
+    string? SharedSettings,
+    string? CommandSettings,
+    string Run,
+    RunLayout Layout,
+    string? Label,
+    ModelDescription Model)
 {
     /// <summary>
     /// Gets the name under which the run is shown to whoever watches it. A run with a number is shown with its scenario,

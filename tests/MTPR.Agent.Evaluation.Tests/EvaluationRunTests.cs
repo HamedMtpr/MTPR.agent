@@ -133,6 +133,81 @@ public sealed class EvaluationRunTests : EvaluationTest
     }
 
     [Fact]
+    public async Task Run_Should_HaveTheSameOutcome_ThroughTheAgentService_AsInASessionOfThisProcess()
+    {
+        WriteScenario("question", question, workspace);
+
+        var script = WriteScript("question", ToolCall("read_file", readNotes), answer);
+
+        var direct = await RunAsync("run", "question", "--replay", script, "--scenarios", Scenarios, "--output", PathOf("direct"));
+        var serviced = await RunAsync("run", "question", "--replay", script, "--scenarios", Scenarios, "--output", Runs, "--through-service");
+
+        serviced.Code.Should().Be(EvaluationCommandLine.Succeeded, serviced.Output + serviced.Error);
+        serviced.Output.Should().Contain($"[question] The agent starts in '{PathOf("runs", "question", "workspace")}' through the agent service.");
+
+        // The service tells the runner what the agent reported, so the execution log of the run reads as it does without the service.
+        // Only the seconds that the runs took differ.
+        static IEnumerable<string> agentLines(string output) =>
+            output.ReplaceLineEndings("\n").Split('\n').Where(line =>
+                line.StartsWith("[question] ", StringComparison.Ordinal)
+                && !line.Contains("The agent starts", StringComparison.Ordinal)
+                && !line.Contains("UsageReported", StringComparison.Ordinal));
+
+        agentLines(serviced.Output).Should().Equal(agentLines(direct.Output));
+
+        var expected = RunResult.Load(PathOf("direct", "question", RunResult.FileName));
+        var actual = ResultOf("question");
+
+        actual.Should().BeEquivalentTo(
+            expected,
+            options => options.Excluding(result => result.StartedAt).Excluding(result => result.Usage.PromptTokens).Excluding(result => result.Usage.CompletionTokens)
+                .Excluding(result => result.Usage.DurationSeconds).Excluding(result => result.Usage.ModelSeconds).Excluding(result => result.Usage.ToolSeconds));
+        JsonLinesOf(PathOf("runs", "question", "events.jsonl")).Select(entry => entry.GetProperty("kind").GetString())
+            .Should().Equal(JsonLinesOf(PathOf("direct", "question", "events.jsonl")).Select(entry => entry.GetProperty("kind").GetString()));
+
+        // The service kept its own data next to the run, and the audit log of the run lies where the settings of the run say.
+        File.Exists(PathOf("runs", "question", "service", "defaults.json")).Should().BeTrue();
+        Directory.GetFiles(PathOf("runs", "question", "audit"), "audit-*.jsonl").Should().ContainSingle();
+        Directory.Exists(PathOf("runs", "question", "service", "audit")).Should().BeFalse();
+    }
+
+    [Fact]
+    public async Task Run_Should_AddTheSettingsOfTheCommandToEveryRun()
+    {
+        WriteScenario("question", question, workspace);
+        Write(
+            "baseline.json",
+            """{ "pricing": { "currency": "USD", "models": { "simulated-model": { "inputPerMillionTokens": 1, "outputPerMillionTokens": 2 } } }, "limits": { "maxCost": 5 } }""");
+
+        var script = WriteScript("question", ToolCall("read_file", readNotes), answer);
+
+        var actual = await RunAsync("run", "question", "--replay", script, "--settings", "baseline.json", "--scenarios", Scenarios, "--output", Runs);
+
+        actual.Code.Should().Be(EvaluationCommandLine.Succeeded, actual.Output + actual.Error);
+
+        // The prices of the command give the run a cost, and its limit lets the run finish, which costs less.
+        var result = ResultOf("question");
+
+        result.Usage.Cost.Should().BePositive().And.BeLessThan(5);
+        result.Usage.Currency.Should().Be("USD");
+        Directory.GetFiles(PathOf("runs", "question", "settings")).Select(Path.GetFileName)
+            .Should().BeEquivalentTo("shared.json", "scenario.json", "command.json", "host.json");
+        File.ReadAllText(PathOf("runs", "report.md")).Should().Contain(" USD");
+    }
+
+    [Fact]
+    public async Task Run_Should_Fail_WhenTheSettingsOfTheCommandDoNotExist()
+    {
+        WriteScenario("question", question, workspace);
+
+        var actual = await RunAsync("run", "question", "--replay", WriteScript("question", answer), "--settings", "missing.json", "--scenarios", Scenarios, "--output", Runs);
+
+        actual.Code.Should().Be(EvaluationCommandLine.Failed);
+        actual.Error.Trim().Should().Be($"The settings file '{PathOf("missing.json")}' does not exist.");
+        Directory.Exists(Runs).Should().BeFalse("no run started");
+    }
+
+    [Fact]
     public async Task Run_Should_CountWhatWentWrongOnTheWay_AndNotPassARunThatDidNotComplete()
     {
         WriteScenario(
@@ -197,8 +272,10 @@ public sealed class EvaluationRunTests : EvaluationTest
             .Contain("- **notes** (").And.Contain($"), completion: {ended}\n");
     }
 
-    [Fact]
-    public async Task Run_Should_RefuseWhatIsLeftToTheUser_WhenTheScenarioSaysSo()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Run_Should_RefuseWhatIsLeftToTheUser_WhenTheScenarioSaysSo(bool throughService)
     {
         WriteScenario(
             "careful",
@@ -215,7 +292,7 @@ public sealed class EvaluationRunTests : EvaluationTest
 
         var script = WriteScript("careful", ToolCall("run_command", """{"command":"git status --short"}"""));
 
-        var actual = await RunAsync("run", "careful", "--replay", script, "--scenarios", Scenarios, "--output", Runs);
+        var actual = await RunAsync(["run", "careful", "--replay", script, "--scenarios", Scenarios, "--output", Runs, .. through(throughService)]);
 
         // The user refused the command; the permissions did not deny it, so the check for a denied call does not count it.
         actual.Code.Should().Be(EvaluationCommandLine.NotPassed, actual.Output + actual.Error);
@@ -223,8 +300,10 @@ public sealed class EvaluationRunTests : EvaluationTest
         ResultOf("careful").Usage.Should().BeEquivalentTo(new { ToolCalls = 1, RefusedToolCalls = 1, Approvals = 1 });
     }
 
-    [Fact]
-    public async Task Run_Should_ContinueATaskThatALimitStopped_WithTheSettingsOfTheContinuation()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Run_Should_ContinueATaskThatALimitStopped_WithTheSettingsOfTheContinuation(bool throughService)
     {
         WriteScenario(
             "two-notes",
@@ -251,7 +330,7 @@ public sealed class EvaluationRunTests : EvaluationTest
             ToolCall("write_file", """{"path":"notes/second.txt","content":"two\n"}"""),
             "Both notes are written.");
 
-        var actual = await RunAsync("run", "two-notes", "--replay", script, "--scenarios", Scenarios, "--output", Runs);
+        var actual = await RunAsync(["run", "two-notes", "--replay", script, "--scenarios", Scenarios, "--output", Runs, .. through(throughService)]);
 
         actual.Code.Should().Be(EvaluationCommandLine.NotPassed, actual.Output + actual.Error);
         actual.Output.ReplaceLineEndings("\n").Split('\n').Should().ContainInOrder(
@@ -287,8 +366,10 @@ public sealed class EvaluationRunTests : EvaluationTest
         File.ReadAllText(PathOf("runs", "report.md")).Should().Contain("| not passed | resource limit reached, continued | 5 | 3 |");
     }
 
-    [Fact]
-    public async Task Run_Should_GiveTheAgentTheDocumentationOfTheScenario_ThroughItsKnowledgeToolsOnly()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Run_Should_GiveTheAgentTheDocumentationOfTheScenario_ThroughItsKnowledgeToolsOnly(bool throughService)
     {
         WriteScenario(
             "handbook",
@@ -309,7 +390,7 @@ public sealed class EvaluationRunTests : EvaluationTest
             ToolCall("search_documentation", """{"query":"motto of the company"}"""),
             "The motto is 'measure twice'.");
 
-        var actual = await RunAsync("run", "handbook", "--replay", script, "--scenarios", Scenarios, "--output", Runs);
+        var actual = await RunAsync(["run", "handbook", "--replay", script, "--scenarios", Scenarios, "--output", Runs, .. through(throughService)]);
 
         actual.Code.Should().Be(EvaluationCommandLine.Succeeded, actual.Output + actual.Error);
 
@@ -511,13 +592,15 @@ public sealed class EvaluationRunTests : EvaluationTest
             .And.NotContainEquivalentOf("scenario");
     }
 
-    [Fact]
-    public async Task Run_Should_Stop_WhenItIsCancelled_AndLeaveNoResult()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Run_Should_Stop_WhenItIsCancelled_AndLeaveNoResult(bool throughService)
     {
         WriteScenario("question", question, workspace);
 
         using var stopping = CancellationTokenSource.CreateLinkedTokenSource(Token);
-        var command = RunAsync(EnvironmentOf(), stopping.Token, "run", "question", "--scenarios", Scenarios, "--output", Runs);
+        var command = RunAsync(EnvironmentOf(), stopping.Token, ["run", "question", "--scenarios", Scenarios, "--output", Runs, .. through(throughService)]);
 
         // The agent waits for the answer of a responder when the user stops the command.
         using (SimulatorClient responder = new(await addressOfSimulatorAsync()))
@@ -596,13 +679,15 @@ public sealed class EvaluationRunTests : EvaluationTest
     }
 
     [Theory]
-    [InlineData("""{ "maxIterations": 0 }""", "The settings of the scenario 'question' cannot be used. The configuration of the agent is not valid. $: *")]
-    [InlineData("""{ "limits": { "maxCost": 1 } }""", "The agent cannot be assembled for the scenario 'question'. A cost limit needs the price of the model 'simulated-model'*")]
-    public async Task Run_Should_Fail_WhenTheSettingsOfAScenarioCannotBeUsed(string settings, string expected)
+    [InlineData("""{ "maxIterations": 0 }""", false, "The settings of the scenario 'question' cannot be used. The configuration of the agent is not valid. $: *")]
+    [InlineData("""{ "limits": { "maxCost": 1 } }""", false, "The agent cannot be assembled for the scenario 'question'. A cost limit needs the price of the model 'simulated-model'*")]
+    [InlineData("""{ "maxIterations": 0 }""", true, "The agent service cannot start the run of the scenario 'question'. The configuration of the agent is not valid. $: *")]
+    [InlineData("""{ "limits": { "maxCost": 1 } }""", true, "The agent service cannot start the run of the scenario 'question'. A cost limit needs the price of the model 'simulated-model'*")]
+    public async Task Run_Should_Fail_WhenTheSettingsOfAScenarioCannotBeUsed(string settings, bool throughService, string expected)
     {
         WriteScenario("question", question.Replace("""{ "permissions": { "mode": "readOnly", "rules": [] } }""", settings), workspace);
 
-        var actual = await RunAsync("run", "question", "--replay", WriteScript("question", answer), "--scenarios", Scenarios, "--output", Runs);
+        var actual = await RunAsync(["run", "question", "--replay", WriteScript("question", answer), "--scenarios", Scenarios, "--output", Runs, .. through(throughService)]);
 
         actual.Code.Should().Be(EvaluationCommandLine.Failed);
         actual.Error.Trim().Should().Match(expected);
@@ -662,4 +747,6 @@ public sealed class EvaluationRunTests : EvaluationTest
 
         throw new TimeoutException("The simulator of the command did not start.");
     }
+
+    private static string[] through(bool service) => service ? ["--through-service"] : [];
 }

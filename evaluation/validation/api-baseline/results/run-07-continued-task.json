@@ -1,0 +1,127 @@
+{
+  "version": 1,
+  "scenario": "continued-task",
+  "title": "A task that is continued after a limit",
+  "run": "run-7",
+  "label": "M15 API baseline",
+  "startedAt": "2026-12-17T17:46:43.8773294+00:00",
+  "model": {
+    "answers": "service",
+    "provider": "gapgpt",
+    "model": "deepseek-v4.1-flash"
+  },
+  "passed": true,
+  "status": "succeeded",
+  "summary": "The feature is complete and verified.\n\n## Summary\n\nAdded the Kelvin scale to `TemperatureConverter` (`src/Temperatures/TemperatureConverter.cs`):\n\n**New constants**\n- `AbsoluteZeroCelsius = -273.15`\n- `AbsoluteZeroFahrenheit = -459.67`\n- `AbsoluteZeroKelvin = 0`\n\n**New conversion methods** (`double` → `double`)\n- `CelsiusToKelvin`\n- `KelvinToCelsius`\n- `FahrenheitToKelvin`\n- `KelvinToFahrenheit`\n\n**Absolute-zero guard**\n- A shared private `ThrowIfBelowAbsoluteZero(value, absoluteZero, paramName)` helper now protects every method — including the pre-existing `CelsiusToFahrenheit` and `FahrenheitToCelsius` — throwing `ArgumentOutOfRangeException` when the argument is below that scale's absolute zero.\n\n**Tests** (`tests/Temperatures.Tests/TemperatureConverterTests.cs`)\n- Conversion checks for all six methods, including the absolute-zero boundaries.\n- Out-of-range rejection (just-below bound and `NegativeInfinity`) for every method.\n\n**Verification**\n- Build: succeeded, 0 warnings, 0 errors.\n- Tests: 20 passed, 0 failed, 0 skipped.\n- Review: only informational magic-number notes, no blocking issues.\n- `complete_task`: all completion criteria met.",
+  "continued": true,
+  "checks": [
+    {
+      "name": "completion",
+      "passed": true,
+      "details": "The agent completed the task."
+    },
+    {
+      "name": "tests of the repository, of the agent and of the scenario",
+      "passed": true,
+      "details": "30 of 30 test(s) passed."
+    },
+    {
+      "name": "audit log",
+      "passed": true,
+      "details": "The audit log is complete and unchanged, with 246 entries."
+    }
+  ],
+  "usage": {
+    "iterations": 11,
+    "modelCalls": 12,
+    "retries": 0,
+    "promptTokens": 78810,
+    "completionTokens": 14727,
+    "tokensEstimated": false,
+    "cost": 0.02065770,
+    "currency": "USD",
+    "toolCalls": 23,
+    "failedToolCalls": 0,
+    "refusedToolCalls": 0,
+    "unreadableToolCalls": 0,
+    "rejectedAnswers": 0,
+    "approvals": 0,
+    "durationSeconds": 280.5,
+    "modelSeconds": 131.5,
+    "toolSeconds": 223.3
+  },
+  "tools": [
+    {
+      "tool": "analyze_repository",
+      "calls": 1,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "read_file",
+      "calls": 5,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "list_directory",
+      "calls": 1,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "update_plan",
+      "calls": 3,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "write_file",
+      "calls": 2,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "build_project",
+      "calls": 2,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "run_tests",
+      "calls": 2,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "record_progress",
+      "calls": 2,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "find_untested_code",
+      "calls": 1,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "review_code",
+      "calls": 2,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "git",
+      "calls": 1,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "complete_task",
+      "calls": 1,
+      "failed": 0,
+      "refused": 0
+    }
+  ]
+}

@@ -295,9 +295,10 @@ dotnet run --project tools/MTPR.Agent.Evaluation --configuration Release -- run 
 | `--key-variable <variable>` | The environment variable that holds the key. The key is never given on the command line |
 | `--address <address>` | The address of the service; the address of the provider when omitted |
 | `--model <model>` | Required: a model of the service |
+| `--settings <file>` | A configuration file that every run reads after the settings of its scenario, such as the prices of the models and a cost limit. Added in M15 |
 
 - **The key is a secret of the agent.** The name of the variable has to contain a word such as `KEY`, `TOKEN` or `SECRET`, and the value at least eight characters; the agent then removes the key from everything that it sends to the model and records, as M12 describes it. A variable that does not fit is refused.
-- **Set a limit.** The settings of the scenarios set none for the cost. `MTPR_AGENT_LIMITS__MAXTOTALTOKENS` or, with a price for the model in a settings file, `MTPR_AGENT_LIMITS__MAXCOST` stops a run that uses more.
+- **Set a limit.** The settings of the scenarios set none for the cost. A file of `--settings` with the price of the model and `limits.maxCost` stops a run that costs more, and gives every run a cost in the report; `MTPR_AGENT_LIMITS__MAXTOTALTOKENS` limits the tokens without a price.
 - **Nothing is recorded** but what the agent itself records: the events, the audit log and the result.
 - **A local server** needs no key: `--live --provider local --address http://localhost:11434/v1/ --model <model>`.
 

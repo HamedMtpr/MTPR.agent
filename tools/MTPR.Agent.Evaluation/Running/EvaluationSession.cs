@@ -18,6 +18,7 @@ internal sealed class EvaluationSession(ScenarioRunner runner, IModelSource sour
     /// </summary>
     /// <param name="scenarios">The scenarios to run, in their order.</param>
     /// <param name="sharedSettings">The configuration file that all scenarios share; <see langword="null"/> when there is none.</param>
+    /// <param name="commandSettings">The configuration file that the command adds to every run; <see langword="null"/> when it adds none.</param>
     /// <param name="outputDirectory">The directory that receives one directory for every run.</param>
     /// <param name="repeat">How often every scenario runs.</param>
     /// <param name="label">The label that the runs share.</param>
@@ -27,6 +28,7 @@ internal sealed class EvaluationSession(ScenarioRunner runner, IModelSource sour
     public async Task<IReadOnlyList<RunResult>> RunAsync(
         IReadOnlyList<Scenario> scenarios,
         string? sharedSettings,
+        string? commandSettings,
         string outputDirectory,
         int repeat,
         string? label,
@@ -53,7 +55,7 @@ internal sealed class EvaluationSession(ScenarioRunner runner, IModelSource sour
 
                 var model = await source.BeginAsync(run, scenario.Name, cancellationToken);
 
-                results.Add(await runner.RunAsync(new(scenario, sharedSettings, run, layout, label, source.Description), model, cancellationToken));
+                results.Add(await runner.RunAsync(new(scenario, sharedSettings, commandSettings, run, layout, label, source.Description), model, cancellationToken));
                 await source.EndAsync(run, layout, cancellationToken);
             }
         }

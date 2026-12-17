@@ -649,7 +649,7 @@ A developer runs a scenario with one command. The agent, assembled as a host ass
 
 # M15 — Agent Service
 
-Status: planned. M15 follows M14 and comes before the Desktop Application Track. The desktop application and the browser UI are clients of this service, so neither of them contains the agent, and a browser, which can neither start processes nor reach the files of the machine, is no obstacle.
+Status: complete within the scope and accepted limitations below. All deliverables are implemented and tested with 100% line and branch coverage, and CI validates them on Ubuntu, Windows and macOS. The baseline with an API ran every scenario twice with DeepSeek V4.1 Flash through the API of GapGPT and the agent service, and all 18 runs passed. M15 follows M14 and comes before the Desktop Application Track. The desktop application and the browser UI are clients of this service, so neither of them contains the agent, and a browser, which can neither start processes nor reach the files of the machine, is no obstacle.
 
 ### Goal
 
@@ -657,16 +657,16 @@ Run the agent as a service that a UI drives over a protocol.
 
 ### Deliverables
 
-- [ ] Session host
-- [ ] Service process
-- [ ] Protocol for commands and events
-- [ ] Approvals over the protocol
-- [ ] Access control
-- [ ] Reconnection
-- [ ] Settings and keys of the service
-- [ ] Client library
-- [ ] Console client
-- [ ] Documentation
+- [x] Session host
+- [x] Service process
+- [x] Protocol for commands and events
+- [x] Approvals over the protocol
+- [x] Access control
+- [x] Reconnection
+- [x] Settings and keys of the service
+- [x] Client library
+- [x] Console client
+- [x] Documentation
 
 ### Expected Result
 
@@ -694,24 +694,74 @@ The agent runs in a process of its own, on the machine that has the repository, 
 
 10. **Not in scope**: several users, a service that is hosted for others, and access over a network.
 
-### Decisions before the start
+### Decisions
 
-- The transport: HTTP with JSON and a stream of events, a WebSocket with messages, or a framework such as SignalR or gRPC. And whether the desktop application reaches the service over a pipe instead of a port, which no other program and no web page can reach; a browser needs a port in any case.
-- What happens to an approval request while no client is connected: it waits, or it counts as denied after a time.
-- One client per session, or several clients that follow the same session.
-- How the secret reaches the client that started the service.
-- Where the keys of the providers are kept: an environment variable of the service first and the secure store of the operating system later, or both from the start. Never as plain text in a settings file.
+Made on 2026-12-16, before the start.
+
+- **Transport**: HTTP with JSON for the commands, and Server-Sent Events for the events of a session; both are part of .NET, and a browser speaks both. A client that connects again names the last event that it saw, as the standard of the events provides. The service listens on the loopback address only. A pipe for the desktop application can follow when it is needed.
+- **A request for approval that nobody answers** waits ten minutes, a setting of the service, and then counts as denied. The audit log records that it expired.
+- **Clients of a session**: several clients can follow one session. Any client that holds the secret can answer a request for approval; the first answer decides, and the audit log records the client.
+- **The secret**: the service creates it at its start and writes one line of JSON with the version of the protocol, its address and the secret to its standard output, for the client that started it. It can write the same to an endpoint file that only its user can read, for a second client.
+- **The keys of the providers**: environment variables of the service in M15, and the secure store of the operating system later. The protocol says whether a key is set, and never shows its value.
 
 ### Exit Criteria for M15
 
-- [ ] A client starts a run, follows its events, answers an approval and reads the outcome through the real service, in tests with a scripted model
-- [ ] A request without the secret, from another origin or from another machine is refused
-- [ ] A client that disconnects and connects again follows its run to the end
-- [ ] The evaluation runner of M14 runs its scenarios through the session host
-- [ ] A recorded run of M14 replays through the service with the same outcome as without it
-- [ ] The scenarios of M14 ran live with DeepSeek V4.1 Flash through the API of GapGPT, and the report holds the rate of every scenario and the usage that the service reported
-- [ ] The protocol is documented and has a version
-- [ ] Documentation for the people who write a client and who run the service
+- [x] A client starts a run, follows its events, answers an approval and reads the outcome through the real service, in tests with a scripted model
+- [x] A request without the secret, from another origin or from another machine is refused
+- [x] A client that disconnects and connects again follows its run to the end
+- [x] The evaluation runner of M14 runs its scenarios through the session host
+- [x] A recorded run of M14 replays through the service with the same outcome as without it
+- [x] The scenarios of M14 ran live with DeepSeek V4.1 Flash through the API of GapGPT, and the report holds the rate of every scenario and the usage that the service reported
+- [x] The protocol is documented and has a version
+- [x] Documentation for the people who write a client and who run the service
+- [x] Build, tests and coverage gate pass in CI on Ubuntu, Windows and macOS
+
+---
+
+# M16 — Native Tool Calling
+
+Status: proposed. M16 is carried out when it is possible, after the baseline with an API at the end of M15 has measured the text protocol on its own. It does not hold up the Desktop Application Track, which starts after M15.
+
+### Goal
+
+Call the tools of the agent in the native form of every provider that offers one, and keep the text protocol of today as the fallback.
+
+### Deliverables
+
+- [ ] Tool calls in the native form of each provider
+- [ ] The text protocol as the fallback
+- [ ] Simulator and recordings for both forms
+- [ ] Comparison of the two forms
+- [ ] Documentation
+
+### Expected Result
+
+The agent gives a provider that supports tool calling the definitions of its tools in the form of that provider, and reads the calls of the model as structured calls; every result goes back bound to its call. Where the service, the server or the model offers no tool calling, and where a responder answers through the simulator, the agent speaks the text protocol of today, so the blind rounds and the relay keep working. The loop, the tools, the permissions, the completion check and the review do not change. A comparison on the scenarios of M14 shows what the native form changes, and the default form is chosen by it.
+
+### Planned scope
+
+1. **Requests and answers with tools**: the abstraction of a provider carries the definitions of the tools in a request, structured tool calls with their identifiers in an answer and in a stream, and the result of every call as a message of its own. The text protocol is one way to carry them.
+2. **Providers**: the chat completions protocol with `tools` and `tool_calls` for OpenAI, GapGPT and OpenAI-compatible services, the Messages protocol with `tool_use` and `tool_result` for Anthropic, and the generate-content protocol with function declarations and function responses for Google. A local server or a model without tool calling keeps the text protocol.
+3. **The choice of the form**: a setting per provider and model: native, text, or native with the text protocol when the service refuses tools. The instructions of the agent describe the form in use: the text protocol keeps its description in the instructions, the native form leaves it out.
+4. **Simulator and recordings**: the simulator accepts the definitions and the tool calls of every protocol, so that a responder and a recording can answer a run in the native form. The recordings of the rounds and the regressions of M14 replay with the text protocol, with the outcomes of the reference.
+5. **What does not change**: the definitions of the tools are input tokens in either form, so the native form is chosen for calls that can always be read, and not for tokens. Fewer tokens come from giving a run only the tools that it may use, from shorter results of the tools and from the cache of the provider.
+6. **Comparison**: the scenarios of M14 run with the model of the baseline of M15, DeepSeek V4.1 Flash through the API of GapGPT, in both forms and several times each, under a cost limit. The report compares the rates, the unreadable calls, the refused answers, the tokens and the cost. The deployment of the model that GapGPT hosts in Iran, `gapgpt/deepseek-v4.1-flash`, runs as well: in the baseline of M15 it answered the text protocol with nothing, because its server takes the calls that the model writes in its native form out of the answer when the request carries no tools, so it can only be measured in the native form.
+7. **Not in scope**: tools that a provider runs itself, such as its search or its code interpreter, and a change of the tools of the agent.
+
+### Decisions before the start
+
+- Whether the native form becomes the default for the providers that offer it, after the comparison.
+- How a recording keeps a call in the native form: as the request and the answer of the provider, or in the text form that the simulator translates.
+- Whether the calls of one answer run one after the other, as today, or at the same time.
+- Whether a strict schema of the provider is used where it exists, so that the arguments of a call always fit the definition of its tool.
+
+### Exit Criteria for M16
+
+- [ ] Every provider with tool calling sends the tools of the agent in its native form, and the text protocol serves the others
+- [ ] The scenarios pass with a scripted model in both forms
+- [ ] The recordings of the rounds of M14 replay with the outcomes of the reference
+- [ ] The comparison on the scenarios of M14 is recorded, and the default form is chosen by it
+- [ ] Documentation for the native form, its setting and its limits
 - [ ] Build, tests and coverage gate pass in CI on Ubuntu, Windows and macOS
 
 ---

@@ -1,0 +1,25 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+    <PropertyGroup>
+        <RootNamespace>MTPR.Agent.Service.Tests</RootNamespace>
+        <AssemblyName>MTPR.Agent.Service.Tests</AssemblyName>
+        <OutputType>Exe</OutputType>
+        <IsPackable>false</IsPackable>
+        <IsTestProject>true</IsTestProject>
+        <LangVersion>latest</LangVersion>
+    </PropertyGroup>
+
+    <ItemGroup>
+        <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    </ItemGroup>
+
+    <ItemGroup>
+        <PackageReference Include="xunit.runner.visualstudio" />
+        <ProjectReference Include="..\..\src\MTPR.Agent.Service\MTPR.Agent.Service.csproj" />
+        <ProjectReference Include="..\..\src\MTPR.Agent.Client\MTPR.Agent.Client.csproj" />
+        <ProjectReference Include="..\..\src\MTPR.Agent.Hosting\MTPR.Agent.Hosting.csproj" />
+        <ProjectReference Include="..\..\src\MTPR.Agent.Core\MTPR.Agent.Core.csproj" />
+        <ProjectReference Include="..\Mtpr.TestUtilities\Mtpr.TestUtilities.csproj" />
+    </ItemGroup>
+
+</Project>

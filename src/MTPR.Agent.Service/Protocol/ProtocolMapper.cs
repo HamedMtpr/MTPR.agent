@@ -1,0 +1,113 @@
+using MTPR.Agent.Client;
+using MTPR.Agent.Core.Models.Agents;
+using MTPR.Agent.Core.Models.Monitoring;
+using MTPR.Agent.Hosting;
+
+namespace MTPR.Agent.Service.Protocol;
+
+/// <summary>
+/// Turns what the session host knows into the messages of the protocol. A message holds names and values, never the types of the agent,
+/// so that the agent can change without a change of the protocol.
+/// </summary>
+internal static class ProtocolMapper
+{
+    public static SessionInfo SessionOf(Session session) =>
+        new(session.Id, session.Workspace, session.ActiveRun?.Id, session.LastSequence, [.. session.Runs.Select(RunOf)]);
+
+    public static RunInfo RunOf(SessionRun run) =>
+        new(
+            run.Id,
+            run.SessionId,
+            TaskOf(run.Work),
+            run.Client,
+            run.StartedAt,
+            ServiceProtocol.NameOf(run.State),
+            run.Result is { } result ? ResultOf(result) : null,
+            [.. run.PendingApprovals.Select(ApprovalOf)]);
+
+    public static TaskInfo TaskOf(SessionTask task) =>
+        new(ServiceProtocol.NameOf(task.Kind), task.Text, ServiceProtocol.NameOf(task.EngineeringKind), task.Target, task.Identifier);
+
+    public static ResultInfo ResultOf(AgentResult result) =>
+        new(ServiceProtocol.NameOf(result.Status), result.Summary, result.Iterations, result.Report is { } report ? UsageOf(report) : null);
+
+    public static UsageInfo UsageOf(RunReport report) =>
+        new(
+            report.Duration.TotalSeconds,
+            report.ModelDuration.TotalSeconds,
+            report.ToolDuration.TotalSeconds,
+            report.CommandDuration.TotalSeconds,
+            report.ModelCalls,
+            report.ModelRetries,
+            report.PromptTokens,
+            report.CompletionTokens,
+            report.TokensAreEstimated,
+            report.Cost,
+            report.Currency,
+            report.ToolCalls,
+            report.Commands);
+
+    public static ApprovalInfo ApprovalOf(ApprovalRequest request) =>
+        new(request.Id, request.Run, request.Action, request.Details, request.RequestedAt, request.ExpiresAt);
+
+    public static ServiceEvent EventOf(SessionEvent happened) =>
+        happened switch
+        {
+            RunStartedEvent started => new()
+            {
+                Sequence = started.Sequence,
+                Type = ServiceEventTypes.RunStarted,
+                Time = started.Time,
+                Run = started.Run,
+                Task = TaskOf(started.Task),
+                Client = started.Client,
+            },
+            AgentProgressEvent progress => new()
+            {
+                Sequence = progress.Sequence,
+                Type = ServiceEventTypes.Agent,
+                Time = progress.Time,
+                Run = progress.Run,
+                Kind = ServiceProtocol.NameOf(progress.Event.Kind),
+                Iteration = progress.Event.Iteration,
+                Message = progress.Event.Message,
+            },
+            ApprovalRequestedEvent asked => new()
+            {
+                Sequence = asked.Sequence,
+                Type = ServiceEventTypes.ApprovalRequested,
+                Time = asked.Time,
+                Run = asked.Run,
+                Approval = ApprovalOf(asked.Request),
+            },
+            ApprovalAnsweredEvent answered => new()
+            {
+                Sequence = answered.Sequence,
+                Type = ServiceEventTypes.ApprovalAnswered,
+                Time = answered.Time,
+                Run = answered.Run,
+                ApprovalId = answered.Approval,
+                Approved = answered.Approved,
+                Client = answered.Client,
+            },
+            ApprovalExpiredEvent expired => new()
+            {
+                Sequence = expired.Sequence,
+                Type = ServiceEventTypes.ApprovalExpired,
+                Time = expired.Time,
+                Run = expired.Run,
+                ApprovalId = expired.Approval,
+            },
+            _ => endOf((RunEndedEvent)happened),
+        };
+
+    private static ServiceEvent endOf(RunEndedEvent ended) =>
+        new()
+        {
+            Sequence = ended.Sequence,
+            Type = ServiceEventTypes.RunEnded,
+            Time = ended.Time,
+            Run = ended.Run,
+            Result = ResultOf(ended.Result),
+        };
+}

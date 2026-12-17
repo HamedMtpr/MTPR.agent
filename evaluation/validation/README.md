@@ -7,9 +7,11 @@ The runs of the agent with a real model as the responder, as the [operations gui
 | [`blind-1`](blind-1/README.md) | 2026-12-11 | The commit `ff7216e` | An assistant on the model Fable 5.2 MAX, in a conversation of its own | 9 of 9 runs passed |
 | [`blind-2`](blind-2/README.md) | 2026-12-11 and 2026-12-12 | The commit `e195f88` | Chats of the GapGPT application with six models, relayed by the developer | 8 of 9 runs passed |
 | [`blind-3`](blind-3/README.md) | 2026-12-14 and 2026-12-15 | The commit `bea6c11`, with every fix of the second round | Three runs of the second round again, with their models in the GapGPT application; and an assistant on the model Fable 5.2 MAX | 12 of 12 runs passed; every scenario ran |
+| [`api-baseline`](api-baseline/README.md) | 2026-12-17 | The commit `0ba6506`, through the agent service of M15 | No responder: DeepSeek V4.1 Flash through the API of GapGPT, every scenario twice | 18 of 18 runs passed |
 
 - **A round is kept as it was.** Its report and its results are those of its day and of its agent. The name of the user and the name of the machine are replaced, and each round says what else was.
 - **A run that did not pass is part of its round**, and so is the name of every run that was given up.
+- **The baseline with an API of M15 has no recordings**: its runs called the service of the provider directly. Its report and its results show what a model without a person in between achieves, and they cannot be replayed.
 
 ## The reference
 

@@ -1,0 +1,18 @@
+{
+  "pricing": {
+    "currency": "USD",
+    "models": {
+      "deepseek-v4.1-flash": {
+        "inputPerMillionTokens": 0.15,
+        "outputPerMillionTokens": 0.6
+      },
+      "gapgpt/deepseek-v4.1-flash": {
+        "inputPerMillionTokens": 0.14,
+        "outputPerMillionTokens": 0.55
+      }
+    }
+  },
+  "limits": {
+    "maxCost": 0.25
+  }
+}

@@ -2,6 +2,27 @@
 
 - [Back to index](index.md)
 
+## M15 — Agent Service
+
+### Added
+
+- A session host under `src/MTPR.Agent.Hosting`: a layer without a UI and without a network that opens sessions on workspaces with the settings of M12. A session runs one task at a time, numbers what happens in its runs as events and keeps them while it is open, and leaves the requests for approval to its clients. A workspace has one session at a time, and a session that is being closed keeps its workspace until its run has ended. It is the one place that assembles the agent.
+- The agent service under `src/MTPR.Agent.Service`: the session host behind version 1 of a documented protocol, HTTP with JSON for the commands and Server-Sent Events for the events of a session. It listens on `127.0.0.1` and a port that it chooses at its start, and every request needs the secret that it creates at its start. A request from another address, under another host name or from the page of another site is refused. The handshake with the version, the address and the secret is the first line of its output and lies in an endpoint file that only the user can read.
+- Requests for approval over the protocol: a request is an event, any client that holds the secret may answer, the first answer decides, and a request that nobody answers counts as denied after ten minutes, a setting of the service. The audit log records which client started a run and which one answered a request, and that a request expired.
+- Reconnection: a session lives in the service, not in a client. A client that connects again names the last event that it has and gets every event after it, so a client that was closed finds its run again. The events of a session end after the end of its run when the session is closed or the service stops.
+- Settings and keys of the service: the configuration of M12 belongs to the service, clients change it through the protocol, and the changes are one more configuration file in the data directory, checked by the same loader. The key of the provider lies in an environment variable of the service; the protocol says whether it is set and never shows it.
+- A client library under `src/MTPR.Agent.Client`, which refers to nothing of the agent: the messages of the protocol, the handshake, the endpoint file, and `AgentServiceClient`, which sends the commands and follows the events, connecting again by itself.
+- A console client under `src/MTPR.Agent.Cli`: `run` starts a task and shows the run live, answers the requests for approval as the user says, a line only the request that it was asked for, and stops the run on Ctrl+C; `attach` follows a run again from its start; `sessions`, `close`, `settings`, `status` and `stop` manage the service.
+- The evaluation runner runs a scenario through the agent service with `--through-service`: it starts a service for the run and drives its session through the protocol. A recorded run of M14 replays through the service with the outcome that it has without it. The workflow `Replay` and `replay-reference.ps1` replay the rounds through the service on request.
+- The protocol reference, and guides for whoever writes a client and whoever runs the service.
+- `--settings <file>` of the command `run` of the evaluation adds a configuration file to every run, after the settings of its scenario: the prices of the models and the limits of a run against a service, which the baseline with an API uses.
+- The baseline with an API under `evaluation/validation/api-baseline`: every scenario of M14 twice with DeepSeek V4.1 Flash through the API of GapGPT and the agent service, with its report, its results and its settings. All 18 runs passed. The deployment that GapGPT hosts in Iran answers the text protocol with nothing, and is measured with the native form of M16.
+
+### Changed
+
+- The evaluation runner opens a session of the session host for every run instead of assembling the agent by itself. The provider catalog moved to the session host.
+- The settings of a continuation lie in `continuation.json` of the settings of a run, which is listed from the start and written before the task is continued.
+
 ## M14 — Live Model Validation
 
 ### Added

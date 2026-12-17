@@ -1,0 +1,18 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <RootNamespace>MTPR.Agent.Cli</RootNamespace>
+    <AssemblyName>MTPR.Agent.Cli</AssemblyName>
+    <Description>Console client of the MTPR agent service: it starts a task in a workspace, shows the run live, answers the requests for approval and finds a run again.</Description>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\MTPR.Agent.Client\MTPR.Agent.Client.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="MTPR.Agent.Cli.Tests" />
+  </ItemGroup>
+
+</Project>

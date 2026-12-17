@@ -13,9 +13,9 @@ dotnet test MTPR.Agent.slnx --configuration Release --settings coverlet.runsetti
 reportgenerator "-reports:TestResultsCoverage/**/coverage.cobertura.xml" "-targetdir:TestResultsCoverage/report" "-reporttypes:Html;Cobertura;TextSummary" "-assemblyfilters:+MTPR.Agent.*"
 ```
 
-The second command requires the ReportGenerator .NET tool. Use a fresh results directory for each run so old reports do not inflate coverage. Open `TestResultsCoverage/report/index.html` for the merged report. Merging matters because multiple test projects exercise shared production assemblies; the filter omits the helper library, not production assemblies and not the two tools, the provider simulator and the evaluation runner, which are measured like them. Check the report contains all seven production assemblies, the two tools, and nonzero coverable line and branch counts. Generated code is excluded by `coverlet.runsettings`.
+The second command requires the ReportGenerator .NET tool. Use a fresh results directory for each run so old reports do not inflate coverage. Open `TestResultsCoverage/report/index.html` for the merged report. Merging matters because multiple test projects exercise shared production assemblies; the filter omits the helper library, not production assemblies and not the two tools, the provider simulator and the evaluation runner, which are measured like them. Check the report contains all eleven production assemblies, the two tools, and nonzero coverable line and branch counts. Generated code is excluded by `coverlet.runsettings`, and so is a method marked with `ExcludeFromCodeCoverage`, which only the method whose branches depend on the operating system is.
 
-Line coverage is the fraction of coverable lines executed; branch coverage is the fraction of instrumented branches taken. Both are useful indicators, not proofs of correctness. In CI, the coverage workflow fails below 100% line or branch coverage; the cross-platform workflow collects coverage without enforcing a percentage. Historical milestone percentages apply only to their recorded revisions.
+Line coverage is the fraction of coverable lines executed; branch coverage is the fraction of instrumented branches taken. Both are useful indicators, not proofs of correctness. In CI, the job of every system, Ubuntu, Windows and macOS, fails below 100% line or branch coverage. Historical milestone percentages apply only to their recorded revisions.
 
 ## Tests that run the real SDK
 
@@ -62,6 +62,18 @@ dotnet test tests/MTPR.Agent.Evaluation.Tests --filter "Category!=RealDotnet"
 
 The first command runs all of them. The tests that run a scenario of the repository with its sample, and the regression tests whose recordings build and test, compile the repository of a scenario with the real SDK and carry the `RealDotnet` category; the second command leaves them out. The scenarios, their samples and the regression recordings lie under `evaluation/` and are read from there, so these tests run from a checkout of the repository.
 
+## Tests that run the agent service
+
+The tests of the agent service and of the console client start the service inside the test process, on the loopback address and a free port, with a data directory in a temporary directory, and a scripted model answers its runs. They need no key and no network beyond the local machine, and they carry no category of their own.
+
+```bash
+dotnet test tests/MTPR.Agent.Hosting.Tests
+dotnet test tests/MTPR.Agent.Service.Tests
+dotnet test tests/MTPR.Agent.Cli.Tests
+```
+
+The tests of the evaluation that run a scenario with `--through-service` start a service for every run in the same way.
+
 ## Table of Contents
 
 - [M0 — Project Foundation](m0_project_foundation.md)
@@ -78,3 +90,4 @@ The first command runs all of them. The tests that run a scenario of the reposit
 - [M12 — Production Readiness](m12_production_readiness.md)
 - [M13 — Provider Simulator](m13_provider_simulator.md)
 - [M14 — Live Model Validation](m14_live_model_validation.md)
+- [M15 — Agent Service](m15_agent_service.md)

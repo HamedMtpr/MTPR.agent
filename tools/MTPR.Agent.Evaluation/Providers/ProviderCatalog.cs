@@ -1,48 +1,28 @@
 using MTPR.Agent.Core.Abstractions;
-using MTPR.Agent.Providers.Anthropic;
-using MTPR.Agent.Providers.Anthropic.Options;
-using MTPR.Agent.Providers.GapGpt;
-using MTPR.Agent.Providers.GapGpt.Options;
-using MTPR.Agent.Providers.Google;
-using MTPR.Agent.Providers.Google.Options;
-using MTPR.Agent.Providers.OpenAi;
-using MTPR.Agent.Providers.OpenAi.Options;
-using MTPR.Agent.Providers.OpenAiCompatible;
-using MTPR.Agent.Providers.OpenAiCompatible.Options;
+using MTPR.Agent.Hosting;
 
 namespace MTPR.Agent.Evaluation.Providers;
 
 /// <summary>
-/// Creates a provider of the agent from its name, its address and its key. The names are the names under which the provider simulator
-/// stands in for the providers.
+/// The providers of the agent as the session host knows them, with the failures of the evaluation.
 /// </summary>
 internal static class ProviderCatalog
 {
     /// <summary>
     /// The provider that is used when none is named: the first provider of the agent.
     /// </summary>
-    public const string Default = "gapgpt";
-
-    private static readonly Dictionary<string, Entry> providers = new(StringComparer.Ordinal)
-    {
-        ["gapgpt"] = new(new GapGptOptions().BaseUrl, (http, key) => new GapGptLanguageModel(http, new() { ApiKey = key })),
-        ["openai"] = new(new OpenAiOptions().BaseUrl, (http, key) => new OpenAiLanguageModel(http, new() { ApiKey = key })),
-        ["openai-compatible"] = new(new OpenAiCompatibleOptions().BaseUrl, (http, key) => new OpenAiCompatibleLanguageModel(http, new() { ApiKey = key })),
-        ["local"] = new(new OpenAiCompatibleOptions().BaseUrl, (http, key) => new OpenAiCompatibleLanguageModel(http, new() { ApiKey = key })),
-        ["anthropic"] = new(new AnthropicOptions().BaseUrl, (http, key) => new AnthropicLanguageModel(http, new() { ApiKey = key })),
-        ["google"] = new(new GoogleOptions().BaseUrl, (http, key) => new GoogleLanguageModel(http, new() { ApiKey = key })),
-    };
+    public const string Default = Hosting.ProviderCatalog.Default;
 
     /// <summary>
     /// Gets the names of the providers.
     /// </summary>
-    public static IReadOnlyList<string> Names { get; } = [.. providers.Keys];
+    public static IReadOnlyList<string> Names => Hosting.ProviderCatalog.Names;
 
     /// <summary>
     /// Gets the address of the service of a provider, as the provider names it by default.
     /// </summary>
     /// <exception cref="EvaluationException">No provider has the name.</exception>
-    public static string AddressOf(string provider) => find(provider).Address;
+    public static string AddressOf(string provider) => evaluate(() => Hosting.ProviderCatalog.AddressOf(provider));
 
     /// <summary>
     /// Creates a provider.
@@ -52,11 +32,17 @@ internal static class ProviderCatalog
     /// <param name="key">The key of the service; empty for a service that needs none.</param>
     /// <returns>The provider.</returns>
     /// <exception cref="EvaluationException">No provider has the name.</exception>
-    public static ILanguageModel Create(string provider, HttpClient http, string key) => find(provider).Create(http, key);
+    public static ILanguageModel Create(string provider, HttpClient http, string key) => evaluate(() => Hosting.ProviderCatalog.Create(provider, http, key));
 
-    private static Entry find(string provider) =>
-        providers.GetValueOrDefault(provider)
-        ?? throw new EvaluationException($"The provider '{provider}' is not known. The providers are {Texts.Quote(Names)}.");
-
-    private sealed record Entry(string Address, Func<HttpClient, string, ILanguageModel> Create);
+    private static T evaluate<T>(Func<T> work)
+    {
+        try
+        {
+            return work();
+        }
+        catch (HostingException exception)
+        {
+            throw new EvaluationException(exception.Message, exception);
+        }
+    }
 }

@@ -62,18 +62,4 @@ public sealed class EventRecorderTests : EvaluationTest
 
         JsonLinesOf(path).Select(entry => entry.GetProperty("kind").GetString()).Should().Equal("run-started", "task-resumed");
     }
-
-    [Fact]
-    public async Task Approvals_Should_BeAnsweredAsTheScenarioSays_AndCounted()
-    {
-        ScriptedApprovalService approving = new(approve: true);
-        ScriptedApprovalService refusing = new(approve: false);
-
-        (await approving.RequestApprovalAsync("run_command", "Run 'git status'.", Token)).Should().BeTrue();
-        (await approving.RequestApprovalAsync("git", "Commit 2 files.", Token)).Should().BeTrue();
-        (await refusing.RequestApprovalAsync("run_command", "Run 'git stash'.", Token)).Should().BeFalse();
-
-        approving.Requests.Should().Be(2);
-        refusing.Requests.Should().Be(1);
-    }
 }

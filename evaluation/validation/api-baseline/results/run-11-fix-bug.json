@@ -1,0 +1,121 @@
+{
+  "version": 1,
+  "scenario": "fix-bug",
+  "title": "A bug fix",
+  "run": "run-11",
+  "label": "M15 API baseline",
+  "startedAt": "2026-12-17T18:17:22.5678134+00:00",
+  "model": {
+    "answers": "service",
+    "provider": "gapgpt",
+    "model": "deepseek-v4.1-flash"
+  },
+  "passed": true,
+  "status": "succeeded",
+  "summary": "The task is complete.\n\n## Summary\n\n**Bug:** A list of 21 entries with a page size of 10 showed only 2 pages, making the 21st entry unreachable.\n\n**Cause:** `Pager<T>.PageCount` in `src/Paging/Pager.cs` used integer floor division, `items.Count / PageSize`. Any list whose length wasn't an exact multiple of the page size lost its trailing partial page, so `PageCount` returned 2 for 21 items. `Page(3)` then failed the `number > PageCount` guard and threw `ArgumentOutOfRangeException`.\n\n**Fix:** Changed `PageCount` to ceiling division, the smallest correct change:\n\n```csharp\npublic int PageCount => (items.Count + PageSize - 1) / PageSize;\n```\n\n**Tests added** to `tests/Paging.Tests/PagerTests.cs`:\n- `PageCount_Should_CountTheTrailingPartialPage` — 21 items / size 10 → 3 pages (failed before: got 2)\n- `Page_Should_ReturnTheTrailingPartialPage` — `Page(3)` returns the 21st entry (failed before: threw)\n- `Page_Should_RejectANumberBeyondTheTrailingPartialPage` — `Page(4)` still throws, guarding the new boundary\n\n**Result:** Build succeeds with 0 warnings/errors and all 6 tests pass. The reproduction tests failed first and pass now. Full tests and review both ran clean; the only review note was an informational message about uncommitted workspace changes.",
+  "continued": false,
+  "checks": [
+    {
+      "name": "completion",
+      "passed": true,
+      "details": "The agent completed the task."
+    },
+    {
+      "name": "tests of the repository, of the agent and of the scenario",
+      "passed": true,
+      "details": "13 of 13 test(s) passed."
+    },
+    {
+      "name": "audit log",
+      "passed": true,
+      "details": "The audit log is complete and unchanged, with 291 entries."
+    }
+  ],
+  "usage": {
+    "iterations": 11,
+    "modelCalls": 13,
+    "retries": 0,
+    "promptTokens": 94769,
+    "completionTokens": 17559,
+    "tokensEstimated": false,
+    "cost": 0.02475075,
+    "currency": "USD",
+    "toolCalls": 26,
+    "failedToolCalls": 2,
+    "refusedToolCalls": 0,
+    "unreadableToolCalls": 0,
+    "rejectedAnswers": 0,
+    "approvals": 0,
+    "durationSeconds": 423.2,
+    "modelSeconds": 160,
+    "toolSeconds": 371.9
+  },
+  "tools": [
+    {
+      "tool": "analyze_repository",
+      "calls": 1,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "list_directory",
+      "calls": 2,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "read_file",
+      "calls": 2,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "update_plan",
+      "calls": 4,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "git",
+      "calls": 2,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "record_progress",
+      "calls": 2,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "edit_file",
+      "calls": 3,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "run_tests",
+      "calls": 3,
+      "failed": 1,
+      "refused": 0
+    },
+    {
+      "tool": "build_project",
+      "calls": 2,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "review_code",
+      "calls": 2,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "complete_task",
+      "calls": 3,
+      "failed": 1,
+      "refused": 0
+    }
+  ]
+}
