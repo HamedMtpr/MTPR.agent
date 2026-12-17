@@ -60,7 +60,7 @@ A page in a browser cannot set the header `Authorization` with the `EventSource`
 | `403` | The request does not come from a program of the user |
 | `404` | The path does not exist, or names a session, a run or a request for approval that does not exist |
 | `405` | The path does not take requests of this method |
-| `409` | The request conflicts with the state: a workspace that is open in another session, a session that runs a task already, a session that is closed, a request for approval that was decided |
+| `409` | The request conflicts with the state: a workspace that is open in another session or whose session is still being closed, a session that runs a task already, a session that is closed, a service that stops, a request for approval that was decided |
 
 ## Commands
 
@@ -71,9 +71,9 @@ A page in a browser cannot set the header `Authorization` with the `EventSource`
 | `GET /v1/settings` | | `200` with [settings](#settings) |
 | `PUT /v1/settings` | the changes, as a configuration file | `200` with [settings](#settings); `400` when the agent would refuse them |
 | `GET /v1/sessions` | | `200` with a list of [sessions](#session) |
-| `POST /v1/sessions` | [open session](#open-session) | `201` with the [session](#session) and its `Location`; `400`; `409` when the workspace is open already |
+| `POST /v1/sessions` | [open session](#open-session) | `201` with the [session](#session) and its `Location`; `400`; `409` when the workspace is open, or its session is still being closed |
 | `GET /v1/sessions/{session}` | | `200` with the [session](#session); `404` |
-| `DELETE /v1/sessions/{session}` | | `204`; the run that works ends as cancelled; `404` |
+| `DELETE /v1/sessions/{session}` | | `204` once the run that worked has ended as cancelled; `404` |
 | `GET /v1/sessions/{session}/events` | | `200` with the [events](#events); `404` |
 | `POST /v1/sessions/{session}/runs` | [task](#task) | `201` with the [run](#run) and its `Location`; `400`; `409` when a run works |
 | `GET /v1/sessions/{session}/runs/{run}` | | `200` with the [run](#run); `404` |

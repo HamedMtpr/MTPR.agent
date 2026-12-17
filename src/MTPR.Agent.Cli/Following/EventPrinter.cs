@@ -59,6 +59,11 @@ internal sealed class EventPrinter(TextWriter output)
     public void Late(ApprovalInfo approval) => output.WriteLine($"Approval {approval.Id} was decided already; the answer is not used.");
 
     /// <summary>
+    /// Says that the user cannot answer any more.
+    /// </summary>
+    public void InputEnded() => output.WriteLine("The input ended, so every request for approval is denied from now on.");
+
+    /// <summary>
     /// Says that the user asked to stop the run.
     /// </summary>
     public void Stopping(string run) => output.WriteLine($"Stopping {run}. The run ends at the next step of the agent.");

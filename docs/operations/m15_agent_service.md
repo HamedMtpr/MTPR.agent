@@ -135,7 +135,7 @@ Options of `run`:
 
 Options of `attach`: `--session <session>`, `--workspace <directory>` and `--approve`. Without `--session` it follows the session of the workspace, which is the current directory unless named; when no workspace is named and the current directory has no session, it follows the only open session.
 
-- **Answers.** With `--approve ask` the client asks `[y/N]` and reads a line: `y` or `yes` approves, anything else denies. When the input ends, every request is denied. When another client answers first, or nobody answers in time, the line that the user writes then is not used, and the client says so.
+- **Answers.** With `--approve ask` the client asks `[y/N]` and reads a line: `y` or `yes` approves, anything else denies. A line answers only the request that was asked when the user began it. When another client answers first, or nobody answers in time, the line that the user writes then is not used, also when the run asks the next request meanwhile: the client says so and asks about the next request again. When the input ends, the client says so, and every request is denied.
 - **Ctrl+C** asks the service to stop the run that `run` or `attach` follows, and the client shows how the run ended. To leave a run working, close the console instead, and follow the run again later with `attach`.
 - **Exit codes.** `0` when the command was done and its run succeeded, `1` when the command could not be done, such as when no service runs or the service refused it, `2` when it cannot be understood, and `3` when its run ended without success: failed, stopped or at a limit.
 

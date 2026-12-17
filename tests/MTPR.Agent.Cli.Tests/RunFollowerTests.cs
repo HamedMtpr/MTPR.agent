@@ -1,4 +1,5 @@
 using System.Net;
+using System.Text.RegularExpressions;
 using MTPR.Agent.Cli.CommandLine;
 using MTPR.Agent.Cli.Following;
 using MTPR.Agent.Cli.Tests.TestDoubles;
@@ -73,16 +74,23 @@ public sealed class RunFollowerTests : UnitTest, IDisposable
     }
 
     [Fact]
-    public async Task Follower_Should_AnswerTheNextRequest_WithTheLineThatItWaitsFor()
+    public async Task Follower_Should_NotAnswerTheNextRequest_WithALineThatWasWrittenForAnEarlierOne()
     {
         var following = followAsync(ApprovalMode.Ask);
 
         await service.StartedAsync();
         await service.RequestedAsync("run-1-approval-1");
         await output.WaitForAsync("Approve run-1-approval-1");
+
+        // Another client decides the first request, and the run asks the next one, while the user still writes the line for the first.
         await service.AnsweredAsync("run-1-approval-1", approved: true, "desktop");
         await service.RequestedAsync("run-1-approval-2");
         await output.WaitForAsync("Approve run-1-approval-2");
+
+        input.Give("y");
+
+        // The line answers no request: the user is told so and asked again, and only the next line answers the second request.
+        await output.WaitForAsync("Approval run-1-approval-1 was decided already; the answer is not used.");
 
         var arrived = service.CommandArrived.Task;
 
@@ -93,6 +101,33 @@ public sealed class RunFollowerTests : UnitTest, IDisposable
         await following;
 
         service.Commands.Should().Equal(approvals + """run-1-approval-2 {"approved":false}""");
+        Regex.Count(output.ToString(), Regex.Escape("Approve run-1-approval-2 (read_file)? [y/N] ")).Should().Be(2);
+    }
+
+    [Fact]
+    public async Task Follower_Should_DenyTheNextRequest_WithoutAsking_WhenTheInputEndedAfterAnotherClientDecidedTheFirst()
+    {
+        var following = followAsync(ApprovalMode.Ask);
+
+        await service.StartedAsync();
+        await service.RequestedAsync("run-1-approval-1");
+        await output.WaitForAsync("Approve run-1-approval-1");
+        await service.AnsweredAsync("run-1-approval-1", approved: true, "desktop");
+        await output.WaitForAsync("Approval run-1-approval-1 approved by desktop.");
+
+        input.Give(null);
+
+        await output.WaitForAsync("The input ended, so every request for approval is denied from now on.");
+
+        var arrived = service.CommandArrived.Task;
+
+        await service.RequestedAsync("run-1-approval-2");
+        await arrived;
+        await service.EndedAsync();
+        await following;
+
+        service.Commands.Should().Equal(approvals + """run-1-approval-2 {"approved":false}""");
+        output.ToString().Should().NotContain("Approve run-1-approval-2").And.NotContain("was decided already");
     }
 
     [Fact]
@@ -117,7 +152,7 @@ public sealed class RunFollowerTests : UnitTest, IDisposable
         await following;
 
         service.Commands.Should().Equal(approvals + """run-1-approval-1 {"approved":false}""", approvals + """run-1-approval-2 {"approved":false}""");
-        output.ToString().Should().NotContain("Approve run-1-approval-2");
+        output.ToString().Should().Contain("The input ended, so every request for approval is denied from now on.").And.NotContain("Approve run-1-approval-2");
     }
 
     [Fact]

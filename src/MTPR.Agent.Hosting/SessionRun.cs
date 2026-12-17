@@ -235,8 +235,7 @@ public sealed class SessionRun
             result = ended;
         }
 
-        session.Ended();
-        log.Append((sequence, time) => new RunEndedEvent(sequence, time, Id, ended));
+        session.Ended(() => log.Append((sequence, time) => new RunEndedEvent(sequence, time, Id, ended)));
         completion.SetResult(ended);
     }
 }

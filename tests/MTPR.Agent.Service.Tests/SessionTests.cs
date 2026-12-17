@@ -1,6 +1,7 @@
 using System.Net;
 using System.Net.Http.Json;
 using MTPR.Agent.Client;
+using MTPR.Agent.Core.Models;
 using MTPR.Agent.Service.Tests.TestDoubles;
 
 namespace MTPR.Agent.Service.Tests;
@@ -115,6 +116,50 @@ public sealed class SessionTests : ServiceTest
 
         events[^1].Type.Should().Be(ServiceEventTypes.RunEnded);
         events[^1].Result!.Status.Should().Be("cancelled");
+    }
+
+    [Fact]
+    public async Task Open_Should_Conflict_WhileTheSessionOfTheWorkspaceIsBeingClosed()
+    {
+        TaskCompletionSource called = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        TaskCompletionSource release = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        // The model holds its answer back until the test releases it, as a build that takes a while holds back the end of a stopped run.
+        Func<CancellationToken, Task<LanguageModelResponse>> held = async cancellationToken =>
+        {
+            called.TrySetResult();
+            await release.Task;
+            cancellationToken.ThrowIfCancellationRequested();
+
+            throw new InvalidOperationException("The run was not stopped.");
+        };
+
+        Models.Enqueue(new ScriptedModel(held));
+
+        var session = await OpenAsync();
+
+        await Client.StartRunAsync(session.Id, TaskRequest.Coding("What does the sample do?"), Token);
+        await called.Task.WaitAsync(LongestRun, Token);
+
+        var closing = Client.CloseSessionAsync(session.Id, Token);
+
+        while ((await Client.GetSessionsAsync(Token)).Count > 0)
+        {
+            await Task.Delay(20, Token);
+        }
+
+        // The session is gone from the list, and its run has not ended yet: a second session on the workspace would change the same files.
+        var again = () => OpenAsync();
+
+        (await again.Should().ThrowAsync<AgentServiceException>())
+            .WithMessage($"The workspace '{Path.GetFullPath(Workspace)}' is still used by the session 'session-1', which is being closed.*")
+            .Which.Status.Should().Be(HttpStatusCode.Conflict);
+        closing.IsCompleted.Should().BeFalse();
+
+        release.SetResult();
+
+        await closing.WaitAsync(LongestRun, Token);
+        (await OpenAsync()).Id.Should().Be("session-2");
     }
 
     [Fact]

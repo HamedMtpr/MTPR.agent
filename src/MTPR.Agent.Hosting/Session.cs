@@ -143,13 +143,17 @@ public sealed class Session
     public IAsyncEnumerable<SessionEvent> ReadEventsAsync(long sequence, CancellationToken cancellationToken) => log.ReadAsync(sequence, cancellationToken);
 
     /// <summary>
-    /// Takes note that the active run ended, so that the next one can start.
+    /// Takes note that the active run ended, so that the next one can start, and publishes its end.
     /// </summary>
-    internal void Ended()
+    /// <param name="publish">Adds the end of the run to the events.</param>
+    internal void Ended(Action publish)
     {
+        // Both happen at once for whoever closes the session: either the run still works and is waited for, or its end is among the events
+        // already, so the readers get it before their reading ends.
         lock (gate)
         {
             active = null;
+            publish();
         }
     }
 
