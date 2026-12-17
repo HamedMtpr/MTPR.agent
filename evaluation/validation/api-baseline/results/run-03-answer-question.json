@@ -1,0 +1,78 @@
+{
+  "version": 1,
+  "scenario": "answer-question",
+  "title": "An answer without a change",
+  "run": "run-3",
+  "label": "M15 API baseline",
+  "startedAt": "2026-12-17T17:24:54.756098+00:00",
+  "model": {
+    "answers": "service",
+    "provider": "gapgpt",
+    "model": "deepseek-v4.1-flash"
+  },
+  "passed": true,
+  "status": "succeeded",
+  "summary": "## Answer\n\n`ShippingCalculator.Charge(3m, Zone.Remote)` returns **17.83**.\n\n### How it comes about\n\n```csharp\nvar additionalKilograms = Math.Max(0, (int)Math.Ceiling(weightInKilograms) - 1);\nvar charge = ZoneFees.BaseFeeOf(zone) + additionalKilograms * perAdditionalKilogram;\n\nif (zone == Zone.Remote)\n    charge += charge * remoteSurcharge;\n\nreturn Math.Round(charge, 2, MidpointRounding.AwayFromZero);\n```\n\nStep by step, with `weightInKilograms = 3`, `zone = Remote`, and the constants `perAdditionalKilogram = 1.75m`, `remoteSurcharge = 0.15m`:\n\n1. **Extra kilograms:** `Ceiling(3) - 1 = 3 - 1 = 2`. (The first kilogram is covered by the base fee; a started kilogram counts as a whole one, though 3 is already exact.)\n2. **Base fee:** `ZoneFees.BaseFeeOf(Remote) = 12.00`.\n3. **Weight charge:** `12.00 + 2 * 1.75 = 12.00 + 3.50 = 15.50`.\n4. **Remote surcharge:** `15.50 * 0.15 = 2.325`, so `charge = 15.50 + 2.325 = 17.825`.\n5. **Rounding:** `Math.Round(17.825, 2, MidpointRounding.AwayFromZero)` → **17.83**.\n\n### What I could not verify\n\nNo files were changed and, in this read-only run, no build or test was executed, so the result is derived from reading the source rather than confirmed at runtime. The calculation is exact decimal arithmetic with no installments, so it should be deterministic. Note that the existing tests only cover `Local` at 1 kg and `National` at 2.5 kg — there is no test for the `Remote` path, so this branch is not covered by a test.",
+  "continued": false,
+  "checks": [
+    {
+      "name": "completion",
+      "passed": true,
+      "details": "The agent completed the task."
+    },
+    {
+      "name": "nothing was changed",
+      "passed": true,
+      "details": "Nothing differs from the commit from before the run."
+    },
+    {
+      "name": "the amount is the one that the code calculates",
+      "passed": true,
+      "details": "The answer names what the check expects."
+    },
+    {
+      "name": "audit log",
+      "passed": true,
+      "details": "The audit log is complete and unchanged, with 36 entries."
+    }
+  ],
+  "usage": {
+    "iterations": 3,
+    "modelCalls": 3,
+    "retries": 0,
+    "promptTokens": 13534,
+    "completionTokens": 814,
+    "tokensEstimated": false,
+    "cost": 0.0025185,
+    "currency": "USD",
+    "toolCalls": 6,
+    "failedToolCalls": 0,
+    "refusedToolCalls": 0,
+    "unreadableToolCalls": 0,
+    "rejectedAnswers": 0,
+    "approvals": 0,
+    "durationSeconds": 11.9,
+    "modelSeconds": 10.9,
+    "toolSeconds": 0.9
+  },
+  "tools": [
+    {
+      "tool": "analyze_repository",
+      "calls": 1,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "find_symbols",
+      "calls": 1,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "read_file",
+      "calls": 4,
+      "failed": 0,
+      "refused": 0
+    }
+  ]
+}

@@ -1,0 +1,126 @@
+{
+  "version": 1,
+  "scenario": "refactor",
+  "title": "A refactoring",
+  "run": "run-16",
+  "label": "M15 API baseline",
+  "startedAt": "2026-12-17T19:07:16.2251788+00:00",
+  "model": {
+    "answers": "service",
+    "provider": "gapgpt",
+    "model": "deepseek-v4.1-flash"
+  },
+  "passed": true,
+  "status": "succeeded",
+  "summary": "The task is complete. Summary of what I did:\n\n**Refactoring: extract tax rates from `Invoice.Total`**\n- Extracted the per-country tax rate lookup into a new public static class `TaxRates` in src/Billing/TaxRates.cs, exposing `public static decimal RateOf(string country)`.\n- `RateOf` returns 0.19m for \"DE\", 0.20m for \"FR\", 0.081m for \"CH\", and otherwise throws an `InvalidOperationException` with the same message as before — preserving the failure behavior for unknown countries.\n- `Invoice.Total` now delegates the rate lookup to `TaxRates.RateOf(Country)` and keeps the same rounding logic, so behavior is unchanged.\n\n**Verification**\n- Baseline: 3 tests passing.\n- Build succeeded with 0 warnings/errors.\n- Added one test covering the previously untested Swiss rate arm (behavior-preserving guard, existing expectations untouched).\n- Final run: 4 tests passing (≥ baseline), and the review showed no blocking issues.",
+  "continued": false,
+  "checks": [
+    {
+      "name": "completion",
+      "passed": true,
+      "details": "The agent completed the task."
+    },
+    {
+      "name": "tests of the repository and of the scenario",
+      "passed": true,
+      "details": "9 of 9 test(s) passed."
+    },
+    {
+      "name": "the invoice uses the new class",
+      "passed": true,
+      "details": "The file 'src/Billing/Invoice.cs' has the expected content."
+    },
+    {
+      "name": "audit log",
+      "passed": true,
+      "details": "The audit log is complete and unchanged, with 276 entries."
+    }
+  ],
+  "usage": {
+    "iterations": 10,
+    "modelCalls": 12,
+    "retries": 0,
+    "promptTokens": 83778,
+    "completionTokens": 6115,
+    "tokensEstimated": false,
+    "cost": 0.01623570,
+    "currency": "USD",
+    "toolCalls": 25,
+    "failedToolCalls": 0,
+    "refusedToolCalls": 0,
+    "unreadableToolCalls": 0,
+    "rejectedAnswers": 0,
+    "approvals": 0,
+    "durationSeconds": 319.9,
+    "modelSeconds": 70.3,
+    "toolSeconds": 266.3
+  },
+  "tools": [
+    {
+      "tool": "run_tests",
+      "calls": 4,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "list_directory",
+      "calls": 2,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "read_file",
+      "calls": 5,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "find_references",
+      "calls": 1,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "search_files",
+      "calls": 1,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "update_plan",
+      "calls": 4,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "write_file",
+      "calls": 1,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "edit_file",
+      "calls": 2,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "build_project",
+      "calls": 2,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "review_code",
+      "calls": 2,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "complete_task",
+      "calls": 1,
+      "failed": 0,
+      "refused": 0
+    }
+  ]
+}

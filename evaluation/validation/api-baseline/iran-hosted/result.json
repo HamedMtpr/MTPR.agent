@@ -1,0 +1,54 @@
+{
+  "version": 1,
+  "scenario": "add-feature",
+  "title": "A feature with its tests",
+  "run": "run-1",
+  "label": "M15 API baseline",
+  "startedAt": "2026-12-17T16:56:15.0880979+00:00",
+  "model": {
+    "answers": "service",
+    "provider": "gapgpt",
+    "model": "gapgpt/deepseek-v4.1-flash"
+  },
+  "passed": false,
+  "status": "failed",
+  "summary": "The language model returned an empty response.",
+  "continued": false,
+  "checks": [
+    {
+      "name": "completion",
+      "passed": false,
+      "details": "The run ended as Failed: The language model returned an empty response."
+    },
+    {
+      "name": "tests of the repository, of the agent and of the scenario",
+      "passed": false,
+      "details": "The tests did not run. ...t\\AppData\\Local\\MTPR.Agent\\Runs\\api-baseline-20261217-202612\\run-1\\checks\\2\\tests\\Texts.Tests\\Texts.Tests.csproj (in 2.31 sec).\n  Texts -> C:\\Users\\user\\AppData\\Local\\MTPR.Agent\\Runs\\api-baseline-20261217-202612\\run-1\\checks\\2\\src\\Texts\\bin\\Debug\\net10.0\\Texts.dll\nC:\\Users\\user\\AppData\\Local\\MTPR.Agent\\Runs\\api-baseline-20261217-202612\\run-1\\checks\\2\\tests\\Texts.Tests\\SlugAcceptanceTests.cs(14,106): error CS0103: The name 'Slug' does not exist in the current context [C:\\Users\\user\\AppData\\Local\\MTPR.Agent\\Runs\\api-baseline-20261217-202612\\run-1\\checks\\2\\tests\\Texts.Tests\\Texts.Tests.csproj]"
+    },
+    {
+      "name": "audit log",
+      "passed": true,
+      "details": "The audit log is complete and unchanged, with 9 entries."
+    }
+  ],
+  "usage": {
+    "iterations": 1,
+    "modelCalls": 1,
+    "retries": 0,
+    "promptTokens": 4001,
+    "completionTokens": 58,
+    "tokensEstimated": false,
+    "cost": 0.00059204,
+    "currency": "USD",
+    "toolCalls": 0,
+    "failedToolCalls": 0,
+    "refusedToolCalls": 0,
+    "unreadableToolCalls": 0,
+    "rejectedAnswers": 0,
+    "approvals": 0,
+    "durationSeconds": 3.8,
+    "modelSeconds": 3.8,
+    "toolSeconds": 0
+  },
+  "tools": []
+}

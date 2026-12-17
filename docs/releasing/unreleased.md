@@ -16,6 +16,7 @@
 - The evaluation runner runs a scenario through the agent service with `--through-service`: it starts a service for the run and drives its session through the protocol. A recorded run of M14 replays through the service with the outcome that it has without it. The workflow `Replay` and `replay-reference.ps1` replay the rounds through the service on request.
 - The protocol reference, and guides for whoever writes a client and whoever runs the service.
 - `--settings <file>` of the command `run` of the evaluation adds a configuration file to every run, after the settings of its scenario: the prices of the models and the limits of a run against a service, which the baseline with an API uses.
+- The baseline with an API under `evaluation/validation/api-baseline`: every scenario of M14 twice with DeepSeek V4.1 Flash through the API of GapGPT and the agent service, with its report, its results and its settings. All 18 runs passed. The deployment that GapGPT hosts in Iran answers the text protocol with nothing, and is measured with the native form of M16.
 
 ### Changed
 

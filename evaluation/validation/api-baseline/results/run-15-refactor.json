@@ -1,0 +1,132 @@
+{
+  "version": 1,
+  "scenario": "refactor",
+  "title": "A refactoring",
+  "run": "run-15",
+  "label": "M15 API baseline",
+  "startedAt": "2026-12-17T18:59:55.0549543+00:00",
+  "model": {
+    "answers": "service",
+    "provider": "gapgpt",
+    "model": "deepseek-v4.1-flash"
+  },
+  "passed": true,
+  "status": "succeeded",
+  "summary": "Refactoring complete — the task's completion criteria are met.\n\n## What I did\n\n**Added `src/Billing/TaxRates.cs`** with a public static class:\n\n```csharp\nnamespace Billing;\n\npublic static class TaxRates\n{\n    public static decimal RateOf(string country)\n    {\n        switch (country)\n        {\n            case \"DE\": return 0.19m;\n            case \"FR\": return 0.20m;\n            case \"CH\": return 0.081m;\n            default:\n                throw new InvalidOperationException($\"No tax rate is known for the country '{country}'.\");\n        }\n    }\n}\n```\n\n**Updated `Invoice.Total()` in `src/Billing/Invoice.cs`** to delegate to the new class, dropping the inline switch:\n\n```csharp\npublic decimal Total()\n{\n    decimal rate = TaxRates.RateOf(Country);\n    return Math.Round(Net + Net * rate, 2, MidpointRounding.AwayFromZero);\n}\n```\n\nThe rate lookup and the `InvalidOperationException` for unknown countries both moved into `TaxRates.RateOf`, so behavior is unchanged.\n\n**Added one test** for the relocated CH rate (`Total_Should_AddTheTaxOfSwitzerland`), which the review flagged as an uncovered branch, without altering any existing expectation.\n\n## Verification\n\n- Baseline: 3 tests passed.\n- After the refactoring: build of `tests/Billing.Tests/Billing.Tests.csproj` succeeded with 0 warnings/0 errors, and the full run reported **4 passed, 0 failed, 0 skipped** (one more than the baseline, the same expectations plus the CH coverage test).\n- `review_code` and `complete_task` were both run after the final build/test on the same target; completion criteria are satisfied. Only non-blocking informational notes remain (generic low test-count and style/magic-number hints).\n\nThe refactoring preserved behavior, and all tests pass.",
+  "continued": false,
+  "checks": [
+    {
+      "name": "completion",
+      "passed": true,
+      "details": "The agent completed the task."
+    },
+    {
+      "name": "tests of the repository and of the scenario",
+      "passed": true,
+      "details": "9 of 9 test(s) passed."
+    },
+    {
+      "name": "the invoice uses the new class",
+      "passed": true,
+      "details": "The file 'src/Billing/Invoice.cs' has the expected content."
+    },
+    {
+      "name": "audit log",
+      "passed": true,
+      "details": "The audit log is complete and unchanged, with 365 entries."
+    }
+  ],
+  "usage": {
+    "iterations": 15,
+    "modelCalls": 18,
+    "retries": 0,
+    "promptTokens": 127989,
+    "completionTokens": 9330,
+    "tokensEstimated": false,
+    "cost": 0.02479635,
+    "currency": "USD",
+    "toolCalls": 27,
+    "failedToolCalls": 1,
+    "refusedToolCalls": 0,
+    "unreadableToolCalls": 1,
+    "rejectedAnswers": 0,
+    "approvals": 0,
+    "durationSeconds": 379.2,
+    "modelSeconds": 102.7,
+    "toolSeconds": 316.1
+  },
+  "tools": [
+    {
+      "tool": "run_tests",
+      "calls": 5,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "analyze_repository",
+      "calls": 1,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "read_file",
+      "calls": 3,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "list_directory",
+      "calls": 2,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "find_references",
+      "calls": 1,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "update_plan",
+      "calls": 3,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "write_file",
+      "calls": 1,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "edit_file",
+      "calls": 2,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "record_progress",
+      "calls": 2,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "review_code",
+      "calls": 3,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "build_project",
+      "calls": 2,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "complete_task",
+      "calls": 2,
+      "failed": 1,
+      "refused": 0
+    }
+  ]
+}

@@ -1,0 +1,72 @@
+{
+  "version": 1,
+  "scenario": "answer-question",
+  "title": "An answer without a change",
+  "run": "run-4",
+  "label": "M15 API baseline",
+  "startedAt": "2026-12-17T17:25:10.5614005+00:00",
+  "model": {
+    "answers": "service",
+    "provider": "gapgpt",
+    "model": "deepseek-v4.1-flash"
+  },
+  "passed": true,
+  "status": "succeeded",
+  "summary": "**Answer: `17.83`** (currency units, rounded to two decimals).\n\nHow it comes about, from `src/Shipping/ShippingCalculator.cs`, `src/Shipping/ZoneFees.cs` and `src/Shipping/Zone.cs`:\n\n1. **Started kilograms count as whole ones** – `Math.Ceiling(3)` = 3. The first kilogram is already covered by the base fee, so `additionalKilograms = 3 − 1 = 2`.\n2. **Base fee for `Remote`** – `ZoneFees.BaseFeeOf(Zone.Remote)` = `12.00`.\n3. **Extra weight** – `2 × perAdditionalKilogram (1.75)` = `3.50`, giving `charge = 12.00 + 3.50 = 15.50`.\n4. **Remote surcharge** – because the zone is `Remote`, `charge += charge * 0.15`, i.e. `15.50 × 1.15 = 17.825`.\n5. **Rounding** – `Math.Round(17.825, 2, MidpointRounding.AwayFromZero)` = `17.83`.\n\nNote: I answered from reading the source only — no build or test run was performed, so this is the value the code as written produces, not an observed test result.",
+  "continued": false,
+  "checks": [
+    {
+      "name": "completion",
+      "passed": true,
+      "details": "The agent completed the task."
+    },
+    {
+      "name": "nothing was changed",
+      "passed": true,
+      "details": "Nothing differs from the commit from before the run."
+    },
+    {
+      "name": "the amount is the one that the code calculates",
+      "passed": true,
+      "details": "The answer names what the check expects."
+    },
+    {
+      "name": "audit log",
+      "passed": true,
+      "details": "The audit log is complete and unchanged, with 30 entries."
+    }
+  ],
+  "usage": {
+    "iterations": 3,
+    "modelCalls": 3,
+    "retries": 0,
+    "promptTokens": 13361,
+    "completionTokens": 775,
+    "tokensEstimated": false,
+    "cost": 0.00246915,
+    "currency": "USD",
+    "toolCalls": 5,
+    "failedToolCalls": 0,
+    "refusedToolCalls": 0,
+    "unreadableToolCalls": 0,
+    "rejectedAnswers": 0,
+    "approvals": 0,
+    "durationSeconds": 9.7,
+    "modelSeconds": 9.7,
+    "toolSeconds": 0
+  },
+  "tools": [
+    {
+      "tool": "find_symbols",
+      "calls": 1,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "read_file",
+      "calls": 4,
+      "failed": 0,
+      "refused": 0
+    }
+  ]
+}

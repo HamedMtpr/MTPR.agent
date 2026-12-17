@@ -649,7 +649,7 @@ A developer runs a scenario with one command. The agent, assembled as a host ass
 
 # M15 — Agent Service
 
-Status: in progress; everything but the baseline with an API is done, and the baseline needs a key of GapGPT and its budget. M15 follows M14 and comes before the Desktop Application Track. The desktop application and the browser UI are clients of this service, so neither of them contains the agent, and a browser, which can neither start processes nor reach the files of the machine, is no obstacle.
+Status: complete within the scope and accepted limitations below. All deliverables are implemented and tested with 100% line and branch coverage, and CI validates them on Ubuntu, Windows and macOS. The baseline with an API ran every scenario twice with DeepSeek V4.1 Flash through the API of GapGPT and the agent service, and all 18 runs passed. M15 follows M14 and comes before the Desktop Application Track. The desktop application and the browser UI are clients of this service, so neither of them contains the agent, and a browser, which can neither start processes nor reach the files of the machine, is no obstacle.
 
 ### Goal
 
@@ -711,7 +711,7 @@ Made on 2026-12-16, before the start.
 - [x] A client that disconnects and connects again follows its run to the end
 - [x] The evaluation runner of M14 runs its scenarios through the session host
 - [x] A recorded run of M14 replays through the service with the same outcome as without it
-- [ ] The scenarios of M14 ran live with DeepSeek V4.1 Flash through the API of GapGPT, and the report holds the rate of every scenario and the usage that the service reported
+- [x] The scenarios of M14 ran live with DeepSeek V4.1 Flash through the API of GapGPT, and the report holds the rate of every scenario and the usage that the service reported
 - [x] The protocol is documented and has a version
 - [x] Documentation for the people who write a client and who run the service
 - [x] Build, tests and coverage gate pass in CI on Ubuntu, Windows and macOS
@@ -745,7 +745,7 @@ The agent gives a provider that supports tool calling the definitions of its too
 3. **The choice of the form**: a setting per provider and model: native, text, or native with the text protocol when the service refuses tools. The instructions of the agent describe the form in use: the text protocol keeps its description in the instructions, the native form leaves it out.
 4. **Simulator and recordings**: the simulator accepts the definitions and the tool calls of every protocol, so that a responder and a recording can answer a run in the native form. The recordings of the rounds and the regressions of M14 replay with the text protocol, with the outcomes of the reference.
 5. **What does not change**: the definitions of the tools are input tokens in either form, so the native form is chosen for calls that can always be read, and not for tokens. Fewer tokens come from giving a run only the tools that it may use, from shorter results of the tools and from the cache of the provider.
-6. **Comparison**: the scenarios of M14 run with the model of the baseline of M15, DeepSeek V4.1 Flash through the API of GapGPT, in both forms and several times each, under a cost limit. The report compares the rates, the unreadable calls, the refused answers, the tokens and the cost.
+6. **Comparison**: the scenarios of M14 run with the model of the baseline of M15, DeepSeek V4.1 Flash through the API of GapGPT, in both forms and several times each, under a cost limit. The report compares the rates, the unreadable calls, the refused answers, the tokens and the cost. The deployment of the model that GapGPT hosts in Iran, `gapgpt/deepseek-v4.1-flash`, runs as well: in the baseline of M15 it answered the text protocol with nothing, because its server takes the calls that the model writes in its native form out of the answer when the request carries no tools, so it can only be measured in the native form.
 7. **Not in scope**: tools that a provider runs itself, such as its search or its code interpreter, and a change of the tools of the agent.
 
 ### Decisions before the start

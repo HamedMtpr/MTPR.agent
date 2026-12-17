@@ -1,0 +1,115 @@
+{
+  "version": 1,
+  "scenario": "fix-bug",
+  "title": "A bug fix",
+  "run": "run-12",
+  "label": "M15 API baseline",
+  "startedAt": "2026-12-17T18:25:56.1677771+00:00",
+  "model": {
+    "answers": "service",
+    "provider": "gapgpt",
+    "model": "deepseek-v4.1-flash"
+  },
+  "passed": true,
+  "status": "succeeded",
+  "summary": "## Summary\n\n**Bug:** A list of 21 entries with a page size of 10 showed only 2 pages, and the 21st entry was unreachable.\n\n**Cause:** In `src/Paging/Pager.cs`, `PageCount` used integer division:\n\n```csharp\npublic int PageCount => items.Count / PageSize;\n```\n\nInteger division truncates, so a partly filled last page was lost. With 21 items and `PageSize = 10`, `21 / 10 = 2`, not 3. As a result, `Page(3)` threw `ArgumentOutOfRangeException` (\"The pager has 2 page(s)\") and item 21 could never be reached.\n\n**Fix:** Use ceiling division to include the partly filled last page:\n\n```csharp\npublic int PageCount => (items.Count + PageSize - 1) / PageSize;\n```\n\nThis is the smallest change that fixes the cause. It still returns 0 for an empty list.\n\n**Verification (target `tests/Paging.Tests/Paging.Tests.csproj`):**\n- First I added reproducing tests and ran them — both failed:\n  - `PageCount_Should_IncludeAPartlyFilledLastPage`: expected 3, got 2.\n  - `Page_Should_ReturnTheItemOfAPartlyFilledLastPage`: `Page(3)` threw `ArgumentOutOfRangeException`.\n- After the fix, the same tests pass. I also added tests for an empty list (PageCount 0), a page size larger than the item count (PageCount 1, all items on page 1), and rejecting `Page(0)`.\n- **Build succeeded** (0 warnings, 0 errors); **all 9 tests pass**.\n\nBoth the bug path and the previously failing tests are retained as regression coverage.",
+  "continued": false,
+  "checks": [
+    {
+      "name": "completion",
+      "passed": true,
+      "details": "The agent completed the task."
+    },
+    {
+      "name": "tests of the repository, of the agent and of the scenario",
+      "passed": true,
+      "details": "16 of 16 test(s) passed."
+    },
+    {
+      "name": "audit log",
+      "passed": true,
+      "details": "The audit log is complete and unchanged, with 262 entries."
+    }
+  ],
+  "usage": {
+    "iterations": 13,
+    "modelCalls": 15,
+    "retries": 0,
+    "promptTokens": 99274,
+    "completionTokens": 8846,
+    "tokensEstimated": false,
+    "cost": 0.02019870,
+    "currency": "USD",
+    "toolCalls": 21,
+    "failedToolCalls": 1,
+    "refusedToolCalls": 0,
+    "unreadableToolCalls": 1,
+    "rejectedAnswers": 0,
+    "approvals": 0,
+    "durationSeconds": 331.7,
+    "modelSeconds": 94,
+    "toolSeconds": 280.4
+  },
+  "tools": [
+    {
+      "tool": "analyze_repository",
+      "calls": 1,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "list_directory",
+      "calls": 2,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "read_file",
+      "calls": 2,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "update_plan",
+      "calls": 3,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "edit_file",
+      "calls": 3,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "run_tests",
+      "calls": 3,
+      "failed": 1,
+      "refused": 0
+    },
+    {
+      "tool": "record_progress",
+      "calls": 2,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "build_project",
+      "calls": 2,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "review_code",
+      "calls": 2,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "complete_task",
+      "calls": 1,
+      "failed": 0,
+      "refused": 0
+    }
+  ]
+}
