@@ -54,6 +54,8 @@ internal static class EvaluationCommandLine
               [--live [--address <address>]         or the service of the provider does, with its key in an environment variable.
                       [--key-variable <variable>]]  With --through-service every run works in a session of the agent service,
               [--through-service]                   which the runner starts for it and drives through the protocol.
+              [--settings <file>]                   --settings adds a configuration file to every run, such as the prices and the
+                                                    limits of a run against a service.
               [--provider <name>] [--model <model>] [--timeout <seconds>] [--port <port>]
               [--output <directory>] [--label <text>] [--repeat <count>]
           report <directory>... [--output <file>]   Writes the report of the runs that lie in the directories.
@@ -81,7 +83,7 @@ internal static class EvaluationCommandLine
     {
         ["list"] = new([scenariosOption], [], listAsync),
         ["run"] = new(
-            [scenariosOption, "--output", "--label", "--repeat", "--provider", "--model", "--timeout", "--port", "--replay", "--address", "--key-variable"],
+            [scenariosOption, "--output", "--label", "--repeat", "--provider", "--model", "--timeout", "--port", "--replay", "--address", "--key-variable", "--settings"],
             ["--all", "--live", "--through-service"],
             runAsync),
         ["report"] = new(["--output"], [], reportAsync),
@@ -184,12 +186,13 @@ internal static class EvaluationCommandLine
         var repeat = positive(arguments, "--repeat") ?? 1;
         var started = environment.TimeProvider.GetUtcNow().UtcDateTime.ToString("yyyyMMdd-HHmmss", CultureInfo.InvariantCulture);
         var outputDirectory = Path.GetFullPath(arguments.Value("--output") ?? Path.Combine(environment.DataDirectory, started), environment.CurrentDirectory);
+        var commandSettings = arguments.Value("--settings") is { } named ? settingsFileOf(Path.GetFullPath(named, environment.CurrentDirectory)) : null;
 
         await using var source = await sourceOfAsync(invocation, outputDirectory, cancellationToken);
 
         ScenarioRunner runner = new(new ProcessCommandRunner(checkTimeout), environment.Variables, environment.TimeProvider, output, arguments.Has("--through-service"));
         EvaluationSession session = new(runner, source);
-        var results = await session.RunAsync(scenarios, catalog.SettingsFile, outputDirectory, repeat, arguments.Value("--label"), cancellationToken);
+        var results = await session.RunAsync(scenarios, catalog.SettingsFile, commandSettings, outputDirectory, repeat, arguments.Value("--label"), cancellationToken);
         var report = Path.Combine(outputDirectory, ReportFileName);
 
         // The report covers every run of the directory, also the runs of earlier commands: a validation takes more than one sitting.
@@ -198,6 +201,9 @@ internal static class EvaluationCommandLine
 
         return results.All(result => result.Passed) ? Succeeded : NotPassed;
     }
+
+    private static string settingsFileOf(string path) =>
+        File.Exists(path) ? path : throw new EvaluationException($"The settings file '{path}' does not exist.");
 
     private static Task<int> reportAsync(Invocation invocation, CancellationToken cancellationToken)
     {

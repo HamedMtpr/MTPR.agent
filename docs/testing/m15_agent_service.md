@@ -60,6 +60,7 @@ No scenario needs a key or a network beyond the local machine. How to run the te
 - A scenario has the same outcome through the agent service as in a session of the test process: the same lines of the execution log, apart from the seconds that the run took, the same result, and the same events. The service keeps its data next to the run, and the audit log lies where the settings of the run say.
 - A scenario that refuses what the permissions leave to the user, a task that is continued after a limit, documentation that is reached through the knowledge tools, and a command that is stopped behave the same through the service and without it.
 - Settings that the agent refuses stop the run through the service with the reason of the service.
+- The settings of the command are added to every run, after the settings of the scenario: a price gives the run a cost in its result and in the report, and a cost limit that the run stays within lets it finish. A settings file that does not exist stops the command before a run starts.
 - The end of a run as the protocol tells it becomes the result of the agent, with what the run used, or without a report when the run reported nothing.
 - A run that the first blind round of M14 recorded with a live model replays through the service with the outcome that it has without it: it passes after 3 iterations and 3 model calls, with the same tools and the same checks. The workflow `Replay` replays every round through the service when it is started with `through service`.
 

@@ -59,7 +59,7 @@ The client library refers to nothing of the agent, so a client, such as the desk
 
 `ScenarioRunner` prepares the workspace and the settings, and opens an `IScenarioSession`: a `HostSession` in this process, or with `--through-service` a `ServiceSession`, which starts an agent service for the run with the settings of the run and drives it through the protocol, as any client does. Both start the runs, follow their events into the execution log, answer the requests for approval as the scenario says, and stop a run that the user stops. The service tells the usage of a run in numbers, and `ServiceSession.ResultOf` turns it into the result of the agent that the result of the run counts.
 
-The settings of a continuation lie in `continuation.json`, which is listed from the start and written only before the task is continued; until then it does not exist and no run reads it. So the settings of a run are one fixed list, which a session of this process and a service read alike. The key of the audit log is the one of the settings after the last run.
+The settings of a continuation lie in `continuation.json`, which is listed from the start and written only before the task is continued; until then it does not exist and no run reads it. So the settings of a run are one fixed list, which a session of this process and a service read alike: `shared.json`, `scenario.json`, `command.json` with the file of `--settings`, such as the prices and the cost limit of a run against a service, `host.json` with the model and the audit directory, and `continuation.json`. The key of the audit log is the one of the settings after the last run.
 
 ## Design decisions
 

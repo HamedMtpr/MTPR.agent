@@ -126,7 +126,8 @@ internal sealed class ScenarioRunner(
     }
 
     // The settings lie next to the workspace, where the agent cannot change what it may do. A later file replaces single settings of an earlier one:
-    // what all scenarios share, what this scenario sets, what only the host knows, and what a continuation of the task changes.
+    // what all scenarios share, what this scenario sets, what the command adds to every run, what only the host knows, and what a continuation
+    // of the task changes.
     private static List<string> writeSettings(RunRequest request)
     {
         var layout = request.Layout;
@@ -142,6 +143,11 @@ internal sealed class ScenarioRunner(
         if (request.Scenario.Settings is { } own)
         {
             files.Add(write(layout, "scenario.json", own.GetRawText()));
+        }
+
+        if (request.CommandSettings is { } command)
+        {
+            files.Add(write(layout, "command.json", File.ReadAllText(command)));
         }
 
         JsonObject host = new() { ["model"] = request.Model.Model, ["audit"] = new JsonObject { ["directory"] = layout.Audit } };

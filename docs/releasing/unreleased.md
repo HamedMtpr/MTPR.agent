@@ -15,6 +15,7 @@
 - A console client under `src/MTPR.Agent.Cli`: `run` starts a task and shows the run live, answers the requests for approval as the user says, and stops the run on Ctrl+C; `attach` follows a run again from its start; `sessions`, `close`, `settings`, `status` and `stop` manage the service.
 - The evaluation runner runs a scenario through the agent service with `--through-service`: it starts a service for the run and drives its session through the protocol. A recorded run of M14 replays through the service with the outcome that it has without it. The workflow `Replay` and `replay-reference.ps1` replay the rounds through the service on request.
 - The protocol reference, and guides for whoever writes a client and whoever runs the service.
+- `--settings <file>` of the command `run` of the evaluation adds a configuration file to every run, after the settings of its scenario: the prices of the models and the limits of a run against a service, which the baseline with an API uses.
 
 ### Changed
 

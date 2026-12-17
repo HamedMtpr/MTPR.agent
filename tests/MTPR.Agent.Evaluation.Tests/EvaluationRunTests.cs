@@ -172,6 +172,42 @@ public sealed class EvaluationRunTests : EvaluationTest
     }
 
     [Fact]
+    public async Task Run_Should_AddTheSettingsOfTheCommandToEveryRun()
+    {
+        WriteScenario("question", question, workspace);
+        Write(
+            "baseline.json",
+            """{ "pricing": { "currency": "USD", "models": { "simulated-model": { "inputPerMillionTokens": 1, "outputPerMillionTokens": 2 } } }, "limits": { "maxCost": 5 } }""");
+
+        var script = WriteScript("question", ToolCall("read_file", readNotes), answer);
+
+        var actual = await RunAsync("run", "question", "--replay", script, "--settings", "baseline.json", "--scenarios", Scenarios, "--output", Runs);
+
+        actual.Code.Should().Be(EvaluationCommandLine.Succeeded, actual.Output + actual.Error);
+
+        // The prices of the command give the run a cost, and its limit lets the run finish, which costs less.
+        var result = ResultOf("question");
+
+        result.Usage.Cost.Should().BePositive().And.BeLessThan(5);
+        result.Usage.Currency.Should().Be("USD");
+        Directory.GetFiles(PathOf("runs", "question", "settings")).Select(Path.GetFileName)
+            .Should().BeEquivalentTo("shared.json", "scenario.json", "command.json", "host.json");
+        File.ReadAllText(PathOf("runs", "report.md")).Should().Contain(" USD");
+    }
+
+    [Fact]
+    public async Task Run_Should_Fail_WhenTheSettingsOfTheCommandDoNotExist()
+    {
+        WriteScenario("question", question, workspace);
+
+        var actual = await RunAsync("run", "question", "--replay", WriteScript("question", answer), "--settings", "missing.json", "--scenarios", Scenarios, "--output", Runs);
+
+        actual.Code.Should().Be(EvaluationCommandLine.Failed);
+        actual.Error.Trim().Should().Be($"The settings file '{PathOf("missing.json")}' does not exist.");
+        Directory.Exists(Runs).Should().BeFalse("no run started");
+    }
+
+    [Fact]
     public async Task Run_Should_CountWhatWentWrongOnTheWay_AndNotPassARunThatDidNotComplete()
     {
         WriteScenario(
