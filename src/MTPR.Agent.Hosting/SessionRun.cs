@@ -30,7 +30,7 @@ public sealed class SessionRun
         Session session,
         string id,
         SessionTask task,
-        ILanguageModel model,
+        ILanguageModel? model,
         string client,
         SessionOptions options,
         SessionHostOptions hostOptions,
@@ -150,7 +150,7 @@ public sealed class SessionRun
         Session session,
         string id,
         SessionTask task,
-        ILanguageModel model,
+        ILanguageModel? model,
         string client,
         SessionOptions options,
         SessionHostOptions hostOptions,
@@ -191,21 +191,29 @@ public sealed class SessionRun
     private static Func<CancellationToken, Task<AgentResult>> assemble(
         AgentAssembly assembly,
         SessionTask task,
-        ILanguageModel model,
+        ILanguageModel? model,
         IApprovalService approvals,
         IAgentLogger logger,
         IWorkspaceKnowledge? knowledge,
         string? checkpointDirectory)
     {
+        if (task.Kind == SessionTaskKind.Workflow)
+        {
+            var workflow = assembly.CreateWorkflowRunner(approvals, logger);
+
+            return token => workflow.RunAsync(task.Identifier, task.Text, token);
+        }
+
+        // The session refuses a task of the agent without a model, so only a workflow has none.
         if (task.Kind == SessionTaskKind.Coding)
         {
-            var coding = assembly.CreateCodingRunner(model, approvals, logger, knowledge);
+            var coding = assembly.CreateCodingRunner(model!, approvals, logger, knowledge);
 
             return token => coding.RunAsync(new AgentTask(task.Text), token);
         }
 
         // The session refuses an engineering task when it keeps no checkpoints.
-        var engineering = assembly.CreateEngineeringRunner(model, approvals, logger, knowledge, checkpointDirectory!);
+        var engineering = assembly.CreateEngineeringRunner(model!, approvals, logger, knowledge, checkpointDirectory!);
 
         return task.Kind == SessionTaskKind.Engineering
             ? token => engineering.RunAsync(task.ToEngineeringTask(), token)

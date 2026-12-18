@@ -69,4 +69,26 @@ public sealed class SessionTaskTests : UnitTest
         coding.Should().Throw<ArgumentException>().WithParameterName("text");
         continuation.Should().Throw<ArgumentException>().WithParameterName("identifier");
     }
+
+    [Fact]
+    public void Workflow_Should_NameTheWorkflow_AndKeepItsInput()
+    {
+        var actual = SessionTask.Workflow("dotnet.verify-module", "Billing");
+
+        actual.Kind.Should().Be(SessionTaskKind.Workflow);
+        actual.Text.Should().Be("Billing");
+        actual.Identifier.Should().Be("dotnet.verify-module");
+        actual.EngineeringKind.Should().Be(EngineeringTaskKind.General);
+        actual.Target.Should().BeEmpty();
+    }
+
+    [Fact]
+    public void Workflow_Should_RefuseAWorkflowThatDoesNotExist_AndAnEmptyInput()
+    {
+        var unknown = () => SessionTask.Workflow("dotnet.format", "Billing");
+        var empty = () => SessionTask.Workflow("dotnet.verify-module", " ");
+
+        unknown.Should().Throw<ArgumentException>().WithParameterName("name").WithMessage("No workflow is named 'dotnet.format'. The workflows are: dotnet.verify-module.*");
+        empty.Should().Throw<ArgumentException>().WithParameterName("input");
+    }
 }

@@ -1,9 +1,10 @@
 using MTPR.Agent.Core.Models.Engineering;
+using MTPR.Agent.Core.Workflows;
 
 namespace MTPR.Agent.Hosting;
 
 /// <summary>
-/// The work of a run: a coding task, an engineering task, or the continuation of an engineering task.
+/// The work of a run: a coding task, an engineering task, the continuation of an engineering task, or a workflow.
 /// </summary>
 public sealed record SessionTask
 {
@@ -23,6 +24,7 @@ public sealed record SessionTask
 
     /// <summary>
     /// Gets the task as the user wrote it. A continuation works on the task of its checkpoint, and its text is empty.
+    /// The text of a workflow is its input, such as the name of a module.
     /// </summary>
     public string Text { get; }
 
@@ -38,7 +40,7 @@ public sealed record SessionTask
 
     /// <summary>
     /// Gets the identifier of an engineering task, given or created, and the identifier of the task that a continuation continues.
-    /// A coding task has none, and its identifier is empty.
+    /// A coding task has none, and its identifier is empty. The identifier of a workflow is its name.
     /// </summary>
     public string Identifier { get; }
 
@@ -82,6 +84,25 @@ public sealed record SessionTask
         ArgumentException.ThrowIfNullOrWhiteSpace(identifier);
 
         return new(SessionTaskKind.Continuation, string.Empty, EngineeringTaskKind.General, string.Empty, identifier);
+    }
+
+    /// <summary>
+    /// Creates the run of a workflow, which calls no model.
+    /// </summary>
+    /// <param name="name">The name of the workflow, one of <see cref="WorkflowNames.All"/>.</param>
+    /// <param name="input">The input of the workflow, such as the name of a module.</param>
+    /// <returns>The task.</returns>
+    /// <exception cref="ArgumentException">No workflow has the name, or the input is empty.</exception>
+    public static SessionTask Workflow(string name, string input)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(input);
+
+        if (!WorkflowNames.All.Contains(name, StringComparer.Ordinal))
+        {
+            throw new ArgumentException($"No workflow is named '{name}'. The workflows are: {string.Join(", ", WorkflowNames.All)}.", nameof(name));
+        }
+
+        return new(SessionTaskKind.Workflow, input, EngineeringTaskKind.General, string.Empty, name);
     }
 
     /// <summary>
