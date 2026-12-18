@@ -1,5 +1,7 @@
 using MTPR.Agent.Core.Models.Agents;
+using MTPR.Agent.Core.Options;
 using MTPR.Agent.ProviderSimulator.Models;
+using MTPR.Agent.ProviderSimulator.Protocols;
 using MTPR.Agent.ProviderSimulator.Recordings;
 
 namespace MTPR.Agent.ProviderSimulator.Tests;
@@ -69,6 +71,36 @@ public sealed class AgentRunTests : AgentSimulatorTest
         report.ToolCalls.Should().Be(3);
     }
 
+    [Theory]
+    [MemberData(nameof(Providers))]
+    public async Task Agent_Should_CompleteATask_InTheNativeFormOfItsProvider(string provider)
+    {
+        await CreateWorkspaceAsync();
+
+        var simulator = await StartAsync(Options with { RunName = "native" });
+        var client = ClientOf(simulator);
+        var runner = CreateRunner(ModelOf(simulator, ProfileOf(provider)), ToolCallForm.Native);
+
+        // The responder answers in the text form as ever; the simulator delivers the blocks of its answers as calls of the protocol.
+        var responder = respondAsync(client, [SimulatedAnswer.Of(ListFiles), SimulatedAnswer.Of(ReadNotes), SimulatedAnswer.Of(Complete), SimulatedAnswer.Of(FinalAnswer)]);
+        var actual = await runner.RunAsync(new AgentTask(Task), Token);
+        var seen = await responder;
+
+        actual.Status.Should().Be(AgentStatus.Succeeded, actual.Summary);
+        actual.Summary.Should().Be(FinalAnswer);
+        actual.Report!.ToolCalls.Should().Be(3);
+
+        // The instructions leave the protocol of the text form out, and the request offers the tools in the form of the protocol.
+        seen[0].Added[0].Text.Should().NotContain("```tool_call").And.Contain("tool calling of the conversation");
+        OfferedTool.From(seen[0].Parameters).Select(tool => tool.Name).Should().Contain(["list_directory", "read_file", "complete_task"]);
+
+        // The responder reads the call of the model and its result in the text form, bound by the identifier that the simulator gave the call.
+        seen[1].Added.Select(message => message.Role).Should().Equal(ConversationMessage.Assistant, ConversationMessage.Tool);
+        seen[1].Added[0].Text.Should().Contain("\"id\":\"call_1_1\"").And.Contain("\"name\":\"list_directory\"");
+        seen[1].Added[1].Text.Should().StartWith("<tool_result").And.Contain("Succeeded").And.Contain("README.md");
+        seen[3].Added[1].Text.Should().Contain("All completion criteria are met");
+    }
+
     [Fact]
     public async Task RecordedRun_Should_ReplayToTheSameOutcome_AfterItsExportAsTextAndItsImport()
     {
@@ -122,6 +154,35 @@ public sealed class AgentRunTests : AgentSimulatorTest
         (await replayClient.ExportAsync("tour-again", Token) with { Run = "tour" }).ToJson().Should().Be(text);
     }
 
+    [Fact]
+    public async Task NativeRun_Should_BeRecordedInItsForm_When_ItEndsBeforeTheFirstResultOfACall()
+    {
+        await CreateWorkspaceAsync();
+
+        var simulator = await StartAsync(Options with { RunName = "at-once" });
+        var client = ClientOf(simulator);
+        var runner = CreateRunner(ModelOf(simulator, ProviderProfile.OpenAi), ToolCallForm.Native);
+
+        // The model answers at once, so no result of a call goes back: only the request says that the run spoke the native form.
+        var responder = respondAsync(client, [SimulatedAnswer.Of(FinalAnswer)]);
+        var actual = await runner.RunAsync(new AgentTask(Task), Token);
+        await responder;
+
+        var recording = await client.ExportAsync("at-once", Token);
+
+        actual.Status.Should().Be(AgentStatus.Succeeded, actual.Summary);
+        recording.Exchanges.Should().ContainSingle().Which.OfferedTools.Should().BeTrue();
+        recording.ToolCalls.Should().Be("native");
+        recording.ToJson().Should().Contain("\"offeredTools\": true");
+
+        // A recording that is imported is written again in its form.
+        var imported = await client.ImportAsync(recording, "at-once-imported", Token);
+        var again = await client.ExportAsync(imported.Name, Token);
+
+        again.Exchanges.Should().ContainSingle().Which.OfferedTools.Should().BeTrue();
+        again.ToolCalls.Should().Be("native");
+    }
+
     [Theory]
     [MemberData(nameof(Providers))]
     public async Task RecordedRun_Should_ReplayThroughEveryProvider(string provider)
@@ -159,11 +220,11 @@ public sealed class AgentRunTests : AgentSimulatorTest
         return $"{report.ModelCalls} calls, {report.ModelRetries} retries, {report.PromptTokens} + {report.CompletionTokens} tokens, estimated: {report.TokensAreEstimated}, tools: {tools}";
     }
 
-    private static async Task<List<Exchange>> respondAsync(SimulatorClient client)
+    private static async Task<List<Exchange>> respondAsync(SimulatorClient client, SimulatedAnswer[]? given = null)
     {
         List<Exchange> seen = [];
 
-        foreach (var answer in answers)
+        foreach (var answer in given ?? answers)
         {
             seen.Add(await AnswerNextAsync(client, answer));
         }

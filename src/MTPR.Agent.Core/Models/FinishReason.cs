@@ -16,4 +16,7 @@ public enum FinishReason
 
     /// <summary>The output was withheld by a content filter.</summary>
     ContentFilter,
+
+    /// <summary>The model stopped to call tools in the native form of its provider.</summary>
+    ToolCalls,
 }

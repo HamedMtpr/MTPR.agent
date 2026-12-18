@@ -12,8 +12,7 @@ The agent is delivered as a cross-platform desktop application for Windows, macO
 
 - [About MTPR Agent ](docs/planning/about_mtpr_agent.md)
 - [Project roadmap](docs/planning/project_roadmap.md)
-- [M15 Build guide](docs/building/m15_agent_service.md)
-- [Agent service protocol, version 1](docs/protocol/agent_service_v1.md)
+- [M16 Build guide](docs/building/m16_native_tool_calling.md)
 
 ## Documentation
 

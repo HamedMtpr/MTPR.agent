@@ -85,4 +85,7 @@ public enum AgentEventKind
 
     /// <summary>What the run used was reported: its model calls, tokens, cost, tool calls and durations.</summary>
     UsageReported,
+
+    /// <summary>The service refused the tools of the first request in the native form, so the run went on with the text protocol.</summary>
+    NativeToolsRefused,
 }

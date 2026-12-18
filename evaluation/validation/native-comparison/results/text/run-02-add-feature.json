@@ -1,0 +1,127 @@
+{
+  "version": 1,
+  "scenario": "add-feature",
+  "title": "A feature with its tests",
+  "run": "run-2",
+  "label": "M16 comparison, text",
+  "startedAt": "2026-12-18T10:42:04.2669197+00:00",
+  "model": {
+    "answers": "service",
+    "provider": "gapgpt",
+    "model": "deepseek-v4.1-flash"
+  },
+  "passed": true,
+  "status": "succeeded",
+  "summary": "I've completed the task.\n\n## What I did\n\n**Implementation** — Added `src/Texts/Slug.cs` with a `public static class Slug` in the `Texts` namespace:\n\n```csharp\npublic static string From(string title)\n```\n\nIt builds the slug with a `StringBuilder`:\n- Letter and digit characters are appended lower-cased using `char.ToLowerInvariant`.\n- Each run of other characters is collapsed into a single hyphen via a pending flag.\n- The hyphen is skipped while the result is still empty, so the slug never starts with a hyphen; a trailing run never emits a hyphen, so it never ends with one.\n- A title without a letter or digit returns an empty string.\n\n**Tests** — Added `tests/Texts.Tests/SlugTests.cs` with 8 tests covering lower-casing, keeping letters/digits, collapsing runs of other characters, trimming leading/trailing hyphens, empty results for separators-only and empty titles, accented letters, and mixed separators.\n\n## Verification\n- **Build** of `tests/Texts.Tests/Texts.Tests.csproj`: succeeded, 0 warnings, 0 errors.\n- **Tests**: 10 passed, 0 failed (8 new plus the 2 existing WordCounter tests).\n- **Review**: no issues — only an informational note about uncommitted workspace changes.",
+  "continued": false,
+  "toolCalls": "text",
+  "checks": [
+    {
+      "name": "completion",
+      "passed": true,
+      "details": "The agent completed the task."
+    },
+    {
+      "name": "tests of the repository, of the agent and of the scenario",
+      "passed": true,
+      "details": "16 of 16 test(s) passed."
+    },
+    {
+      "name": "audit log",
+      "passed": true,
+      "details": "The audit log is complete and unchanged, with 163 entries."
+    }
+  ],
+  "usage": {
+    "iterations": 8,
+    "modelCalls": 9,
+    "retries": 0,
+    "promptTokens": 50917,
+    "completionTokens": 4488,
+    "cachedPromptTokens": 44288,
+    "reasoningTokens": 2560,
+    "reviewModelCalls": 1,
+    "reviewTokens": 4751,
+    "tokensEstimated": false,
+    "cost": 0.01033035,
+    "currency": "USD",
+    "toolCalls": 17,
+    "failedToolCalls": 0,
+    "refusedToolCalls": 0,
+    "unreadableToolCalls": 0,
+    "rejectedAnswers": 0,
+    "fallbacksToText": 0,
+    "approvals": 0,
+    "durationSeconds": 217.9,
+    "modelSeconds": 51,
+    "toolSeconds": 177.7
+  },
+  "tools": [
+    {
+      "tool": "analyze_repository",
+      "calls": 1,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "find_symbols",
+      "calls": 1,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "list_directory",
+      "calls": 2,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "read_file",
+      "calls": 3,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "update_plan",
+      "calls": 3,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "write_file",
+      "calls": 2,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "build_project",
+      "calls": 1,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "run_tests",
+      "calls": 1,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "review_code",
+      "calls": 1,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "record_progress",
+      "calls": 1,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "complete_task",
+      "calls": 1,
+      "failed": 0,
+      "refused": 0
+    }
+  ]
+}

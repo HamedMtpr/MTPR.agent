@@ -40,6 +40,17 @@ public sealed record Recording
     public IReadOnlyList<RecordedExchange> Exchanges { get; init; } = [];
 
     /// <summary>
+    /// Gets the form of the tool calls of the recorded run: <c>native</c> when a request offered tools in the native form of its protocol, or when
+    /// the result of a call is a message of its own, and <c>text</c> otherwise. A run that offered tools is native also when it ended before the
+    /// first result went back. A script holds answers without requests, which fit either form, so it has none.
+    /// </summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public string? ToolCalls =>
+        Exchanges.All(exchange => exchange.Added.Count == 0)
+            ? null
+            : Exchanges.Any(exchange => exchange.OfferedTools || exchange.Added.Any(message => message.Role == ConversationMessage.Tool)) ? "native" : "text";
+
+    /// <summary>
     /// Creates a script: a recording that holds only answers. It answers the requests of a run in their order, whatever they ask.
     /// </summary>
     /// <param name="answers">The answers in the order of the requests.</param>

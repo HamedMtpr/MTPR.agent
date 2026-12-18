@@ -1,0 +1,127 @@
+{
+  "version": 1,
+  "scenario": "continued-task",
+  "title": "A task that is continued after a limit",
+  "run": "run-8",
+  "label": "M16 comparison, native, hosted in Iran",
+  "startedAt": "2026-12-18T12:23:44.4544274+00:00",
+  "model": {
+    "answers": "service",
+    "provider": "gapgpt",
+    "model": "gapgpt/deepseek-v4.1-flash"
+  },
+  "passed": true,
+  "status": "succeeded",
+  "summary": "The Kelvin scale is now part of `TemperatureConverter`.\n\n**Changes**\n\n- `src/Temperatures/TemperatureConverter.cs`\n  - Added `CelsiusToKelvin`, `KelvinToCelsius`, `FahrenheitToKelvin` and `KelvinToFahrenheit` (all `double` → `double`).\n  - Added a shared `EnsureNotBelowAbsoluteZero` guard that throws `ArgumentOutOfRangeException` (with parameter name, offending value and message) for any value below absolute zero: −273.15 °C, −459.67 °F, 0 K.\n  - Applied the guard to all six methods, including the pre-existing `CelsiusToFahrenheit` and `FahrenheitToCelsius`.\n- `tests/Temperatures.Tests/TemperatureConverterTests.cs`\n  - Tests for the new conversions at reference points (freezing point, boiling point, absolute zero).\n  - Theory tests asserting `ArgumentOutOfRangeException` for below-absolute-zero input on every one of the six methods.\n\n**Verification**: build succeeded with 0 warnings/errors; all 23 tests pass. Code review reported only informational notes (magic-number style hints and uncommitted changes), no errors.",
+  "continued": true,
+  "toolCalls": "native",
+  "checks": [
+    {
+      "name": "completion",
+      "passed": true,
+      "details": "The agent completed the task."
+    },
+    {
+      "name": "tests of the repository, of the agent and of the scenario",
+      "passed": true,
+      "details": "33 of 33 test(s) passed."
+    },
+    {
+      "name": "audit log",
+      "passed": true,
+      "details": "The audit log is complete and unchanged, with 227 entries."
+    }
+  ],
+  "usage": {
+    "iterations": 16,
+    "modelCalls": 16,
+    "retries": 0,
+    "promptTokens": 103234,
+    "completionTokens": 5010,
+    "cachedPromptTokens": 86208,
+    "reasoningTokens": 1820,
+    "reviewModelCalls": 1,
+    "reviewTokens": 6189,
+    "tokensEstimated": false,
+    "cost": 0.01720826,
+    "currency": "USD",
+    "toolCalls": 22,
+    "failedToolCalls": 1,
+    "refusedToolCalls": 0,
+    "unreadableToolCalls": 0,
+    "rejectedAnswers": 0,
+    "fallbacksToText": 0,
+    "approvals": 0,
+    "durationSeconds": 492.4,
+    "modelSeconds": 253.5,
+    "toolSeconds": 292.2
+  },
+  "tools": [
+    {
+      "tool": "analyze_repository",
+      "calls": 1,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "list_directory",
+      "calls": 2,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "read_file",
+      "calls": 6,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "update_plan",
+      "calls": 4,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "write_file",
+      "calls": 2,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "git",
+      "calls": 1,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "build_project",
+      "calls": 1,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "record_progress",
+      "calls": 1,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "run_tests",
+      "calls": 1,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "review_code",
+      "calls": 1,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "complete_task",
+      "calls": 2,
+      "failed": 1,
+      "refused": 0
+    }
+  ]
+}

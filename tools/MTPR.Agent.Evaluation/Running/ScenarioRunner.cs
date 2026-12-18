@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Text.Json;
 using System.Text.Json.Nodes;
 using MTPR.Agent.Core.Abstractions;
 using MTPR.Agent.Core.Configuration;
@@ -54,6 +55,7 @@ internal sealed class ScenarioRunner(
         SessionSettings settings = new(writeSettings(request), environment);
         List<AgentResult> runs = [];
         var approvals = 0;
+        AgentConfiguration configuration;
         AuditFacts audit;
         RunUsage usage;
 
@@ -95,7 +97,8 @@ internal sealed class ScenarioRunner(
             }
 
             // The runs read their settings when they started, so the key of their audit logs is the key of the settings after the last run.
-            audit = await AuditFacts.ReadAsync(layout.Audit, AgentConfigurationLoader.Load(settings.Files, environment).GetAuditKey(), cancellationToken);
+            configuration = AgentConfigurationLoader.Load(settings.Files, environment);
+            audit = await AuditFacts.ReadAsync(layout.Audit, configuration.GetAuditKey(), cancellationToken);
             usage = RunUsage.Of(runs, audit, events, approvals, request.Model.Simulated);
         }
 
@@ -112,6 +115,7 @@ internal sealed class ScenarioRunner(
             Status = runs[^1].Status,
             Summary = runs[^1].Summary,
             Continued = runs.Count > 1,
+            ToolCalls = JsonNamingPolicy.CamelCase.ConvertName(configuration.Agent.ToolCalls.ToString()),
             Checks = checks,
             Usage = usage,
             Tools = ToolCount.Of(audit.ToolCalls),
@@ -151,6 +155,12 @@ internal sealed class ScenarioRunner(
         }
 
         JsonObject host = new() { ["model"] = request.Model.Model, ["audit"] = new JsonObject { ["directory"] = layout.Audit } };
+
+        // A recording answers in the form in which it was made, whatever form the other settings choose.
+        if (request.ToolCalls is { } form)
+        {
+            host["toolCalls"] = form;
+        }
 
         files.Add(write(layout, "host.json", host.ToJsonString()));
         files.Add(Path.Combine(layout.Settings, continuationFile));

@@ -68,7 +68,8 @@ internal static class ConfigurationBinder
             intOf(settings, "maxConsecutiveFailures") ?? AgentOptions.DefaultMaxConsecutiveFailures,
             (double?)numberOf(settings, "temperature"),
             intOf(settings, "maxOutputTokens"),
-            intOf(settings, "maxConversationCharacters"));
+            intOf(settings, "maxConversationCharacters"),
+            textOf(settings, "toolCalls") is { } form ? Enum.Parse<ToolCallForm>(form, ignoreCase: true) : AgentOptions.DefaultToolCalls);
 
     private static PermissionMode modeOf(JsonElement permissions) =>
         Enum.Parse<PermissionMode>(textOf(permissions, "mode") ?? nameof(PermissionMode.Default), ignoreCase: true);

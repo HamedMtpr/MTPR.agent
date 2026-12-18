@@ -26,6 +26,7 @@ public sealed class EventRecorderTests : EvaluationTest
             // The loop warns about a tool call that it cannot read and about an answer that it does not accept as final.
             recorder.UnreadableToolCalls.Should().Be(2);
             recorder.RejectedAnswers.Should().Be(1);
+            recorder.FallbacksToText.Should().Be(0);
         }
 
         // The file holds every event, one on a line.
@@ -43,6 +44,17 @@ public sealed class EventRecorderTests : EvaluationTest
             + "[sample]   2 ToolCompleted: write_file (call-2-1): Succeeded\n"
             + "[sample]   3 Warning: The task is not complete yet. Fix the following before the final answer: - The build must pass after the last change (current state: NotRun).\n"
             + $"[sample]  12 RunCompleted: {new string('x', 200)}...\n");
+    }
+
+    [Fact]
+    public void Recorder_Should_CountTheRunsThatWentOnWithTheTextProtocol()
+    {
+        using EventRecorder recorder = new(PathOf("events.jsonl"), TextWriter.Null, "sample");
+
+        recorder.Log(new(AgentEventKind.NativeToolsRefused, 1, "The service refused the tools of the request. The run goes on with the text protocol."));
+
+        recorder.FallbacksToText.Should().Be(1);
+        recorder.UnreadableToolCalls.Should().Be(0);
     }
 
     [Fact]

@@ -52,7 +52,8 @@ public sealed class AnthropicLanguageModelTests : UnitTest
     [InlineData("stop_sequence", FinishReason.Stop)]
     [InlineData("max_tokens", FinishReason.Length)]
     [InlineData("refusal", FinishReason.ContentFilter)]
-    [InlineData("tool_use", FinishReason.Unknown)]
+    [InlineData("tool_use", FinishReason.ToolCalls)]
+    [InlineData("pause_turn", FinishReason.Unknown)]
     [InlineData(null, FinishReason.Unknown)]
     public async Task CompleteAsync_Should_MapStopReason(
         string? stopReason,

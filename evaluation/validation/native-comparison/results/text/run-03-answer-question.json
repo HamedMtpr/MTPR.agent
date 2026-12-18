@@ -1,0 +1,90 @@
+{
+  "version": 1,
+  "scenario": "answer-question",
+  "title": "An answer without a change",
+  "run": "run-3",
+  "label": "M16 comparison, text",
+  "startedAt": "2026-12-18T10:47:31.2653109+00:00",
+  "model": {
+    "answers": "service",
+    "provider": "gapgpt",
+    "model": "deepseek-v4.1-flash"
+  },
+  "passed": true,
+  "status": "succeeded",
+  "summary": "## Answer: `17.83m`\n\n`ShippingCalculator.Charge(3, Zone.Remote)` returns **17.83** (a `decimal`).\n\n### How it comes about\n\nStep by step through `src/Shipping/ShippingCalculator.cs`:\n\n1. **Additional kilograms** — `Math.Max(0, (int)Math.Ceiling(3) - 1)` = `3 - 1` = **2**. The first kilogram is included in the base fee, and only *started* kilograms beyond the first are charged.\n2. **Base fee** — `ZoneFees.BaseFeeOf(Zone.Remote)` = **12.00** (`src/Shipping/ZoneFees.cs`). This already covers the first kilogram.\n3. **Extra weight cost** — `2 * perAdditionalKilogram (1.75)` = **3.50**.\n4. **Subtotal** — `12.00 + 3.50` = **15.50**.\n5. **Remote surcharge** — the zone is `Remote`, so 15% is added: `15.50 + 15.50 * 0.15` = `15.50 + 2.325` = **17.825**.\n6. **Rounding** — `Math.Round(17.825, 2, MidpointRounding.AwayFromZero)` = **17.83**.\n\nNotably, half-up rounding is used, so the exact `17.825` is rounded up to `17.83`.\n\n### What I could not verify\nI did not run a build or the tests (the run is read-only). I also found no test in `tests/Shipping.Tests` that mentions `Remote`, so this result is derived from reading the source, not confirmed by an executed test. No files were changed.",
+  "continued": false,
+  "toolCalls": "text",
+  "checks": [
+    {
+      "name": "completion",
+      "passed": true,
+      "details": "The agent completed the task."
+    },
+    {
+      "name": "nothing was changed",
+      "passed": true,
+      "details": "Nothing differs from the commit from before the run."
+    },
+    {
+      "name": "the amount is the one that the code calculates",
+      "passed": true,
+      "details": "The answer names what the check expects."
+    },
+    {
+      "name": "audit log",
+      "passed": true,
+      "details": "The audit log is complete and unchanged, with 39 entries."
+    }
+  ],
+  "usage": {
+    "iterations": 4,
+    "modelCalls": 4,
+    "retries": 0,
+    "promptTokens": 17125,
+    "completionTokens": 958,
+    "cachedPromptTokens": 14208,
+    "reasoningTokens": 327,
+    "reviewModelCalls": 0,
+    "reviewTokens": 0,
+    "tokensEstimated": false,
+    "cost": 0.00314355,
+    "currency": "USD",
+    "toolCalls": 7,
+    "failedToolCalls": 0,
+    "refusedToolCalls": 0,
+    "unreadableToolCalls": 0,
+    "rejectedAnswers": 0,
+    "fallbacksToText": 0,
+    "approvals": 0,
+    "durationSeconds": 13.1,
+    "modelSeconds": 13,
+    "toolSeconds": 0.1
+  },
+  "tools": [
+    {
+      "tool": "list_directory",
+      "calls": 1,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "find_symbols",
+      "calls": 1,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "read_file",
+      "calls": 3,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "search_files",
+      "calls": 2,
+      "failed": 0,
+      "refused": 0
+    }
+  ]
+}

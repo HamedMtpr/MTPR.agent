@@ -5,7 +5,7 @@ namespace MTPR.Agent.ProviderSimulator.Models;
 /// <summary>
 /// One message of a conversation, in the form that the request of every protocol is reduced to.
 /// </summary>
-/// <param name="Role">Who wrote the message: <see cref="System"/>, <see cref="User"/> or <see cref="Assistant"/>.</param>
+/// <param name="Role">Who wrote the message: <see cref="System"/>, <see cref="User"/>, <see cref="Assistant"/> or <see cref="Tool"/>.</param>
 /// <param name="Text">The text of the message. Its JSON form is the list of its lines.</param>
 public sealed record ConversationMessage(
     string Role,
@@ -27,7 +27,12 @@ public sealed record ConversationMessage(
     public const string Assistant = "assistant";
 
     /// <summary>
+    /// The role of the result of a call of a tool in the native form of a protocol.
+    /// </summary>
+    public const string Tool = "tool";
+
+    /// <summary>
     /// Gets the roles that a message can have.
     /// </summary>
-    public static IReadOnlyList<string> Roles { get; } = [System, User, Assistant];
+    public static IReadOnlyList<string> Roles { get; } = [System, User, Assistant, Tool];
 }

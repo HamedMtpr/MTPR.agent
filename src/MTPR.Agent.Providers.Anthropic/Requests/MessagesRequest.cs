@@ -27,6 +27,13 @@ internal sealed class MessagesRequest
     public required IReadOnlyList<MessagesMessage> Messages { get; init; }
 
     /// <summary>
+    /// Gets or sets the tools that the model may call. Omitted when the agent speaks its text protocol.
+    /// </summary>
+    [JsonPropertyName("tools")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyList<MessagesTool>? Tools { get; init; }
+
+    /// <summary>
     /// Gets or sets the required token limit.
     /// </summary>
     [JsonPropertyName("max_tokens")]

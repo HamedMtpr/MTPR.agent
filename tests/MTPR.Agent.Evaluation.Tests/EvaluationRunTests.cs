@@ -129,7 +129,7 @@ public sealed class EvaluationRunTests : EvaluationTest
         File.ReadAllText(PathOf("runs", "report.md")).Should()
             .StartWith("# Evaluation report\n\n1 run(s) of 1 scenario(s); 1 passed their checks.\n")
             .And.Contain("| question | An answer without a change | 1 | 1 | - |")
-            .And.Contain("| recording (gapgpt, simulated-model) | passed | succeeded | 2 | 2 | 0 | 1 | 0 | 0 | 0 | ~");
+            .And.Contain("| recording (gapgpt, simulated-model) | text | passed | succeeded | 2 | 2 | 0 | 1 | 0 | 0 | 0 | ~");
     }
 
     [Fact]
@@ -496,7 +496,7 @@ public sealed class EvaluationRunTests : EvaluationTest
         ResultOf("run-1").Should().BeEquivalentTo(
             new { Scenario = "question", Run = "run-1", Model = new ModelDescription(ModelDescription.Responder, "gapgpt", "simulated-model") });
         Recording.Load(PathOf("runs", "run-1", "recording.json")).Exchanges.Should().HaveCount(2);
-        File.ReadAllText(PathOf("runs", "report.md")).Should().Contain("| question | run-1, ").And.Contain("| responder (gapgpt, simulated-model) | passed |");
+        File.ReadAllText(PathOf("runs", "report.md")).Should().Contain("| question | run-1, ").And.Contain("| responder (gapgpt, simulated-model) | text | passed |");
     }
 
     [Fact]
@@ -650,7 +650,7 @@ public sealed class EvaluationRunTests : EvaluationTest
         result.Usage.TokensEstimated.Should().BeFalse();
         File.Exists(PathOf("runs", "run-1", "recording.json")).Should().BeFalse();
         File.Exists(PathOf("runs", "simulator.db")).Should().BeFalse();
-        File.ReadAllText(PathOf("runs", "report.md")).Should().Contain("| service (openai, gpt-test) | passed | succeeded |").And.NotContain("| ~");
+        File.ReadAllText(PathOf("runs", "report.md")).Should().Contain("| service (openai, gpt-test) | text | passed | succeeded |").And.NotContain("| ~");
 
         using var client = service.CreateClient();
 

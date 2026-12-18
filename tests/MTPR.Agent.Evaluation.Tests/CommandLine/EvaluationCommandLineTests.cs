@@ -164,7 +164,7 @@ public sealed class EvaluationCommandLineTests : EvaluationTest
 
         shown.Code.Should().Be(EvaluationCommandLine.Succeeded);
         shown.Output.Should().StartWith("# Evaluation report\n\n2 run(s) of 2 scenario(s); 1 passed their checks.\n")
-            .And.Contain("| add-feature | 2026-12-10 18:00 | recording (gapgpt, simulated-model) | passed | succeeded |")
+            .And.Contain("| add-feature | 2026-12-10 18:00 | recording (gapgpt, simulated-model) | text | passed | succeeded |")
             .And.Contain("- **fix-bug** (2026-12-10 18:00), tests: 2 of 9 test(s) failed.\n");
         written.Code.Should().Be(EvaluationCommandLine.Succeeded);
         written.Output.Trim().Should().Be($"The report of 2 run(s) was written to '{PathOf("reports", "quality.md")}'.");

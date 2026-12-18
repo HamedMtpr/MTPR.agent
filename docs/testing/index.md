@@ -17,6 +17,8 @@ The second command requires the ReportGenerator .NET tool. Use a fresh results d
 
 Line coverage is the fraction of coverable lines executed; branch coverage is the fraction of instrumented branches taken. Both are useful indicators, not proofs of correctness. In CI, the job of every system, Ubuntu, Windows and macOS, fails below 100% line or branch coverage. Historical milestone percentages apply only to their recorded revisions.
 
+CI runs the tests in two parts with the same settings and merges their coverage. xUnit v3 gives up on a test process that does not answer within 60 seconds, and the tests of the core and of the evaluation, which start builds and programs, kept a Windows runner so busy that the process of another project did not answer in time. So every other test project runs first, with a filter that leaves out the tests of those two, and then the core and the evaluation run together.
+
 ## Tests that run the real SDK
 
 The tests with the `RealDotnet` category build and test sample projects with the real .NET SDK, and some of them use Git. They need both on `PATH` and the packages of the solution in the local package cache, so restore the solution first.
@@ -91,3 +93,4 @@ The tests of the evaluation that run a scenario with `--through-service` start a
 - [M13 — Provider Simulator](m13_provider_simulator.md)
 - [M14 — Live Model Validation](m14_live_model_validation.md)
 - [M15 — Agent Service](m15_agent_service.md)
+- [M16 — Native Tool Calling](m16_native_tool_calling.md)

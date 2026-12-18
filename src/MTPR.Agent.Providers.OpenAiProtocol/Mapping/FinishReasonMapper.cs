@@ -19,6 +19,7 @@ internal static class FinishReasonMapper
             "stop" => FinishReason.Stop,
             "length" => FinishReason.Length,
             "content_filter" => FinishReason.ContentFilter,
+            "tool_calls" or "function_call" => FinishReason.ToolCalls,
             _ => FinishReason.Unknown,
         };
     }

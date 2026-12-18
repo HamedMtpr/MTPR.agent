@@ -38,6 +38,37 @@ public sealed class Conversation(string? systemInstruction = null)
     }
 
     /// <summary>
+    /// Appends an assistant message in which the model called tools in the native form of its provider. The calls stay as the model
+    /// wrote them, because the provider reads them back with their results.
+    /// </summary>
+    /// <param name="content">The text that the model wrote besides the calls; it can be empty.</param>
+    /// <param name="calls">The calls, of which there is at least one.</param>
+    public void AddAssistantMessage(string content, IReadOnlyList<NativeToolCall> calls)
+    {
+        ArgumentNullException.ThrowIfNull(content);
+        ArgumentNullException.ThrowIfNull(calls);
+        ArgumentOutOfRangeException.ThrowIfZero(calls.Count);
+
+        chatMessages.Add(new ChatMessage(ChatRole.Assistant, withLineFeeds(content)) { ToolCalls = [.. calls] });
+    }
+
+    /// <summary>
+    /// Appends the result of a call of a tool in the native form, bound to the call that it answers.
+    /// </summary>
+    /// <param name="callId">The identifier that the provider gave the call; empty when it gave none.</param>
+    /// <param name="toolName">The name of the tool that was called.</param>
+    /// <param name="content">What the call returned.</param>
+    /// <param name="isError">Whether the call did not succeed.</param>
+    public void AddToolResult(string callId, string toolName, string content, bool isError)
+    {
+        ArgumentNullException.ThrowIfNull(callId);
+        ArgumentNullException.ThrowIfNull(toolName);
+        ArgumentException.ThrowIfNullOrWhiteSpace(content);
+
+        chatMessages.Add(new ChatMessage(ChatRole.Tool, withLineFeeds(content)) { ToolCallId = callId, ToolName = toolName, IsError = isError });
+    }
+
+    /// <summary>
     /// Replaces the text of a message and keeps its role, for example to shorten a message that is no longer needed in full.
     /// </summary>
     /// <param name="index">The position of the message in <see cref="Messages"/>.</param>
@@ -49,6 +80,25 @@ public sealed class Conversation(string? systemInstruction = null)
         ArgumentException.ThrowIfNullOrWhiteSpace(content);
 
         chatMessages[index] = chatMessages[index] with { Content = withLineFeeds(content) };
+    }
+
+    /// <summary>
+    /// Replaces the calls of tools of an assistant message and keeps its text, for example to shorten arguments that are no longer needed in full.
+    /// </summary>
+    /// <param name="index">The position of the message in <see cref="Messages"/>.</param>
+    /// <param name="calls">The calls that replace those of the message, one for each of them.</param>
+    public void ReplaceToolCalls(int index, IReadOnlyList<NativeToolCall> calls)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(index);
+        ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(index, chatMessages.Count);
+        ArgumentNullException.ThrowIfNull(calls);
+
+        if (calls.Count != chatMessages[index].ToolCalls.Count)
+        {
+            throw new ArgumentException("Every call of the message needs one call that replaces it.", nameof(calls));
+        }
+
+        chatMessages[index] = chatMessages[index] with { ToolCalls = [.. calls] };
     }
 
     /// <summary>

@@ -119,6 +119,45 @@ public sealed class ConversationCompactorTests : UnitTest
         conversation.Messages[1].Content.Should().Be($"{text('a', 299)}\n[702{notice}");
     }
 
+    [Fact]
+    public void Compact_Should_ReplaceTheLongArgumentsOfAnEarlierCall_WithANoteThatIsStillAJsonObject()
+    {
+        var conversation = new Conversation("instructions");
+        var longArguments = $$"""{"path":"a.cs","content":"{{text('x', 1_000)}}"}""";
+
+        conversation.AddUserMessage("task");
+        conversation.AddAssistantMessage(string.Empty, [new NativeToolCall("call_1", "write_file", longArguments), new NativeToolCall("call_2", "read_file", "{}")]);
+        conversation.AddToolResult("call_1", "write_file", $"Succeeded\n{text('r', 1_000)}", isError: false);
+        Enumerable.Range(0, 4).ToList().ForEach(_ => conversation.AddUserMessage("recent"));
+
+        var actual = ConversationCompactor.Compact(conversation, 1_000);
+
+        // The arguments of a call count as its text does. A provider reads them as an object, so the note is an object as well.
+        actual.Should().Be(2);
+        var calls = conversation.Messages[1].ToolCalls;
+        calls[0].Should().Be(new NativeToolCall(
+            "call_1",
+            "write_file",
+            """{"removed":"The 1028 characters of the arguments of this earlier call were removed to keep the conversation within its limit."}"""));
+        calls[1].Arguments.Should().Be("{}");
+        conversation.Messages[2].Should().BeEquivalentTo(
+            new ChatMessage(ChatRole.Tool, $"Succeeded\n{text('r', 290)}\n[710{notice}") { ToolCallId = "call_1", ToolName = "write_file" });
+    }
+
+    [Fact]
+    public void Compact_Should_CountTheArgumentsOfTheCalls_AsPartOfTheConversation()
+    {
+        var conversation = new Conversation();
+
+        conversation.AddUserMessage("task");
+        conversation.AddAssistantMessage("short", [new NativeToolCall("call_1", "write_file", $$"""{"content":"{{text('x', 1_000)}}"}""")]);
+        Enumerable.Range(0, 4).ToList().ForEach(_ => conversation.AddUserMessage("recent"));
+
+        ConversationCompactor.Compact(conversation, 2_000).Should().Be(0);
+        ConversationCompactor.Compact(conversation, 1_000).Should().Be(1);
+        conversation.Messages[1].Content.Should().Be("short");
+    }
+
     private static Conversation createConversation(string? instructions, params string[] messages)
     {
         var conversation = new Conversation(instructions);

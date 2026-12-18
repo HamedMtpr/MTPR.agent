@@ -1,0 +1,127 @@
+{
+  "version": 1,
+  "scenario": "use-knowledge",
+  "title": "A task that needs the knowledge tools",
+  "run": "run-18",
+  "label": "M16 comparison, native",
+  "startedAt": "2026-12-18T14:15:05.0466847+00:00",
+  "model": {
+    "answers": "service",
+    "provider": "gapgpt",
+    "model": "deepseek-v4.1-flash"
+  },
+  "passed": true,
+  "status": "succeeded",
+  "summary": "I implemented `PointsCalculator.PointsFor` according to the loyalty program rules found with the documentation search.\n\n## Rules applied (from the company handbook)\n- **Base points**: 1 point per full 10 units of the order amount (95 → 9 base points).\n- **Minimum**: an order below 20 units earns no points at all.\n- **Tier bonus**: silver +25% and gold +50% on the base points, rounded down; basic gets the base points.\n- **Unknown tier**: rejected with an `ArgumentException`.\n\n## Changes\n**`src/Loyalty/PointsCalculator.cs`**\n- Validates the tier against `MemberTiers.Basic/Silver/Gold` and throws `ArgumentException` otherwise (validation happens before the amount check, so an unknown tier is always an error).\n- Returns 0 for amounts below 20 units.\n- Computes base points via `decimal.Floor(amount / 10)` and applies the tier's bonus rate, floored to whole points.\n- Bonus rates, the units-per-point and the minimum amount are named constants rather than magic numbers.\n\n**`tests/Loyalty.Tests/PointsCalculatorTests.cs`** (new)\n- Base-point cases (20, 29.99, 95, 100, 0).\n- Below-minimum cases (0, 9.99, 10, 19.99, −15) across tiers.\n- Silver rounding (`20→2`, `95→11`, `100→12`) and gold rounding (`20→3`, `95→13`, `100→15`).\n- Unknown-tier cases (`\"\"`, `\"platinum\"`, `\"Basic\"`, `\"GOLD\"`, and below the minimum) asserting `ArgumentException`.\n\n## Verification\n- Build: succeeded, 0 warnings, 0 errors.\n- Tests: **25 passed, 0 failed** (all rule branches covered).\n- Review: clean — only the informational \"uncommitted changes\" note, which is expected until the change is committed.",
+  "continued": false,
+  "toolCalls": "native",
+  "checks": [
+    {
+      "name": "completion",
+      "passed": true,
+      "details": "The agent completed the task."
+    },
+    {
+      "name": "tests of the repository, of the agent and of the scenario",
+      "passed": true,
+      "details": "34 of 34 test(s) passed."
+    },
+    {
+      "name": "audit log",
+      "passed": true,
+      "details": "The audit log is complete and unchanged, with 349 entries."
+    }
+  ],
+  "usage": {
+    "iterations": 20,
+    "modelCalls": 23,
+    "retries": 0,
+    "promptTokens": 194033,
+    "completionTokens": 37002,
+    "cachedPromptTokens": 160512,
+    "reasoningTokens": 33268,
+    "reviewModelCalls": 3,
+    "reviewTokens": 44682,
+    "tokensEstimated": false,
+    "cost": 0.05130615,
+    "currency": "USD",
+    "toolCalls": 27,
+    "failedToolCalls": 0,
+    "refusedToolCalls": 1,
+    "unreadableToolCalls": 0,
+    "rejectedAnswers": 0,
+    "fallbacksToText": 0,
+    "approvals": 0,
+    "durationSeconds": 701.7,
+    "modelSeconds": 326.5,
+    "toolSeconds": 597.4
+  },
+  "tools": [
+    {
+      "tool": "analyze_repository",
+      "calls": 1,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "search_documentation",
+      "calls": 3,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "read_file",
+      "calls": 5,
+      "failed": 0,
+      "refused": 1
+    },
+    {
+      "tool": "update_plan",
+      "calls": 3,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "write_file",
+      "calls": 2,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "build_project",
+      "calls": 3,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "run_tests",
+      "calls": 3,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "find_untested_code",
+      "calls": 1,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "review_code",
+      "calls": 3,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "edit_file",
+      "calls": 2,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "complete_task",
+      "calls": 1,
+      "failed": 0,
+      "refused": 0
+    }
+  ]
+}

@@ -46,6 +46,11 @@ internal sealed class EventRecorder : IAgentLogger, IDisposable
     /// </summary>
     public int RejectedAnswers { get; private set; }
 
+    /// <summary>
+    /// Gets the number of runs that went on with the text protocol, because the service refused the tools of their first request.
+    /// </summary>
+    public int FallbacksToText { get; private set; }
+
     /// <inheritdoc />
     public void Log(AgentEvent agentEvent)
     {
@@ -55,6 +60,11 @@ internal sealed class EventRecorder : IAgentLogger, IDisposable
         {
             file.WriteLine(JsonSerializer.Serialize(agentEvent, EvaluationJson.Compact));
             file.Flush();
+
+            if (agentEvent.Kind == AgentEventKind.NativeToolsRefused)
+            {
+                FallbacksToText++;
+            }
 
             if (agentEvent.Kind == AgentEventKind.Warning)
             {

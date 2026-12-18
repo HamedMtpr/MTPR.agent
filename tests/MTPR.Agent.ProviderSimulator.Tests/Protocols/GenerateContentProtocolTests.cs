@@ -115,7 +115,7 @@ public sealed class GenerateContentProtocolTests : ProtocolTest
     [InlineData("{}", "The field 'contents' must be a list that is not empty.")]
     [InlineData("""{ "contents": ["Hi"] }""", "The field 'contents[0]' must be a JSON object.")]
     [InlineData("""{ "contents": [{ "role": "user" }] }""", "The field 'parts' must be a list that is not empty.")]
-    [InlineData("""{ "contents": [{ "role": "user", "parts": ["Hi"] }] }""", "A part must be a JSON object.")]
+    [InlineData("""{ "contents": [{ "role": "user", "parts": ["Hi"] }] }""", "The field 'contents[0].parts[0]' must be a JSON object.")]
     [InlineData("""{ "contents": [{ "role": "user", "parts": [{ "inlineData": {} }] }] }""", "The field 'text' is required.")]
     [InlineData("""{ "contents": [{ "role": "assistant", "parts": [{ "text": "Hi" }] }] }""", "The role 'assistant' of 'contents[0]' is not one of 'user' and 'model'.")]
     [InlineData("""{ "contents": [{ "role": 1, "parts": [{ "text": "Hi" }] }] }""", "The field 'role' must be a string. The simulator reads text only.")]

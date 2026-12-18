@@ -154,7 +154,7 @@ The workflow `Replay` replays the validation rounds through the service when it 
 
 At the end of M15 the scenarios of M14 ran with DeepSeek V4.1 Flash through the API of GapGPT, every scenario twice, through the agent service, under a cost limit of 0.25 USD for every run. All 18 runs passed, so every scenario has the rate 100%; they used 264 model calls and about 2.35 million tokens, as the service reported them, for 0.51 USD. The [baseline](../../evaluation/validation/api-baseline/README.md) holds the report, the results, the settings and the command.
 
-The deployment that GapGPT hosts in Iran, `gapgpt/deepseek-v4.1-flash`, answered the text protocol of the agent with nothing: its server takes the calls that the model writes in its native form out of the answer when the request carries no tools. It is measured with the native form of M16. A baseline runs against another model with the same command and its own prices in a file of `--settings`.
+The deployment that GapGPT hosts in Iran, `gapgpt/deepseek-v4.1-flash`, answered the text protocol of the agent with nothing: its server takes the calls that the model writes in its native form out of the answer when the request carries no tools. In the native form of M16 it passed 17 of 18 runs, as the [comparison](../../evaluation/validation/native-comparison/README.md) records; it needs `toolCalls: native`. A baseline runs against another model with the same command and its own prices in a file of `--settings`.
 
 ## Troubleshooting
 

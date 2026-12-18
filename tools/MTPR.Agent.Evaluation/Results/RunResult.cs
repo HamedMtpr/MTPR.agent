@@ -76,6 +76,12 @@ internal sealed record RunResult
     public bool Continued { get; init; }
 
     /// <summary>
+    /// Gets how the agent called its tools, as its settings chose: <c>text</c>, <c>native</c> or <c>auto</c>. A result of a run before the native form
+    /// existed has <c>text</c>.
+    /// </summary>
+    public string ToolCalls { get; init; } = "text";
+
+    /// <summary>
     /// Gets what the checks found, in the order in which they ran.
     /// </summary>
     public IReadOnlyList<CheckOutcome> Checks { get; init; } = [];

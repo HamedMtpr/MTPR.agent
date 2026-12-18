@@ -16,6 +16,11 @@ public sealed class AgentOptions
     public const int DefaultMaxConsecutiveFailures = 3;
 
     /// <summary>
+    /// The form of the tool calls of a run whose options name none.
+    /// </summary>
+    public const ToolCallForm DefaultToolCalls = ToolCallForm.Text;
+
+    /// <summary>
     /// Gets the identifier of the model to use.
     /// </summary>
     public string Model { get; }
@@ -47,6 +52,12 @@ public sealed class AgentOptions
     public int? MaxConversationCharacters { get; }
 
     /// <summary>
+    /// Gets how the agent calls its tools: in its text protocol, in the native form of the provider, or natively with the text protocol
+    /// for a service that refuses the tools.
+    /// </summary>
+    public ToolCallForm ToolCalls { get; }
+
+    /// <summary>
     /// Initializes the options.
     /// </summary>
     /// <param name="model">Identifier of the model to use.</param>
@@ -57,17 +68,24 @@ public sealed class AgentOptions
     /// <param name="maxConversationCharacters">
     /// Optional upper bound on the characters of the instructions and the conversation; older long messages are shortened when it is exceeded.
     /// </param>
+    /// <param name="toolCalls">How the agent calls its tools.</param>
     public AgentOptions(
         string model,
         int maxIterations = DefaultMaxIterations,
         int maxConsecutiveFailures = DefaultMaxConsecutiveFailures,
         double? temperature = null,
         int? maxOutputTokens = null,
-        int? maxConversationCharacters = null)
+        int? maxConversationCharacters = null,
+        ToolCallForm toolCalls = DefaultToolCalls)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(model);
         ArgumentOutOfRangeException.ThrowIfLessThan(maxIterations, 1);
         ArgumentOutOfRangeException.ThrowIfLessThan(maxConsecutiveFailures, 1);
+
+        if (!Enum.IsDefined(toolCalls))
+        {
+            throw new ArgumentOutOfRangeException(nameof(toolCalls), toolCalls, "The form of the tool calls is not known.");
+        }
 
         if (maxConversationCharacters is not null)
         {
@@ -80,5 +98,6 @@ public sealed class AgentOptions
         Temperature = temperature;
         MaxOutputTokens = maxOutputTokens;
         MaxConversationCharacters = maxConversationCharacters;
+        ToolCalls = toolCalls;
     }
 }

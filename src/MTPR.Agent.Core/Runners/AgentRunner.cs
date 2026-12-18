@@ -1,3 +1,4 @@
+using System.Text.Json;
 using MTPR.Agent.Core.Abstractions.Agents;
 using MTPR.Agent.Core.Abstractions;
 using MTPR.Agent.Core.Abstractions.Coding;
@@ -19,6 +20,9 @@ namespace MTPR.Agent.Core.Runners;
 /// When a checkpointer is given, it saves the state of the task after every iteration and at the end of the run.
 /// When a monitor is given, the outcome of a run carries the report of what the runner used.
 /// A run always ends with an outcome: a failure inside the loop ends it as failed, and a limit that is used up ends it as stopped by the limit.
+/// The model calls the tools in the text protocol of the agent or in the native form of its provider, as the options say. In the native form
+/// the tools go with every request, and the result of every call goes back bound to it; a call whose arguments cannot be read is answered
+/// as such, without being executed.
 /// </summary>
 public sealed class AgentRunner(
     ILanguageModel languageModel,
@@ -42,6 +46,12 @@ public sealed class AgentRunner(
     private const string completionReminder =
         "Call the tools that this needs, each in a fenced block named tool_call as the instructions describe, and give the final answer after them.";
 
+    private const string nativeCompletionReminder =
+        "Call the tools that this needs through the tool calling of the conversation, and give the final answer after them.";
+
+    // A service that cannot take tools refuses the request as invalid. Every other failure is no question of the form of the calls.
+    private static readonly int[] refusedRequestStatuses = [400, 422];
+
     /// <inheritdoc />
     public async Task<AgentResult> RunAsync(IAgentTask task, CancellationToken cancellationToken)
     {
@@ -50,11 +60,12 @@ public sealed class AgentRunner(
         session.SetTaskRequirements(task.Description);
         logger.Log(new(AgentEventKind.RunStarted, 0, task.Description));
 
-        var state = new AgentExecutionState(new Conversation(await buildInstructionsAsync(task, cancellationToken)));
+        var context = await buildContextAsync(task, cancellationToken);
+        var state = new AgentExecutionState(new Conversation(instructionsOf(options.ToolCalls, context)), options.ToolCalls);
 
         state.Conversation.AddUserMessage(task.Description);
 
-        var result = report(state, await runLoopAsync(state, task, cancellationToken));
+        var result = report(state, await runLoopAsync(state, task, context, cancellationToken));
 
         log(state, AgentEventKind.RunCompleted, $"{result.Status}: {result.Summary}");
         await checkpointAsync(state, task, result);
@@ -102,31 +113,34 @@ public sealed class AgentRunner(
         }
     }
 
-    private async Task<string> buildInstructionsAsync(IAgentTask task, CancellationToken cancellationToken)
+    private async Task<string> buildContextAsync(IAgentTask task, CancellationToken cancellationToken)
     {
-        var instructions = promptBuilder.Build(registry.Definitions);
-
         if (contextBuilder is null)
         {
-            return instructions;
+            return string.Empty;
         }
 
         try
         {
-            var context = await contextBuilder.BuildAsync(task, cancellationToken);
-
-            return context.Length == 0
-                ? instructions
-                : $"{instructions}{Environment.NewLine}{Environment.NewLine}{context}";
+            return await contextBuilder.BuildAsync(task, cancellationToken);
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
             // The loop reports the cancellation as the outcome of the run.
-            return instructions;
+            return string.Empty;
         }
     }
 
-    private async Task<AgentResult> runLoopAsync(AgentExecutionState state, IAgentTask task, CancellationToken cancellationToken)
+    private string instructionsOf(ToolCallForm form, string context)
+    {
+        var instructions = promptBuilder.Build(registry.Definitions, form);
+
+        return context.Length == 0
+            ? instructions
+            : $"{instructions}{Environment.NewLine}{Environment.NewLine}{context}";
+    }
+
+    private async Task<AgentResult> runLoopAsync(AgentExecutionState state, IAgentTask task, string context, CancellationToken cancellationToken)
     {
         try
         {
@@ -135,7 +149,7 @@ public sealed class AgentRunner(
                 cancellationToken.ThrowIfCancellationRequested();
                 state.BeginIteration();
 
-                var result = await runIterationAsync(state, cancellationToken);
+                var result = await runIterationAsync(state, context, cancellationToken);
 
                 if (result is not null)
                 {
@@ -167,47 +181,42 @@ public sealed class AgentRunner(
         }
     }
 
-    private async Task<AgentResult?> runIterationAsync(AgentExecutionState state, CancellationToken cancellationToken)
+    private async Task<AgentResult?> runIterationAsync(AgentExecutionState state, string context, CancellationToken cancellationToken)
     {
         compact(state);
 
-        var request = state.Conversation.CreateRequest(
-            options.Model,
-            options.Temperature,
-            options.MaxOutputTokens);
+        var (response, failure) = await completeAsync(state, context, cancellationToken);
 
-        log(state, AgentEventKind.ModelRequested, $"{request.Messages.Count} messages");
-
-        LanguageModelResponse response;
-
-        try
+        if (response is null)
         {
-            response = await languageModel.CompleteAsync(request, cancellationToken);
-        }
-        catch (Exception exception) when (exception is not ResourceLimitException && !cancellationToken.IsCancellationRequested)
-        {
-            // A provider fails in more ways than it announces: the answer does not arrive in time, the connection breaks, or the answer cannot be read.
-            var reason = exception is OperationCanceledException ? "The call did not finish in time." : exception.Message;
-
-            return finish(state, AgentStatus.Failed, $"Language model call failed: {reason}");
+            return failure;
         }
 
         state.RecordUsage(response.Usage);
         log(state, AgentEventKind.ModelResponded, $"Finish reason: {response.FinishReason}");
+
+        // What the content filter withheld is not used in any way: neither its text nor its calls, which can be cut off or be what was withheld.
+        if (response.FinishReason == FinishReason.ContentFilter)
+        {
+            return finish(state, AgentStatus.Failed, "The response was withheld by the content filter.");
+        }
+
+        var native = state.ToolCalls != ToolCallForm.Text;
+
+        if (native && response.ToolCalls.Count > 0)
+        {
+            return await observeNativeAsync(state, response, cancellationToken);
+        }
 
         if (string.IsNullOrWhiteSpace(response.Content))
         {
             return finish(state, AgentStatus.Failed, "The language model returned an empty response.");
         }
 
-        if (response.FinishReason == FinishReason.ContentFilter)
-        {
-            return finish(state, AgentStatus.Failed, "The response was withheld by the content filter.");
-        }
-
         state.Conversation.AddAssistantMessage(response.Content);
 
-        var parsed = parser.Parse(response.Content, $"call-{state.Iteration}");
+        // In the native form the text of a reply is never read for calls: a call in the text is a call in a form that the agent does not read.
+        var parsed = native ? new ToolCallParseResult(response.Content.Trim(), [], []) : parser.Parse(response.Content, $"call-{state.Iteration}");
 
         if (!parsed.IsFinalAnswer)
         {
@@ -222,10 +231,154 @@ public sealed class AgentRunner(
         // A model that knows another tool protocol sometimes writes its calls in that form. Such a reply is no final answer:
         // taken for one, it would be refused for what the task still lacks, or accepted with markup as its answer.
         // The model is told that nothing was executed, as it is for a tool call that cannot be read.
-        return ToolCallAttempt.Describe(parsed.Text, registry.Definitions.Select(definition => definition.Name)) is { } unreadable
-            ? await observeAsync(state, new(parsed.Text, [], [unreadable]), cancellationToken)
-            : await acceptFinalAnswerAsync(state, parsed.Text, cancellationToken);
+        var unreadable = ToolCallAttempt.Describe(parsed.Text, registry.Definitions.Select(definition => definition.Name), native);
+
+        if (unreadable is null)
+        {
+            return await acceptFinalAnswerAsync(state, parsed.Text, cancellationToken);
+        }
+
+        return native
+            ? refuseUnreadableReply(state, unreadable)
+            : await observeAsync(state, new(parsed.Text, [], [unreadable]), cancellationToken);
     }
+
+    // The request of the native form carries the tools. A service that cannot take them refuses the first request, and the run then goes on
+    // with the text protocol when its options allow it: the conversation starts again with the instructions that describe that protocol.
+    private async Task<(LanguageModelResponse? Response, AgentResult? Failure)> completeAsync(
+        AgentExecutionState state,
+        string context,
+        CancellationToken cancellationToken)
+    {
+        while (true)
+        {
+            var request = state.Conversation.CreateRequest(options.Model, options.Temperature, options.MaxOutputTokens) with
+            {
+                Tools = state.ToolCalls == ToolCallForm.Text ? [] : registry.Definitions,
+                Purpose = ModelCallPurposes.Agent,
+            };
+
+            log(state, AgentEventKind.ModelRequested, $"{request.Messages.Count} messages");
+
+            try
+            {
+                return (await languageModel.CompleteAsync(request, cancellationToken), null);
+            }
+            catch (LanguageModelException exception) when (refusesTools(state, exception) && !cancellationToken.IsCancellationRequested)
+            {
+                log(
+                    state,
+                    AgentEventKind.NativeToolsRefused,
+                    $"The service refused the tools of the request: {exception.Message} The run goes on with the text protocol.");
+
+                var restarted = new Conversation(instructionsOf(ToolCallForm.Text, context));
+
+                foreach (var message in state.Conversation.Messages)
+                {
+                    restarted.AddUserMessage(message.Content);
+                }
+
+                state.FallBackToText(restarted);
+            }
+            catch (Exception exception) when (exception is not ResourceLimitException && !cancellationToken.IsCancellationRequested)
+            {
+                // A provider fails in more ways than it announces: the answer does not arrive in time, the connection breaks, or the answer cannot be read.
+                var reason = exception is OperationCanceledException ? "The call did not finish in time." : exception.Message;
+
+                return (null, finish(state, AgentStatus.Failed, $"Language model call failed: {reason}"));
+            }
+        }
+    }
+
+    // Only the first request of a run is sent before the model answered, so a refusal is a refusal of the tools and not of what the model wrote.
+    private static bool refusesTools(AgentExecutionState state, LanguageModelException exception) =>
+        state.ToolCalls == ToolCallForm.Auto
+        && exception.StatusCode is { } status
+        && refusedRequestStatuses.Contains(status)
+        && state.Conversation.Messages.All(message => message.Role == ChatRole.User);
+
+    private async Task<AgentResult?> observeNativeAsync(
+        AgentExecutionState state,
+        LanguageModelResponse response,
+        CancellationToken cancellationToken)
+    {
+        state.Conversation.AddAssistantMessage(response.Content, response.ToolCalls);
+
+        var succeeded = false;
+        var position = 0;
+
+        foreach (var native in response.ToolCalls)
+        {
+            position++;
+
+            // The calls keep the identifiers of the agent in the events and in the audit log; the identifier of the provider binds the result.
+            var id = $"call-{state.Iteration}-{position}";
+            var (call, problem) = read(native, id);
+            ToolResult result;
+
+            if (call is null)
+            {
+                log(state, AgentEventKind.Warning, problem!);
+                result = new(id, ToolStatus.Failed, problem!);
+            }
+            else
+            {
+                result = await executeAsync(state, call, cancellationToken);
+            }
+
+            succeeded |= result.Status == ToolStatus.Succeeded;
+            state.Conversation.AddToolResult(
+                native.Id,
+                native.Name,
+                $"{result.Status}{Environment.NewLine}{result.Content}",
+                result.Status != ToolStatus.Succeeded);
+        }
+
+        state.RecordIterationOutcome(succeeded);
+
+        return stopAfterFailures(state);
+    }
+
+    // The arguments of a native call are the text of a JSON object. A provider that lets a model write them freely can return anything else.
+    private static (ToolCall? Call, string? Problem) read(NativeToolCall native, string id)
+    {
+        if (string.IsNullOrWhiteSpace(native.Name))
+        {
+            return (null, "The call names no tool, so nothing was executed. Call a tool by its name.");
+        }
+
+        var arguments = string.IsNullOrWhiteSpace(native.Arguments) ? "{}" : native.Arguments;
+
+        try
+        {
+            var element = JsonElement.Parse(arguments);
+
+            return element.ValueKind == JsonValueKind.Object
+                ? (new ToolCall(id, native.Name, element), null)
+                : (null, $"The arguments of the call of '{native.Name}' are not a JSON object, so nothing was executed. Give them as one JSON object.");
+        }
+        catch (JsonException exception)
+        {
+            return (null, $"The arguments of the call of '{native.Name}' are not valid JSON, so nothing was executed: {exception.Message}");
+        }
+    }
+
+    private AgentResult? refuseUnreadableReply(AgentExecutionState state, string problem)
+    {
+        log(state, AgentEventKind.Warning, problem);
+        state.Conversation.AddUserMessage(problem);
+        state.RecordIterationOutcome(false);
+
+        return stopAfterFailures(state);
+    }
+
+    private AgentResult? stopAfterFailures(AgentExecutionState state) =>
+        state.ConsecutiveFailures >= options.MaxConsecutiveFailures
+            ? finish(
+                state,
+                AgentStatus.Failed,
+                $"Stopped after {state.ConsecutiveFailures} consecutive iterations without a successful tool call.")
+            : null;
 
     private async Task<AgentResult?> observeAsync(
         AgentExecutionState state,
@@ -247,12 +400,7 @@ public sealed class AgentRunner(
         state.RecordIterationOutcome(results.Any(result => result.Status == ToolStatus.Succeeded));
         state.Conversation.AddUserMessage(formatter.Format(results, parsed.Errors));
 
-        return state.ConsecutiveFailures >= options.MaxConsecutiveFailures
-            ? finish(
-                state,
-                AgentStatus.Failed,
-                $"Stopped after {state.ConsecutiveFailures} consecutive iterations without a successful tool call.")
-            : null;
+        return stopAfterFailures(state);
     }
 
     private async Task<AgentResult?> acceptFinalAnswerAsync(
@@ -271,7 +419,7 @@ public sealed class AgentRunner(
             + Environment.NewLine
             + string.Join(Environment.NewLine, unmet.Select(item => $"- {item}"))
             + Environment.NewLine
-            + completionReminder;
+            + (state.ToolCalls == ToolCallForm.Text ? completionReminder : nativeCompletionReminder);
 
         log(state, AgentEventKind.Warning, message);
         state.Conversation.AddUserMessage(message);

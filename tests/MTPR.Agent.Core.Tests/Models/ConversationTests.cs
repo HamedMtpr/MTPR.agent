@@ -130,6 +130,100 @@ public sealed class ConversationTests : UnitTest
     }
 
     [Fact]
+    public void AddAssistantMessage_Should_KeepTheNativeCalls_AndAllowAnEmptyText()
+    {
+        var conversation = new Conversation();
+        NativeToolCall[] calls = [new("call_1", "read_file", """{"path":"a.md"}""")];
+
+        conversation.AddAssistantMessage("Reading\r\nnow.", calls);
+        conversation.AddAssistantMessage(string.Empty, calls);
+
+        conversation.Messages[0].Should().BeEquivalentTo(new ChatMessage(ChatRole.Assistant, "Reading\nnow.") { ToolCalls = calls });
+        conversation.Messages[1].Content.Should().BeEmpty();
+        conversation.Messages[1].ToolCalls.Should().Equal(calls);
+    }
+
+    [Fact]
+    public void AddAssistantMessage_Should_Throw_When_TheCallsAreMissingOrNone()
+    {
+        var conversation = new Conversation();
+
+        var withoutText = () => conversation.AddAssistantMessage(null!, [new NativeToolCall("1", "read_file", "{}")]);
+        var withoutCalls = () => conversation.AddAssistantMessage("text", null!);
+        var noCall = () => conversation.AddAssistantMessage("text", []);
+
+        withoutText.Should().Throw<ArgumentNullException>();
+        withoutCalls.Should().Throw<ArgumentNullException>();
+        noCall.Should().Throw<ArgumentOutOfRangeException>();
+    }
+
+    [Fact]
+    public void AddToolResult_Should_BindTheResultToItsCall()
+    {
+        var conversation = new Conversation();
+
+        conversation.AddToolResult("call_1", "read_file", "Failed\r\nNo such file.", isError: true);
+
+        conversation.Messages.Should().ContainSingle().Which.Should().BeEquivalentTo(
+            new ChatMessage(ChatRole.Tool, "Failed\nNo such file.") { ToolCallId = "call_1", ToolName = "read_file", IsError = true });
+    }
+
+    [Fact]
+    public void AddToolResult_Should_Throw_When_APartIsMissing()
+    {
+        var conversation = new Conversation();
+
+        var withoutId = () => conversation.AddToolResult(null!, "read_file", "content", false);
+        var withoutName = () => conversation.AddToolResult("call_1", null!, "content", false);
+        var withoutContent = () => conversation.AddToolResult("call_1", "read_file", " ", false);
+
+        withoutId.Should().Throw<ArgumentNullException>();
+        withoutName.Should().Throw<ArgumentNullException>();
+        withoutContent.Should().Throw<ArgumentException>();
+    }
+
+    [Fact]
+    public void ReplaceToolCalls_Should_ChangeTheCallsAndKeepTheText()
+    {
+        var conversation = new Conversation();
+        NativeToolCall[] shortened = [new("call_1", "write_file", "{}")];
+
+        conversation.AddAssistantMessage("Writing.", [new NativeToolCall("call_1", "write_file", """{"content":"long"}""")]);
+        conversation.ReplaceToolCalls(0, shortened);
+
+        conversation.Messages[0].Content.Should().Be("Writing.");
+        conversation.Messages[0].ToolCalls.Should().Equal(shortened);
+    }
+
+    [Theory]
+    [InlineData(-1)]
+    [InlineData(1)]
+    public void ReplaceToolCalls_Should_Throw_When_ThereIsNoMessageAtTheIndex(int index)
+    {
+        var conversation = new Conversation();
+
+        conversation.AddUserMessage("Question");
+
+        var act = () => conversation.ReplaceToolCalls(index, []);
+
+        act.Should().Throw<ArgumentOutOfRangeException>();
+    }
+
+    [Fact]
+    public void ReplaceToolCalls_Should_Throw_When_TheCallsDoNotMatchThoseOfTheMessage()
+    {
+        var conversation = new Conversation();
+
+        conversation.AddAssistantMessage("Writing.", [new NativeToolCall("call_1", "write_file", "{}")]);
+
+        var missing = () => conversation.ReplaceToolCalls(0, null!);
+        var other = () => conversation.ReplaceToolCalls(0, []);
+
+        missing.Should().Throw<ArgumentNullException>();
+        other.Should().Throw<ArgumentException>().WithMessage("Every call of the message needs one call that replaces it.*");
+    }
+
+    [Fact]
     public void CreateRequest_Should_Throw_When_ModelIsBlank()
     {
         var conversation = new Conversation();

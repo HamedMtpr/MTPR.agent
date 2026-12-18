@@ -1,0 +1,127 @@
+{
+  "version": 1,
+  "scenario": "change-several-files",
+  "title": "A change in several files",
+  "run": "run-5",
+  "label": "M16 comparison, text",
+  "startedAt": "2026-12-18T10:48:04.5404722+00:00",
+  "model": {
+    "answers": "service",
+    "provider": "gapgpt",
+    "model": "deepseek-v4.1-flash"
+  },
+  "passed": true,
+  "status": "succeeded",
+  "summary": "All changes are implemented and verified.\n\n## Summary\n\n**1. `Book` record — optional year** (`src/Books/Book.cs`)\n```csharp\npublic sealed record Book(string Title, string Author, int? Year = null);\n```\nThe third parameter is optional, so existing two-argument call sites keep compiling.\n\n**2. `Catalog.PublishedIn`** (`src/Books/Catalog.cs`)\n```csharp\npublic IReadOnlyList<Book> PublishedIn(int year) =>\n    [.. books.Where(book => book.Year == year)];\n```\nFilters the backing list, which preserves the order in which books were added. A book with a null year never matches.\n\n**3. `CatalogFormatter.Format`** (`src/Books/CatalogFormatter.cs`)\n```csharp\npublic static string Format(Book book) => book.Year is int year\n    ? $\"{book.Title} ({year}) by {book.Author}\"\n    : $\"{book.Title} by {book.Author}\";\n```\nWrites `Dune (1965) by Frank Herbert` when the year is known, and the old form otherwise. The catalog overload reuses this, so years appear per line too.\n\n**Tests added**\n- `BookTests.cs` (new): `Year` defaults to null and keeps a given year.\n- `CatalogTests.cs`: `PublishedIn` returns the matching books in insertion order, and returns empty when no book matches.\n- `CatalogFormatterTests.cs`: a known year appears in parentheses; the existing \"one book per line\" test still covers the yearless form.\n\n**Verification**\n- `build_project` on `tests/Books.Tests/Books.Tests.csproj`: succeeded, 0 warnings/errors.\n- `run_tests` on the same target: 8 passed, 0 failed.\n- `review_code`: only an informational note about uncommitted changes — no errors.",
+  "continued": false,
+  "toolCalls": "text",
+  "checks": [
+    {
+      "name": "completion",
+      "passed": true,
+      "details": "The agent completed the task."
+    },
+    {
+      "name": "tests of the repository, of the agent and of the scenario",
+      "passed": true,
+      "details": "13 of 13 test(s) passed."
+    },
+    {
+      "name": "audit log",
+      "passed": true,
+      "details": "The audit log is complete and unchanged, with 224 entries."
+    }
+  ],
+  "usage": {
+    "iterations": 8,
+    "modelCalls": 9,
+    "retries": 0,
+    "promptTokens": 60576,
+    "completionTokens": 6703,
+    "cachedPromptTokens": 47360,
+    "reasoningTokens": 3725,
+    "reviewModelCalls": 1,
+    "reviewTokens": 6857,
+    "tokensEstimated": false,
+    "cost": 0.01310820,
+    "currency": "USD",
+    "toolCalls": 22,
+    "failedToolCalls": 0,
+    "refusedToolCalls": 0,
+    "unreadableToolCalls": 0,
+    "rejectedAnswers": 0,
+    "fallbacksToText": 0,
+    "approvals": 0,
+    "durationSeconds": 254.5,
+    "modelSeconds": 62.9,
+    "toolSeconds": 199.3
+  },
+  "tools": [
+    {
+      "tool": "analyze_repository",
+      "calls": 1,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "list_directory",
+      "calls": 2,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "read_file",
+      "calls": 5,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "update_plan",
+      "calls": 3,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "edit_file",
+      "calls": 5,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "write_file",
+      "calls": 1,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "record_progress",
+      "calls": 1,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "build_project",
+      "calls": 1,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "run_tests",
+      "calls": 1,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "review_code",
+      "calls": 1,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "complete_task",
+      "calls": 1,
+      "failed": 0,
+      "refused": 0
+    }
+  ]
+}

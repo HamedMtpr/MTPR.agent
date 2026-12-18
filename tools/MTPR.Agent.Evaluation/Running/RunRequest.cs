@@ -14,6 +14,7 @@ namespace MTPR.Agent.Evaluation.Running;
 /// <param name="Layout">The directories of the run.</param>
 /// <param name="Label">The label that the runs of one evaluation share.</param>
 /// <param name="Model">Where the answers of the run come from.</param>
+/// <param name="ToolCalls">The form of the tool calls that the answers need, such as the form of a recording; <see langword="null"/> for the form of the settings.</param>
 internal sealed record RunRequest(
     Scenario Scenario,
     string? SharedSettings,
@@ -21,7 +22,8 @@ internal sealed record RunRequest(
     string Run,
     RunLayout Layout,
     string? Label,
-    ModelDescription Model)
+    ModelDescription Model,
+    string? ToolCalls = null)
 {
     /// <summary>
     /// Gets the name under which the run is shown to whoever watches it. A run with a number is shown with its scenario,

@@ -11,4 +11,16 @@ public sealed record LanguageModelRequest(
     string Model,
     IReadOnlyList<ChatMessage> Messages,
     double? Temperature = null,
-    int? MaxOutputTokens = null);
+    int? MaxOutputTokens = null)
+{
+    /// <summary>
+    /// Gets the tools that the model may call in the native form of its provider. Empty when the agent speaks its text protocol,
+    /// whose instructions describe the tools.
+    /// </summary>
+    public IReadOnlyList<ToolDefinition> Tools { get; init; } = [];
+
+    /// <summary>
+    /// Gets what the call is for, as the audit log records it, such as <see cref="ModelCallPurposes.Agent"/>; <see langword="null"/> when nobody said.
+    /// </summary>
+    public string? Purpose { get; init; }
+}

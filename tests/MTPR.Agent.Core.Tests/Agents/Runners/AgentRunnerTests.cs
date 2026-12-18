@@ -178,7 +178,7 @@ public sealed class AgentRunnerTests : UnitTest
         instructions.Role.Should().Be(ChatRole.System);
         // The instructions reach the model with line feeds, whatever system built them.
         instructions.Content.Should().Be(
-            $"{new SystemPromptBuilder().Build([new StubTool("read_file").Definition])}\n\nExtension context.".ReplaceLineEndings("\n"));
+            $"{new SystemPromptBuilder().Build([new StubTool("read_file").Definition], ToolCallForm.Text)}\n\nExtension context.".ReplaceLineEndings("\n"));
         model.Conversations[0][1].Should().Be(new ChatMessage(ChatRole.User, "task"));
     }
 
@@ -192,7 +192,7 @@ public sealed class AgentRunnerTests : UnitTest
 
         await runner.RunAsync(new AgentTask("task"), CancellationToken.None);
 
-        model.Conversations[0][0].Content.Should().Be(new SystemPromptBuilder().Build([new StubTool("read_file").Definition]).ReplaceLineEndings("\n"));
+        model.Conversations[0][0].Content.Should().Be(new SystemPromptBuilder().Build([new StubTool("read_file").Definition], ToolCallForm.Text).ReplaceLineEndings("\n"));
     }
 
     [Fact]

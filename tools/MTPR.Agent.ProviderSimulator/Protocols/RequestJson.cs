@@ -68,6 +68,39 @@ internal static class RequestJson
             : throw new ProtocolRejection(invalidRequest, $"The field '{name}' must be a string. The simulator reads text only.");
     }
 
+    /// <returns>The items of an optional list, or <see langword="null"/> when the field is missing or the list is empty.</returns>
+    public static IReadOnlyList<JsonElement>? OptionalList(JsonElement parent, string name)
+    {
+        if (!has(parent, name, out var value))
+        {
+            return null;
+        }
+
+        return value.ValueKind == JsonValueKind.Array
+            ? value.GetArrayLength() == 0 ? null : [.. value.EnumerateArray()]
+            : throw new ProtocolRejection(invalidRequest, $"The field '{name}' must be a list.");
+    }
+
+    /// <returns>The tools that a request offers in the native form of its protocol; none when it offers none.</returns>
+    public static IReadOnlyList<OfferedTool> Tools(JsonElement body)
+    {
+        if (OptionalList(body, "tools") is not { } items)
+        {
+            return [];
+        }
+
+        if (items.Any(item => item.ValueKind != JsonValueKind.Object))
+        {
+            throw new ProtocolRejection(invalidRequest, "Every item of the field 'tools' must be a JSON object.");
+        }
+
+        var tools = OfferedTool.From(body);
+
+        return tools.All(tool => tool.Name.Length > 0)
+            ? tools
+            : throw new ProtocolRejection(invalidRequest, "Every tool of the field 'tools' needs a name.");
+    }
+
     /// <returns>The items of a required list, which is not empty.</returns>
     public static IEnumerable<JsonElement> Items(JsonElement parent, string name) =>
         has(parent, name, out var value) && value.ValueKind == JsonValueKind.Array && value.GetArrayLength() > 0

@@ -1,0 +1,127 @@
+{
+  "version": 1,
+  "scenario": "continued-task",
+  "title": "A task that is continued after a limit",
+  "run": "run-7",
+  "label": "M16 comparison, native, hosted in Iran",
+  "startedAt": "2026-12-18T12:15:18.259386+00:00",
+  "model": {
+    "answers": "service",
+    "provider": "gapgpt",
+    "model": "gapgpt/deepseek-v4.1-flash"
+  },
+  "passed": true,
+  "status": "succeeded",
+  "summary": "I added the Kelvin scale to `TemperatureConverter`:\n\n- **New methods**: `CelsiusToKelvin`, `KelvinToCelsius`, `FahrenheitToKelvin`, `KelvinToFahrenheit` (each `double` → `double`), with XML docs.\n- **Absolute-zero validation**: a shared `EnsureNotBelowAbsoluteZero` helper rejects anything below absolute zero (−273.15 °C, −459.67 °F, 0 K) with an `ArgumentOutOfRangeException` carrying the correct parameter name — applied to the two existing methods as well.\n- **Tests**: conversion tests for absolute zero, freezing and boiling points on all four new methods, plus rejection tests below absolute zero for all six methods.\n\nBuild succeeded with 0 warnings, all 22 tests pass, and the code review returned only informational notes.",
+  "continued": true,
+  "toolCalls": "native",
+  "checks": [
+    {
+      "name": "completion",
+      "passed": true,
+      "details": "The agent completed the task."
+    },
+    {
+      "name": "tests of the repository, of the agent and of the scenario",
+      "passed": true,
+      "details": "32 of 32 test(s) passed."
+    },
+    {
+      "name": "audit log",
+      "passed": true,
+      "details": "The audit log is complete and unchanged, with 188 entries."
+    }
+  ],
+  "usage": {
+    "iterations": 13,
+    "modelCalls": 13,
+    "retries": 0,
+    "promptTokens": 82344,
+    "completionTokens": 5177,
+    "cachedPromptTokens": 59296,
+    "reasoningTokens": 1983,
+    "reviewModelCalls": 1,
+    "reviewTokens": 6916,
+    "tokensEstimated": false,
+    "cost": 0.01437551,
+    "currency": "USD",
+    "toolCalls": 17,
+    "failedToolCalls": 0,
+    "refusedToolCalls": 0,
+    "unreadableToolCalls": 0,
+    "rejectedAnswers": 0,
+    "fallbacksToText": 0,
+    "approvals": 0,
+    "durationSeconds": 389.8,
+    "modelSeconds": 201.1,
+    "toolSeconds": 243.4
+  },
+  "tools": [
+    {
+      "tool": "analyze_repository",
+      "calls": 1,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "list_directory",
+      "calls": 1,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "read_file",
+      "calls": 4,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "update_plan",
+      "calls": 3,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "write_file",
+      "calls": 2,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "git",
+      "calls": 1,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "build_project",
+      "calls": 1,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "run_tests",
+      "calls": 1,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "review_code",
+      "calls": 1,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "record_progress",
+      "calls": 1,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "complete_task",
+      "calls": 1,
+      "failed": 0,
+      "refused": 0
+    }
+  ]
+}

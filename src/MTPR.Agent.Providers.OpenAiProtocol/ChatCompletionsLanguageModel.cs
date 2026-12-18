@@ -13,6 +13,8 @@ namespace MTPR.Agent.Providers.OpenAiProtocol;
 /// <summary>
 /// Base class for language models that speak the OpenAI chat completions protocol.
 /// Derived classes supply the provider name and the authorization scheme.
+/// In the native form of the tool calls, the tools go as functions with the request, the calls of the model come back as
+/// <c>tool_calls</c>, and every result goes back as a message of the role <c>tool</c>.
 /// </summary>
 /// <param name="httpClient">HTTP client whose base address points to the API.</param>
 public abstract class ChatCompletionsLanguageModel(HttpClient httpClient)
@@ -57,7 +59,13 @@ public abstract class ChatCompletionsLanguageModel(HttpClient httpClient)
         return new LanguageModelResponse(
             choice.Message?.Content ?? string.Empty,
             FinishReasonMapper.Map(choice.FinishReason),
-            toTokenUsage(body.Usage));
+            toTokenUsage(body.Usage))
+        {
+            ToolCalls = [.. (choice.Message?.ToolCalls ?? []).Select(call => new NativeToolCall(
+                call.Id ?? string.Empty,
+                call.Function?.Name ?? string.Empty,
+                call.Function?.Arguments ?? string.Empty))],
+        };
     }
 
     /// <inheritdoc />
@@ -101,7 +109,14 @@ public abstract class ChatCompletionsLanguageModel(HttpClient httpClient)
                 choice.Delta?.Content ?? string.Empty,
                 choice.FinishReason is null
                     ? null
-                    : FinishReasonMapper.Map(choice.FinishReason));
+                    : FinishReasonMapper.Map(choice.FinishReason))
+            {
+                ToolCalls = [.. (choice.Delta?.ToolCalls ?? []).Select(part => new ToolCallDelta(
+                    part.Index,
+                    part.Id,
+                    part.Function?.Name,
+                    part.Function?.Arguments ?? string.Empty))],
+            };
         }
     }
 
@@ -154,15 +169,44 @@ public abstract class ChatCompletionsLanguageModel(HttpClient httpClient)
         {
             Model = request.Model,
             Messages = request.Messages
-                .Select(message => new ChatCompletionMessage
-                {
-                    Role = RoleMapper.Map(message.Role),
-                    Content = message.Content,
-                })
+                .Select(toMessage)
                 .ToList(),
+            Tools = request.Tools.Count == 0
+                ? null
+                : [.. request.Tools.Select(tool => new ChatCompletionTool
+                {
+                    Function = new()
+                    {
+                        Name = tool.Name,
+                        Description = tool.Description,
+                        Parameters = tool.ParametersSchema,
+                    },
+                })],
             Temperature = request.Temperature,
             MaxTokens = request.MaxOutputTokens,
             Stream = stream,
+        };
+    }
+
+    private static ChatCompletionMessage toMessage(ChatMessage message)
+    {
+        // A message of the model that only calls tools has no text, and the protocol says so with null.
+        var calls = message.ToolCalls.Count == 0
+            ? null
+            : message.ToolCalls
+                .Select(call => new ChatCompletionToolCall
+                {
+                    Id = call.Id,
+                    Function = new() { Name = call.Name, Arguments = call.Arguments },
+                })
+                .ToList();
+
+        return new ChatCompletionMessage
+        {
+            Role = RoleMapper.Map(message.Role),
+            Content = calls is not null && message.Content.Length == 0 ? null : message.Content,
+            ToolCalls = calls,
+            ToolCallId = message.Role == ChatRole.Tool ? message.ToolCallId ?? string.Empty : null,
         };
     }
 
@@ -170,6 +214,10 @@ public abstract class ChatCompletionsLanguageModel(HttpClient httpClient)
     {
         return usage is null
             ? null
-            : new TokenUsage(usage.PromptTokens, usage.CompletionTokens);
+            : new TokenUsage(usage.PromptTokens, usage.CompletionTokens)
+            {
+                CachedPromptTokens = usage.PromptTokensDetails?.CachedTokens,
+                ReasoningTokens = usage.CompletionTokensDetails?.ReasoningTokens,
+            };
     }
 }

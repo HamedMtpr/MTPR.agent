@@ -70,6 +70,25 @@ public sealed class AuditFactsTests : EvaluationTest
         actual.ToolCalls.Should().BeEmpty();
     }
 
+    [Fact]
+    public async Task Read_Should_ReturnTheModelCalls_WithTheirPurposeAndTheTokensThatTheServiceReported()
+    {
+        write(
+            modelCall(new JsonObject { ["promptTokens"] = 1_000, ["completionTokens"] = 100, ["purpose"] = "agent", ["cachedPromptTokens"] = 512 }),
+            toolCall("review_code", "Read", "Allow", "Succeeded"),
+            modelCall(new JsonObject { ["promptTokens"] = 2_000, ["completionTokens"] = 3_000, ["purpose"] = "review", ["reasoningTokens"] = 2_500 }),
+            modelCall(new JsonObject { ["promptTokens"] = 10, ["completionTokens"] = 5 }));
+
+        var actual = await AuditFacts.ReadAsync(directory, key, Token);
+
+        // What a log does not say stays unknown.
+        actual.ModelCalls.Should().Equal(
+            new ModelCallRecord("agent", 1_000, 100, 512, null),
+            new ModelCallRecord("review", 2_000, 3_000, null, 2_500),
+            new ModelCallRecord(null, 10, 5, null, null));
+        actual.ToolCalls.Should().ContainSingle();
+    }
+
     /// <summary>
     /// Writes a log as a host of the agent writes it.
     /// </summary>
@@ -88,6 +107,8 @@ public sealed class AuditFactsTests : EvaluationTest
 
     private static (string Kind, JsonObject Data) toolCall(string tool, string access, string decision, string status) =>
         ("tool.called", new JsonObject { ["tool"] = tool, ["access"] = access, ["decision"] = decision, ["status"] = status });
+
+    private static (string Kind, JsonObject Data) modelCall(JsonObject data) => ("model.called", data);
 
     private static (string Kind, JsonObject Data) started() =>
         ("event.RunStarted", new JsonObject { ["iteration"] = 0, ["message"] = "The task." });

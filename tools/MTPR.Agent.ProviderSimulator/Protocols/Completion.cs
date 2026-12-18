@@ -6,7 +6,7 @@ namespace MTPR.Agent.ProviderSimulator.Protocols;
 /// The answer of a call that succeeds, as a protocol writes it.
 /// </summary>
 /// <param name="ExchangeId">The number of the exchange, which the identifier of the answer is made of.</param>
-/// <param name="Text">The text of the model, after the token limit of the request was applied.</param>
+/// <param name="Text">The text of the model, after the token limit of the request was applied, and without the calls of tools of a request that offers them.</param>
 /// <param name="Finish">Why the text ends.</param>
 /// <param name="PromptTokens">The estimated tokens of the request.</param>
 /// <param name="CompletionTokens">The estimated tokens of the text.</param>
@@ -17,4 +17,10 @@ internal sealed record Completion(
     AnswerFinish Finish,
     int PromptTokens,
     int CompletionTokens,
-    long Created);
+    long Created)
+{
+    /// <summary>
+    /// Gets the calls of tools of the answer, in the order of the text; none for a request that offers no tools.
+    /// </summary>
+    public IReadOnlyList<CompletionCall> Calls { get; init; } = [];
+}

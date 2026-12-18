@@ -7,11 +7,15 @@ namespace MTPR.Agent.Core.Tools;
 
 /// <summary>
 /// Wraps a tool that changes files and invalidates earlier build and test results unless the user denied the call, because a failed command may still have changed files.
+/// A change that is found by comparing the workspace and that Git ignores, such as the output of a build, is not recorded: it is no change of the task,
+/// and the review of the task cannot read it.
 /// </summary>
 /// <param name="inner">The tool that can change files.</param>
 /// <param name="session">Receives the changes and loses its verification results.</param>
 /// <param name="workspaceRoot">The workspace root; changes are found by comparing its content before and after a call.</param>
-/// <param name="commandRunner">Reads the Git baseline of the task before the first change.</param>
+/// <param name="commandRunner">
+/// Reads the Git baseline of the task before the first change, and asks Git which of the changes that were found by comparing the workspace it ignores.
+/// </param>
 /// <param name="usePathArgument">
 /// Whether a <c>path</c> argument of the call names the changed file. Set it to <see langword="false"/> for a tool
 /// whose arguments have another meaning, so that its changes are always found by comparing the workspace content.
@@ -23,6 +27,9 @@ public sealed class ChangeTrackingTool(
     ICommandRunner? commandRunner = null,
     bool usePathArgument = true) : ITool
 {
+    // The paths of one question to Git stay far below the limit of a command line on every system.
+    private const int maxIgnoreCheckCharacters = 8_000;
+
     /// <inheritdoc />
     public ToolDefinition Definition => inner.Definition;
 
@@ -41,26 +48,28 @@ public sealed class ChangeTrackingTool(
             await captureReviewBaseAsync(cancellationToken);
         }
 
+        ToolResult result;
+
         try
         {
-            var result = await inner.ExecuteAsync(call, cancellationToken);
-
-            if (result.Status != ToolStatus.Denied && !readOnlyGit)
-            {
-                recordChange(path, snapshot);
-            }
-
-            return result;
+            result = await inner.ExecuteAsync(call, cancellationToken);
         }
         catch (Exception exception) when (exception is not PolicyViolationException)
         {
             if (!readOnlyGit)
             {
-                recordChange(path, snapshot);
+                await recordChangeAsync(path, snapshot, cancellationToken);
             }
 
             throw;
         }
+
+        if (result.Status != ToolStatus.Denied && !readOnlyGit)
+        {
+            await recordChangeAsync(path, snapshot, cancellationToken);
+        }
+
+        return result;
     }
 
     private async Task captureReviewBaseAsync(CancellationToken cancellationToken)
@@ -78,7 +87,7 @@ public sealed class ChangeTrackingTool(
         }
     }
 
-    private void recordChange(string path, WorkspaceSnapshot? before)
+    private async Task recordChangeAsync(string path, WorkspaceSnapshot? before, CancellationToken cancellationToken)
     {
         if (path.Length > 0 || before is null || workspaceRoot is null)
         {
@@ -94,9 +103,79 @@ public sealed class ChangeTrackingTool(
         }
 
         session.InvalidateVerification();
-        foreach (var changed in before.FindChanges(after))
+
+        var changes = before.FindChanges(after).ToList();
+        IReadOnlySet<string> ignored = new HashSet<string>(StringComparer.Ordinal);
+
+        try
         {
-            session.RecordChange(changed);
+            ignored = await ignoredAsync(changes, cancellationToken);
         }
+        finally
+        {
+            // Every change is recorded, also when the question to Git was cancelled: only what Git says it ignores is left out.
+            foreach (var changed in changes.Where(change => !ignored.Contains(change)))
+            {
+                session.RecordChange(changed);
+            }
+        }
+    }
+
+    private async Task<IReadOnlySet<string>> ignoredAsync(List<string> changes, CancellationToken cancellationToken)
+    {
+        HashSet<string> ignored = new(StringComparer.Ordinal);
+
+        if (commandRunner is null || changes.Count == 0 || cancellationToken.IsCancellationRequested)
+        {
+            return ignored;
+        }
+
+        try
+        {
+            foreach (var batch in batchesOf(changes))
+            {
+                // Git lists the paths that it ignores, one in a line and as they were given, and leaves out the files that it tracks,
+                // whatever its rules say about them.
+                var result = await commandRunner.RunAsync(
+                    "git",
+                    ["-c", "core.quotePath=false", "check-ignore", "--", .. batch],
+                    workspaceRoot!,
+                    cancellationToken);
+
+                if (result.ExitCode is not (0 or 1))
+                {
+                    return new HashSet<string>(StringComparer.Ordinal);
+                }
+
+                ignored.UnionWith(result.Output.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries));
+            }
+        }
+        catch (Exception) when (!cancellationToken.IsCancellationRequested)
+        {
+            return new HashSet<string>(StringComparer.Ordinal);
+        }
+
+        return ignored;
+    }
+
+    private static IEnumerable<List<string>> batchesOf(List<string> paths)
+    {
+        List<string> batch = [];
+        var characters = 0;
+
+        foreach (var path in paths)
+        {
+            if (batch.Count > 0 && characters + path.Length > maxIgnoreCheckCharacters)
+            {
+                yield return batch;
+                batch = [];
+                characters = 0;
+            }
+
+            batch.Add(path);
+            characters += path.Length + 1;
+        }
+
+        yield return batch;
     }
 }

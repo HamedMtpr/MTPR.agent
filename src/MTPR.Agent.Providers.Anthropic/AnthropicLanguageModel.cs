@@ -13,6 +13,8 @@ namespace MTPR.Agent.Providers.Anthropic;
 
 /// <summary>
 /// Language model backed by the Anthropic Messages API.
+/// In the native form of the tool calls, the tools go with the request, the calls of the model come back as <c>tool_use</c> blocks,
+/// and the results of the calls of one reply go back together as the <c>tool_result</c> blocks of one user message.
 /// </summary>
 /// <param name="httpClient">HTTP client whose base address points to the API.</param>
 /// <param name="options">Connection settings.</param>
@@ -23,9 +25,14 @@ public sealed class AnthropicLanguageModel(HttpClient httpClient,
     private const string providerName = "Anthropic";
     private const string streamDataPrefix = "data:";
     private const string textDeltaEvent = "content_block_delta";
+    private const string blockStartEvent = "content_block_start";
+    private const string toolUseBlock = "tool_use";
+    private const string toolResultBlock = "tool_result";
     private const string messageDeltaEvent = "message_delta";
     private const string messageStopEvent = "message_stop";
     private const string errorEvent = "error";
+
+    private static readonly JsonElement emptyObject = JsonElement.Parse("{}");
 
     /// <inheritdoc />
     public async Task<LanguageModelResponse> CompleteAsync(
@@ -60,9 +67,12 @@ public sealed class AnthropicLanguageModel(HttpClient httpClient,
         return new LanguageModelResponse(
             text,
             StopReasonMapper.Map(body.StopReason),
-            body.Usage is null
-                ? null
-                : new TokenUsage(body.Usage.InputTokens, body.Usage.OutputTokens));
+            toTokenUsage(body.Usage))
+        {
+            ToolCalls = [.. body.Content
+                .Where(block => block.Type == toolUseBlock)
+                .Select(block => new NativeToolCall(block.Id ?? string.Empty, block.Name ?? string.Empty, block.Input?.GetRawText() ?? "{}"))],
+        };
     }
 
     /// <inheritdoc />
@@ -94,6 +104,14 @@ public sealed class AnthropicLanguageModel(HttpClient httpClient,
             {
                 case textDeltaEvent when streamEvent.Delta?.Text is { } text:
                     yield return new LanguageModelChunk(text);
+                    break;
+
+                case textDeltaEvent when streamEvent.Delta?.PartialJson is { } piece:
+                    yield return new LanguageModelChunk(string.Empty) { ToolCalls = [new(streamEvent.Index, null, null, piece)] };
+                    break;
+
+                case blockStartEvent when streamEvent.ContentBlock is { Type: toolUseBlock } block:
+                    yield return new LanguageModelChunk(string.Empty) { ToolCalls = [new(streamEvent.Index, block.Id, block.Name, string.Empty)] };
                     break;
 
                 case messageDeltaEvent:
@@ -162,17 +180,98 @@ public sealed class AnthropicLanguageModel(HttpClient httpClient,
             System = systemPrompts.Count == 0
                 ? null
                 : string.Join("\n\n", systemPrompts),
-            Messages = request.Messages
-                .Where(message => message.Role != ChatRole.System)
-                .Select(message => new MessagesMessage
-                {
-                    Role = message.Role == ChatRole.Assistant ? "assistant" : "user",
-                    Content = message.Content,
-                })
-                .ToList(),
+            Messages = toMessages(request.Messages.Where(message => message.Role != ChatRole.System)),
+            Tools = request.Tools.Count == 0
+                ? null
+                : [.. request.Tools.Select(tool => new MessagesTool { Name = tool.Name, Description = tool.Description, InputSchema = tool.ParametersSchema })],
             MaxTokens = request.MaxOutputTokens ?? options.DefaultMaxTokens,
             Temperature = request.Temperature,
             Stream = stream,
+        };
+    }
+
+    // The results of the calls of one reply follow it as one user message, one tool_result block for each call.
+    private static List<MessagesMessage> toMessages(IEnumerable<ChatMessage> messages)
+    {
+        List<MessagesMessage> mapped = [];
+
+        foreach (var message in messages)
+        {
+            if (message.Role == ChatRole.Tool)
+            {
+                var result = new MessagesBlock
+                {
+                    Type = toolResultBlock,
+                    ToolUseId = message.ToolCallId ?? string.Empty,
+                    Content = message.Content,
+                    IsError = message.IsError ? true : null,
+                };
+
+                if (mapped.Count > 0 && mapped[^1].Content is List<MessagesBlock> { Count: > 0 } blocks && blocks[0].Type == toolResultBlock)
+                {
+                    blocks.Add(result);
+                }
+                else
+                {
+                    mapped.Add(new() { Role = "user", Content = new List<MessagesBlock> { result } });
+                }
+
+                continue;
+            }
+
+            mapped.Add(new()
+            {
+                Role = message.Role == ChatRole.Assistant ? "assistant" : "user",
+                Content = message.ToolCalls.Count == 0 ? message.Content : toBlocks(message),
+            });
+        }
+
+        return mapped;
+    }
+
+    private static List<MessagesBlock> toBlocks(ChatMessage message)
+    {
+        List<MessagesBlock> blocks = message.Content.Length == 0 ? [] : [new() { Type = "text", Text = message.Content }];
+
+        blocks.AddRange(message.ToolCalls.Select(call => new MessagesBlock
+        {
+            Type = toolUseBlock,
+            Id = call.Id,
+            Name = call.Name,
+            Input = objectOf(call.Arguments),
+        }));
+
+        return blocks;
+    }
+
+    // The service reads the arguments of a call as an object. A call whose arguments could not be read goes back without them.
+    private static JsonElement objectOf(string arguments)
+    {
+        try
+        {
+            var element = JsonElement.Parse(arguments);
+
+            return element.ValueKind == JsonValueKind.Object ? element : emptyObject;
+        }
+        catch (JsonException)
+        {
+            return emptyObject;
+        }
+    }
+
+    private static TokenUsage? toTokenUsage(MessagesUsage? usage)
+    {
+        if (usage is null)
+        {
+            return null;
+        }
+
+        // The input tokens of the service leave out the tokens of its cache; the agent counts every token that was sent.
+        var cached = usage.CacheReadInputTokens;
+
+        return new(usage.InputTokens + usage.CacheCreationInputTokens.GetValueOrDefault() + cached.GetValueOrDefault(), usage.OutputTokens)
+        {
+            CachedPromptTokens = cached,
         };
     }
 }

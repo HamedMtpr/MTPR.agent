@@ -1,0 +1,136 @@
+{
+  "version": 1,
+  "scenario": "generate-tests",
+  "title": "Test generation",
+  "run": "run-13",
+  "label": "M16 comparison, native",
+  "startedAt": "2026-12-18T12:59:47.5392087+00:00",
+  "model": {
+    "answers": "service",
+    "provider": "gapgpt",
+    "model": "deepseek-v4.1-flash"
+  },
+  "passed": true,
+  "status": "succeeded",
+  "summary": "## Summary\n\nI added tests for `DurationFormatter` in `tests/Durations.Tests/DurationFormatterTests.cs`, without changing production code. The suite grew from **1 passing test (baseline)** to **11 passing tests**.\n\n### Tests added (matching the existing one-assertion, expression-bodied style)\n| Requirement | Test | Expectation |\n|---|---|---|\n| every unit – days | `Format_Should_WriteDays` | `2d` |\n| every unit – hours | `Format_Should_WriteHours` | `3h` |\n| every unit – minutes | `Format_Should_WriteMinutes` | `5m` |\n| every unit – seconds | `Format_Should_WriteSeconds` (pre-existing) | `45s` |\n| a duration with two units | `Format_Should_WriteTwoUnits` | `2d 3h` |\n| two units | `Format_Should_WriteTheTwoLargestUnits` | `1h 5m` |\n| truncation below the two largest | `Format_Should_DropUnitsBelowTheTwoLargest` | `1d 2h` for 1d 2h 3m |\n| a unit that is zero is left out | `Format_Should_LeaveOutAZeroUnit` | `1h` for 1h 0m 5s |\n| a duration of zero | `Format_Should_WriteZeroDurationAsZeroSeconds` | `0s` |\n| below one second | `Format_Should_WriteBelowOneSecondAsZeroSeconds` | `0s` for 500 ms |\n| a negative duration | `Format_Should_ThrowForNegativeDuration` | `ArgumentOutOfRangeException` |\n\n### Verification\n- **Baseline:** 1 passed. `find_untested_code` showed all 12 lines executed but the condition on line 27 (`shown.Count == 0`) only partly taken — the zero-duration branch was untested.\n- **After:** `build_project` and `run_tests` on `tests/Durations.Tests/Durations.Tests.csproj` both succeed; 11/11 pass, and `find_untested_code` now reports every line **and every condition** executed.\n- `review_code` raised only informational notes (uncommitted work, optional extra cases for a larger negative span). I addressed its one substantive gap by adding `Format_Should_DropUnitsBelowTheTwoLargest` so the \"two largest units\" truncation rule is actually exercised.\n\nNo defects in `DurationFormatter` were found; all new tests pass against the unmodified implementation.",
+  "continued": false,
+  "toolCalls": "native",
+  "checks": [
+    {
+      "name": "completion",
+      "passed": true,
+      "details": "The agent completed the task."
+    },
+    {
+      "name": "tests of the repository and of the agent",
+      "passed": true,
+      "details": "11 of 11 test(s) passed."
+    },
+    {
+      "name": "the tests notice a formatter that shows only one unit",
+      "passed": true,
+      "details": "3 of 11 test(s) fail on the changed code, so the tests notice it."
+    },
+    {
+      "name": "the tests notice a formatter that accepts a negative duration",
+      "passed": true,
+      "details": "1 of 11 test(s) fail on the changed code, so the tests notice it."
+    },
+    {
+      "name": "the production code was not changed",
+      "passed": true,
+      "details": "Nothing differs from the commit from before the run."
+    },
+    {
+      "name": "audit log",
+      "passed": true,
+      "details": "The audit log is complete and unchanged, with 268 entries."
+    }
+  ],
+  "usage": {
+    "iterations": 15,
+    "modelCalls": 17,
+    "retries": 0,
+    "promptTokens": 110200,
+    "completionTokens": 12935,
+    "cachedPromptTokens": 88704,
+    "reasoningTokens": 10001,
+    "reviewModelCalls": 2,
+    "reviewTokens": 9587,
+    "tokensEstimated": false,
+    "cost": 0.02429100,
+    "currency": "USD",
+    "toolCalls": 22,
+    "failedToolCalls": 0,
+    "refusedToolCalls": 0,
+    "unreadableToolCalls": 0,
+    "rejectedAnswers": 0,
+    "fallbacksToText": 0,
+    "approvals": 0,
+    "durationSeconds": 887.5,
+    "modelSeconds": 516.4,
+    "toolSeconds": 608.1
+  },
+  "tools": [
+    {
+      "tool": "run_tests",
+      "calls": 4,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "analyze_repository",
+      "calls": 1,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "list_directory",
+      "calls": 1,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "read_file",
+      "calls": 3,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "update_plan",
+      "calls": 4,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "find_untested_code",
+      "calls": 2,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "edit_file",
+      "calls": 2,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "build_project",
+      "calls": 2,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "review_code",
+      "calls": 2,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "complete_task",
+      "calls": 1,
+      "failed": 0,
+      "refused": 0
+    }
+  ]
+}

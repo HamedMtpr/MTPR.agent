@@ -1,0 +1,138 @@
+{
+  "version": 1,
+  "scenario": "refactor",
+  "title": "A refactoring",
+  "run": "run-16",
+  "label": "M16 comparison, native",
+  "startedAt": "2026-12-18T13:51:39.8877526+00:00",
+  "model": {
+    "answers": "service",
+    "provider": "gapgpt",
+    "model": "deepseek-v4.1-flash"
+  },
+  "passed": true,
+  "status": "succeeded",
+  "summary": "Task complete.\n\n## Summary\n\nI refactored the tax-rate logic out of `Invoice.Total` into a new, dedicated static class.\n\n### Changes\n\n**New file `src/Billing/TaxRates.cs`**\n- Added a public static class `TaxRates` with `public static decimal RateOf(string country)`.\n- It contains the same country→rate mapping as before (DE = 0.19, FR = 0.20, CH = 0.081) and throws `InvalidOperationException` with the identical message for an unknown country.\n\n**`src/Billing/Invoice.cs`**\n- `Invoice.Total` now delegates to `TaxRates.RateOf(Country)` and keeps the identical rounding logic (`Math.Round(..., 2, MidpointRounding.AwayFromZero)`). Behavior is unchanged.\n\n**`tests/Billing.Tests/InvoiceTests.cs`**\n- Added one test covering the previously untested Swiss rate (`CH`, 8.1%) to close the coverage gap the review flagged. Existing tests and their expectations were left untouched.\n\n### Verification\n- Baseline: 3 tests passing.\n- After the change: build succeeds with 0 warnings/errors; all 4 tests pass (3 original + 1 new).\n- `review_code` reports only non-blocking notes (the rate literals are the original unchanged values, and every country branch is now exercised).",
+  "continued": false,
+  "toolCalls": "native",
+  "checks": [
+    {
+      "name": "completion",
+      "passed": true,
+      "details": "The agent completed the task."
+    },
+    {
+      "name": "tests of the repository and of the scenario",
+      "passed": true,
+      "details": "9 of 9 test(s) passed."
+    },
+    {
+      "name": "the invoice uses the new class",
+      "passed": true,
+      "details": "The file 'src/Billing/Invoice.cs' has the expected content."
+    },
+    {
+      "name": "audit log",
+      "passed": true,
+      "details": "The audit log is complete and unchanged, with 366 entries."
+    }
+  ],
+  "usage": {
+    "iterations": 19,
+    "modelCalls": 22,
+    "retries": 0,
+    "promptTokens": 159705,
+    "completionTokens": 12940,
+    "cachedPromptTokens": 137984,
+    "reasoningTokens": 10253,
+    "reviewModelCalls": 3,
+    "reviewTokens": 17032,
+    "tokensEstimated": false,
+    "cost": 0.03171975,
+    "currency": "USD",
+    "toolCalls": 27,
+    "failedToolCalls": 1,
+    "refusedToolCalls": 0,
+    "unreadableToolCalls": 0,
+    "rejectedAnswers": 0,
+    "fallbacksToText": 0,
+    "approvals": 0,
+    "durationSeconds": 691.5,
+    "modelSeconds": 142.6,
+    "toolSeconds": 624.3
+  },
+  "tools": [
+    {
+      "tool": "run_tests",
+      "calls": 5,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "analyze_repository",
+      "calls": 1,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "list_directory",
+      "calls": 1,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "read_file",
+      "calls": 3,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "update_plan",
+      "calls": 4,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "search_files",
+      "calls": 1,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "write_file",
+      "calls": 1,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "edit_file",
+      "calls": 2,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "build_project",
+      "calls": 3,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "review_code",
+      "calls": 3,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "git",
+      "calls": 1,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "complete_task",
+      "calls": 2,
+      "failed": 1,
+      "refused": 0
+    }
+  ]
+}

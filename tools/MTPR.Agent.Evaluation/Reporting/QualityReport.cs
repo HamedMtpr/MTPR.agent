@@ -49,7 +49,9 @@ internal static class QualityReport
             .Append(CultureInfo.InvariantCulture, $"{results.Count} run(s) of {scenarios.Count} scenario(s); {results.Count(result => result.Passed)} passed their checks.\n\n")
             .Append("A run passes when the agent completed the task and every check of the scenario found what it expects in what the run left behind.\n")
             .Append("Where the provider simulator answered, the tokens are estimates of four characters for a token and are marked with `~`, and no cost is known.\n")
-            .Append("The duration of a run with a responder includes the time that the responder took to answer.\n\n");
+            .Append("The duration of a run with a responder includes the time that the responder took to answer.\n")
+            .Append("The form says how the agent called its tools: in its text protocol, in the native form of the provider, or natively with the text protocol\n")
+            .Append("for a service that refuses the tools.\n\n");
 
         builder.Append("## Scenarios\n\n");
         table(
@@ -68,9 +70,19 @@ internal static class QualityReport
         builder.Append("\n## Runs\n\n");
         table(
             builder,
-            ["Scenario", "Run", "Answers", "Checks", "Status", "Iterations", "Model calls", "Retries", "Tool calls", "Unreadable", "Refused", "Rejected answers", "Tokens", "Cost", "Duration"],
-            rightFrom: 5,
+            ["Scenario", "Run", "Answers", "Form", "Checks", "Status", "Iterations", "Model calls", "Retries", "Tool calls", "Unreadable", "Refused", "Rejected answers", "Tokens", "Cost", "Duration"],
+            rightFrom: 6,
             results.Select(rowOf));
+
+        builder
+            .Append("\n## Tokens\n\n")
+            .Append("The cached and the reasoning tokens are those that the service reported; `-` says that it reported none, not that there were none.\n")
+            .Append("The reviewer is the independent reviewer, whose calls and tokens are part of those of the run.\n\n");
+        table(
+            builder,
+            ["Scenario", "Run", "Prompt", "Cached", "Completion", "Reasoning", "Reviewer calls", "Reviewer tokens"],
+            rightFrom: 2,
+            results.Select(tokensOf));
 
         builder.Append("\n## Where runs went wrong\n\n");
 
@@ -110,6 +122,7 @@ internal static class QualityReport
             result.Scenario,
             nameOf(result),
             $"{result.Model.Answers} ({result.Model.Provider}, {result.Model.Model})",
+            usage.FallbacksToText > 0 ? $"{result.ToolCalls}, text after a refusal" : result.ToolCalls,
             result.Passed ? "passed" : "not passed",
             result.Continued ? $"{statusOf(result)}, continued" : statusOf(result),
             number(usage.Iterations),
@@ -122,6 +135,24 @@ internal static class QualityReport
             usage.TokensEstimated ? $"~{tokens}" : tokens,
             usage.Cost is { } cost ? string.Create(CultureInfo.InvariantCulture, $"{cost:0.####} {usage.Currency}") : none,
             durationOf(usage.DurationSeconds),
+        ];
+    }
+
+    private static string[] tokensOf(RunResult result)
+    {
+        var usage = result.Usage;
+        var estimated = usage.TokensEstimated ? "~" : string.Empty;
+
+        return
+        [
+            result.Scenario,
+            nameOf(result),
+            estimated + number(usage.PromptTokens),
+            usage.CachedPromptTokens is { } cached ? number(cached) : none,
+            estimated + number(usage.CompletionTokens),
+            usage.ReasoningTokens is { } reasoning ? number(reasoning) : none,
+            number(usage.ReviewModelCalls),
+            estimated + number(usage.ReviewTokens),
         ];
     }
 

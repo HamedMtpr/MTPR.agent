@@ -111,6 +111,35 @@ public sealed class RecordingTests : UnitTest, IDisposable
         actual.Exchanges.Should().BeEmpty();
     }
 
+    [Fact]
+    public void ToolCalls_Should_BeTheFormOfTheRecordedRun_AndNoneForAScript()
+    {
+        RecordedExchange first = new() { Added = [new(ConversationMessage.User, "task")], Answer = SimulatedAnswer.Of("call") };
+        RecordedExchange native = new() { Added = [new(ConversationMessage.Assistant, "call"), new(ConversationMessage.Tool, "<tool_result>")] };
+        RecordedExchange offering = first with { OfferedTools = true };
+
+        new Recording { Exchanges = [first, native] }.ToolCalls.Should().Be("native");
+        new Recording { Exchanges = [first] }.ToolCalls.Should().Be("text");
+        Recording.OfAnswers(SimulatedAnswer.Of("a")).ToolCalls.Should().BeNull();
+
+        // A run whose request offered tools spoke the native form, also when it ended before a result of a call went back.
+        new Recording { Exchanges = [offering] }.ToolCalls.Should().Be("native");
+    }
+
+    [Fact]
+    public void ToJson_Should_MarkARequestThatOfferedTools_AndNoOtherOne()
+    {
+        RecordedExchange text = new() { Added = [new(ConversationMessage.User, "task")], Answer = SimulatedAnswer.Of("Done.") };
+        var recording = new Recording { Exchanges = [text with { OfferedTools = true }, text with { Extends = 1 }] };
+
+        var json = recording.ToJson();
+        var read = Recording.Parse(json);
+
+        json.Split("\"offeredTools\": true").Should().HaveCount(2, "only the request that offered tools is marked");
+        read.Exchanges.Select(exchange => exchange.OfferedTools).Should().Equal(true, false);
+        read.ToolCalls.Should().Be("native");
+    }
+
     [Theory]
     [InlineData("{ not json", "The recording cannot be read: *")]
     [InlineData("""{ "format": "mtpr-provider-simulator-recording", "version": 1, "exchanges": null }""", "The recording cannot be read: *")]
@@ -124,8 +153,8 @@ public sealed class RecordingTests : UnitTest, IDisposable
     [InlineData("""{ "exchanges": [{ "extends": 0, "answer": { "text": "a" } }] }""", "The recording cannot be used: exchange 1 extends exchange 0, which does not come before it.")]
     [InlineData("""{ "exchanges": [{ "extends": 1, "answer": { "text": "a" } }] }""", "The recording cannot be used: exchange 1 extends exchange 1, which does not come before it.")]
     [InlineData("""{ "exchanges": [{ "answer": { "text": "a" } }, { "extends": 3, "answer": { "text": "a" } }] }""", "The recording cannot be used: exchange 2 extends exchange 3, which does not come before it.")]
-    [InlineData("""{ "exchanges": [{ "added": [{ "role": "tool", "text": "x" }], "answer": { "text": "a" } }] }""", "The recording cannot be used: exchange 1 has a message without one of the roles 'system', 'user', 'assistant'.")]
-    [InlineData("""{ "exchanges": [{ "added": [null], "answer": { "text": "a" } }] }""", "The recording cannot be used: exchange 1 has a message without one of the roles 'system', 'user', 'assistant'.")]
+    [InlineData("""{ "exchanges": [{ "added": [{ "role": "function", "text": "x" }], "answer": { "text": "a" } }] }""", "The recording cannot be used: exchange 1 has a message without one of the roles 'system', 'user', 'assistant', 'tool'.")]
+    [InlineData("""{ "exchanges": [{ "added": [null], "answer": { "text": "a" } }] }""", "The recording cannot be used: exchange 1 has a message without one of the roles 'system', 'user', 'assistant', 'tool'.")]
     public void Parse_Should_SayWhyATextIsNoRecording(string json, string expected)
     {
         var actual = () => Recording.Parse(json);

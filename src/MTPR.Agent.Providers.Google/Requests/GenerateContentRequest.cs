@@ -21,6 +21,13 @@ internal sealed class GenerateContentRequest
     public required IReadOnlyList<GeminiContent> Contents { get; init; }
 
     /// <summary>
+    /// Gets or sets the tools that the model may call. Omitted when the agent speaks its text protocol.
+    /// </summary>
+    [JsonPropertyName("tools")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyList<GeminiTool>? Tools { get; init; }
+
+    /// <summary>
     /// Gets or sets the generation settings.
     /// </summary>
     [JsonPropertyName("generationConfig")]

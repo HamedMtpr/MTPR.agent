@@ -113,6 +113,25 @@ public sealed class RequestJsonTests : UnitTest
     }
 
     [Fact]
+    public void OptionalList_Should_ReadAListThatCanBeMissingOrEmpty()
+    {
+        RequestJson.OptionalList(body, "list")!.Select(item => item.GetInt32()).Should().Equal(1, 2);
+        RequestJson.OptionalList(body, "none").Should().BeNull();
+        RequestJson.OptionalList(body, "missing").Should().BeNull();
+        RequestJson.OptionalList(body, "nothing").Should().BeNull();
+        rejected(() => RequestJson.OptionalList(body, "text")).Should().Be("The field 'text' must be a list.");
+    }
+
+    [Fact]
+    public void Tools_Should_ReadTheToolsOfARequest_AndRejectToolsThatCannotBeOffered()
+    {
+        RequestJson.Tools(body).Should().BeEmpty();
+        RequestJson.Tools(JsonElement.Parse("""{ "tools": [{ "name": "f", "description": "d", "input_schema": {} }] }""")).Should().Equal(new OfferedTool("f", "d", "{}"));
+        rejected(() => RequestJson.Tools(JsonElement.Parse("""{ "tools": ["f"] }"""))).Should().Be("Every item of the field 'tools' must be a JSON object.");
+        rejected(() => RequestJson.Tools(JsonElement.Parse("""{ "tools": [{ "description": "d" }] }"""))).Should().Be("Every tool of the field 'tools' needs a name.");
+    }
+
+    [Fact]
     public void Flag_Should_ReadAnOptionalValueThatIsTrueOrFalse()
     {
         RequestJson.Flag(body, "yes").Should().BeTrue();

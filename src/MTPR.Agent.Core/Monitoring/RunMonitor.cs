@@ -77,23 +77,32 @@ internal sealed class RunMonitor : IAgentLogger, IRunMonitor
     /// <exception cref="ResourceLimitException">A limit of the runner is used up.</exception>
     public void EnsureToolCallAllowed() => budget.EnsureToolCallAllowed();
 
-    public void ModelCalled(string model, TokenUsage usage, bool estimated, TimeSpan duration)
+    /// <param name="model">The model that answered.</param>
+    /// <param name="usage">The tokens of the call.</param>
+    /// <param name="estimated">Whether the tokens are estimated, because the provider reported none.</param>
+    /// <param name="duration">How long the call took.</param>
+    /// <param name="purpose">What the call was for; <see langword="null"/> when nobody said.</param>
+    public void ModelCalled(string model, TokenUsage usage, bool estimated, TimeSpan duration, string? purpose = null)
     {
         var cost = budget.RecordModelCall(model, usage, estimated, duration);
+        var data = new JsonObject
+        {
+            ["model"] = model,
+            ["promptTokens"] = usage.PromptTokens,
+            ["completionTokens"] = usage.CompletionTokens,
+            ["estimated"] = estimated,
+            ["cost"] = cost,
+            ["currency"] = currency,
+            ["durationMs"] = milliseconds(duration)
+        };
+
+        // What a provider does not report is left out, and not written as zero: a reader cannot tell a zero that was reported from one that was not.
+        add(data, "purpose", purpose);
+        add(data, "cachedPromptTokens", usage.CachedPromptTokens);
+        add(data, "reasoningTokens", usage.ReasoningTokens);
 
         telemetry.RecordModelCall(model, usage, cost, currency, duration);
-        trail.Write(
-            "model.called",
-            new JsonObject
-            {
-                ["model"] = model,
-                ["promptTokens"] = usage.PromptTokens,
-                ["completionTokens"] = usage.CompletionTokens,
-                ["estimated"] = estimated,
-                ["cost"] = cost,
-                ["currency"] = currency,
-                ["durationMs"] = milliseconds(duration)
-            });
+        trail.Write("model.called", data);
     }
 
     public void ModelFailed(string model, string error, TimeSpan duration)
@@ -193,6 +202,22 @@ internal sealed class RunMonitor : IAgentLogger, IRunMonitor
     }
 
     private static long milliseconds(TimeSpan duration) => (long)duration.TotalMilliseconds;
+
+    private static void add(JsonObject data, string name, string? value)
+    {
+        if (value is not null)
+        {
+            data[name] = value;
+        }
+    }
+
+    private static void add(JsonObject data, string name, int? value)
+    {
+        if (value is not null)
+        {
+            data[name] = value;
+        }
+    }
 
     private static string shorten(string text) => ContextText.Shorten(text, maxAuditTextCharacters);
 }

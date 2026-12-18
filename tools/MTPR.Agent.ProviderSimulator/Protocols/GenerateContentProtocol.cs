@@ -5,7 +5,9 @@ using MTPR.Agent.ProviderSimulator.Models;
 namespace MTPR.Agent.ProviderSimulator.Protocols;
 
 /// <summary>
-/// The generate-content protocol of the Google Gemini API.
+/// The generate-content protocol of the Google Gemini API. In the native form a request offers function declarations as tools,
+/// an entry of the model carries its calls as <c>functionCall</c> parts, and an entry of the user carries the results as
+/// <c>functionResponse</c> parts.
 /// </summary>
 internal sealed class GenerateContentProtocol : ProviderProtocol
 {
@@ -39,7 +41,7 @@ internal sealed class GenerateContentProtocol : ProviderProtocol
             messages.Add(new(ConversationMessage.System, textOf(instructions)));
         }
 
-        messages.AddRange(RequestJson.Items(body, "contents").Select(readContent));
+        messages.AddRange(RequestJson.Items(body, "contents").SelectMany(readContent));
 
         var configuration = RequestJson.Section(body, "generationConfig");
 
@@ -51,12 +53,15 @@ internal sealed class GenerateContentProtocol : ProviderProtocol
             method == streamMethod,
             RequestJson.Positive(configuration, "maxOutputTokens"),
             RequestJson.Without(body, "contents", "systemInstruction", "system_instruction"),
-            StreamedAsEvents: request.Query["alt"] == "sse");
+            StreamedAsEvents: request.Query["alt"] == "sse")
+        {
+            Tools = RequestJson.Tools(body),
+        };
     }
 
     /// <inheritdoc />
     public override string Complete(ProviderCall call, Completion completion) =>
-        Json(response(call, completion, completion.Text, last: true));
+        Json(response(call, completion, completion.Text, completion.Calls, last: true));
 
     /// <inheritdoc />
     public override IEnumerable<string> StreamStart(ProviderCall call, Completion completion) =>
@@ -64,11 +69,12 @@ internal sealed class GenerateContentProtocol : ProviderProtocol
 
     /// <inheritdoc />
     public override string StreamPiece(ProviderCall call, Completion completion, string piece) =>
-        frame(call, response(call, completion, piece, last: false), ",\n");
+        frame(call, response(call, completion, piece, [], last: false), ",\n");
 
     /// <inheritdoc />
+    /// <remarks>The calls of the answer come whole with its last part, as the service streams them.</remarks>
     public override IEnumerable<string> StreamEnd(ProviderCall call, Completion completion) =>
-        [frame(call, response(call, completion, string.Empty, last: true), "]")];
+        [frame(call, response(call, completion, string.Empty, completion.Calls, last: true), "]")];
 
     /// <inheritdoc />
     public override ProtocolError Error(int status, string message, int? retryAfterSeconds = null)
@@ -112,18 +118,64 @@ internal sealed class GenerateContentProtocol : ProviderProtocol
         return colon < 0 ? (string.Empty, string.Empty) : (target[..colon], target[(colon + 1)..]);
     }
 
-    private static ConversationMessage readContent(JsonElement content, int index)
+    private static IEnumerable<ConversationMessage> readContent(JsonElement content, int index)
     {
         var name = $"contents[{index}]";
 
         RequestJson.Object(content, $"The field '{name}'");
 
-        return (RequestJson.OptionalContent(content, "role") ?? ConversationMessage.User) switch
+        var role = (RequestJson.OptionalContent(content, "role") ?? ConversationMessage.User) switch
         {
-            ConversationMessage.User => new(ConversationMessage.User, textOf(content)),
-            "model" => new(ConversationMessage.Assistant, textOf(content)),
-            var role => throw new ProtocolRejection(400, $"The role '{role}' of '{name}' is not one of 'user' and 'model'."),
+            ConversationMessage.User => ConversationMessage.User,
+            "model" => ConversationMessage.Assistant,
+            var other => throw new ProtocolRejection(400, $"The role '{other}' of '{name}' is not one of 'user' and 'model'."),
         };
+        List<string> texts = [];
+        List<string> calls = [];
+        List<ConversationMessage> results = [];
+
+        foreach (var (part, position) in RequestJson.Items(content, "parts").Select((part, position) => (part, position)))
+        {
+            var partName = $"{name}.parts[{position}]";
+
+            RequestJson.Object(part, $"The field '{partName}'");
+
+            if (role == ConversationMessage.Assistant && RequestJson.OptionalSection(part, "functionCall") is { } functionCall)
+            {
+                calls.Add(NativeCalls.Block(
+                    RequestJson.OptionalContent(functionCall, "id"),
+                    RequestJson.Text(functionCall, "name"),
+                    RequestJson.OptionalSection(functionCall, "args")?.GetRawText() ?? "{}"));
+            }
+            else if (role == ConversationMessage.User && RequestJson.OptionalSection(part, "functionResponse") is { } functionResponse)
+            {
+                results.Add(new(
+                    ConversationMessage.Tool,
+                    NativeCalls.Result(RequestJson.OptionalContent(functionResponse, "id"), RequestJson.Text(functionResponse, "name"), responseOf(functionResponse))));
+            }
+            else
+            {
+                texts.Add(RequestJson.Content(part, "text"));
+            }
+        }
+
+        var text = string.Concat(texts);
+
+        if (role == ConversationMessage.Assistant)
+        {
+            return [new(role, NativeCalls.WithBlocks(text, calls))];
+        }
+
+        // The results of the calls come first, as the service reads them, and a text of the user after them.
+        return text.Length == 0 && results.Count > 0 ? results : [.. results, new(role, text)];
+    }
+
+    // The response of a call is an object. The agent puts what the call returned under "output", or under "error" for a call that failed.
+    private static string responseOf(JsonElement functionResponse)
+    {
+        var response = RequestJson.OptionalSection(functionResponse, "response") ?? throw new ProtocolRejection(400, "A functionResponse needs a response object.");
+
+        return RequestJson.OptionalContent(response, "output") ?? RequestJson.OptionalContent(response, "error") ?? response.GetRawText();
     }
 
     private static string textOf(JsonElement content) =>
@@ -132,11 +184,27 @@ internal sealed class GenerateContentProtocol : ProviderProtocol
     private static string frame(ProviderCall call, JsonObject data, string separator) =>
         call.StreamedAsEvents ? Event(null, data) : Json(data) + separator;
 
-    private static JsonObject response(ProviderCall call, Completion completion, string text, bool last)
+    private static JsonObject response(ProviderCall call, Completion completion, string text, IReadOnlyList<CompletionCall> calls, bool last)
     {
+        var parts = new JsonArray();
+
+        // A part that only calls functions has no text.
+        if (calls.Count == 0 || text.Length > 0)
+        {
+            parts.Add(new JsonObject { ["text"] = text });
+        }
+
+        foreach (var toolCall in calls)
+        {
+            parts.Add(new JsonObject
+            {
+                ["functionCall"] = new JsonObject { ["id"] = toolCall.Id, ["name"] = toolCall.Name, ["args"] = JsonNode.Parse(toolCall.Arguments) },
+            });
+        }
+
         JsonObject candidate = new()
         {
-            ["content"] = new JsonObject { ["parts"] = new JsonArray(new JsonObject { ["text"] = text }), ["role"] = "model" },
+            ["content"] = new JsonObject { ["parts"] = parts, ["role"] = "model" },
         };
         JsonObject body = new() { ["candidates"] = new JsonArray(candidate) };
 

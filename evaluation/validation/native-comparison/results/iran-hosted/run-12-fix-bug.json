@@ -1,0 +1,115 @@
+{
+  "version": 1,
+  "scenario": "fix-bug",
+  "title": "A bug fix",
+  "run": "run-12",
+  "label": "M16 comparison, native, hosted in Iran",
+  "startedAt": "2026-12-18T12:52:19.1789054+00:00",
+  "model": {
+    "answers": "service",
+    "provider": "gapgpt",
+    "model": "gapgpt/deepseek-v4.1-flash"
+  },
+  "passed": true,
+  "status": "succeeded",
+  "summary": "Fixed.\n\n**Cause:** `Pager<T>.PageCount` computed the number of pages with integer division (`items.Count / PageSize`). That drops a partial last page: 21 items with a page size of 10 gave 2 pages, and `Page(3)` threw `ArgumentOutOfRangeException`, so the 21st entry was unreachable.\n\n**Fix** (`src/Paging/Pager.cs`): `PageCount` now rounds up, using `items.Count == 0 ? 0 : ((items.Count - 1) / PageSize) + 1`. The `(Count - 1) / PageSize + 1` form avoids overflow for very large counts, and the explicit zero check keeps an empty list at 0 pages.\n\n**Tests** (`tests/Paging.Tests/PagerTests.cs`): added three tests — 21 items yields 3 pages, page 3 returns `[21]`, and an empty list has 0 pages. The first two failed before the fix; all 6 tests pass now, and the review is clean.",
+  "continued": false,
+  "toolCalls": "native",
+  "checks": [
+    {
+      "name": "completion",
+      "passed": true,
+      "details": "The agent completed the task."
+    },
+    {
+      "name": "tests of the repository, of the agent and of the scenario",
+      "passed": true,
+      "details": "13 of 13 test(s) passed."
+    },
+    {
+      "name": "audit log",
+      "passed": true,
+      "details": "The audit log is complete and unchanged, with 265 entries."
+    }
+  ],
+  "usage": {
+    "iterations": 15,
+    "modelCalls": 17,
+    "retries": 0,
+    "promptTokens": 103367,
+    "completionTokens": 3968,
+    "cachedPromptTokens": 93888,
+    "reasoningTokens": 2185,
+    "reviewModelCalls": 2,
+    "reviewTokens": 6558,
+    "tokensEstimated": false,
+    "cost": 0.01665378,
+    "currency": "USD",
+    "toolCalls": 18,
+    "failedToolCalls": 1,
+    "refusedToolCalls": 0,
+    "unreadableToolCalls": 0,
+    "rejectedAnswers": 0,
+    "fallbacksToText": 0,
+    "approvals": 0,
+    "durationSeconds": 566.7,
+    "modelSeconds": 225.8,
+    "toolSeconds": 457
+  },
+  "tools": [
+    {
+      "tool": "analyze_repository",
+      "calls": 1,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "list_directory",
+      "calls": 2,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "read_file",
+      "calls": 2,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "edit_file",
+      "calls": 4,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "run_tests",
+      "calls": 3,
+      "failed": 1,
+      "refused": 0
+    },
+    {
+      "tool": "record_progress",
+      "calls": 1,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "build_project",
+      "calls": 2,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "review_code",
+      "calls": 2,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "complete_task",
+      "calls": 1,
+      "failed": 0,
+      "refused": 0
+    }
+  ]
+}

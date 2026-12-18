@@ -5,7 +5,8 @@ using MTPR.Agent.ProviderSimulator.Models;
 namespace MTPR.Agent.ProviderSimulator.Protocols;
 
 /// <summary>
-/// The Messages protocol of Anthropic.
+/// The Messages protocol of Anthropic. In the native form a request offers tools with their input schema, a message of the model
+/// carries its calls as <c>tool_use</c> blocks, and a message of the user carries the results as <c>tool_result</c> blocks.
 /// </summary>
 internal sealed class MessagesProtocol : ProviderProtocol
 {
@@ -40,19 +41,34 @@ internal sealed class MessagesProtocol : ProviderProtocol
             messages.Add(new(ConversationMessage.System, instructions));
         }
 
-        messages.AddRange(RequestJson.Items(body, "messages").Select(readMessage));
+        messages.AddRange(RequestJson.Items(body, "messages").SelectMany(readMessage));
         RequestJson.Number(body, "temperature", 0, 1);
 
-        return new(model, messages, RequestJson.Flag(body, "stream"), maxTokens, RequestJson.Without(body, "model", "messages", "system"));
+        return new(model, messages, RequestJson.Flag(body, "stream"), maxTokens, RequestJson.Without(body, "model", "messages", "system"))
+        {
+            Tools = RequestJson.Tools(body),
+        };
     }
 
     /// <inheritdoc />
     public override string Complete(ProviderCall call, Completion completion)
     {
         var body = envelope(call, completion, completion.CompletionTokens);
+        var content = new JsonArray();
 
-        body["content"] = new JsonArray(new JsonObject { ["type"] = "text", ["text"] = completion.Text });
-        body["stop_reason"] = nameOf(completion.Finish);
+        // An answer that only calls tools has no text block.
+        if (completion.Calls.Count == 0 || completion.Text.Length > 0)
+        {
+            content.Add(new JsonObject { ["type"] = "text", ["text"] = completion.Text });
+        }
+
+        foreach (var toolCall in completion.Calls)
+        {
+            content.Add(new JsonObject { ["type"] = "tool_use", ["id"] = toolCall.Id, ["name"] = toolCall.Name, ["input"] = JsonNode.Parse(toolCall.Arguments) });
+        }
+
+        body["content"] = content;
+        body["stop_reason"] = stopOf(completion);
 
         return Json(body);
     }
@@ -80,17 +96,36 @@ internal sealed class MessagesProtocol : ProviderProtocol
         });
 
     /// <inheritdoc />
-    public override IEnumerable<string> StreamEnd(ProviderCall call, Completion completion) =>
-    [
-        Event("content_block_stop", new JsonObject { ["type"] = "content_block_stop", ["index"] = 0 }),
-        Event("message_delta", new JsonObject
+    public override IEnumerable<string> StreamEnd(ProviderCall call, Completion completion)
+    {
+        yield return Event("content_block_stop", new JsonObject { ["type"] = "content_block_stop", ["index"] = 0 });
+
+        // Every call is a block of its own after the text: its identifier and its name open it, and its arguments follow.
+        foreach (var (toolCall, index) in completion.Calls.Select((toolCall, position) => (toolCall, position + 1)))
+        {
+            yield return Event("content_block_start", new JsonObject
+            {
+                ["type"] = "content_block_start",
+                ["index"] = index,
+                ["content_block"] = new JsonObject { ["type"] = "tool_use", ["id"] = toolCall.Id, ["name"] = toolCall.Name, ["input"] = new JsonObject() },
+            });
+            yield return Event("content_block_delta", new JsonObject
+            {
+                ["type"] = "content_block_delta",
+                ["index"] = index,
+                ["delta"] = new JsonObject { ["type"] = "input_json_delta", ["partial_json"] = toolCall.Arguments },
+            });
+            yield return Event("content_block_stop", new JsonObject { ["type"] = "content_block_stop", ["index"] = index });
+        }
+
+        yield return Event("message_delta", new JsonObject
         {
             ["type"] = "message_delta",
-            ["delta"] = new JsonObject { ["stop_reason"] = nameOf(completion.Finish), ["stop_sequence"] = null },
+            ["delta"] = new JsonObject { ["stop_reason"] = stopOf(completion), ["stop_sequence"] = null },
             ["usage"] = new JsonObject { ["output_tokens"] = completion.CompletionTokens },
-        }),
-        Event("message_stop", new JsonObject { ["type"] = "message_stop" }),
-    ];
+        });
+        yield return Event("message_stop", new JsonObject { ["type"] = "message_stop" });
+    }
 
     /// <inheritdoc />
     public override ProtocolError Error(int status, string message, int? retryAfterSeconds = null)
@@ -122,19 +157,77 @@ internal sealed class MessagesProtocol : ProviderProtocol
     public override ProtocolError TooLong(int promptTokens, int limit) =>
         Error(400, $"prompt is too long: {promptTokens} tokens > {limit} maximum");
 
-    private static ConversationMessage readMessage(JsonElement message, int index)
+    private static IEnumerable<ConversationMessage> readMessage(JsonElement message, int index)
     {
         var name = $"messages[{index}]";
 
         RequestJson.Object(message, $"The field '{name}'");
 
         var role = RequestJson.Text(message, "role");
-        var content = RequestJson.Content(message, "content");
 
-        return role is ConversationMessage.User or ConversationMessage.Assistant
-            ? new(role, content)
-            : throw new ProtocolRejection(400, $"The role '{role}' of '{name}' is not one of 'user' and 'assistant'.");
+        if (role is not (ConversationMessage.User or ConversationMessage.Assistant))
+        {
+            throw new ProtocolRejection(400, $"The role '{role}' of '{name}' is not one of 'user' and 'assistant'.");
+        }
+
+        if (!message.TryGetProperty("content", out var content) || content.ValueKind != JsonValueKind.Array)
+        {
+            return [new(role, RequestJson.Content(message, "content"))];
+        }
+
+        List<string> texts = [];
+        List<string> calls = [];
+        List<ConversationMessage> results = [];
+
+        foreach (var (block, position) in RequestJson.Items(message, "content").Select((block, position) => (block, position)))
+        {
+            var blockName = $"{name}.content[{position}]";
+
+            RequestJson.Object(block, $"The field '{blockName}'");
+
+            switch (RequestJson.Text(block, "type"))
+            {
+                case "text":
+                    texts.Add(RequestJson.Content(block, "text"));
+                    break;
+
+                case "tool_use" when role == ConversationMessage.Assistant:
+                    calls.Add(NativeCalls.Block(
+                        RequestJson.Text(block, "id"),
+                        RequestJson.Text(block, "name"),
+                        RequestJson.OptionalSection(block, "input")?.GetRawText() ?? "{}"));
+                    break;
+
+                case "tool_result" when role == ConversationMessage.User:
+                    results.Add(new(ConversationMessage.Tool, NativeCalls.Result(RequestJson.Text(block, "tool_use_id"), null, resultOf(block))));
+                    break;
+
+                case var type:
+                    throw new ProtocolRejection(
+                        400,
+                        $"The block '{blockName}' of the type '{type}' is not text, a tool_use of the assistant or a tool_result of the user. The simulator reads these only.");
+            }
+        }
+
+        var text = string.Concat(texts);
+
+        if (role == ConversationMessage.Assistant)
+        {
+            return [new(role, NativeCalls.WithBlocks(text, calls))];
+        }
+
+        // The results of the calls come first, as the service reads them, and a text of the user after them.
+        return text.Length == 0 ? results : [.. results, new(role, text)];
     }
+
+    // The content of a result is a text, or a list of text blocks.
+    private static string resultOf(JsonElement block) =>
+        block.TryGetProperty("content", out var content) && content.ValueKind == JsonValueKind.Array
+            ? string.Concat(content.EnumerateArray().Select(part => RequestJson.Content(RequestJson.Object(part, "A block of a tool_result"), "text")))
+            : RequestJson.OptionalContent(block, "content") ?? string.Empty;
+
+    private static string stopOf(Completion completion) =>
+        completion.Calls.Count > 0 && completion.Finish == AnswerFinish.Stop ? "tool_use" : nameOf(completion.Finish);
 
     private static JsonObject envelope(ProviderCall call, Completion completion, int outputTokens) =>
         new()

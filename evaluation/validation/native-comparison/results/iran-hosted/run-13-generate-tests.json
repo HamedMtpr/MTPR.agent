@@ -1,0 +1,136 @@
+{
+  "version": 1,
+  "scenario": "generate-tests",
+  "title": "Test generation",
+  "run": "run-13",
+  "label": "M16 comparison, native, hosted in Iran",
+  "startedAt": "2026-12-18T13:03:11.974741+00:00",
+  "model": {
+    "answers": "service",
+    "provider": "gapgpt",
+    "model": "gapgpt/deepseek-v4.1-flash"
+  },
+  "passed": true,
+  "status": "succeeded",
+  "summary": "I added tests for `DurationFormatter` in `tests/Durations.Tests/DurationFormatterTests.cs`, without touching production code.\n\nNew tests (12 total, up from 1 baseline, all passing):\n- **Every unit:** `5m`, `1h`, `2d` (plus the existing `45s`).\n- **Two units:** `2d 3h`, `1h 5m`, `3m 20s`.\n- **Zero unit left out:** `1d` for 1 day 0 hours, `2h` for 2 hours 0 minutes.\n- **Zero duration:** `TimeSpan.Zero` → `0s`, and a sub-second duration (500 ms) → `0s`.\n- **Negative duration:** `TimeSpan.FromSeconds(-1)` throws `ArgumentOutOfRangeException`.\n\nCoverage now reports every line and every condition of `DurationFormatter.cs` as executed. `review_code` raised only informational notes (uncommitted changes, test-only change), and `complete_task` confirmed all criteria are met.",
+  "continued": false,
+  "toolCalls": "native",
+  "checks": [
+    {
+      "name": "completion",
+      "passed": true,
+      "details": "The agent completed the task."
+    },
+    {
+      "name": "tests of the repository and of the agent",
+      "passed": true,
+      "details": "12 of 12 test(s) passed."
+    },
+    {
+      "name": "the tests notice a formatter that shows only one unit",
+      "passed": true,
+      "details": "3 of 12 test(s) fail on the changed code, so the tests notice it."
+    },
+    {
+      "name": "the tests notice a formatter that accepts a negative duration",
+      "passed": true,
+      "details": "1 of 12 test(s) fail on the changed code, so the tests notice it."
+    },
+    {
+      "name": "the production code was not changed",
+      "passed": true,
+      "details": "Nothing differs from the commit from before the run."
+    },
+    {
+      "name": "audit log",
+      "passed": true,
+      "details": "The audit log is complete and unchanged, with 161 entries."
+    }
+  ],
+  "usage": {
+    "iterations": 10,
+    "modelCalls": 11,
+    "retries": 0,
+    "promptTokens": 59445,
+    "completionTokens": 3448,
+    "cachedPromptTokens": 49984,
+    "reasoningTokens": 2190,
+    "reviewModelCalls": 1,
+    "reviewTokens": 2094,
+    "tokensEstimated": false,
+    "cost": 0.01021870,
+    "currency": "USD",
+    "toolCalls": 13,
+    "failedToolCalls": 1,
+    "refusedToolCalls": 0,
+    "unreadableToolCalls": 0,
+    "rejectedAnswers": 0,
+    "fallbacksToText": 0,
+    "approvals": 0,
+    "durationSeconds": 381.2,
+    "modelSeconds": 177.5,
+    "toolSeconds": 237.2
+  },
+  "tools": [
+    {
+      "tool": "run_tests",
+      "calls": 2,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "analyze_repository",
+      "calls": 1,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "list_directory",
+      "calls": 1,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "read_file",
+      "calls": 2,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "update_plan",
+      "calls": 1,
+      "failed": 1,
+      "refused": 0
+    },
+    {
+      "tool": "find_untested_code",
+      "calls": 2,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "write_file",
+      "calls": 1,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "build_project",
+      "calls": 1,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "review_code",
+      "calls": 1,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "complete_task",
+      "calls": 1,
+      "failed": 0,
+      "refused": 0
+    }
+  ]
+}

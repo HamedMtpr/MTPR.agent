@@ -54,6 +54,34 @@ public sealed class RunUsageTests : EvaluationTest
     }
 
     [Fact]
+    public void Usage_Should_CountTheReviewer_AndTheTokensThatTheServiceReported_AndTheFallbacksToText()
+    {
+        var withModelCalls = audit with
+        {
+            ModelCalls =
+            [
+                new("agent", 1_000, 100, 512, null),
+                new("review", 2_000, 3_000, null, 2_500),
+                new(null, 10, 5, 8, 1),
+                new("review", 100, 50, null, null),
+            ],
+        };
+
+        using var events = eventsWith(0, 0);
+
+        events.Log(new(AgentEventKind.NativeToolsRefused, 1, "The service refused the tools of the request."));
+
+        var actual = RunUsage.Of([new(AgentStatus.Succeeded, "Done.", 2, reportOf(4, 0, 3_110, 3_155, cost: null))], withModelCalls, events, 0, simulated: false);
+
+        actual.CachedPromptTokens.Should().Be(520);
+        actual.ReasoningTokens.Should().Be(2_501);
+        actual.ReviewModelCalls.Should().Be(2);
+        actual.ReviewTokens.Should().Be(5_150);
+        actual.FallbacksToText.Should().Be(1);
+        actual.UnreadableToolCalls.Should().Be(0, "a refusal of the tools is no call that the agent could not read");
+    }
+
+    [Fact]
     public void Usage_Should_HaveNoCost_WhenThePriceOfARunIsNotKnown()
     {
         AgentResult[] runs =

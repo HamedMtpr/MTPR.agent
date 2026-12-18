@@ -34,9 +34,10 @@ internal sealed class MeteredLanguageModel(ILanguageModel inner, RunMonitor moni
 
         monitor.ModelCalled(
             request.Model,
-            response.Usage ?? UsageEstimator.Estimate(request, response.Content.Length),
+            response.Usage ?? UsageEstimator.Estimate(request, UsageEstimator.CharactersOf(response)),
             response.Usage is null,
-            monitor.TimeProvider.GetElapsedTime(started));
+            monitor.TimeProvider.GetElapsedTime(started),
+            request.Purpose);
 
         return response;
     }
@@ -56,7 +57,7 @@ internal sealed class MeteredLanguageModel(ILanguageModel inner, RunMonitor moni
 
         await foreach (var chunk in inner.StreamAsync(request, cancellationToken))
         {
-            characters += chunk.ContentDelta.Length;
+            characters += UsageEstimator.CharactersOf(chunk);
 
             yield return chunk;
         }
@@ -65,6 +66,7 @@ internal sealed class MeteredLanguageModel(ILanguageModel inner, RunMonitor moni
             request.Model,
             UsageEstimator.Estimate(request, characters),
             estimated: true,
-            monitor.TimeProvider.GetElapsedTime(started));
+            monitor.TimeProvider.GetElapsedTime(started),
+            request.Purpose);
     }
 }

@@ -1,5 +1,6 @@
 using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
+using System.Text.Json;
 using MTPR.Agent.ProviderSimulator.Models;
 using MTPR.Agent.ProviderSimulator.Protocols;
 using MTPR.Agent.ProviderSimulator.Recordings;
@@ -225,12 +226,17 @@ internal sealed class ExchangeDesk
                     Provider = exchange.Provider,
                     Model = exchange.Model,
                     Streamed = exchange.Streamed,
+                    OfferedTools = offersTools(exchange.Parameters),
                     Extends = exchange.Extends,
                     Added = exchange.Added,
                     Answer = exchange.Answer,
                 }),
             ],
         };
+
+    // A request of the agent offers its tools in the body; an imported request keeps what its recording said about them.
+    private static bool offersTools(JsonElement parameters) =>
+        OfferedTool.From(parameters).Count > 0 || parameters.TryGetProperty(ExchangeStore.OfferedToolsParameter, out _);
 
     /// <summary>
     /// Stores a recording as a run.
@@ -292,7 +298,10 @@ internal sealed class ExchangeDesk
             ? $"Request {exchange.Id}: answered by '{answeredBy}' with about {completionTokens} tokens.{noteOf(note)}"
             : $"Request {exchange.Id}: failed by '{answeredBy}' as '{answer.Failure.Kind}'.{noteOf(note)}");
 
-        return new(stored, answer, new(exchange.Id, text, finishReason, exchange.PromptTokens, completionTokens, now.ToUnixTimeSeconds()));
+        // An answer is text in the form of the text protocol. For a request that offers tools in its native form, its calls go as calls of the protocol.
+        var (delivered, calls) = call.Tools.Count > 0 ? NativeCalls.Split(text, exchange.Sequence) : (text, []);
+
+        return new(stored, answer, new(exchange.Id, delivered, finishReason, exchange.PromptTokens, completionTokens, now.ToUnixTimeSeconds()) { Calls = calls });
     }
 
     private static string noteOf(string? note) => note is null ? string.Empty : $" {note}";

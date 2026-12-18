@@ -720,7 +720,7 @@ Made on 2026-12-16, before the start.
 
 # M16 — Native Tool Calling
 
-Status: proposed. M16 is carried out when it is possible, after the baseline with an API at the end of M15 has measured the text protocol on its own. It does not hold up the Desktop Application Track, which starts after M15.
+Status: complete within the scope and accepted limitations below. All deliverables are implemented and tested with 100% line and branch coverage, and CI validates them on Ubuntu, Windows and macOS. The comparison ran every scenario of M14 twice in each form with DeepSeek V4.1 Flash through the API of GapGPT and the agent service, and twice in the native form with the deployment that GapGPT hosts in Iran. The text protocol stays the default, and the setting `toolCalls` chooses the native form for a model. M16 does not hold up the Desktop Application Track.
 
 ### Goal
 
@@ -728,11 +728,11 @@ Call the tools of the agent in the native form of every provider that offers one
 
 ### Deliverables
 
-- [ ] Tool calls in the native form of each provider
-- [ ] The text protocol as the fallback
-- [ ] Simulator and recordings for both forms
-- [ ] Comparison of the two forms
-- [ ] Documentation
+- [x] Tool calls in the native form of each provider
+- [x] The text protocol as the fallback
+- [x] Simulator and recordings for both forms
+- [x] Comparison of the two forms
+- [x] Documentation
 
 ### Expected Result
 
@@ -748,20 +748,78 @@ The agent gives a provider that supports tool calling the definitions of its too
 6. **Comparison**: the scenarios of M14 run with the model of the baseline of M15, DeepSeek V4.1 Flash through the API of GapGPT, in both forms and several times each, under a cost limit. The report compares the rates, the unreadable calls, the refused answers, the tokens and the cost. The deployment of the model that GapGPT hosts in Iran, `gapgpt/deepseek-v4.1-flash`, runs as well: in the baseline of M15 it answered the text protocol with nothing, because its server takes the calls that the model writes in its native form out of the answer when the request carries no tools, so it can only be measured in the native form.
 7. **Not in scope**: tools that a provider runs itself, such as its search or its code interpreter, and a change of the tools of the agent.
 
-### Decisions before the start
+### Decisions
 
-- Whether the native form becomes the default for the providers that offer it, after the comparison.
-- How a recording keeps a call in the native form: as the request and the answer of the provider, or in the text form that the simulator translates.
-- Whether the calls of one answer run one after the other, as today, or at the same time.
-- Whether a strict schema of the provider is used where it exists, so that the arguments of a call always fit the definition of its tool.
+The questions were open at the start. The first one was decided on 2026-12-18 by the [comparison](../../evaluation/validation/native-comparison/README.md), the others while the forms were built.
+
+- **The default form** is the text protocol. With DeepSeek V4.1 Flash both forms passed the scenarios: the text protocol 18 of 18 runs, the native form 17 of 18, and the run that did not pass showed a defect of the agent that does not depend on the form, which is fixed. The native form read every call but one, where the text protocol could not read 17 calls in 9 runs; it also needed 19% more model calls, 16% more prompt tokens and 12% more cost for a run that passed, because the model makes fewer calls in one answer in the native form. The setting `toolCalls` chooses the native form for a model, as for the deployment that GapGPT hosts in Iran, which answers in the native form only and passed 17 of 18 runs in it, the other one lost to the connection.
+- **A recording keeps the text form**, which the simulator translates for a request that offers tools; a result of a call is a message of the role `tool`. A recording knows the form of its run and replays in it, so the recordings of M14 replay in the text protocol.
+- **The calls of one answer run one after the other**, as in the text protocol, because a call can depend on an approval or on the change of an earlier one.
+- **No strict schema of a provider**: the agent checks the arguments against the schema of the tool in either form, and a strict schema of OpenAI would need every property to be required.
 
 ### Exit Criteria for M16
 
-- [ ] Every provider with tool calling sends the tools of the agent in its native form, and the text protocol serves the others
-- [ ] The scenarios pass with a scripted model in both forms
-- [ ] The recordings of the rounds of M14 replay with the outcomes of the reference
-- [ ] The comparison on the scenarios of M14 is recorded, and the default form is chosen by it
-- [ ] Documentation for the native form, its setting and its limits
+- [x] Every provider with tool calling sends the tools of the agent in its native form, and the text protocol serves the others
+- [x] The scenarios pass with a scripted model in both forms
+- [x] The recordings of the rounds of M14 replay with the outcomes of the reference
+- [x] The comparison on the scenarios of M14 is recorded, and the default form is chosen by it
+- [x] Documentation for the native form, its setting and its limits
+- [x] Build, tests and coverage gate pass in CI on Ubuntu, Windows and macOS
+
+---
+
+# M17 — Verified Workflows
+
+Status: proposed. M17 tests whether a routine part of the work can be done again with the method of an earlier success, without asking the model for every step, and decides by the evidence of two experiments whether workflows go further. Its comparisons run both arms on one commit, with the experiment switched off by default, so M17 needs no particular order with M16 and does not hold up the Desktop Application Track. The measurement that it needs is part of M16: the audit log records the purpose of a model call, and the cached and the reasoning tokens that a provider reports.
+
+### Goal
+
+Do a verified routine step again by its method, under the permissions, the approvals and the evidence of today, and measure what it saves.
+
+### Deliverables
+
+- [ ] Verification of a change in one call
+- [ ] A routine task without a model
+- [ ] Measurement of both experiments
+- [ ] Decision on the next step of workflows
+- [ ] Documentation
+
+### Expected Result
+
+The agent can verify a change in one call, which builds, tests and reviews it with the tools of today, and a routine task of a module can run without a model at all. Each experiment is compared with the agent that does the same work step by step, and the comparison says what each saves, in model calls, tokens, cost and time, and whether it produced a success that was none. Whether a definition of workflows, a catalog and a protocol for them follow is decided by that evidence.
+
+### Planned scope
+
+1. **The rule**: what is used again is the method of the work, never a permission, an answer of a model or the result of an earlier run. A success is proven by the evidence of the run that claims it.
+2. **Verification of a change in one call** (`verify_change`): an optional tool, switched off by default, that runs `build_project`, `run_tests` without a filter for the same target, and `review_code`, and stops at the first failure, refusal, cancellation or missing evidence, with the step and its reason. The single tools stay, for a bug that is reproduced and for the tests before the first change.
+   - Every step goes through the executor of every tool call: the budget, the permissions, the approvals, the removal of secrets and the audit log. That the composite call is allowed does not allow its steps.
+   - A refused step is recorded for the independent reviewer, and every step is reported as an event, so that a client sees what runs.
+   - The composite call and its steps are recorded as parent and children, so that the limit of the tool calls and the time of the tools count every step once, in both arms of a comparison.
+   - A review that succeeded as a call is not an approval: an incomplete review, or one with an error, fails the verification, read from the review of the session and not from its text. The completion criteria stay the reference for the end of a task; a verified change is not a completed task.
+   - The independent reviewer stays where it is required, so this is no path without a model call. A review is not cached in the first round.
+   - In the read-only mode the tool is not offered.
+3. **A routine task without a model** (`dotnet.verify-module`): a definition in the code, chosen explicitly, maps its input to one allowed project and stops at none or several, and runs the real build and tests in the sandbox. Its success means that the build and the tests passed in the named scope, not that a change is verified, a task completed or a merge allowed. It uses the tools as they are, without settings that they do not take, and runs in the evaluation runner without a provider and without a model call. A catalog that can be changed, if one is needed later, lies outside the workspace and is approved by the hash of its content, and no sensitive input is recorded as it is.
+4. **Measurement**:
+   - The primary measure of the first experiment is the number of model calls in a round of verification, which was 1.9 in the baseline of M15; the cost of a task that succeeded follows it. The run-to-run spread of the baseline, up to 4.5 times the cost between two runs of one scenario, hides an effect of ten percent in the cost of a few runs.
+   - Both arms run on one commit, with the same model, protocol, reviewer, budget, permissions and start, several times each, at least five runs of every scenario. The calls of a reply are not counted as model calls.
+   - The recordings of M14 replay as the regression; the use of the new tool needs live runs.
+   - The calls of the model and of the reviewer, the time, the time of a person, the cost of a task that succeeded and every success that was none are reported apart, and the second experiment is reported apart from the first.
+   - The savings that were estimated from the baseline are hypotheses, not criteria.
+5. **Failures that must not end as a success**: a build that fails, a test that fails or no test at all, a filtered test run, an ambiguous target, a step that the permissions refuse in the middle, a cancellation, an incomplete review or one with an error, and a change after the review.
+6. **Not in scope**: workflows extracted from a recorded run, a workflow chosen by matching a task, planning again and handing over to a model on its own, a kind of task for workflows in the protocol of the service and `pr.collect-evidence`, which reuses `PullRequestComposer` and follows only after the first measurement, and workflows of the metadata of MTPR, which belong to M9.
+
+### Decisions before the start
+
+- The number of runs of every scenario in each arm, and the budget of the comparison.
+- Where the switch of `verify_change` lies: a setting of the configuration, so that a run and its service choose it.
+
+### Exit Criteria for M17
+
+- [ ] `verify_change` verifies a change under the permissions, the approvals, the budget and the audit log of every tool, and no scenario of failure ends as a success
+- [ ] `dotnet.verify-module` reports a real success and a real failure of two modules without a provider and without a model call
+- [ ] The comparison of each experiment with the agent that works step by step is recorded, with the measures above
+- [ ] The decision on the next step of workflows is recorded with its evidence
+- [ ] Documentation of both experiments, their switches and their limits
 - [ ] Build, tests and coverage gate pass in CI on Ubuntu, Windows and macOS
 
 ---
