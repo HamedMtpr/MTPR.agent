@@ -195,6 +195,12 @@ public sealed class AgentRunner(
         state.RecordUsage(response.Usage);
         log(state, AgentEventKind.ModelResponded, $"Finish reason: {response.FinishReason}");
 
+        // What the content filter withheld is not used in any way: neither its text nor its calls, which can be cut off or be what was withheld.
+        if (response.FinishReason == FinishReason.ContentFilter)
+        {
+            return finish(state, AgentStatus.Failed, "The response was withheld by the content filter.");
+        }
+
         var native = state.ToolCalls != ToolCallForm.Text;
 
         if (native && response.ToolCalls.Count > 0)
@@ -205,11 +211,6 @@ public sealed class AgentRunner(
         if (string.IsNullOrWhiteSpace(response.Content))
         {
             return finish(state, AgentStatus.Failed, "The language model returned an empty response.");
-        }
-
-        if (response.FinishReason == FinishReason.ContentFilter)
-        {
-            return finish(state, AgentStatus.Failed, "The response was withheld by the content filter.");
         }
 
         state.Conversation.AddAssistantMessage(response.Content);

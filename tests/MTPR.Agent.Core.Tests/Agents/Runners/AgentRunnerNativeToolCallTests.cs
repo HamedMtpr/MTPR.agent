@@ -154,6 +154,44 @@ public sealed class AgentRunnerNativeToolCallTests : UnitTest
     }
 
     [Theory]
+    [InlineData(ToolCallForm.Native)]
+    [InlineData(ToolCallForm.Auto)]
+    public async Task RunAsync_Should_RunNoCall_When_TheContentFilterWithheldTheResponse(ToolCallForm form)
+    {
+        var tool = new StubTool("read_file");
+        var model = new SequencedLanguageModel(
+            new LanguageModelResponse(string.Empty, FinishReason.ContentFilter, null)
+            {
+                ToolCalls = [new NativeToolCall("call_a", "read_file", """{"path":"README.md"}""")],
+            });
+        var runner = createRunner(tool, model, form);
+
+        var actual = await runner.RunAsync(new AgentTask("task"), CancellationToken.None);
+
+        // A service can end a response with its content filter after the calls began. Nothing of what it withheld runs, a call that can be read neither.
+        actual.Status.Should().Be(AgentStatus.Failed);
+        actual.Summary.Should().Be("The response was withheld by the content filter.");
+        tool.ExecutionCount.Should().Be(0);
+        model.Requests.Should().ContainSingle();
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData(callBlock)]
+    public async Task RunAsync_Should_RunNoCallOfTheText_When_TheContentFilterWithheldTheResponse(string content)
+    {
+        var tool = new StubTool("read_file");
+        var runner = createRunner(tool, new SequencedLanguageModel(new LanguageModelResponse(content, FinishReason.ContentFilter, null)), ToolCallForm.Text);
+
+        var actual = await runner.RunAsync(new AgentTask("task"), CancellationToken.None);
+
+        // Also in the text protocol the filter is the reason that is reported, whatever the response still holds.
+        actual.Status.Should().Be(AgentStatus.Failed);
+        actual.Summary.Should().Be("The response was withheld by the content filter.");
+        tool.ExecutionCount.Should().Be(0);
+    }
+
+    [Theory]
     [InlineData(400)]
     [InlineData(422)]
     public async Task RunAsync_Should_GoOnWithTheTextProtocol_When_TheServiceRefusesTheTools(int status)
