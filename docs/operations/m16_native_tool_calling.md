@@ -93,5 +93,5 @@ The comparison of the two forms lies in [`evaluation/validation/native-compariso
 | Cost for a run that passed | 0.0216 USD | 0.0242 USD | 0.0137 USD |
 
 - Neither run that did not pass failed because of its form: the run of the native form showed a defect of the agent, which is fixed, and the run of the deployment hosted in Iran lost its connection.
-- The native form reads the calls, but the model makes fewer calls in one answer in it, so the same work takes more rounds. With this model the text protocol therefore stays the default.
+- The native form could not read one call where the text protocol could not read 17, but the model makes fewer calls in one answer in it, so the same work takes more rounds. With this model the text protocol therefore stays the default.
 - The deployment hosted in Iran works in the native form only, and was the cheapest of the three.

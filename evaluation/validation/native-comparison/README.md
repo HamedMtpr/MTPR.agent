@@ -59,7 +59,7 @@ dotnet run --project tools/MTPR.Agent.Evaluation --configuration Release -- run 
 
 ## The decision
 
-The text protocol stays the default. With the model of the baseline both forms pass the scenarios; the native form reads every call, but the model then works in more rounds, and the agent finds back from a call that it cannot read in one round. The native form is chosen for a model with the setting `toolCalls`: for the deployment hosted in Iran, which answers in the native form only, and for a model whose calls in the text protocol go wrong more often than the calls of this one.
+The text protocol stays the default. With the model of the baseline both forms pass the scenarios; the native form could not read one call where the text protocol could not read 17, but the model then works in more rounds, and the agent finds back from a call that it cannot read in one round. The native form is chosen for a model with the setting `toolCalls`: for the deployment hosted in Iran, which answers in the native form only, and for a model whose calls in the text protocol go wrong more often than the calls of this one.
 
 ## What the comparison does not show
 
