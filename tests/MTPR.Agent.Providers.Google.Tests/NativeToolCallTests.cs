@@ -111,6 +111,23 @@ public sealed class NativeToolCallTests : UnitTest
         actual.FinishReason.Should().Be(FinishReason.Unknown);
     }
 
+    [Theory]
+    [InlineData("SAFETY", FinishReason.ContentFilter)]
+    [InlineData("MAX_TOKENS", FinishReason.Length)]
+    public async Task CompleteAsync_Should_KeepTheReasonOfTheService_When_ItEndedAnAnswerWithCallsOtherwiseThanWithStop(string reason, FinishReason expected)
+    {
+        var body =
+            """
+            { "candidates": [ { "content": { "parts": [ { "functionCall": { "name": "read_file", "args": {"path":"a"} } } ] }, "finishReason": "REASON" } ] }
+            """.Replace("REASON", reason, StringComparison.Ordinal);
+
+        var actual = await createModel(createHandler(body)).CompleteAsync(new("gemini-pro", [new(ChatRole.User, "Hi")]), CancellationToken.None);
+
+        // An answer that a filter withheld is never taken for calls, however many calls it holds.
+        actual.FinishReason.Should().Be(expected);
+        actual.ToolCalls.Should().ContainSingle();
+    }
+
     [Fact]
     public async Task CompleteAsync_Should_CountTheThoughts_AsCompletionTokens()
     {
@@ -152,6 +169,49 @@ public sealed class NativeToolCallTests : UnitTest
             new ToolCallDelta(0, "call_1", "read_file", """{"path":"a"}""") { Signature = "sig" },
             new ToolCallDelta(1, string.Empty, "read_file", """{"path":"b"}"""));
         chunks[2].ToolCalls.Should().Equal(new ToolCallDelta(2, string.Empty, "read_file", "{}"));
+
+        // The stream ends as the complete answer does: the model stopped to call tools.
+        chunks.Select(chunk => chunk.FinishReason).Should().Equal(null, null, FinishReason.ToolCalls);
+    }
+
+    [Theory]
+    [InlineData("STOP", FinishReason.ToolCalls)]
+    [InlineData("SAFETY", FinishReason.ContentFilter)]
+    public async Task StreamAsync_Should_EndWithTheReasonOfTheCompleteAnswer_When_TheCallsCameInAnEarlierEvent(string reason, FinishReason expected)
+    {
+        var body =
+            """
+            data: {"candidates":[{"content":{"parts":[{"functionCall":{"name":"read_file","args":{"path":"a"}}}]}}]}
+
+            data: {"candidates":[{"content":{"parts":[{"text":""}]},"finishReason":"REASON"}]}
+
+            """.Replace("REASON", reason, StringComparison.Ordinal);
+        var chunks = new List<LanguageModelChunk>();
+
+        await foreach (var chunk in createModel(createHandler(body)).StreamAsync(new("gemini-pro", [new(ChatRole.User, "Hi")]), CancellationToken.None))
+        {
+            chunks.Add(chunk);
+        }
+
+        chunks.Select(chunk => chunk.FinishReason).Should().Equal(null, expected);
+    }
+
+    [Fact]
+    public async Task StreamAsync_Should_EndWithStop_When_TheStreamHoldsNoCall()
+    {
+        var body =
+            """
+            data: {"candidates":[{"content":{"parts":[{"text":"Done."}]},"finishReason":"STOP"}]}
+
+            """;
+        var chunks = new List<LanguageModelChunk>();
+
+        await foreach (var chunk in createModel(createHandler(body)).StreamAsync(new("gemini-pro", [new(ChatRole.User, "Hi")]), CancellationToken.None))
+        {
+            chunks.Add(chunk);
+        }
+
+        chunks.Should().ContainSingle().Which.FinishReason.Should().Be(FinishReason.Stop);
     }
 
     private static StubHttpMessageHandler createHandler(string body) =>

@@ -96,6 +96,9 @@ public sealed class ProviderCallTests : SimulatorTest
         complete.ToolCalls.Should().Equal(new NativeToolCall("call_1_1", "list_directory", """{"path":"."}"""));
         string.Concat(streamed.Select(chunk => chunk.ContentDelta)).Should().Be("Listing.");
         ToolCallDelta.Assemble(streamed.SelectMany(chunk => chunk.ToolCalls)).Should().Equal(new NativeToolCall("call_2_1", "list_directory", """{"path":"."}"""));
+
+        // A stream ends as the complete answer does, in every protocol.
+        streamed.Where(chunk => chunk.FinishReason is not null).Should().ContainSingle().Which.FinishReason.Should().Be(FinishReason.ToolCalls);
     }
 
     [Theory]

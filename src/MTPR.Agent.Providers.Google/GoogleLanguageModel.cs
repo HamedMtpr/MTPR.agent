@@ -58,10 +58,9 @@ public sealed class GoogleLanguageModel(HttpClient httpClient,
 
         var calls = callsOf(body).ToList();
 
-        // The service ends an answer that calls functions as it ends any other answer; the calls say why the model stopped.
         return new LanguageModelResponse(
             body.Text,
-            calls.Count > 0 ? FinishReason.ToolCalls : FinishReasonMapper.Map(body.Candidates.FirstOrDefault()?.FinishReason),
+            finishOf(body.Candidates.FirstOrDefault()?.FinishReason, calls.Count > 0),
             toTokenUsage(body.UsageMetadata))
         {
             ToolCalls = calls,
@@ -103,16 +102,25 @@ public sealed class GoogleLanguageModel(HttpClient httpClient,
             }
 
             var finishReason = body.Candidates.FirstOrDefault()?.FinishReason;
+            List<ToolCallDelta> deltas = [.. callsOf(body).Select(call => new ToolCallDelta(calls++, call.Id, call.Name, call.Arguments) { Signature = call.Signature })];
 
+            // The end of a stream says why the model stopped, so it counts the calls of every earlier event as well as those of the last one.
             yield return new LanguageModelChunk(
                 body.Text,
-                finishReason is null
-                    ? null
-                    : FinishReasonMapper.Map(finishReason))
+                finishReason is null ? null : finishOf(finishReason, calls > 0))
             {
-                ToolCalls = [.. callsOf(body).Select(call => new ToolCallDelta(calls++, call.Id, call.Name, call.Arguments) { Signature = call.Signature })],
+                ToolCalls = deltas,
             };
         }
+    }
+
+    // The service ends an answer that calls functions with STOP, as it ends any other answer; the calls say why the model stopped. Any other end,
+    // such as a filter or the token limit, stays what the service says, so that an answer that it withheld is never taken for calls.
+    private static FinishReason finishOf(string? reason, bool calls)
+    {
+        var mapped = FinishReasonMapper.Map(reason);
+
+        return calls && mapped == FinishReason.Stop ? FinishReason.ToolCalls : mapped;
     }
 
     private async Task<HttpResponseMessage> sendAsync(
