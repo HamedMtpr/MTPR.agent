@@ -139,6 +139,201 @@ public sealed class ChangeTrackingToolTests : UnitTest
     }
 
     [Fact]
+    public async Task ExecuteAsync_Should_LeaveOutTheChangesThatGitIgnores_When_ACommandChangesTheWorkspace()
+    {
+        var root = createWorkspace();
+        try
+        {
+            List<IReadOnlyList<string>> questions = [];
+            var runner = gitRunner((exitCode: 0, output: "obj/Debug/out.dll\nbin/out.dll\n"), questions);
+            var tool = new ChangeTrackingTool(writing("run_command", root, "src/A.cs", "obj/Debug/out.dll", "bin/out.dll"), session, root, runner);
+
+            await tool.ExecuteAsync(new("call-1", "run_command", JsonTestData.Parse("{}")), TestContext.Current.CancellationToken);
+
+            session.ChangedPaths.Should().Equal("src/A.cs");
+            questions.Should().ContainSingle().Which.Take(4).Should().Equal("-c", "core.quotePath=false", "check-ignore", "--");
+            questions[0].Skip(4).Should().BeEquivalentTo("bin/out.dll", "obj/Debug/out.dll", "src/A.cs");
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Theory]
+    [InlineData(1, "")]
+    [InlineData(128, "fatal: not a git repository")]
+    public async Task ExecuteAsync_Should_RecordEveryChange_When_GitIgnoresNoneOrCannotTell(int exitCode, string output)
+    {
+        var root = createWorkspace();
+        try
+        {
+            var runner = gitRunner((exitCode, output));
+            var tool = new ChangeTrackingTool(writing("run_command", root, "src/A.cs", "obj/out.dll"), session, root, runner);
+
+            await tool.ExecuteAsync(new("call-1", "run_command", JsonTestData.Parse("{}")), TestContext.Current.CancellationToken);
+
+            session.ChangedPaths.Should().BeEquivalentTo("src/A.cs", "obj/out.dll");
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task ExecuteAsync_Should_RecordEveryChange_When_GitCannotBeAsked()
+    {
+        var root = createWorkspace();
+        try
+        {
+            var runner = gitRunner(null);
+            var tool = new ChangeTrackingTool(writing("run_command", root, "src/A.cs", "obj/out.dll"), session, root, runner);
+
+            await tool.ExecuteAsync(new("call-1", "run_command", JsonTestData.Parse("{}")), TestContext.Current.CancellationToken);
+
+            session.ChangedPaths.Should().BeEquivalentTo("src/A.cs", "obj/out.dll");
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task ExecuteAsync_Should_AskGitInParts_When_ACommandChangesManyFiles()
+    {
+        var root = createWorkspace();
+        try
+        {
+            string[] files = [.. Enumerable.Range(0, 200).Select(index => $"generated/{new string('f', 50)}{index:D3}.txt")];
+            List<IReadOnlyList<string>> questions = [];
+            var runner = gitRunner((exitCode: 1, output: string.Empty), questions);
+            var tool = new ChangeTrackingTool(writing("run_command", root, files), session, root, runner);
+
+            await tool.ExecuteAsync(new("call-1", "run_command", JsonTestData.Parse("{}")), TestContext.Current.CancellationToken);
+
+            // Every part names fewer characters than a command line holds, and together they name every change once.
+            questions.Should().HaveCountGreaterThan(1);
+            questions.Should().OnlyContain(arguments => arguments.Skip(4).Sum(path => path.Length + 1) <= 8_000);
+            questions.SelectMany(arguments => arguments.Skip(4)).Should().BeEquivalentTo(files);
+            session.ChangedPaths.Should().BeEquivalentTo(files);
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task ExecuteAsync_Should_NotAskGit_When_TheCommandChangedNothing()
+    {
+        var root = createWorkspace();
+        try
+        {
+            var runner = gitRunner((exitCode: 0, output: string.Empty));
+            var tool = new ChangeTrackingTool(new StubTool("run_command"), session, root, runner);
+
+            await tool.ExecuteAsync(new("call-1", "run_command", JsonTestData.Parse("{}")), TestContext.Current.CancellationToken);
+
+            session.ChangedPaths.Should().BeEmpty();
+            await runner.DidNotReceive().RunAsync(
+                "git",
+                Arg.Is<IReadOnlyList<string>>(arguments => arguments.Contains("check-ignore")),
+                Arg.Any<string>(),
+                Arg.Any<CancellationToken>());
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task ExecuteAsync_Should_RecordEveryChange_WithoutAskingGit_When_TheRunIsCancelled()
+    {
+        var root = createWorkspace();
+        try
+        {
+            using var cancellation = new CancellationTokenSource();
+            await cancellation.CancelAsync();
+            var runner = gitRunner((exitCode: 0, output: "obj/out.dll\n"));
+            var tool = new ChangeTrackingTool(writing("run_command", root, "src/A.cs", "obj/out.dll"), session, root, runner);
+
+            await tool.ExecuteAsync(new("call-1", "run_command", JsonTestData.Parse("{}")), cancellation.Token);
+
+            session.ChangedPaths.Should().BeEquivalentTo("src/A.cs", "obj/out.dll");
+            await runner.DidNotReceive().RunAsync(
+                "git",
+                Arg.Is<IReadOnlyList<string>>(arguments => arguments.Contains("check-ignore")),
+                Arg.Any<string>(),
+                Arg.Any<CancellationToken>());
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task ExecuteAsync_Should_RecordEveryChange_AndStop_When_TheQuestionToGitIsCancelled()
+    {
+        var root = createWorkspace();
+        try
+        {
+            using var cancellation = new CancellationTokenSource();
+            var runner = Substitute.For<ICommandRunner>();
+            runner.RunAsync("git", Arg.Any<IReadOnlyList<string>>(), Arg.Any<string>(), Arg.Any<CancellationToken>()).Returns(call =>
+            {
+                if (!call.ArgAt<IReadOnlyList<string>>(1).Contains("check-ignore"))
+                {
+                    return Task.FromResult(new CommandResult(0, "0123456789012345678901234567890123456789"));
+                }
+
+                cancellation.Cancel();
+                return Task.FromException<CommandResult>(new OperationCanceledException(cancellation.Token));
+            });
+            var tool = new ChangeTrackingTool(writing("run_command", root, "src/A.cs", "obj/out.dll"), session, root, runner);
+
+            var act = () => tool.ExecuteAsync(new("call-1", "run_command", JsonTestData.Parse("{}")), cancellation.Token);
+
+            await act.Should().ThrowAsync<OperationCanceledException>();
+            session.ChangedPaths.Should().BeEquivalentTo("src/A.cs", "obj/out.dll");
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task ExecuteAsync_Should_LeaveOutTheIgnoredChanges_When_TheCommandThrows()
+    {
+        var root = createWorkspace();
+        try
+        {
+            var runner = gitRunner((exitCode: 0, output: "obj/out.dll\n"));
+            var inner = Substitute.For<ITool>();
+            inner.Definition.Returns(new StubTool("run_command").Definition);
+            inner.ExecuteAsync(Arg.Any<ToolCall>(), Arg.Any<CancellationToken>()).Returns<Task<ToolResult>>(_ =>
+            {
+                write(root, "src/A.cs", "obj/out.dll");
+                throw new InvalidOperationException("boom");
+            });
+            var tool = new ChangeTrackingTool(inner, session, root, runner);
+
+            var act = () => tool.ExecuteAsync(new("call-1", "run_command", JsonTestData.Parse("{}")), TestContext.Current.CancellationToken);
+
+            await act.Should().ThrowAsync<InvalidOperationException>().WithMessage("boom");
+            session.ChangedPaths.Should().Equal("src/A.cs");
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Fact]
     public async Task ExecuteAsync_Should_RecordUnknown_When_WorkspaceCannotBeRead()
     {
         var root = Path.Combine(Path.GetTempPath(), "mtpr-missing-" + Guid.NewGuid().ToString("N"));
@@ -364,5 +559,48 @@ public sealed class ChangeTrackingToolTests : UnitTest
         actual.Status.Should().Be(ToolStatus.Succeeded);
         session.Build.Should().Be(VerificationState.NotRun);
         session.ChangedPaths.Should().Equal(string.Empty);
+    }
+
+    private static string createWorkspace()
+    {
+        var root = Path.Combine(Path.GetTempPath(), "mtpr-snapshot-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(root);
+
+        return root;
+    }
+
+    private static void write(string root, params string[] paths)
+    {
+        foreach (var path in paths)
+        {
+            var file = Path.Combine(root, path);
+            Directory.CreateDirectory(Path.GetDirectoryName(file)!);
+            File.WriteAllText(file, path);
+        }
+    }
+
+    private static WorkspaceChangingStubTool writing(string name, string root, params string[] paths) => new(name, () => write(root, paths));
+
+    // Answers the baseline of the task, and every question which paths Git ignores with the given answer, or with a failure.
+    private static ICommandRunner gitRunner((int exitCode, string output)? ignoreAnswer, List<IReadOnlyList<string>>? questions = null)
+    {
+        var runner = Substitute.For<ICommandRunner>();
+        runner.RunAsync("git", Arg.Any<IReadOnlyList<string>>(), Arg.Any<string>(), Arg.Any<CancellationToken>()).Returns(call =>
+        {
+            var arguments = call.ArgAt<IReadOnlyList<string>>(1);
+
+            if (!arguments.Contains("check-ignore"))
+            {
+                return Task.FromResult(new CommandResult(0, "0123456789012345678901234567890123456789"));
+            }
+
+            questions?.Add([.. arguments]);
+
+            return ignoreAnswer is { } answer
+                ? Task.FromResult(new CommandResult(answer.exitCode, answer.output))
+                : Task.FromException<CommandResult>(new InvalidOperationException("git is missing"));
+        });
+
+        return runner;
     }
 }
