@@ -248,7 +248,7 @@ public sealed partial class ProductionEndToEndTests : WorkspaceTestBase, IDispos
                   { "tool": "run_tests", "decision": "allow" }
                 ]
               },
-              "sandbox": { "commandTimeoutSeconds": 600 },
+              "sandbox": { "variables": { "APP_STAGE": "agent" }, "commandTimeoutSeconds": 600 },
               "limits": { "maxToolCalls": 40 },
               "audit": { "directory": {{JsonSerializer.Serialize(auditDirectory)}}, "keyVariable": "{{auditKeyVariable}}" }
             }
