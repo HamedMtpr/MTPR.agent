@@ -14,6 +14,26 @@ public sealed class AgentOptionsTests : UnitTest
         actual.MaxIterations.Should().Be(AgentOptions.DefaultMaxIterations);
         actual.MaxConsecutiveFailures.Should().Be(AgentOptions.DefaultMaxConsecutiveFailures);
         actual.MaxConversationCharacters.Should().BeNull();
+        actual.ToolCalls.Should().Be(AgentOptions.DefaultToolCalls);
+    }
+
+    [Theory]
+    [InlineData(ToolCallForm.Text)]
+    [InlineData(ToolCallForm.Native)]
+    [InlineData(ToolCallForm.Auto)]
+    public void Constructor_Should_KeepTheFormOfTheToolCalls(ToolCallForm form)
+    {
+        var actual = new AgentOptions("m", toolCalls: form);
+
+        actual.ToolCalls.Should().Be(form);
+    }
+
+    [Fact]
+    public void Constructor_Should_Throw_When_TheFormOfTheToolCallsIsNotKnown()
+    {
+        var act = () => new AgentOptions("m", toolCalls: (ToolCallForm)7);
+
+        act.Should().Throw<ArgumentOutOfRangeException>().WithMessage("The form of the tool calls is not known.*");
     }
 
     [Fact]

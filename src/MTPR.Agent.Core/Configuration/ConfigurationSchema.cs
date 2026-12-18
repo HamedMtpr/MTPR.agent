@@ -18,6 +18,7 @@ internal static class ConfigurationSchema
             "temperature": { "type": "number" },
             "maxOutputTokens": { "type": "integer" },
             "maxConversationCharacters": { "type": "integer" },
+            "toolCalls": { "type": "string", "enum": ["native", "text", "auto"] },
             "permissions": {
               "type": "object",
               "properties": {

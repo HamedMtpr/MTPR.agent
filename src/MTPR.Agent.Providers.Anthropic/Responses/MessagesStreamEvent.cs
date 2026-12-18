@@ -14,6 +14,18 @@ internal sealed class MessagesStreamEvent
     public string? Type { get; init; }
 
     /// <summary>
+    /// Gets or sets the position of the content block that a <c>content_block_start</c> or <c>content_block_delta</c> event belongs to.
+    /// </summary>
+    [JsonPropertyName("index")]
+    public int Index { get; init; }
+
+    /// <summary>
+    /// Gets or sets the block that a <c>content_block_start</c> event opens.
+    /// </summary>
+    [JsonPropertyName("content_block")]
+    public MessagesContentBlock? ContentBlock { get; init; }
+
+    /// <summary>
     /// Gets or sets the delta carried by this event.
     /// </summary>
     [JsonPropertyName("delta")]

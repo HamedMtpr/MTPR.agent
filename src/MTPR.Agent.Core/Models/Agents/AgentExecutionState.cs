@@ -1,15 +1,24 @@
+using MTPR.Agent.Core.Options;
+
 namespace MTPR.Agent.Core.Models.Agents;
 
 /// <summary>
 /// Mutable state of a single agent run.
 /// </summary>
 /// <param name="conversation">Conversation shared with the language model.</param>
-public sealed class AgentExecutionState(Conversation conversation)
+/// <param name="toolCalls">How the model calls the tools at the start of the run.</param>
+public sealed class AgentExecutionState(Conversation conversation, ToolCallForm toolCalls = ToolCallForm.Text)
 {
     /// <summary>
     /// Gets the conversation shared with the language model.
     /// </summary>
-    public Conversation Conversation { get; } = conversation;
+    public Conversation Conversation { get; private set; } = conversation;
+
+    /// <summary>
+    /// Gets how the model calls the tools: <see cref="ToolCallForm.Auto"/> becomes <see cref="ToolCallForm.Text"/> when the service
+    /// refuses the tools of the first request.
+    /// </summary>
+    public ToolCallForm ToolCalls { get; private set; } = toolCalls;
 
     /// <summary>
     /// Gets the number of loop iterations started so far.
@@ -37,6 +46,18 @@ public sealed class AgentExecutionState(Conversation conversation)
     public void BeginIteration()
     {
         Iteration++;
+    }
+
+    /// <summary>
+    /// Goes on with the text protocol, in a conversation whose instructions describe it.
+    /// </summary>
+    /// <param name="restarted">The conversation that continues the run: the instructions of the text protocol and the messages so far.</param>
+    public void FallBackToText(Conversation restarted)
+    {
+        ArgumentNullException.ThrowIfNull(restarted);
+
+        Conversation = restarted;
+        ToolCalls = ToolCallForm.Text;
     }
 
     /// <summary>

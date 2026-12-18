@@ -13,4 +13,7 @@ public enum ChatRole
 
     /// <summary>Message produced by the model.</summary>
     Assistant,
+
+    /// <summary>The result of a call of a tool in the native form, bound to the call that it answers.</summary>
+    Tool,
 }

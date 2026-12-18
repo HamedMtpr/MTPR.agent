@@ -9,4 +9,10 @@ namespace MTPR.Agent.Core.Models;
 public sealed record LanguageModelResponse(
     string Content,
     FinishReason FinishReason,
-    TokenUsage? Usage);
+    TokenUsage? Usage)
+{
+    /// <summary>
+    /// Gets the calls of tools that the model made in the native form of its provider, in their order; empty when it made none.
+    /// </summary>
+    public IReadOnlyList<NativeToolCall> ToolCalls { get; init; } = [];
+}

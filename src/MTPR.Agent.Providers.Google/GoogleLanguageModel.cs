@@ -14,6 +14,8 @@ namespace MTPR.Agent.Providers.Google;
 
 /// <summary>
 /// Language model backed by the Google Gemini API.
+/// In the native form of the tool calls, the tools go with the request as function declarations, the calls of the model come back as
+/// <c>functionCall</c> parts, and the results of the calls of one reply go back together as the <c>functionResponse</c> parts of one entry.
 /// </summary>
 /// <param name="httpClient">HTTP client whose base address points to the API.</param>
 /// <param name="options">Connection settings.</param>
@@ -25,6 +27,8 @@ public sealed class GoogleLanguageModel(HttpClient httpClient,
     // A wait beyond a day is not a wait that a call sits out, and a number beyond every duration is not a wait at all.
     private const double longestWaitSeconds = 86_400;
     private const string streamDataPrefix = "data:";
+
+    private static readonly JsonElement emptyObject = JsonElement.Parse("{}");
 
     /// <inheritdoc />
     public async Task<LanguageModelResponse> CompleteAsync(
@@ -52,14 +56,16 @@ public sealed class GoogleLanguageModel(HttpClient httpClient,
                 $"{providerName} response is empty.");
         }
 
+        var calls = callsOf(body).ToList();
+
+        // The service ends an answer that calls functions as it ends any other answer; the calls say why the model stopped.
         return new LanguageModelResponse(
             body.Text,
-            FinishReasonMapper.Map(body.Candidates.FirstOrDefault()?.FinishReason),
-            body.UsageMetadata is null
-                ? null
-                : new TokenUsage(
-                    body.UsageMetadata.PromptTokenCount,
-                    body.UsageMetadata.CandidatesTokenCount));
+            calls.Count > 0 ? FinishReason.ToolCalls : FinishReasonMapper.Map(body.Candidates.FirstOrDefault()?.FinishReason),
+            toTokenUsage(body.UsageMetadata))
+        {
+            ToolCalls = calls,
+        };
     }
 
     /// <inheritdoc />
@@ -77,6 +83,9 @@ public sealed class GoogleLanguageModel(HttpClient httpClient,
 
         using StreamReader reader = new (
             await httpResponse.Content.ReadAsStreamAsync(cancellationToken));
+
+        // Every event carries whole calls, and the calls of the stream are numbered in their order.
+        var calls = 0;
 
         while (await reader.ReadLineAsync(cancellationToken) is { } line)
         {
@@ -99,7 +108,10 @@ public sealed class GoogleLanguageModel(HttpClient httpClient,
                 body.Text,
                 finishReason is null
                     ? null
-                    : FinishReasonMapper.Map(finishReason));
+                    : FinishReasonMapper.Map(finishReason))
+            {
+                ToolCalls = [.. callsOf(body).Select(call => new ToolCallDelta(calls++, call.Id, call.Name, call.Arguments) { Signature = call.Signature })],
+            };
         }
     }
 
@@ -183,12 +195,21 @@ public sealed class GoogleLanguageModel(HttpClient httpClient,
             SystemInstruction = systemPrompts.Count == 0
                 ? null
                 : toContent(null, string.Join("\n\n", systemPrompts)),
-            Contents = request.Messages
-                .Where(message => message.Role != ChatRole.System)
-                .Select(message => toContent(
-                    message.Role == ChatRole.Assistant ? "model" : "user",
-                    message.Content))
-                .ToList(),
+            Contents = toContents(request.Messages.Where(message => message.Role != ChatRole.System)),
+            Tools = request.Tools.Count == 0
+                ? null
+                :
+                [
+                    new GeminiTool
+                    {
+                        FunctionDeclarations = [.. request.Tools.Select(tool => new GeminiFunctionDeclaration
+                        {
+                            Name = tool.Name,
+                            Description = tool.Description,
+                            ParametersJsonSchema = tool.ParametersSchema,
+                        })],
+                    },
+                ],
             GenerationConfig = new GenerationConfig
             {
                 Temperature = request.Temperature,
@@ -196,6 +217,99 @@ public sealed class GoogleLanguageModel(HttpClient httpClient,
             },
         };
     }
+
+    // The results of the calls of one reply follow it as one entry, one functionResponse part for each call.
+    private static List<GeminiContent> toContents(IEnumerable<ChatMessage> messages)
+    {
+        List<GeminiContent> contents = [];
+
+        foreach (var message in messages)
+        {
+            if (message.Role == ChatRole.Tool)
+            {
+                var response = new GeminiPart
+                {
+                    FunctionResponse = new()
+                    {
+                        Id = string.IsNullOrEmpty(message.ToolCallId) ? null : message.ToolCallId,
+                        Name = message.ToolName ?? string.Empty,
+                        Response = new Dictionary<string, string> { [message.IsError ? "error" : "output"] = message.Content },
+                    },
+                };
+
+                if (contents.Count > 0 && contents[^1].Parts is [{ FunctionResponse: not null }, ..] parts)
+                {
+                    parts.Add(response);
+                }
+                else
+                {
+                    contents.Add(new() { Role = "user", Parts = [response] });
+                }
+
+                continue;
+            }
+
+            contents.Add(message.ToolCalls.Count == 0
+                ? toContent(message.Role == ChatRole.Assistant ? "model" : "user", message.Content)
+                : new() { Role = "model", Parts = toParts(message) });
+        }
+
+        return contents;
+    }
+
+    private static List<GeminiPart> toParts(ChatMessage message)
+    {
+        List<GeminiPart> parts = message.Content.Length == 0 ? [] : [new() { Text = message.Content }];
+
+        parts.AddRange(message.ToolCalls.Select(call => new GeminiPart
+        {
+            FunctionCall = new()
+            {
+                Id = call.Id.Length == 0 ? null : call.Id,
+                Name = call.Name,
+                Args = objectOf(call.Arguments),
+            },
+            ThoughtSignature = call.Signature,
+        }));
+
+        return parts;
+    }
+
+    // The service reads the arguments of a call as an object. A call whose arguments could not be read goes back without them.
+    private static JsonElement objectOf(string arguments)
+    {
+        try
+        {
+            var element = JsonElement.Parse(arguments);
+
+            return element.ValueKind == JsonValueKind.Object ? element : emptyObject;
+        }
+        catch (JsonException)
+        {
+            return emptyObject;
+        }
+    }
+
+    private static IEnumerable<NativeToolCall> callsOf(GenerateContentResponse body) =>
+        (body.Candidates.FirstOrDefault()?.Content?.Parts ?? [])
+            .Where(part => part.FunctionCall is not null)
+            .Select(part => new NativeToolCall(
+                part.FunctionCall!.Id ?? string.Empty,
+                part.FunctionCall.Name ?? string.Empty,
+                part.FunctionCall.Args?.GetRawText() ?? "{}")
+            {
+                Signature = part.ThoughtSignature,
+            });
+
+    // The tokens of the thoughts are generated, and charged, as the tokens of the answer are, so they count as completion tokens.
+    private static TokenUsage? toTokenUsage(GeminiUsage? usage) =>
+        usage is null
+            ? null
+            : new(usage.PromptTokenCount, usage.CandidatesTokenCount + usage.ThoughtsTokenCount.GetValueOrDefault())
+            {
+                CachedPromptTokens = usage.CachedContentTokenCount,
+                ReasoningTokens = usage.ThoughtsTokenCount,
+            };
 
     private static GeminiContent toContent(string? role, string text)
     {

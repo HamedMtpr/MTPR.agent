@@ -19,6 +19,7 @@ internal static class RoleMapper
             ChatRole.System => "system",
             ChatRole.User => "user",
             ChatRole.Assistant => "assistant",
+            ChatRole.Tool => "tool",
             _ => throw new ArgumentOutOfRangeException(nameof(role),
                 role,
                 "Unsupported chat role."),

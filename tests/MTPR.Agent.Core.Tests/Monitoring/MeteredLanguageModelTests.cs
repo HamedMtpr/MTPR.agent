@@ -129,6 +129,66 @@ public sealed class MeteredLanguageModelTests : UnitTest
     }
 
     [Fact]
+    public async Task CompleteAsync_Should_RecordThePurpose_AndTheTokensOfTheCacheAndOfTheReasoning()
+    {
+        var model = new MeteredLanguageModel(
+            new SequencedLanguageModel(
+                new LanguageModelResponse("review", FinishReason.Stop, new TokenUsage(100, 20) { CachedPromptTokens = 64, ReasoningTokens = 5 }),
+                new LanguageModelResponse("answer", FinishReason.Stop, new TokenUsage(100, 20))),
+            create());
+
+        await model.CompleteAsync(request with { Purpose = ModelCallPurposes.Review }, TestContext.Current.CancellationToken);
+        await model.CompleteAsync(request, TestContext.Current.CancellationToken);
+
+        var calls = audit.Entries.Where(entry => entry.Kind == "model.called").Select(entry => entry.Data).ToList();
+
+        calls[0]["purpose"]!.GetValue<string>().Should().Be("review");
+        calls[0]["cachedPromptTokens"]!.GetValue<int>().Should().Be(64);
+        calls[0]["reasoningTokens"]!.GetValue<int>().Should().Be(5);
+
+        // What nobody said, and what a provider did not report, is left out and not written as zero.
+        calls[1].ContainsKey("purpose").Should().BeFalse();
+        calls[1].ContainsKey("cachedPromptTokens").Should().BeFalse();
+        calls[1].ContainsKey("reasoningTokens").Should().BeFalse();
+    }
+
+    [Fact]
+    public async Task CompleteAsync_Should_EstimateTheToolsAndTheCalls_When_TheProviderReportsNone()
+    {
+        var monitor = create();
+        var withTools = request with
+        {
+            Messages = [.. request.Messages, new(ChatRole.Assistant, string.Empty) { ToolCalls = [new("id", "read_file", "{}")] }],
+            Tools = [new ToolDefinition("t", "d", JsonTestData.Parse("{}"))],
+        };
+        var response = new LanguageModelResponse("abc", FinishReason.ToolCalls, null) { ToolCalls = [new("x", "list", """{"a":1}""")] };
+        var model = new MeteredLanguageModel(new SequencedLanguageModel(response), monitor);
+
+        await model.CompleteAsync(withTools, TestContext.Current.CancellationToken);
+
+        // The request carries 81 characters of text, 4 of the definition of a tool and 11 of a call; the answer 3 of text and 11 of a call.
+        monitor.Complete(new(AgentStatus.Succeeded, "Done.")).Models.Should().Equal(new ModelUsage("priced", 1, 24, 4, true, 0.000032m));
+    }
+
+    [Fact]
+    public async Task StreamAsync_Should_EstimateThePartsOfTheCalls()
+    {
+        LanguageModelChunk[] chunks =
+        [
+            new("ab") { ToolCalls = [new(0, "id", "read", "{}")] },
+            new(string.Empty, FinishReason.ToolCalls) { ToolCalls = [new(0, null, null, "xy")] },
+        ];
+        var monitor = create();
+        var model = new MeteredLanguageModel(new SequencedLanguageModel((object)chunks), monitor);
+
+        await foreach (var _ in model.StreamAsync(request, TestContext.Current.CancellationToken))
+        {
+        }
+
+        monitor.Complete(new(AgentStatus.Succeeded, "Done.")).Models.Should().Equal(new ModelUsage("priced", 1, 21, 3, true, 0.000027m));
+    }
+
+    [Fact]
     public async Task Members_Should_Throw_When_TheRequestIsMissing()
     {
         var model = new MeteredLanguageModel(new SequencedLanguageModel(), create());

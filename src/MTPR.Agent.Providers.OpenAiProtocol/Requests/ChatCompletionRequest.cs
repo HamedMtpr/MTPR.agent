@@ -20,6 +20,13 @@ internal sealed class ChatCompletionRequest
     public required IReadOnlyList<ChatCompletionMessage> Messages { get; init; }
 
     /// <summary>
+    /// Gets or sets the tools that the model may call. Omitted when the agent speaks its text protocol.
+    /// </summary>
+    [JsonPropertyName("tools")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyList<ChatCompletionTool>? Tools { get; init; }
+
+    /// <summary>
     /// Gets or sets the sampling temperature.
     /// </summary>
     [JsonPropertyName("temperature")]

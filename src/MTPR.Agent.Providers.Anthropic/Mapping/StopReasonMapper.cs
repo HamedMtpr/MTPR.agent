@@ -19,6 +19,7 @@ internal static class StopReasonMapper
             "end_turn" or "stop_sequence" => FinishReason.Stop,
             "max_tokens" => FinishReason.Length,
             "refusal" => FinishReason.ContentFilter,
+            "tool_use" => FinishReason.ToolCalls,
             _ => FinishReason.Unknown,
         };
     }

@@ -42,6 +42,19 @@ public sealed class ToolCallAttemptTests : UnitTest
     }
 
     [Theory]
+    [InlineData("```tool_call\n{\"name\":\"read_file\"}\n```", "a block named 'tool_call'")]
+    [InlineData("{\"name\": \"read_file\"}", "the tool 'read_file' in another form than a tool call")]
+    public void Describe_Should_TellAModelThatWritesItsCallsAsText_ToUseTheToolCallingOfTheConversation(string reply, string found)
+    {
+        var actual = ToolCallAttempt.Describe(reply, tools, native: true);
+
+        // In the native form the block of the text protocol is a form that the agent does not read, as any other.
+        actual.Should().Be(
+            $"The reply holds {found}, which cannot be read as a tool call, so nothing was executed. "
+            + "To call a tool, call it through the tool calling of the conversation, not in the text of the reply. A final answer holds no call of a tool.");
+    }
+
+    [Theory]
     [InlineData("The work is done. I read `README.md` with read_file and ran the tests with run_tests.")]
     [InlineData("```csharp\npublic string Name => name;\n```\nThe property is added.")]
     [InlineData("The method takes name=\"value\" pairs, and \"name\": \"Greeter\" is the default.")]

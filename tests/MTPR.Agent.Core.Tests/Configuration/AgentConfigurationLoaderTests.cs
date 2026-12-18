@@ -29,6 +29,7 @@ public sealed class AgentConfigurationLoaderTests : WorkspaceTestBase
         actual.Agent.Temperature.Should().BeNull();
         actual.Agent.MaxOutputTokens.Should().BeNull();
         actual.Agent.MaxConversationCharacters.Should().BeNull();
+        actual.Agent.ToolCalls.Should().Be(AgentOptions.DefaultToolCalls);
         actual.Permissions.Mode.Should().Be(PermissionMode.Default);
         actual.Permissions.Rules.Should().BeEmpty();
         actual.Limits.MaxDuration.Should().BeNull();
@@ -53,6 +54,29 @@ public sealed class AgentConfigurationLoaderTests : WorkspaceTestBase
         sandbox.Launcher.Should().BeNull();
     }
 
+    [Theory]
+    [InlineData("text", ToolCallForm.Text)]
+    [InlineData("native", ToolCallForm.Native)]
+    [InlineData("auto", ToolCallForm.Auto)]
+    public void Load_Should_ReadTheFormOfTheToolCalls_FromAFileOrFromTheEnvironment(string value, ToolCallForm expected)
+    {
+        var file = write("agent.json", $$"""{ "model": "m", "toolCalls": "{{value}}" }""");
+        var plain = write("plain.json", """{ "model": "m" }""");
+
+        AgentConfigurationLoader.Load([file], noEnvironment).Agent.ToolCalls.Should().Be(expected);
+        AgentConfigurationLoader.Load([plain], new Dictionary<string, string> { ["MTPR_AGENT_TOOLCALLS"] = value }).Agent.ToolCalls.Should().Be(expected);
+    }
+
+    [Fact]
+    public void Load_Should_RefuseAFormOfTheToolCallsThatDoesNotExist()
+    {
+        var file = write("agent.json", """{ "model": "m", "toolCalls": "both" }""");
+
+        var act = () => AgentConfigurationLoader.Load([file], noEnvironment);
+
+        act.Should().Throw<ConfigurationException>().Which.Problems.Should().Equal($"{file}: $.toolCalls: value is not one of the allowed values.");
+    }
+
     [Fact]
     public void Load_Should_ReadEverySetting()
     {
@@ -65,6 +89,7 @@ public sealed class AgentConfigurationLoaderTests : WorkspaceTestBase
               "temperature": 0.2,
               "maxOutputTokens": 4096,
               "maxConversationCharacters": 400000,
+              "toolCalls": "native",
               "permissions": {
                 "mode": "acceptEdits",
                 "rules": [
@@ -109,6 +134,7 @@ public sealed class AgentConfigurationLoaderTests : WorkspaceTestBase
         actual.Agent.Temperature.Should().Be(0.2);
         actual.Agent.MaxOutputTokens.Should().Be(4096);
         actual.Agent.MaxConversationCharacters.Should().Be(400_000);
+        actual.Agent.ToolCalls.Should().Be(ToolCallForm.Native);
         actual.Permissions.Mode.Should().Be(PermissionMode.AcceptEdits);
         actual.Permissions.Rules.Should().Equal(
             PermissionRule.ForAccess(ToolAccess.Read, PermissionDecision.Deny, "**/.env"),

@@ -1,5 +1,6 @@
 using MTPR.Agent.Core.Abstractions.Agents;
 using MTPR.Agent.Core.Models;
+using MTPR.Agent.Core.Options;
 
 namespace MTPR.Agent.Core.Builders;
 
@@ -42,6 +43,6 @@ public sealed class CodingSystemPromptBuilder(ISystemPromptBuilder inner, bool r
         """;
 
     /// <inheritdoc />
-    public string Build(IReadOnlyList<ToolDefinition> tools) =>
-        $"{inner.Build(tools)}{Environment.NewLine}{Environment.NewLine}{(readOnly ? readOnlyWorkflow : workflow)}";
+    public string Build(IReadOnlyList<ToolDefinition> tools, ToolCallForm form) =>
+        $"{inner.Build(tools, form)}{Environment.NewLine}{Environment.NewLine}{(readOnly ? readOnlyWorkflow : workflow)}";
 }
