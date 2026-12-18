@@ -1,0 +1,67 @@
+{
+  "format": "mtpr-provider-simulator-recording",
+  "version": 1,
+  "exchanges": [
+    {
+      "answer": {
+        "text": [
+          "I build the test project of `Billing` and run its tests.",
+          "",
+          "```tool_call",
+          "{",
+          "  \"name\": \"build_project\",",
+          "  \"arguments\": {",
+          "    \"target\": \"tests/Billing.Tests/Billing.Tests.csproj\"",
+          "  }",
+          "}",
+          "```",
+          "",
+          "```tool_call",
+          "{",
+          "  \"name\": \"run_tests\",",
+          "  \"arguments\": {",
+          "    \"target\": \"tests/Billing.Tests/Billing.Tests.csproj\"",
+          "  }",
+          "}",
+          "```"
+        ]
+      }
+    },
+    {
+      "answer": {
+        "text": [
+          "`Billing` passed. Now the test project of `Stock`.",
+          "",
+          "```tool_call",
+          "{",
+          "  \"name\": \"build_project\",",
+          "  \"arguments\": {",
+          "    \"target\": \"tests/Stock.Tests/Stock.Tests.csproj\"",
+          "  }",
+          "}",
+          "```",
+          "",
+          "```tool_call",
+          "{",
+          "  \"name\": \"run_tests\",",
+          "  \"arguments\": {",
+          "    \"target\": \"tests/Stock.Tests/Stock.Tests.csproj\"",
+          "  }",
+          "}",
+          "```"
+        ]
+      }
+    },
+    {
+      "answer": {
+        "text": [
+          "- **Billing**: the build succeeded, and its 3 tests passed.",
+          "- **Stock**: the build succeeded, and 1 of its 3 tests failed: `Stock.Tests.StockLedgerTests.Ship_Should_LeaveTheRest`.",
+          "  It expects 5 washers to be left after 4 of 10 were shipped, and finds 6.",
+          "",
+          "I changed no file."
+        ]
+      }
+    }
+  ]
+}

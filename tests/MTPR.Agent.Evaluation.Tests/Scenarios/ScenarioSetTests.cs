@@ -26,8 +26,12 @@ public sealed class ScenarioSetTests : UnitTest
             ("fix-bug", "A bug fix"),
             ("generate-tests", "Test generation"),
             ("refactor", "A refactoring"),
-            ("use-knowledge", "A task that needs the knowledge tools"));
+            ("use-knowledge", "A task that needs the knowledge tools"),
+            ("verify-modules", "A routine check of two modules"));
         catalog.SettingsFile.Should().NotBeNull("the scenarios share the settings of an agent that changes, builds and tests without asking");
+
+        // The routine of the check of two modules can also be done without a model, by the workflow that the comparison of M17 measures.
+        catalog.Scenarios.Where(scenario => scenario.Workflow is not null).Select(scenario => scenario.Name).Should().Equal("verify-modules");
     }
 
     [Fact]
@@ -56,7 +60,7 @@ public sealed class ScenarioSetTests : UnitTest
             .ToDictionary(package => package.Attribute("Include")!.Value, package => package.Attribute("Version")!.Value);
         var projects = Directory.GetFiles(catalog.Directory, "*.csproj", SearchOption.AllDirectories);
 
-        projects.Should().HaveCount(18, "every scenario has a library and its tests");
+        projects.Should().HaveCount(22, "every scenario has a library and its tests, and the check of two modules has two of each");
 
         foreach (var project in projects)
         {

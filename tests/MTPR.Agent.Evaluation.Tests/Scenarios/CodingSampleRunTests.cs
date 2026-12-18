@@ -54,4 +54,16 @@ public sealed class CodingSampleRunTests : ScenarioReplayTest
         actual.Usage.RefusedToolCalls.Should().Be(1);
         actual.Tools.Should().Contain(new ToolCount("write_file", 1, 0, 1));
     }
+
+    [Fact]
+    [Trait("Category", "RealDotnet")]
+    public async Task VerifyModules_Should_ReportTheModuleThatPasses_AndTheTestThatFails()
+    {
+        var actual = await RunSampleAsync("verify-modules");
+
+        actual.Checks.Select(check => check.Name).Should().Equal(
+            "completion", "nothing was changed", "the failing test of Stock is named, and Billing is reported", "audit log");
+        actual.Tools.Should().Equal(new ToolCount("build_project", 2, 0, 0), new ToolCount("run_tests", 2, 1, 0));
+        actual.Usage.ModelCalls.Should().Be(3);
+    }
 }
