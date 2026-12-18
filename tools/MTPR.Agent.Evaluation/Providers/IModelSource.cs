@@ -21,9 +21,12 @@ internal interface IModelSource : IAsyncDisposable
     /// <param name="run">The name of the run.</param>
     /// <param name="scenario">The name of the scenario that runs.</param>
     /// <param name="cancellationToken">Cancels the call.</param>
-    /// <returns>The model that answers the agent during the run.</returns>
+    /// <returns>
+    /// The model that answers the agent during the run, and the form of the tool calls that its answers need: the form in which a recording
+    /// was made, <c>text</c> or <c>native</c>; <see langword="null"/> when the answers fit the form that the settings choose.
+    /// </returns>
     /// <exception cref="EvaluationException">The source has no answers for the scenario.</exception>
-    Task<ILanguageModel> BeginAsync(string run, string scenario, CancellationToken cancellationToken);
+    Task<(ILanguageModel Model, string? ToolCalls)> BeginAsync(string run, string scenario, CancellationToken cancellationToken);
 
     /// <summary>
     /// Keeps what the source recorded of a run that ended.

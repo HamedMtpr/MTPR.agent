@@ -1,3 +1,4 @@
+using MTPR.Agent.Core.Models;
 using MTPR.Agent.Core.Models.Agents;
 using MTPR.Agent.Core.Models.Monitoring;
 using MTPR.Agent.Evaluation.Running;
@@ -33,6 +34,26 @@ internal sealed record RunUsage
     /// Gets the tokens that the model generated.
     /// </summary>
     public long CompletionTokens { get; init; }
+
+    /// <summary>
+    /// Gets the prompt tokens that the service read from its cache, summed over the calls that reported them; <see langword="null"/> when no call did.
+    /// </summary>
+    public long? CachedPromptTokens { get; init; }
+
+    /// <summary>
+    /// Gets the completion tokens of the reasoning of the model, summed over the calls that reported them; <see langword="null"/> when no call did.
+    /// </summary>
+    public long? ReasoningTokens { get; init; }
+
+    /// <summary>
+    /// Gets the model calls of the independent reviewer, which are part of <see cref="ModelCalls"/>.
+    /// </summary>
+    public int ReviewModelCalls { get; init; }
+
+    /// <summary>
+    /// Gets the prompt and the completion tokens of the calls of the independent reviewer, which are part of the tokens of the run.
+    /// </summary>
+    public long ReviewTokens { get; init; }
 
     /// <summary>
     /// Gets a value indicating whether the tokens are estimates: the simulator answered, or a provider reported no usage.
@@ -75,6 +96,11 @@ internal sealed record RunUsage
     public int RejectedAnswers { get; init; }
 
     /// <summary>
+    /// Gets the runs of the task that went on with the text protocol, because the service refused the tools of their first request.
+    /// </summary>
+    public int FallbacksToText { get; init; }
+
+    /// <summary>
     /// Gets the requests for approval that the permissions left to the user.
     /// </summary>
     public int Approvals { get; init; }
@@ -98,7 +124,7 @@ internal sealed record RunUsage
     /// Adds up what the runs of a task used.
     /// </summary>
     /// <param name="runs">The outcomes of the runs of the task, in their order.</param>
-    /// <param name="audit">What the audit logs say about the tool calls.</param>
+    /// <param name="audit">What the audit logs say about the model calls and the tool calls.</param>
     /// <param name="events">The execution log of the runs.</param>
     /// <param name="approvals">The number of requests that were left to the user.</param>
     /// <param name="simulated">Whether the provider simulator answered.</param>
@@ -109,6 +135,8 @@ internal sealed record RunUsage
         var reports = runs.Select(run => run.Report).OfType<RunReport>().ToList();
         decimal? cost = reports.Count > 0 && reports.TrueForAll(report => report.Cost is not null) ? reports.Sum(report => report.Cost!.Value) : null;
 
+        var reviews = audit.ModelCalls.Where(call => call.Purpose == ModelCallPurposes.Review).ToList();
+
         return new()
         {
             Iterations = runs.Sum(run => run.Iterations),
@@ -116,6 +144,10 @@ internal sealed record RunUsage
             Retries = reports.Sum(report => report.ModelRetries),
             PromptTokens = reports.Sum(report => report.PromptTokens),
             CompletionTokens = reports.Sum(report => report.CompletionTokens),
+            CachedPromptTokens = sumOfKnown(audit.ModelCalls.Select(call => call.CachedPromptTokens)),
+            ReasoningTokens = sumOfKnown(audit.ModelCalls.Select(call => call.ReasoningTokens)),
+            ReviewModelCalls = reviews.Count,
+            ReviewTokens = reviews.Sum(call => (long)call.PromptTokens + call.CompletionTokens),
             TokensEstimated = simulated || reports.Exists(report => report.TokensAreEstimated),
             Cost = cost,
             Currency = cost is null ? null : reports[0].Currency,
@@ -124,6 +156,7 @@ internal sealed record RunUsage
             RefusedToolCalls = audit.ToolCalls.Count(call => call.Status == ToolCallRecord.Refused),
             UnreadableToolCalls = events.UnreadableToolCalls,
             RejectedAnswers = events.RejectedAnswers,
+            FallbacksToText = events.FallbacksToText,
             Approvals = approvals,
             DurationSeconds = seconds(reports.Sum(report => report.Duration.TotalSeconds)),
             ModelSeconds = seconds(reports.Sum(report => report.ModelDuration.TotalSeconds)),
@@ -132,4 +165,12 @@ internal sealed record RunUsage
     }
 
     private static double seconds(double value) => Math.Round(value, 1);
+
+    // What a provider does not report is unknown, not zero: a sum of the calls that reported it, or nothing when none did.
+    private static long? sumOfKnown(IEnumerable<int?> values)
+    {
+        var known = values.OfType<int>().ToList();
+
+        return known.Count == 0 ? null : known.Sum(value => (long)value);
+    }
 }

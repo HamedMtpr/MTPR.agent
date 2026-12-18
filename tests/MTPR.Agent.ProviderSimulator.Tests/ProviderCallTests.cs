@@ -80,6 +80,26 @@ public sealed class ProviderCallTests : SimulatorTest
 
     [Theory]
     [MemberData(nameof(Providers))]
+    public async Task Providers_Should_GetTheCallsOfAnAnswer_InTheNativeFormOfTheirProtocol(string provider)
+    {
+        const string calling = "Listing.\n\n```tool_call\n{\"name\":\"list_directory\",\"arguments\":{\"path\":\".\"}}\n```";
+        var simulator = await StartAsync(Options with { Replay = Recording.OfAnswers(SimulatedAnswer.Of(calling), SimulatedAnswer.Of(calling)) });
+        var model = ModelOf(simulator, ProfileOf(provider));
+        var withTools = request with { Tools = [new ToolDefinition("list_directory", "Lists a directory.", JsonElement.Parse("""{"type":"object"}"""))] };
+
+        var complete = await model.CompleteAsync(withTools, Token);
+        var streamed = await CollectAsync(model.StreamAsync(withTools, Token));
+
+        // The answer of a recording is text; a request that offers tools gets its blocks as calls of the protocol, complete or streamed.
+        complete.Content.Should().Be("Listing.");
+        complete.FinishReason.Should().Be(FinishReason.ToolCalls);
+        complete.ToolCalls.Should().Equal(new NativeToolCall("call_1_1", "list_directory", """{"path":"."}"""));
+        string.Concat(streamed.Select(chunk => chunk.ContentDelta)).Should().Be("Listing.");
+        ToolCallDelta.Assemble(streamed.SelectMany(chunk => chunk.ToolCalls)).Should().Equal(new NativeToolCall("call_2_1", "list_directory", """{"path":"."}"""));
+    }
+
+    [Theory]
+    [MemberData(nameof(Providers))]
     public async Task StreamAsync_Should_EndAtOnce_When_TheAnswerIsEmpty(string provider)
     {
         var simulator = await StartAsync(Options with { Replay = Recording.OfAnswers(SimulatedAnswer.Of(string.Empty)) });

@@ -34,8 +34,8 @@ public abstract class AgentSimulatorTest : SimulatorTest
         await File.WriteAllTextAsync(Path.Combine(Workspace, "docs", "notes.md"), "# Notes\n\nThe greeter greets by name.\n", Token);
     }
 
-    /// <returns>A runner whose model is a provider of the agent that calls the simulator.</returns>
-    protected AgentRunner CreateRunner(ILanguageModel model) =>
+    /// <returns>A runner whose model is a provider of the agent that calls the simulator, in the given form of the tool calls.</returns>
+    protected AgentRunner CreateRunner(ILanguageModel model, ToolCallForm toolCalls = ToolCallForm.Text) =>
         AgentRunnerFactory.CreateForCoding(
             model,
             Workspace,
@@ -43,7 +43,7 @@ public abstract class AgentSimulatorTest : SimulatorTest
             new CommandAllowListPolicy([]),
             new RefusingApprovalService(),
             NullAgentLogger.Instance,
-            new AgentOptions("simulated-model", maxIterations: 8),
+            new AgentOptions("simulated-model", maxIterations: 8, toolCalls: toolCalls),
             production: new ProductionOptions(permissions: new PermissionOptions(PermissionMode.ReadOnly), retry: Retry));
 
     private sealed class RefusingApprovalService : IApprovalService

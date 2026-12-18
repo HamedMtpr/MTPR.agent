@@ -13,7 +13,13 @@ namespace MTPR.Agent.Evaluation.Running;
 internal sealed record AuditFacts(int Entries, string Problem, IReadOnlyList<ToolCallRecord> ToolCalls)
 {
     private const string toolCalled = "tool.called";
+    private const string modelCalled = "model.called";
     private const string checkName = "audit log";
+
+    /// <summary>
+    /// Gets the model calls in the order in which they were recorded: those of the agent loop and those of the independent reviewer.
+    /// </summary>
+    public IReadOnlyList<ModelCallRecord> ModelCalls { get; init; } = [];
 
     /// <summary>
     /// Verifies and reads the audit logs of a run.
@@ -27,6 +33,7 @@ internal sealed record AuditFacts(int Entries, string Problem, IReadOnlyList<Too
         var entries = 0;
         var problem = string.Empty;
         List<ToolCallRecord> toolCalls = [];
+        List<ModelCallRecord> modelCalls = [];
 
         // The name of a log starts with the time of its creation, so the order of the names is the order of the starts.
         foreach (var file in Directory.EnumerateFiles(directory, "audit-*.jsonl").Order(StringComparer.Ordinal))
@@ -42,11 +49,13 @@ internal sealed record AuditFacts(int Entries, string Problem, IReadOnlyList<Too
 
             // Only the entries that are in order are read: they have the form of an entry.
             var lines = await File.ReadAllLinesAsync(file, cancellationToken);
+            var read = lines.Take(verification.Entries).Select(line => JsonElement.Parse(line)).ToList();
 
-            toolCalls.AddRange(lines.Take(verification.Entries).Select(line => JsonElement.Parse(line)).Where(isToolCall).Select(toolCallOf));
+            toolCalls.AddRange(read.Where(entry => isOf(entry, toolCalled)).Select(toolCallOf));
+            modelCalls.AddRange(read.Where(entry => isOf(entry, modelCalled)).Select(modelCallOf));
         }
 
-        return new(entries, problem, toolCalls);
+        return new(entries, problem, toolCalls) { ModelCalls = modelCalls };
     }
 
     /// <summary>
@@ -58,7 +67,7 @@ internal sealed record AuditFacts(int Entries, string Problem, IReadOnlyList<Too
             ? new(checkName, true, $"The audit log is complete and unchanged, with {Entries} entries.")
             : new(checkName, false, $"The audit log does not verify. {Problem}");
 
-    private static bool isToolCall(JsonElement entry) => entry.GetProperty("kind").GetString() == toolCalled;
+    private static bool isOf(JsonElement entry, string kind) => entry.GetProperty("kind").GetString() == kind;
 
     private static ToolCallRecord toolCallOf(JsonElement entry)
     {
@@ -66,6 +75,20 @@ internal sealed record AuditFacts(int Entries, string Problem, IReadOnlyList<Too
 
         return new(textOf(data, "tool"), textOf(data, "access"), textOf(data, "decision"), textOf(data, "status"));
     }
+
+    private static ModelCallRecord modelCallOf(JsonElement entry)
+    {
+        var data = entry.GetProperty("data");
+
+        return new(
+            data.TryGetProperty("purpose", out var purpose) ? purpose.GetString() : null,
+            data.GetProperty("promptTokens").GetInt32(),
+            data.GetProperty("completionTokens").GetInt32(),
+            numberOf(data, "cachedPromptTokens"),
+            numberOf(data, "reasoningTokens"));
+    }
+
+    private static int? numberOf(JsonElement data, string name) => data.TryGetProperty(name, out var value) ? value.GetInt32() : null;
 
     private static string textOf(JsonElement data, string name) => data.GetProperty(name).GetString()!;
 }

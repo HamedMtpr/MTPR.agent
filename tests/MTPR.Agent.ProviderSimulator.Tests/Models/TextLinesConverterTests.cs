@@ -54,8 +54,8 @@ public sealed class TextLinesConverterTests : UnitTest
     }
 
     [Fact]
-    public void Roles_Should_BeTheThreeRolesOfAConversation()
+    public void Roles_Should_BeTheRolesOfAConversation_InEitherFormOfTheToolCalls()
     {
-        ConversationMessage.Roles.Should().Equal("system", "user", "assistant");
+        ConversationMessage.Roles.Should().Equal("system", "user", "assistant", "tool");
     }
 }

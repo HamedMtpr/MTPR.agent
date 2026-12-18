@@ -53,9 +53,12 @@ internal sealed class EvaluationSession(ScenarioRunner runner, IModelSource sour
                 // The directory is looked at before the source of the answers starts a run that would then have no result.
                 layout.EnsureUnused();
 
-                var model = await source.BeginAsync(run, scenario.Name, cancellationToken);
+                var (model, toolCalls) = await source.BeginAsync(run, scenario.Name, cancellationToken);
 
-                results.Add(await runner.RunAsync(new(scenario, sharedSettings, commandSettings, run, layout, label, source.Description), model, cancellationToken));
+                results.Add(await runner.RunAsync(
+                    new(scenario, sharedSettings, commandSettings, run, layout, label, source.Description, toolCalls),
+                    model,
+                    cancellationToken));
                 await source.EndAsync(run, layout, cancellationToken);
             }
         }

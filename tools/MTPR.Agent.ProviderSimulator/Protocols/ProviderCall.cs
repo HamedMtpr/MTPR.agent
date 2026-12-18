@@ -19,4 +19,11 @@ internal sealed record ProviderCall(
     int? MaxOutputTokens,
     string Parameters,
     bool StreamedAsEvents = true,
-    bool UsageInStream = false);
+    bool UsageInStream = false)
+{
+    /// <summary>
+    /// Gets the tools that the request offers in the native form of its protocol; none when the agent speaks its text protocol.
+    /// The answer to a request that offers tools carries the calls of its text as calls of the protocol.
+    /// </summary>
+    public IReadOnlyList<OfferedTool> Tools { get; init; } = [];
+}

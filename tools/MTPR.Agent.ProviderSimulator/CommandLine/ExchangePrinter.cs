@@ -1,4 +1,5 @@
 using MTPR.Agent.ProviderSimulator.Models;
+using MTPR.Agent.ProviderSimulator.Protocols;
 
 namespace MTPR.Agent.ProviderSimulator.CommandLine;
 
@@ -27,6 +28,22 @@ internal static class ExchangePrinter
     {
         WriteLine(output, exchange);
         output.WriteLine($"The caller expects {(exchange.Streamed ? "a streamed" : "a complete")} answer.");
+
+        // In the native form the instructions neither describe a call nor list the tools: the request offers them, and the responder has to know them.
+        var tools = OfferedTool.From(exchange.Parameters);
+
+        if (tools.Count > 0)
+        {
+            output.WriteLine(
+                $"The request offers {tools.Count} tool(s) in the native form of its protocol. Answer a call as a fenced block named tool_call that holds"
+                + " a JSON object with the \"name\" of the tool and its \"arguments\"; the simulator delivers every such block as a call of the protocol.");
+
+            foreach (var tool in tools)
+            {
+                output.WriteLine($"- {tool.Name}: {tool.Description}");
+                output.WriteLine($"  Arguments schema: {tool.Schema}");
+            }
+        }
 
         if (full || exchange.Extends is null)
         {

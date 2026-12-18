@@ -75,6 +75,25 @@ public sealed class ExchangePrinterTests : UnitTest
     }
 
     [Fact]
+    public void Write_Should_ShowTheToolsThatARequestOffers_InItsNativeForm()
+    {
+        var parameters = System.Text.Json.JsonElement.Parse(
+            """{ "tools": [{ "type": "function", "function": { "name": "list_directory", "description": "Lists a directory.", "parameters": {"type":"object"} } }] }""");
+
+        var actual = print(output => ExchangePrinter.Write(output, waiting with { Parameters = parameters }, full: false));
+
+        // The instructions of the native form neither describe a call nor list the tools, so the responder learns them here.
+        actual.Should().Contain(
+            """
+            The caller expects a complete answer.
+            The request offers 1 tool(s) in the native form of its protocol. Answer a call as a fenced block named tool_call that holds a JSON object with the "name" of the tool and its "arguments"; the simulator delivers every such block as a call of the protocol.
+            - list_directory: Lists a directory.
+              Arguments schema: {"type":"object"}
+            The request extends call 1 of the run by 2 of its 4 message(s):
+            """);
+    }
+
+    [Fact]
     public void Write_Should_ShowTheWholeConversation_When_TheRequestStartsOne()
     {
         var first = waiting with { Sequence = 1, Extends = null, Added = [system, task], Messages = [system, task], MessageCount = 2 };

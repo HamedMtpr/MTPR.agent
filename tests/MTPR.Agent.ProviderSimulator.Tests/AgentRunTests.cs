@@ -1,5 +1,7 @@
 using MTPR.Agent.Core.Models.Agents;
+using MTPR.Agent.Core.Options;
 using MTPR.Agent.ProviderSimulator.Models;
+using MTPR.Agent.ProviderSimulator.Protocols;
 using MTPR.Agent.ProviderSimulator.Recordings;
 
 namespace MTPR.Agent.ProviderSimulator.Tests;
@@ -67,6 +69,36 @@ public sealed class AgentRunTests : AgentSimulatorTest
         report.PromptTokens.Should().Be(answered.Sum(exchange => exchange.PromptTokens));
         report.CompletionTokens.Should().Be(answered.Sum(exchange => exchange.CompletionTokens));
         report.ToolCalls.Should().Be(3);
+    }
+
+    [Theory]
+    [MemberData(nameof(Providers))]
+    public async Task Agent_Should_CompleteATask_InTheNativeFormOfItsProvider(string provider)
+    {
+        await CreateWorkspaceAsync();
+
+        var simulator = await StartAsync(Options with { RunName = "native" });
+        var client = ClientOf(simulator);
+        var runner = CreateRunner(ModelOf(simulator, ProfileOf(provider)), ToolCallForm.Native);
+
+        // The responder answers in the text form as ever; the simulator delivers the blocks of its answers as calls of the protocol.
+        var responder = respondAsync(client, [SimulatedAnswer.Of(ListFiles), SimulatedAnswer.Of(ReadNotes), SimulatedAnswer.Of(Complete), SimulatedAnswer.Of(FinalAnswer)]);
+        var actual = await runner.RunAsync(new AgentTask(Task), Token);
+        var seen = await responder;
+
+        actual.Status.Should().Be(AgentStatus.Succeeded, actual.Summary);
+        actual.Summary.Should().Be(FinalAnswer);
+        actual.Report!.ToolCalls.Should().Be(3);
+
+        // The instructions leave the protocol of the text form out, and the request offers the tools in the form of the protocol.
+        seen[0].Added[0].Text.Should().NotContain("```tool_call").And.Contain("tool calling of the conversation");
+        OfferedTool.From(seen[0].Parameters).Select(tool => tool.Name).Should().Contain(["list_directory", "read_file", "complete_task"]);
+
+        // The responder reads the call of the model and its result in the text form, bound by the identifier that the simulator gave the call.
+        seen[1].Added.Select(message => message.Role).Should().Equal(ConversationMessage.Assistant, ConversationMessage.Tool);
+        seen[1].Added[0].Text.Should().Contain("\"id\":\"call_1_1\"").And.Contain("\"name\":\"list_directory\"");
+        seen[1].Added[1].Text.Should().StartWith("<tool_result").And.Contain("Succeeded").And.Contain("README.md");
+        seen[3].Added[1].Text.Should().Contain("All completion criteria are met");
     }
 
     [Fact]
@@ -159,11 +191,11 @@ public sealed class AgentRunTests : AgentSimulatorTest
         return $"{report.ModelCalls} calls, {report.ModelRetries} retries, {report.PromptTokens} + {report.CompletionTokens} tokens, estimated: {report.TokensAreEstimated}, tools: {tools}";
     }
 
-    private static async Task<List<Exchange>> respondAsync(SimulatorClient client)
+    private static async Task<List<Exchange>> respondAsync(SimulatorClient client, SimulatedAnswer[]? given = null)
     {
         List<Exchange> seen = [];
 
-        foreach (var answer in answers)
+        foreach (var answer in given ?? answers)
         {
             seen.Add(await AnswerNextAsync(client, answer));
         }

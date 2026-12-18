@@ -73,13 +73,18 @@ internal sealed class SimulatorModelSource : IModelSource
     }
 
     /// <inheritdoc />
-    public async Task<ILanguageModel> BeginAsync(string run, string scenario, CancellationToken cancellationToken)
+    /// <remarks>
+    /// A recording keeps the form in which its run called the tools: the results of native calls are messages of their own. Its run replays
+    /// in that form, whatever the settings choose, so that the requests of the replay are the recorded ones. A script holds answers only,
+    /// which fit either form, and its run takes the form of the settings.
+    /// </remarks>
+    public async Task<(ILanguageModel Model, string? ToolCalls)> BeginAsync(string run, string scenario, CancellationToken cancellationToken)
     {
         if (recordings is null)
         {
             await client.StartRunAsync(run, cancellationToken: cancellationToken);
 
-            return model;
+            return (model, null);
         }
 
         var file = File.Exists(recordings) ? recordings : Path.Combine(recordings, scenario + recordingExtension);
@@ -89,12 +94,14 @@ internal sealed class SimulatorModelSource : IModelSource
             throw new EvaluationException($"The recording '{file}' for the scenario '{scenario}' does not exist.");
         }
 
+        var recording = Recording.Load(file);
+
         // The answers are replayed in their order whatever the requests are: the output of a build differs from machine to machine.
-        var recorded = await client.ImportAsync(Recording.Load(file), $"{run}.recorded", cancellationToken);
+        var recorded = await client.ImportAsync(recording, $"{run}.recorded", cancellationToken);
 
         await client.StartRunAsync(run, recorded.Name, strict: false, cancellationToken);
 
-        return model;
+        return (model, recording.ToolCalls);
     }
 
     /// <inheritdoc />
