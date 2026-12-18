@@ -1,5 +1,6 @@
 using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
+using System.Text.Json;
 using MTPR.Agent.ProviderSimulator.Models;
 using MTPR.Agent.ProviderSimulator.Protocols;
 using MTPR.Agent.ProviderSimulator.Recordings;
@@ -225,12 +226,17 @@ internal sealed class ExchangeDesk
                     Provider = exchange.Provider,
                     Model = exchange.Model,
                     Streamed = exchange.Streamed,
+                    OfferedTools = offersTools(exchange.Parameters),
                     Extends = exchange.Extends,
                     Added = exchange.Added,
                     Answer = exchange.Answer,
                 }),
             ],
         };
+
+    // A request of the agent offers its tools in the body; an imported request keeps what its recording said about them.
+    private static bool offersTools(JsonElement parameters) =>
+        OfferedTool.From(parameters).Count > 0 || parameters.TryGetProperty(ExchangeStore.OfferedToolsParameter, out _);
 
     /// <summary>
     /// Stores a recording as a run.

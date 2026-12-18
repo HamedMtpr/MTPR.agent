@@ -154,6 +154,35 @@ public sealed class AgentRunTests : AgentSimulatorTest
         (await replayClient.ExportAsync("tour-again", Token) with { Run = "tour" }).ToJson().Should().Be(text);
     }
 
+    [Fact]
+    public async Task NativeRun_Should_BeRecordedInItsForm_When_ItEndsBeforeTheFirstResultOfACall()
+    {
+        await CreateWorkspaceAsync();
+
+        var simulator = await StartAsync(Options with { RunName = "at-once" });
+        var client = ClientOf(simulator);
+        var runner = CreateRunner(ModelOf(simulator, ProviderProfile.OpenAi), ToolCallForm.Native);
+
+        // The model answers at once, so no result of a call goes back: only the request says that the run spoke the native form.
+        var responder = respondAsync(client, [SimulatedAnswer.Of(FinalAnswer)]);
+        var actual = await runner.RunAsync(new AgentTask(Task), Token);
+        await responder;
+
+        var recording = await client.ExportAsync("at-once", Token);
+
+        actual.Status.Should().Be(AgentStatus.Succeeded, actual.Summary);
+        recording.Exchanges.Should().ContainSingle().Which.OfferedTools.Should().BeTrue();
+        recording.ToolCalls.Should().Be("native");
+        recording.ToJson().Should().Contain("\"offeredTools\": true");
+
+        // A recording that is imported is written again in its form.
+        var imported = await client.ImportAsync(recording, "at-once-imported", Token);
+        var again = await client.ExportAsync(imported.Name, Token);
+
+        again.Exchanges.Should().ContainSingle().Which.OfferedTools.Should().BeTrue();
+        again.ToolCalls.Should().Be("native");
+    }
+
     [Theory]
     [MemberData(nameof(Providers))]
     public async Task RecordedRun_Should_ReplayThroughEveryProvider(string provider)

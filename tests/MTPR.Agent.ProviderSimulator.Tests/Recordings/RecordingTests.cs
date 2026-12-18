@@ -116,10 +116,28 @@ public sealed class RecordingTests : UnitTest, IDisposable
     {
         RecordedExchange first = new() { Added = [new(ConversationMessage.User, "task")], Answer = SimulatedAnswer.Of("call") };
         RecordedExchange native = new() { Added = [new(ConversationMessage.Assistant, "call"), new(ConversationMessage.Tool, "<tool_result>")] };
+        RecordedExchange offering = first with { OfferedTools = true };
 
         new Recording { Exchanges = [first, native] }.ToolCalls.Should().Be("native");
         new Recording { Exchanges = [first] }.ToolCalls.Should().Be("text");
         Recording.OfAnswers(SimulatedAnswer.Of("a")).ToolCalls.Should().BeNull();
+
+        // A run whose request offered tools spoke the native form, also when it ended before a result of a call went back.
+        new Recording { Exchanges = [offering] }.ToolCalls.Should().Be("native");
+    }
+
+    [Fact]
+    public void ToJson_Should_MarkARequestThatOfferedTools_AndNoOtherOne()
+    {
+        RecordedExchange text = new() { Added = [new(ConversationMessage.User, "task")], Answer = SimulatedAnswer.Of("Done.") };
+        var recording = new Recording { Exchanges = [text with { OfferedTools = true }, text with { Extends = 1 }] };
+
+        var json = recording.ToJson();
+        var read = Recording.Parse(json);
+
+        json.Split("\"offeredTools\": true").Should().HaveCount(2, "only the request that offered tools is marked");
+        read.Exchanges.Select(exchange => exchange.OfferedTools).Should().Equal(true, false);
+        read.ToolCalls.Should().Be("native");
     }
 
     [Theory]

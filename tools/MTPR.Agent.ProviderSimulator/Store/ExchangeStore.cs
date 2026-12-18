@@ -13,6 +13,12 @@ namespace MTPR.Agent.ProviderSimulator.Store;
 /// </summary>
 internal sealed class ExchangeStore : IDisposable
 {
+    /// <summary>
+    /// The parameter that the body of an imported request holds when its recording says that the request offered tools. An imported request
+    /// has no body of its own, so this one keeps the form of its run, and the run is written again as it was imported.
+    /// </summary>
+    public const string OfferedToolsParameter = "offeredTools";
+
     private const int schemaVersion = 1;
     private const int databaseIsBusy = 5;
 
@@ -307,7 +313,7 @@ internal sealed class ExchangeStore : IDisposable
                     exchange.Provider ?? string.Empty,
                     exchange.Model ?? string.Empty,
                     exchange.Streamed,
-                    "{}",
+                    exchange.OfferedTools ? $$"""{"{{OfferedToolsParameter}}":true}""" : "{}",
                     exchange.Extends,
                     exchange.Added,
                     count,
