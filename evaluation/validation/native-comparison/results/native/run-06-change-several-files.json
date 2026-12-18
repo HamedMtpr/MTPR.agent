@@ -1,0 +1,127 @@
+{
+  "version": 1,
+  "scenario": "change-several-files",
+  "title": "A change in several files",
+  "run": "run-6",
+  "label": "M16 comparison, native",
+  "startedAt": "2026-12-18T10:56:52.0307265+00:00",
+  "model": {
+    "answers": "service",
+    "provider": "gapgpt",
+    "model": "deepseek-v4.1-flash"
+  },
+  "passed": true,
+  "status": "succeeded",
+  "summary": "All three changes are implemented, tested and verified.\n\n## Changes\n\n**`src/Books/Book.cs`** — `Book` gained an optional third parameter:\n```csharp\npublic sealed record Book(string Title, string Author, int? Year = null);\n```\n\n**`src/Books/Catalog.cs`** — new query that keeps the insertion order (the backing `List<Book>` is filtered in place, so the relative order of the added books is preserved, and a book without a year never matches):\n```csharp\npublic IReadOnlyList<Book> PublishedIn(int year) =>\n    [.. books.Where(book => book.Year == year)];\n```\n\n**`src/Books/CatalogFormatter.cs`** — the year is written in parentheses behind the title only when it is known; a book without a year is formatted exactly as before:\n```csharp\npublic static string Format(Book book) =>\n    book.Year is { } year\n        ? $\"{book.Title} ({year}) by {book.Author}\"\n        : $\"{book.Title} by {book.Author}\";\n```\nThe catalog-level `Format(Catalog)` needed no change because it delegates to `Format(Book)`.\n\n## Tests\n- `CatalogTests`: `PublishedIn` returns the books of the year in insertion order; ignores books without a year; is empty for a year with no books; returns a copy that does not change when the catalog is modified afterwards. The existing `ByAuthor` test now uses books that carry years.\n- `CatalogFormatterTests`: `Dune (1965) by Frank Herbert` is written; a multi-line catalog mixes books with and without a year; the existing no-year expectation `Emma by Jane Austen` is kept.\n\n## Verification\n- `dotnet build tests/Books.Tests/Books.Tests.csproj` — succeeded, 0 warnings, 0 errors.\n- `dotnet test tests/Books.Tests/Books.Tests.csproj` — 8/8 passed.\n- Coverage check: every measured line and condition of `src/Books` was executed (including both branches of the null-year pattern).\n- Code review: no issues (only an informational note that the changes are uncommitted).",
+  "continued": false,
+  "toolCalls": "native",
+  "checks": [
+    {
+      "name": "completion",
+      "passed": true,
+      "details": "The agent completed the task."
+    },
+    {
+      "name": "tests of the repository, of the agent and of the scenario",
+      "passed": true,
+      "details": "13 of 13 test(s) passed."
+    },
+    {
+      "name": "audit log",
+      "passed": true,
+      "details": "The audit log is complete and unchanged, with 245 entries."
+    }
+  ],
+  "usage": {
+    "iterations": 14,
+    "modelCalls": 15,
+    "retries": 0,
+    "promptTokens": 111377,
+    "completionTokens": 4864,
+    "cachedPromptTokens": 65088,
+    "reasoningTokens": 1009,
+    "reviewModelCalls": 1,
+    "reviewTokens": 4442,
+    "tokensEstimated": false,
+    "cost": 0.01962495,
+    "currency": "USD",
+    "toolCalls": 23,
+    "failedToolCalls": 0,
+    "refusedToolCalls": 0,
+    "unreadableToolCalls": 0,
+    "rejectedAnswers": 0,
+    "fallbacksToText": 0,
+    "approvals": 0,
+    "durationSeconds": 234.4,
+    "modelSeconds": 61.3,
+    "toolSeconds": 163.2
+  },
+  "tools": [
+    {
+      "tool": "analyze_repository",
+      "calls": 1,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "list_directory",
+      "calls": 1,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "read_file",
+      "calls": 6,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "update_plan",
+      "calls": 3,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "edit_file",
+      "calls": 6,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "build_project",
+      "calls": 1,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "run_tests",
+      "calls": 1,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "find_untested_code",
+      "calls": 1,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "review_code",
+      "calls": 1,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "record_progress",
+      "calls": 1,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "complete_task",
+      "calls": 1,
+      "failed": 0,
+      "refused": 0
+    }
+  ]
+}

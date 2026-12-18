@@ -1,0 +1,127 @@
+{
+  "version": 1,
+  "scenario": "add-feature",
+  "title": "A feature with its tests",
+  "run": "run-2",
+  "label": "M16 comparison, native",
+  "startedAt": "2026-12-18T10:42:12.2735082+00:00",
+  "model": {
+    "answers": "service",
+    "provider": "gapgpt",
+    "model": "deepseek-v4.1-flash"
+  },
+  "passed": true,
+  "status": "succeeded",
+  "summary": "Done. Here's what I added:\n\n**`src/Texts/Slug.cs`** — a public static class `Slug` in the namespace `Texts` with `public static string From(string title)`:\n- Iterates the title once, keeping letters and digits and lower-casing them with `char.ToLowerInvariant`.\n- Collapses every run of any other character into a single hyphen by remembering a pending separator; the hyphen is only emitted if something was already written, so the slug never starts or ends with one.\n- A title without a letter or a digit yields `string.Empty`. A `null` title throws `ArgumentNullException` (documented with an `<exception>` tag).\n\n**`tests/Texts.Tests/SlugTests.cs`** — 10 xUnit facts covering lower-casing, hyphen joins, digits, punctuation, runs of separators (including whitespace and underscores), leading/trailing separators, empty and punctuation-only titles, non-ASCII letters (`Café Crème` → `café-crème`), and the null argument.\n\nVerification: `dotnet build` on `tests/Texts.Tests/Texts.Tests.csproj` succeeded with 0 warnings/errors; `dotnet test` passed 12/12 (the 2 existing `WordCounter` tests plus the 10 new ones). Coverage showed every line and condition of the library executed, and the code review reported no blocking issues — only uncommitted changes, which are expected since I did not commit.",
+  "continued": false,
+  "toolCalls": "native",
+  "checks": [
+    {
+      "name": "completion",
+      "passed": true,
+      "details": "The agent completed the task."
+    },
+    {
+      "name": "tests of the repository, of the agent and of the scenario",
+      "passed": true,
+      "details": "18 of 18 test(s) passed."
+    },
+    {
+      "name": "audit log",
+      "passed": true,
+      "details": "The audit log is complete and unchanged, with 262 entries."
+    }
+  ],
+  "usage": {
+    "iterations": 18,
+    "modelCalls": 20,
+    "retries": 0,
+    "promptTokens": 127429,
+    "completionTokens": 11998,
+    "cachedPromptTokens": 109696,
+    "reasoningTokens": 9581,
+    "reviewModelCalls": 2,
+    "reviewTokens": 12402,
+    "tokensEstimated": false,
+    "cost": 0.02631315,
+    "currency": "USD",
+    "toolCalls": 21,
+    "failedToolCalls": 0,
+    "refusedToolCalls": 0,
+    "unreadableToolCalls": 0,
+    "rejectedAnswers": 0,
+    "fallbacksToText": 0,
+    "approvals": 0,
+    "durationSeconds": 387.6,
+    "modelSeconds": 134.7,
+    "toolSeconds": 304.4
+  },
+  "tools": [
+    {
+      "tool": "analyze_repository",
+      "calls": 1,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "list_directory",
+      "calls": 1,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "read_file",
+      "calls": 5,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "update_plan",
+      "calls": 3,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "write_file",
+      "calls": 2,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "build_project",
+      "calls": 2,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "run_tests",
+      "calls": 2,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "find_untested_code",
+      "calls": 1,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "review_code",
+      "calls": 2,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "edit_file",
+      "calls": 1,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "complete_task",
+      "calls": 1,
+      "failed": 0,
+      "refused": 0
+    }
+  ]
+}

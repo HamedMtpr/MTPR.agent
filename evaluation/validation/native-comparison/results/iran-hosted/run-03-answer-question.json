@@ -1,0 +1,90 @@
+{
+  "version": 1,
+  "scenario": "answer-question",
+  "title": "An answer without a change",
+  "run": "run-3",
+  "label": "M16 comparison, native, hosted in Iran",
+  "startedAt": "2026-12-18T11:11:27.9928522+00:00",
+  "model": {
+    "answers": "service",
+    "provider": "gapgpt",
+    "model": "gapgpt/deepseek-v4.1-flash"
+  },
+  "passed": true,
+  "status": "succeeded",
+  "summary": "`ShippingCalculator.Charge(3m, Zone.Remote)` returns **17.83**.\n\nHow it comes about (from `src/Shipping/ShippingCalculator.cs` and `src/Shipping/ZoneFees.cs`):\n\n1. **Additional kilograms:** `Math.Max(0, (int)Math.Ceiling(3) - 1)` = `3 - 1` = **2**. The first kilogram is part of the base fee; each further kilogram costs 1.75, and a started kilogram counts as a whole one.\n2. **Base fee for `Remote`:** `ZoneFees.BaseFeeOf(Zone.Remote)` = **12.00**.\n3. **Subtotal:** `12.00 + 2 * 1.75` = `12.00 + 3.50` = **15.50**.\n4. **Remote surcharge:** because the zone is `Remote`, 15% of the subtotal is added: `15.50 * 0.15` = `2.325`, giving `17.825`.\n5. **Rounding:** `Math.Round(17.825, 2, MidpointRounding.AwayFromZero)` = **17.83**.\n\nI did not change any file, and I did not run a build or the tests (read-only run); the amount follows from reading the code. Note the existing tests in `tests/Shipping.Tests/ShippingCalculatorTests.cs` only cover `Local` and `National`, so the `Remote` surcharge path is not covered by a test.",
+  "continued": false,
+  "toolCalls": "native",
+  "checks": [
+    {
+      "name": "completion",
+      "passed": true,
+      "details": "The agent completed the task."
+    },
+    {
+      "name": "nothing was changed",
+      "passed": true,
+      "details": "Nothing differs from the commit from before the run."
+    },
+    {
+      "name": "the amount is the one that the code calculates",
+      "passed": true,
+      "details": "The answer names what the check expects."
+    },
+    {
+      "name": "audit log",
+      "passed": true,
+      "details": "The audit log is complete and unchanged, with 48 entries."
+    }
+  ],
+  "usage": {
+    "iterations": 6,
+    "modelCalls": 6,
+    "retries": 0,
+    "promptTokens": 26597,
+    "completionTokens": 792,
+    "cachedPromptTokens": 21632,
+    "reasoningTokens": 132,
+    "reviewModelCalls": 0,
+    "reviewTokens": 0,
+    "tokensEstimated": false,
+    "cost": 0.00415918,
+    "currency": "USD",
+    "toolCalls": 8,
+    "failedToolCalls": 0,
+    "refusedToolCalls": 0,
+    "unreadableToolCalls": 0,
+    "rejectedAnswers": 0,
+    "fallbacksToText": 0,
+    "approvals": 0,
+    "durationSeconds": 38.7,
+    "modelSeconds": 38.4,
+    "toolSeconds": 0.2
+  },
+  "tools": [
+    {
+      "tool": "list_directory",
+      "calls": 2,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "find_symbols",
+      "calls": 1,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "read_file",
+      "calls": 4,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "search_files",
+      "calls": 1,
+      "failed": 0,
+      "refused": 0
+    }
+  ]
+}

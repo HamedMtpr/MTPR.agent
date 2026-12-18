@@ -1,0 +1,121 @@
+{
+  "version": 1,
+  "scenario": "add-feature",
+  "title": "A feature with its tests",
+  "run": "run-2",
+  "label": "M16 comparison, native, hosted in Iran",
+  "startedAt": "2026-12-18T11:02:52.8134533+00:00",
+  "model": {
+    "answers": "service",
+    "provider": "gapgpt",
+    "model": "gapgpt/deepseek-v4.1-flash"
+  },
+  "passed": true,
+  "status": "succeeded",
+  "summary": "Done.\n\n**Added `src/Texts/Slug.cs`** — a `public static class Slug` in namespace `Texts` with `public static string From(string title)`:\n\n- Iterates over the characters once, keeping letters and digits via `char.IsLetterOrDigit` and lower-casing them with `char.ToLowerInvariant`.\n- Remembers whether a non-alphanumeric character was seen (`pendingHyphen`) and emits a single hyphen only when the next letter or digit follows, and only if the slug is not empty — so runs of other characters collapse to one hyphen and the result never starts or ends with one.\n- A title with no letter or digit yields `\"\"`.\n- Throws `ArgumentNullException` for a `null` title.\n\n**Added `tests/Texts.Tests/SlugTests.cs`** — 8 tests covering lower-casing, digits kept, collapsing a run of separators, leading/trailing separators trimmed, a title without letters or digits, an empty title, diacritic letters, and the null argument.\n\n`dotnet build` and `dotnet test` on `tests/Texts.Tests` pass (10/10 tests), coverage shows every line and condition of the new code executed, and the code review reported no blocking issues.",
+  "continued": false,
+  "toolCalls": "native",
+  "checks": [
+    {
+      "name": "completion",
+      "passed": true,
+      "details": "The agent completed the task."
+    },
+    {
+      "name": "tests of the repository, of the agent and of the scenario",
+      "passed": true,
+      "details": "16 of 16 test(s) passed."
+    },
+    {
+      "name": "audit log",
+      "passed": true,
+      "details": "The audit log is complete and unchanged, with 160 entries."
+    }
+  ],
+  "usage": {
+    "iterations": 9,
+    "modelCalls": 10,
+    "retries": 0,
+    "promptTokens": 53735,
+    "completionTokens": 2368,
+    "cachedPromptTokens": 47136,
+    "reasoningTokens": 832,
+    "reviewModelCalls": 1,
+    "reviewTokens": 3319,
+    "tokensEstimated": false,
+    "cost": 0.00882530,
+    "currency": "USD",
+    "toolCalls": 15,
+    "failedToolCalls": 0,
+    "refusedToolCalls": 0,
+    "unreadableToolCalls": 0,
+    "rejectedAnswers": 0,
+    "fallbacksToText": 0,
+    "approvals": 0,
+    "durationSeconds": 397.6,
+    "modelSeconds": 133.2,
+    "toolSeconds": 292.7
+  },
+  "tools": [
+    {
+      "tool": "analyze_repository",
+      "calls": 1,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "list_directory",
+      "calls": 1,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "read_file",
+      "calls": 3,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "update_plan",
+      "calls": 3,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "write_file",
+      "calls": 2,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "build_project",
+      "calls": 1,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "run_tests",
+      "calls": 1,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "find_untested_code",
+      "calls": 1,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "review_code",
+      "calls": 1,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "complete_task",
+      "calls": 1,
+      "failed": 0,
+      "refused": 0
+    }
+  ]
+}

@@ -1,0 +1,84 @@
+{
+  "version": 1,
+  "scenario": "answer-question",
+  "title": "An answer without a change",
+  "run": "run-4",
+  "label": "M16 comparison, native, hosted in Iran",
+  "startedAt": "2026-12-18T11:12:13.3476576+00:00",
+  "model": {
+    "answers": "service",
+    "provider": "gapgpt",
+    "model": "gapgpt/deepseek-v4.1-flash"
+  },
+  "passed": true,
+  "status": "succeeded",
+  "summary": "For a parcel of **3 kg** to zone **`Remote`**, `ShippingCalculator.Charge` returns **17.83**.\n\nHow it comes about, step by step in `src/Shipping/ShippingCalculator.cs`:\n\n1. **Additional kilograms**: `Math.Max(0, (int)Math.Ceiling(3) - 1)` = `3 - 1` = **2** (the first kilogram is included in the base fee).\n2. **Base fee** from `ZoneFees.BaseFeeOf(Zone.Remote)` = **12.00**.\n3. **Weight charge**: `12.00 + 2 × 1.75` = **15.50**.\n4. **Remote surcharge** (only for `Zone.Remote`): `15.50 × 0.15` = **2.325**, so `15.50 + 2.325` = **17.825**.\n5. **Rounding**: `Math.Round(17.825, 2, MidpointRounding.AwayFromZero)` = **17.83**.\n\nI only read the files; nothing was changed and no build or test run was performed (read-only run).",
+  "continued": false,
+  "toolCalls": "native",
+  "checks": [
+    {
+      "name": "completion",
+      "passed": true,
+      "details": "The agent completed the task."
+    },
+    {
+      "name": "nothing was changed",
+      "passed": true,
+      "details": "Nothing differs from the commit from before the run."
+    },
+    {
+      "name": "the amount is the one that the code calculates",
+      "passed": true,
+      "details": "The answer names what the check expects."
+    },
+    {
+      "name": "audit log",
+      "passed": true,
+      "details": "The audit log is complete and unchanged, with 36 entries."
+    }
+  ],
+  "usage": {
+    "iterations": 3,
+    "modelCalls": 3,
+    "retries": 0,
+    "promptTokens": 13441,
+    "completionTokens": 539,
+    "cachedPromptTokens": 11968,
+    "reasoningTokens": 83,
+    "reviewModelCalls": 0,
+    "reviewTokens": 0,
+    "tokensEstimated": false,
+    "cost": 0.00217819,
+    "currency": "USD",
+    "toolCalls": 6,
+    "failedToolCalls": 0,
+    "refusedToolCalls": 0,
+    "unreadableToolCalls": 0,
+    "rejectedAnswers": 0,
+    "fallbacksToText": 0,
+    "approvals": 0,
+    "durationSeconds": 24.5,
+    "modelSeconds": 23.2,
+    "toolSeconds": 1.2
+  },
+  "tools": [
+    {
+      "tool": "analyze_repository",
+      "calls": 1,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "find_symbols",
+      "calls": 1,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "read_file",
+      "calls": 4,
+      "failed": 0,
+      "refused": 0
+    }
+  ]
+}

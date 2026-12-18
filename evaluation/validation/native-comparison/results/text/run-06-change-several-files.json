@@ -1,0 +1,133 @@
+{
+  "version": 1,
+  "scenario": "change-several-files",
+  "title": "A change in several files",
+  "run": "run-6",
+  "label": "M16 comparison, text",
+  "startedAt": "2026-12-18T10:53:48.5168401+00:00",
+  "model": {
+    "answers": "service",
+    "provider": "gapgpt",
+    "model": "deepseek-v4.1-flash"
+  },
+  "passed": true,
+  "status": "succeeded",
+  "summary": "## Summary\n\nI implemented the \"optional year of publication\" feature across the `Books` library and added tests.\n\n### Production changes\n\n1. **`src/Books/Book.cs`** — Added the optional third parameter:\n   ```csharp\n   public sealed record Book(string Title, string Author, int? Year = null);\n   ```\n   with a doc comment for the new parameter.\n\n2. **`src/Books/Catalog.cs`** — Added the method:\n   ```csharp\n   public IReadOnlyList<Book> PublishedIn(int year) =>\n       [.. books.Where(book => book.Year == year)];\n   ```\n   It returns only books of the given year, preserving insertion order (a null year never matches).\n\n3. **`src/Books/CatalogFormatter.cs`** — `Format` now appends the year in parentheses before `by` when known:\n   ```csharp\n   book.Year is int year\n       ? $\"{book.Title} ({year}) by {book.Author}\"\n       : $\"{book.Title} by {book.Author}\";\n   ```\n   Books without a year are written exactly as before (this also flows through the catalog overload).\n\n### Tests added\n\n- **`tests/Books.Tests/BookTests.cs`** (new) — default `Year` is `null`; a given year is stored.\n- **`tests/Books.Tests/CatalogTests.cs`** — `PublishedIn` returns matching books in insertion order, returns an empty list when nothing matches, and ignores books without a year.\n- **`tests/Books.Tests/CatalogFormatterTests.cs`** — year written in parentheses when known, no parentheses when unknown, and mixed catalogs format correctly.\n\n### Verification\n\n- Build of `tests/Books.Tests/Books.Tests.csproj`: succeeded, 0 warnings/0 errors.\n- Test run: **11 passed, 0 failed**.\n- Coverage: every measured line and condition in `src/Books` was executed.\n- Code review: clean (only an informational note that changes are uncommitted).\n\nOne issue found and fixed during the process: the ordering test initially used mismatched year data; I corrected both same-year fixtures to 1976 so the ordering assertion actually exercised multiple matching books.",
+  "continued": false,
+  "toolCalls": "text",
+  "checks": [
+    {
+      "name": "completion",
+      "passed": true,
+      "details": "The agent completed the task."
+    },
+    {
+      "name": "tests of the repository, of the agent and of the scenario",
+      "passed": true,
+      "details": "16 of 16 test(s) passed."
+    },
+    {
+      "name": "audit log",
+      "passed": true,
+      "details": "The audit log is complete and unchanged, with 295 entries."
+    }
+  ],
+  "usage": {
+    "iterations": 14,
+    "modelCalls": 15,
+    "retries": 0,
+    "promptTokens": 115663,
+    "completionTokens": 5520,
+    "cachedPromptTokens": 97920,
+    "reasoningTokens": 1352,
+    "reviewModelCalls": 1,
+    "reviewTokens": 4390,
+    "tokensEstimated": false,
+    "cost": 0.02066145,
+    "currency": "USD",
+    "toolCalls": 28,
+    "failedToolCalls": 1,
+    "refusedToolCalls": 0,
+    "unreadableToolCalls": 0,
+    "rejectedAnswers": 0,
+    "fallbacksToText": 0,
+    "approvals": 0,
+    "durationSeconds": 393.3,
+    "modelSeconds": 145.7,
+    "toolSeconds": 295.6
+  },
+  "tools": [
+    {
+      "tool": "analyze_repository",
+      "calls": 1,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "list_directory",
+      "calls": 2,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "read_file",
+      "calls": 5,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "update_plan",
+      "calls": 4,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "edit_file",
+      "calls": 6,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "record_progress",
+      "calls": 2,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "write_file",
+      "calls": 1,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "build_project",
+      "calls": 2,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "run_tests",
+      "calls": 2,
+      "failed": 1,
+      "refused": 0
+    },
+    {
+      "tool": "find_untested_code",
+      "calls": 1,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "review_code",
+      "calls": 1,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "complete_task",
+      "calls": 1,
+      "failed": 0,
+      "refused": 0
+    }
+  ]
+}

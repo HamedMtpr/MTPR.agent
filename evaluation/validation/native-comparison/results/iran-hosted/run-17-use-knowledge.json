@@ -1,0 +1,91 @@
+{
+  "version": 1,
+  "scenario": "use-knowledge",
+  "title": "A task that needs the knowledge tools",
+  "run": "run-17",
+  "label": "M16 comparison, native, hosted in Iran",
+  "startedAt": "2026-12-18T14:08:06.9212543+00:00",
+  "model": {
+    "answers": "service",
+    "provider": "gapgpt",
+    "model": "gapgpt/deepseek-v4.1-flash"
+  },
+  "passed": false,
+  "status": "failed",
+  "summary": "Language model call failed: GapGPT request could not be sent.",
+  "continued": false,
+  "toolCalls": "native",
+  "checks": [
+    {
+      "name": "completion",
+      "passed": false,
+      "details": "The run ended as Failed: Language model call failed: GapGPT request could not be sent."
+    },
+    {
+      "name": "tests of the repository, of the agent and of the scenario",
+      "passed": false,
+      "details": "10 test(s) ran, and the check expects at least 11."
+    },
+    {
+      "name": "audit log",
+      "passed": true,
+      "details": "The audit log is complete and unchanged, with 55 entries."
+    }
+  ],
+  "usage": {
+    "iterations": 5,
+    "modelCalls": 4,
+    "retries": 3,
+    "promptTokens": 20761,
+    "completionTokens": 1278,
+    "cachedPromptTokens": 13824,
+    "reasoningTokens": 395,
+    "reviewModelCalls": 0,
+    "reviewTokens": 0,
+    "tokensEstimated": false,
+    "cost": 0.00360944,
+    "currency": "USD",
+    "toolCalls": 9,
+    "failedToolCalls": 0,
+    "refusedToolCalls": 1,
+    "unreadableToolCalls": 0,
+    "rejectedAnswers": 0,
+    "fallbacksToText": 0,
+    "approvals": 0,
+    "durationSeconds": 101.5,
+    "modelSeconds": 98.6,
+    "toolSeconds": 2.1
+  },
+  "tools": [
+    {
+      "tool": "analyze_repository",
+      "calls": 1,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "search_documentation",
+      "calls": 2,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "read_file",
+      "calls": 4,
+      "failed": 0,
+      "refused": 1
+    },
+    {
+      "tool": "update_plan",
+      "calls": 1,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "edit_file",
+      "calls": 1,
+      "failed": 0,
+      "refused": 0
+    }
+  ]
+}

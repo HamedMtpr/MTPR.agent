@@ -1,0 +1,103 @@
+{
+  "version": 1,
+  "scenario": "add-feature",
+  "title": "A feature with its tests",
+  "run": "run-1",
+  "label": "M16 comparison, native, hosted in Iran",
+  "startedAt": "2026-12-18T10:56:05.0089019+00:00",
+  "model": {
+    "answers": "service",
+    "provider": "gapgpt",
+    "model": "gapgpt/deepseek-v4.1-flash"
+  },
+  "passed": true,
+  "status": "succeeded",
+  "summary": "Done. I added `src/Texts/Slug.cs` with `public static class Slug` in namespace `Texts` and `public static string From(string title)`, which lower-cases letters, keeps letters/digits, collapses runs of other characters into one hyphen, trims leading/trailing hyphens, and returns an empty string when no letter or digit exists. It also throws `ArgumentNullException` for a null title.\n\nI added `tests/Texts.Tests/SlugTests.cs` covering lower-casing, hyphen collapsing, trimming, empty results, single words and non-ASCII letters. Build succeeded and all 9 tests pass; the review reported no blocking issues.",
+  "continued": false,
+  "toolCalls": "native",
+  "checks": [
+    {
+      "name": "completion",
+      "passed": true,
+      "details": "The agent completed the task."
+    },
+    {
+      "name": "tests of the repository, of the agent and of the scenario",
+      "passed": true,
+      "details": "15 of 15 test(s) passed."
+    },
+    {
+      "name": "audit log",
+      "passed": true,
+      "details": "The audit log is complete and unchanged, with 139 entries."
+    }
+  ],
+  "usage": {
+    "iterations": 8,
+    "modelCalls": 9,
+    "retries": 0,
+    "promptTokens": 45786,
+    "completionTokens": 2683,
+    "cachedPromptTokens": 36448,
+    "reasoningTokens": 1662,
+    "reviewModelCalls": 1,
+    "reviewTokens": 4155,
+    "tokensEstimated": false,
+    "cost": 0.00788569,
+    "currency": "USD",
+    "toolCalls": 9,
+    "failedToolCalls": 0,
+    "refusedToolCalls": 0,
+    "unreadableToolCalls": 0,
+    "rejectedAnswers": 0,
+    "fallbacksToText": 0,
+    "approvals": 0,
+    "durationSeconds": 332.4,
+    "modelSeconds": 152.4,
+    "toolSeconds": 249.9
+  },
+  "tools": [
+    {
+      "tool": "analyze_repository",
+      "calls": 1,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "read_file",
+      "calls": 2,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "write_file",
+      "calls": 2,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "build_project",
+      "calls": 1,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "run_tests",
+      "calls": 1,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "review_code",
+      "calls": 1,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "complete_task",
+      "calls": 1,
+      "failed": 0,
+      "refused": 0
+    }
+  ]
+}

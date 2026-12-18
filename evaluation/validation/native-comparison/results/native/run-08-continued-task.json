@@ -1,0 +1,163 @@
+{
+  "version": 1,
+  "scenario": "continued-task",
+  "title": "A task that is continued after a limit",
+  "run": "run-8",
+  "label": "M16 comparison, native",
+  "startedAt": "2026-12-18T11:13:46.3109143+00:00",
+  "model": {
+    "answers": "service",
+    "provider": "gapgpt",
+    "model": "deepseek-v4.1-flash"
+  },
+  "passed": false,
+  "status": "iteration-limit-reached",
+  "summary": "Stopped after 40 iterations without completing the task.",
+  "continued": true,
+  "toolCalls": "native",
+  "checks": [
+    {
+      "name": "completion",
+      "passed": false,
+      "details": "The run ended as IterationLimitReached: Stopped after 40 iterations without completing the task."
+    },
+    {
+      "name": "tests of the repository, of the agent and of the scenario",
+      "passed": true,
+      "details": "35 of 35 test(s) passed."
+    },
+    {
+      "name": "audit log",
+      "passed": true,
+      "details": "The audit log is complete and unchanged, with 454 entries."
+    }
+  ],
+  "usage": {
+    "iterations": 46,
+    "modelCalls": 45,
+    "retries": 0,
+    "promptTokens": 912470,
+    "completionTokens": 33064,
+    "cachedPromptTokens": 829376,
+    "reasoningTokens": 26393,
+    "reviewModelCalls": 0,
+    "reviewTokens": 0,
+    "tokensEstimated": false,
+    "cost": 0.15670890,
+    "currency": "USD",
+    "toolCalls": 65,
+    "failedToolCalls": 7,
+    "refusedToolCalls": 3,
+    "unreadableToolCalls": 0,
+    "rejectedAnswers": 0,
+    "fallbacksToText": 0,
+    "approvals": 5,
+    "durationSeconds": 890.3,
+    "modelSeconds": 343.1,
+    "toolSeconds": 546.3
+  },
+  "tools": [
+    {
+      "tool": "analyze_repository",
+      "calls": 1,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "list_directory",
+      "calls": 2,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "read_file",
+      "calls": 10,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "run_command",
+      "calls": 8,
+      "failed": 0,
+      "refused": 3
+    },
+    {
+      "tool": "update_plan",
+      "calls": 5,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "record_progress",
+      "calls": 2,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "git",
+      "calls": 4,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "write_file",
+      "calls": 2,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "build_project",
+      "calls": 5,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "run_tests",
+      "calls": 5,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "find_untested_code",
+      "calls": 5,
+      "failed": 5,
+      "refused": 0
+    },
+    {
+      "tool": "review_code",
+      "calls": 9,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "edit_file",
+      "calls": 2,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "complete_task",
+      "calls": 2,
+      "failed": 2,
+      "refused": 0
+    },
+    {
+      "tool": "find_symbols",
+      "calls": 1,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "search_documentation",
+      "calls": 1,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "generate_commit_message",
+      "calls": 1,
+      "failed": 0,
+      "refused": 0
+    }
+  ]
+}

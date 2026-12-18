@@ -1,0 +1,144 @@
+{
+  "version": 1,
+  "scenario": "refactor",
+  "title": "A refactoring",
+  "run": "run-15",
+  "label": "M16 comparison, native",
+  "startedAt": "2026-12-18T13:38:12.2291182+00:00",
+  "model": {
+    "answers": "service",
+    "provider": "gapgpt",
+    "model": "deepseek-v4.1-flash"
+  },
+  "passed": true,
+  "status": "succeeded",
+  "summary": "Refactoring complete.\n\n**What changed**\n\n- **Added `src/Billing/TaxRates.cs`** — a new public static class in namespace `Billing` with `public static decimal RateOf(string country)`. It holds the country → rate table (`DE` 0.19, `FR` 0.20, `CH` 0.081) as a switch expression and throws `InvalidOperationException` with the same message (`No tax rate is known for the country '{country}'.`) for any unknown country.\n- **Changed `src/Billing/Invoice.cs`** — `Invoice.Total()` no longer contains the rate table; it now calls `TaxRates.RateOf(Country)` and keeps the existing rounding (`Math.Round(Net + Net * rate, 2, MidpointRounding.AwayFromZero)`). The public API of `Invoice` is unchanged.\n- **Updated `tests/Billing.Tests/InvoiceTests.cs`** — added one test pinning the Swiss rate (`CH`, 100 → 108.10), the one table entry the existing tests did not exercise. Existing test expectations were left untouched.\n\n**Verification**\n\n- Baseline before changes: 3 passed, 0 failed.\n- After changes: build succeeded with 0 warnings/0 errors; test run of `tests/Billing.Tests/Billing.Tests.csproj` reported **4 passed, 0 failed** (baseline 3 plus the added CH test). No test expectations were altered.\n- `find_untested_code` for `src/Billing` reports every line and condition executed, including the unknown-country throw path.\n- `review_code` reports only warnings/information that do not block completion (magic-number suggestions, the new file's coverage attribution, low test count).",
+  "continued": false,
+  "toolCalls": "native",
+  "checks": [
+    {
+      "name": "completion",
+      "passed": true,
+      "details": "The agent completed the task."
+    },
+    {
+      "name": "tests of the repository and of the scenario",
+      "passed": true,
+      "details": "9 of 9 test(s) passed."
+    },
+    {
+      "name": "the invoice uses the new class",
+      "passed": true,
+      "details": "The file 'src/Billing/Invoice.cs' has the expected content."
+    },
+    {
+      "name": "audit log",
+      "passed": true,
+      "details": "The audit log is complete and unchanged, with 294 entries."
+    }
+  ],
+  "usage": {
+    "iterations": 16,
+    "modelCalls": 18,
+    "retries": 0,
+    "promptTokens": 127177,
+    "completionTokens": 11777,
+    "cachedPromptTokens": 101760,
+    "reasoningTokens": 9333,
+    "reviewModelCalls": 2,
+    "reviewTokens": 13273,
+    "tokensEstimated": false,
+    "cost": 0.02614275,
+    "currency": "USD",
+    "toolCalls": 24,
+    "failedToolCalls": 0,
+    "refusedToolCalls": 0,
+    "unreadableToolCalls": 0,
+    "rejectedAnswers": 0,
+    "fallbacksToText": 0,
+    "approvals": 0,
+    "durationSeconds": 667.6,
+    "modelSeconds": 120,
+    "toolSeconds": 587.2
+  },
+  "tools": [
+    {
+      "tool": "run_tests",
+      "calls": 4,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "analyze_repository",
+      "calls": 1,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "list_directory",
+      "calls": 1,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "read_file",
+      "calls": 3,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "update_plan",
+      "calls": 4,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "search_files",
+      "calls": 1,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "find_references",
+      "calls": 1,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "write_file",
+      "calls": 1,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "edit_file",
+      "calls": 2,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "build_project",
+      "calls": 2,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "review_code",
+      "calls": 2,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "find_untested_code",
+      "calls": 1,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "complete_task",
+      "calls": 1,
+      "failed": 0,
+      "refused": 0
+    }
+  ]
+}

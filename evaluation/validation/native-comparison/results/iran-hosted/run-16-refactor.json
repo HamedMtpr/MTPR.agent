@@ -1,0 +1,126 @@
+{
+  "version": 1,
+  "scenario": "refactor",
+  "title": "A refactoring",
+  "run": "run-16",
+  "label": "M16 comparison, native, hosted in Iran",
+  "startedAt": "2026-12-18T13:55:04.0657993+00:00",
+  "model": {
+    "answers": "service",
+    "provider": "gapgpt",
+    "model": "gapgpt/deepseek-v4.1-flash"
+  },
+  "passed": true,
+  "status": "succeeded",
+  "summary": "Done.\n\n**Changes:**\n- **New `src/Billing/TaxRates.cs`**: a `public static class TaxRates` in namespace `Billing` with `public static decimal RateOf(string country)`. The rate table (DE 0.19, FR 0.20, CH 0.081) moved there as a switch expression; an unknown country throws `InvalidOperationException` with the same message as before.\n- **`src/Billing/Invoice.cs`**: `Total()` no longer contains the rate table; it now calls `TaxRates.RateOf(Country)` and keeps the same rounding (`Math.Round(Net + Net * rate, 2, MidpointRounding.AwayFromZero)`).\n- **New `tests/Billing.Tests/TaxRatesTests.cs`**: covers the three known rates and the failure for an unknown country.\n\n**Verification:** build succeeded with 0 warnings/errors; all 7 tests pass (baseline was 3, the original three still pass unchanged). Review reported only informational notes (magic numbers that were already present in the original code, and uncommitted changes).",
+  "continued": false,
+  "toolCalls": "native",
+  "checks": [
+    {
+      "name": "completion",
+      "passed": true,
+      "details": "The agent completed the task."
+    },
+    {
+      "name": "tests of the repository and of the scenario",
+      "passed": true,
+      "details": "12 of 12 test(s) passed."
+    },
+    {
+      "name": "the invoice uses the new class",
+      "passed": true,
+      "details": "The file 'src/Billing/Invoice.cs' has the expected content."
+    },
+    {
+      "name": "audit log",
+      "passed": true,
+      "details": "The audit log is complete and unchanged, with 316 entries."
+    }
+  ],
+  "usage": {
+    "iterations": 17,
+    "modelCalls": 19,
+    "retries": 0,
+    "promptTokens": 124189,
+    "completionTokens": 3112,
+    "cachedPromptTokens": 107808,
+    "reasoningTokens": 1056,
+    "reviewModelCalls": 2,
+    "reviewTokens": 5673,
+    "tokensEstimated": false,
+    "cost": 0.01909806,
+    "currency": "USD",
+    "toolCalls": 20,
+    "failedToolCalls": 0,
+    "refusedToolCalls": 0,
+    "unreadableToolCalls": 0,
+    "rejectedAnswers": 0,
+    "fallbacksToText": 0,
+    "approvals": 0,
+    "durationSeconds": 673.4,
+    "modelSeconds": 170,
+    "toolSeconds": 528.1
+  },
+  "tools": [
+    {
+      "tool": "run_tests",
+      "calls": 4,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "analyze_repository",
+      "calls": 1,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "list_directory",
+      "calls": 1,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "read_file",
+      "calls": 2,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "update_plan",
+      "calls": 2,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "write_file",
+      "calls": 3,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "edit_file",
+      "calls": 1,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "build_project",
+      "calls": 3,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "review_code",
+      "calls": 2,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "complete_task",
+      "calls": 1,
+      "failed": 0,
+      "refused": 0
+    }
+  ]
+}
