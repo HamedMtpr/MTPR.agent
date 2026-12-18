@@ -443,9 +443,16 @@ public sealed class AgentRunner(
     {
         log(state, AgentEventKind.ToolStarted, $"{call.Name} ({call.Id})");
 
-        var result = await executor.ExecuteAsync(call, cancellationToken);
+        // A composite call runs its steps as this runner runs every call: each one through the executor, reported, and recorded when it is refused.
+        // Its steps are counted as calls, and the composite call itself not, so that every step counts once.
+        var composite = registry.Find(call.Name) is ICompositeTool;
+        var result = await executor.ExecuteAsync(composite ? call with { Steps = new StepDispatcher(this, state, call.Id) } : call, cancellationToken);
 
-        state.RecordToolCall();
+        if (!composite)
+        {
+            state.RecordToolCall();
+        }
+
         log(state, AgentEventKind.ToolCompleted, $"{call.Name} ({call.Id}): {result.Status}");
 
         if (result.Status == ToolStatus.Denied)
@@ -485,4 +492,11 @@ public sealed class AgentRunner(
 
     private void log(AgentExecutionState state, AgentEventKind kind, string message) =>
         logger.Log(new(kind, state.Iteration, message));
+
+    // The steps of a composite call belong to the iteration of the call, and carry the identifier of the call as their parent.
+    private sealed class StepDispatcher(AgentRunner runner, AgentExecutionState state, string parent) : IToolCallDispatcher
+    {
+        public Task<ToolResult> DispatchAsync(ToolCall call, CancellationToken cancellationToken) =>
+            runner.executeAsync(state, call with { ParentId = parent }, cancellationToken);
+    }
 }

@@ -47,7 +47,7 @@ internal sealed class GovernedToolExecutor(
         var result = await authorizeAndExecuteAsync(call, evaluation, cancellationToken);
 
         result = result with { Content = BoundedOutput.Shorten(redactor.Redact(result.Content), maxOutputCharacters) };
-        monitor.ToolCalled(call, evaluation, result, monitor.TimeProvider.GetElapsedTime(started));
+        monitor.ToolCalled(call, evaluation, result, monitor.TimeProvider.GetElapsedTime(started), registry.Find(call.Name) is ICompositeTool);
 
         return result;
     }

@@ -54,4 +54,32 @@ public sealed class ToolRegistryTests : UnitTest
 
         actual.Should().BeEquivalentTo(["file_read", "git_status"]);
     }
+
+    [Fact]
+    public void Constructor_Should_AcceptACompositeTool_WhoseStepsAreRegistered()
+    {
+        var composite = new StubCompositeTool("verify", "build", "test");
+
+        var registry = new ToolRegistry([composite, new StubTool("build"), new StubTool("test")]);
+
+        registry.Find("verify").Should().BeSameAs(composite);
+    }
+
+    [Fact]
+    public void Constructor_Should_Throw_WhenACompositeToolRunsAToolThatIsNotRegistered()
+    {
+        var act = () => new ToolRegistry([new StubCompositeTool("verify", "build", "test"), new StubTool("build")]);
+
+        act.Should().Throw<ArgumentException>()
+            .WithMessage("The composite tool 'verify' runs 'test', which is not a registered tool that runs by itself.*");
+    }
+
+    [Fact]
+    public void Constructor_Should_Throw_WhenACompositeToolRunsAnotherCompositeTool()
+    {
+        // One level of steps keeps the parent and its children apart in the audit log, which counts every step once.
+        var act = () => new ToolRegistry([new StubCompositeTool("verify", "build", "inner"), new StubTool("build"), new StubCompositeTool("inner", "build")]);
+
+        act.Should().Throw<ArgumentException>().WithMessage("The composite tool 'verify' runs 'inner'*");
+    }
 }
