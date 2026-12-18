@@ -98,6 +98,7 @@ public sealed class MessagesProtocolTests : ProtocolTest
     [InlineData("""{ "model": "m", "max_tokens": 10 }""", "The field 'messages' must be a list that is not empty.")]
     [InlineData("""{ "model": "m", "max_tokens": 10, "messages": [1] }""", "The field 'messages[0]' must be a JSON object.")]
     [InlineData("""{ "model": "m", "max_tokens": 10, "messages": [{ "role": "system", "content": "Hi" }] }""", "The role 'system' of 'messages[0]' is not one of 'user' and 'assistant'.")]
+    [InlineData("""{ "model": "m", "max_tokens": 10, "messages": [{ "role": "user" }] }""", "The field 'content' is required.")]
     [InlineData("""{ "model": "m", "max_tokens": 10, "messages": [{ "role": "user", "content": [{ "type": "image" }] }] }""", "The block 'messages[0].content[0]' of the type 'image' is not text, a tool_use of the assistant or a tool_result of the user. The simulator reads these only.")]
     [InlineData("""{ "model": "m", "max_tokens": 10, "messages": [{ "role": "user", "content": [{ "type": "tool_use", "id": "t", "name": "f" }] }] }""", "The block 'messages[0].content[0]' of the type 'tool_use' is not text, a tool_use of the assistant or a tool_result of the user. The simulator reads these only.")]
     [InlineData("""{ "model": "m", "max_tokens": 10, "messages": [{ "role": "user", "content": [] }] }""", "The field 'content' must be a list that is not empty.")]
