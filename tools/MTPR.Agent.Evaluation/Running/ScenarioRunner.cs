@@ -6,6 +6,7 @@ using MTPR.Agent.Core.Configuration;
 using MTPR.Agent.Core.Models.Agents;
 using MTPR.Agent.Evaluation.Checks;
 using MTPR.Agent.Evaluation.Results;
+using MTPR.Agent.Evaluation.Scenarios;
 using MTPR.Agent.Hosting;
 
 namespace MTPR.Agent.Evaluation.Running;
@@ -14,6 +15,8 @@ namespace MTPR.Agent.Evaluation.Running;
 /// Runs one scenario: it prepares the workspace, opens a session on it with the settings of the scenario, lets the agent work on the task,
 /// continues the task when a limit stopped it and the scenario says so, and checks what the run left behind. The session is one of the session host
 /// in this process, or one of an agent service that the runner starts for the run and drives through the protocol.
+/// In place of the agent, the workflow of the scenario can do its routine without a model, in a session of the session host in this process:
+/// the protocol of the agent service offers no workflow.
 /// </summary>
 /// <param name="commands">Runs the commands of the host: Git for the workspace, and the tests of the checks. The agent has a runner of its own, in its sandbox.</param>
 /// <param name="environment">The environment variables of the host.</param>
@@ -43,23 +46,28 @@ internal sealed class ScenarioRunner(
     /// Runs a scenario and writes its result next to the run.
     /// </summary>
     /// <param name="request">The run.</param>
-    /// <param name="model">The model that answers the agent.</param>
+    /// <param name="model">The model that answers the agent; <see langword="null"/> for the run of the workflow of the scenario, which calls none.</param>
     /// <param name="cancellationToken">Stops the run. A run that was stopped has no result.</param>
     /// <returns>The result.</returns>
     /// <exception cref="EvaluationException">The directory of the run cannot be used, Git cannot be used, or the settings of the scenario cannot be used.</exception>
-    public async Task<RunResult> RunAsync(RunRequest request, ILanguageModel model, CancellationToken cancellationToken)
+    public async Task<RunResult> RunAsync(RunRequest request, ILanguageModel? model, CancellationToken cancellationToken)
     {
         var (scenario, layout) = (request.Scenario, request.Layout);
+        var workflow = request.Model.Answers == ModelDescription.Workflow ? scenario.Workflow : null;
+        var service = throughService && workflow is null;
         var startedAt = timeProvider.GetUtcNow();
         var baseline = await new WorkspacePreparer(commands, environment).PrepareAsync(scenario, layout, cancellationToken);
         SessionSettings settings = new(writeSettings(request), environment);
         List<AgentResult> runs = [];
+        List<(WorkflowRun Run, AgentResult Outcome)> workflowRuns = [];
         var approvals = 0;
         AgentConfiguration configuration;
         AuditFacts audit;
         RunUsage usage;
 
-        output.WriteLine($"[{request.Display}] The agent starts in '{layout.Workspace}'{(throughService ? " through the agent service" : string.Empty)}.");
+        output.WriteLine(
+            $"[{request.Display}] {(workflow is null ? "The agent" : $"The workflow '{workflow.Name}'")} starts in '{layout.Workspace}'"
+            + $"{(service ? " through the agent service" : string.Empty)}.");
 
         using (EventRecorder events = new(layout.EventsFile, output, request.Display))
         {
@@ -73,26 +81,25 @@ internal sealed class ScenarioRunner(
                 CheckpointDirectory = layout.Checkpoints,
             };
 
-            await using (IScenarioSession session = throughService
+            await using (IScenarioSession session = service
                 ? await ServiceSession.OpenAsync(scenario, layout, options, events, cancellationToken)
                 : new HostSession(scenario, options, events))
             {
-                var task = scenario.Kind is { } kind
-                    ? SessionTask.Engineering(scenario.Task, kind, scenario.Target, taskIdentifier)
-                    : SessionTask.Coding(scenario.Task);
-                var (outcome, asked) = await session.RunAsync(task, model, cancellationToken);
-
-                runs.Add(outcome);
-                approvals += asked;
-
-                if (outcome.Status == AgentStatus.ResourceLimitReached && scenario.Continuation is { } continuation)
+                if (workflow is null)
                 {
-                    // The host raises what stopped the task and continues it in a new run, as it does for a user who decides to go on.
-                    output.WriteLine($"[{request.Display}] A limit stopped the task. It is continued with the settings of the continuation.");
-                    write(layout, continuationFile, continuation.GetRawText());
-                    (outcome, asked) = await session.RunAsync(SessionTask.Continue(taskIdentifier), model, cancellationToken);
-                    runs.Add(outcome);
-                    approvals += asked;
+                    approvals += await runAgentAsync(request, session, model, runs, cancellationToken);
+                }
+                else
+                {
+                    // The runs of a workflow follow each other in the one workspace, as the agent does the routine in one task.
+                    foreach (var run in workflow.Runs)
+                    {
+                        var (ended, asked) = await session.RunAsync(SessionTask.Workflow(workflow.Name, run.Input), null, cancellationToken);
+
+                        runs.Add(ended);
+                        workflowRuns.Add((run, ended));
+                        approvals += asked;
+                    }
                 }
             }
 
@@ -102,7 +109,14 @@ internal sealed class ScenarioRunner(
             usage = RunUsage.Of(runs, audit, events, approvals, request.Model.Simulated);
         }
 
-        var checks = await checkAsync(request, baseline, runs[^1], audit, cancellationToken);
+        var outcome = workflow is null ? runs[^1] : WorkflowChecks.OutcomeOf(workflowRuns);
+        var checks = await checkAsync(
+            request,
+            baseline,
+            outcome,
+            audit,
+            workflow is null ? [] : [WorkflowChecks.Expectations(workflowRuns), WorkflowChecks.NoModelCall(audit)],
+            cancellationToken);
         RunResult result = new()
         {
             Scenario = scenario.Name,
@@ -112,10 +126,10 @@ internal sealed class ScenarioRunner(
             StartedAt = startedAt,
             Model = request.Model,
             Passed = checks.TrueForAll(check => check.Passed),
-            Status = runs[^1].Status,
-            Summary = runs[^1].Summary,
-            Continued = runs.Count > 1,
-            ToolCalls = JsonNamingPolicy.CamelCase.ConvertName(configuration.Agent.ToolCalls.ToString()),
+            Status = outcome.Status,
+            Summary = outcome.Summary,
+            Continued = workflow is null && runs.Count > 1,
+            ToolCalls = workflow is null ? JsonNamingPolicy.CamelCase.ConvertName(configuration.Agent.ToolCalls.ToString()) : ModelDescription.None,
             Checks = checks,
             Usage = usage,
             Tools = ToolCount.Of(audit.ToolCalls),
@@ -127,6 +141,32 @@ internal sealed class ScenarioRunner(
             + $"{usage.ModelCalls} model call(s) and {usage.ToolCalls} tool call(s).");
 
         return result;
+    }
+
+    // The agent works on the task of the scenario, and a host continues it in a new run when a limit stopped it and the scenario says so.
+    private async Task<int> runAgentAsync(RunRequest request, IScenarioSession session, ILanguageModel? model, List<AgentResult> runs, CancellationToken cancellationToken)
+    {
+        var scenario = request.Scenario;
+        var task = scenario.Kind is { } kind
+            ? SessionTask.Engineering(scenario.Task, kind, scenario.Target, taskIdentifier)
+            : SessionTask.Coding(scenario.Task);
+        var (outcome, approvals) = await session.RunAsync(task, model, cancellationToken);
+
+        runs.Add(outcome);
+
+        if (outcome.Status == AgentStatus.ResourceLimitReached && scenario.Continuation is { } continuation)
+        {
+            // The host raises what stopped the task and continues it in a new run, as it does for a user who decides to go on.
+            output.WriteLine($"[{request.Display}] A limit stopped the task. It is continued with the settings of the continuation.");
+            write(request.Layout, continuationFile, continuation.GetRawText());
+
+            var (continued, asked) = await session.RunAsync(SessionTask.Continue(taskIdentifier), model, cancellationToken);
+
+            runs.Add(continued);
+            approvals += asked;
+        }
+
+        return approvals;
     }
 
     // The settings lie next to the workspace, where the agent cannot change what it may do. A later file replaces single settings of an earlier one:
@@ -177,10 +217,17 @@ internal sealed class ScenarioRunner(
         return path;
     }
 
-    private async Task<List<CheckOutcome>> checkAsync(RunRequest request, string baseline, AgentResult outcome, AuditFacts audit, CancellationToken cancellationToken)
+    // A run of the agent is decided first by its completion; a run of a workflow by what decides it in place of the completion.
+    private async Task<List<CheckOutcome>> checkAsync(
+        RunRequest request,
+        string baseline,
+        AgentResult outcome,
+        AuditFacts audit,
+        IReadOnlyList<CheckOutcome> verdicts,
+        CancellationToken cancellationToken)
     {
-        List<ScenarioCheck> checks = [new CompletionCheck(), .. request.Scenario.Checks];
-        List<CheckOutcome> outcomes = [];
+        List<ScenarioCheck> checks = verdicts.Count == 0 ? [new CompletionCheck(), .. request.Scenario.Checks] : [.. request.Scenario.Checks];
+        List<CheckOutcome> outcomes = [.. verdicts];
 
         foreach (var (index, check) in checks.Index())
         {

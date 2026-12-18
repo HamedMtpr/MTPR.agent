@@ -1,17 +1,19 @@
 using System.Globalization;
 using System.Text;
+using MTPR.Agent.Core.Models.Agents;
 using MTPR.Agent.Evaluation.Results;
 
 namespace MTPR.Agent.Evaluation.Reporting;
 
 /// <summary>
 /// The report of the runs of an evaluation as Markdown: for every scenario how many of its runs passed, for every run what it used
-/// and where it went wrong, and which tools the runs called.
+/// and how it verified its changes, where it went wrong, and which tools the runs called.
 /// </summary>
 internal static class QualityReport
 {
     private const string none = "-";
     private const int longestDetails = 400;
+    private const string verifyChange = "verify_change";
 
     /// <summary>
     /// Reads the results of the runs that lie in directories or below them.
@@ -46,17 +48,20 @@ internal static class QualityReport
         var scenarios = results.GroupBy(result => result.Scenario).ToList();
         var builder = new StringBuilder()
             .Append("# Evaluation report\n\n")
-            .Append(CultureInfo.InvariantCulture, $"{results.Count} run(s) of {scenarios.Count} scenario(s); {results.Count(result => result.Passed)} passed their checks.\n\n")
+            .Append(CultureInfo.InvariantCulture, $"{results.Count} run(s) of {scenarios.Count} scenario(s); {results.Count(result => result.Passed)} passed their checks.\n")
+            .Append(costOf(results))
+            .Append('\n')
             .Append("A run passes when the agent completed the task and every check of the scenario found what it expects in what the run left behind.\n")
+            .Append("A false success is a run that ended as succeeded and did not pass its checks.\n")
             .Append("Where the provider simulator answered, the tokens are estimates of four characters for a token and are marked with `~`, and no cost is known.\n")
             .Append("The duration of a run with a responder includes the time that the responder took to answer.\n")
             .Append("The form says how the agent called its tools: in its text protocol, in the native form of the provider, or natively with the text protocol\n")
-            .Append("for a service that refuses the tools.\n\n");
+            .Append("for a service that refuses the tools. A workflow did the routine of a scenario without a model, and its form is `none`.\n\n");
 
         builder.Append("## Scenarios\n\n");
         table(
             builder,
-            ["Scenario", "What it shows", "Runs", "Passed", "Rate"],
+            ["Scenario", "What it shows", "Runs", "Passed", "Rate", "False successes"],
             rightFrom: 2,
             scenarios.Select(scenario => new[]
             {
@@ -65,6 +70,7 @@ internal static class QualityReport
                 number(scenario.Count()),
                 number(scenario.Count(result => result.Passed)),
                 rateOf(scenario.Count(result => result.Passed), scenario.Count()),
+                number(scenario.Count(result => result.Status == AgentStatus.Succeeded && !result.Passed)),
             }));
 
         builder.Append("\n## Runs\n\n");
@@ -83,6 +89,26 @@ internal static class QualityReport
             ["Scenario", "Run", "Prompt", "Cached", "Completion", "Reasoning", "Reviewer calls", "Reviewer tokens"],
             rightFrom: 2,
             results.Select(tokensOf));
+
+        builder
+            .Append("\n## Verification\n\n")
+            .Append("A round of verification builds, runs every test and reviews one state of the code, with the single tools or in one call of `verify_change`,\n")
+            .Append("and ends with its review. Its model calls are the model calls of the agent in which its calls were made; those of the reviewer are not among them.\n\n");
+        table(
+            builder,
+            ["Scenario", "Run", verifyChange, "Rounds", "Model calls", "Per round"],
+            rightFrom: 2,
+            results.Select(verificationOf));
+
+        var rounds = results.Sum(result => result.Usage.VerificationRounds);
+        var roundCalls = results.Sum(result => result.Usage.VerificationModelCalls);
+
+        builder.Append(
+            rounds == 0
+                ? "\nNo run completed a round of verification.\n"
+                : string.Create(
+                    CultureInfo.InvariantCulture,
+                    $"\n{number(rounds)} round(s) of verification took {number(roundCalls)} model call(s) of the agent: {perRound(roundCalls, rounds)} for a round.\n"));
 
         builder.Append("\n## Where runs went wrong\n\n");
 
@@ -111,6 +137,40 @@ internal static class QualityReport
 
         return builder.ToString();
     }
+
+    // The cost of a run that passed includes the cost of the runs that did not pass: they are the price of the success as well.
+    private static string costOf(IReadOnlyList<RunResult> results)
+    {
+        if (results.Count == 0 || results.Any(result => result.Usage.Cost is null))
+        {
+            return string.Empty;
+        }
+
+        var cost = results.Sum(result => result.Usage.Cost!.Value);
+        var currency = results[0].Usage.Currency;
+        var passed = results.Count(result => result.Passed);
+
+        return passed == 0
+            ? string.Create(CultureInfo.InvariantCulture, $"The runs cost {cost:0.####} {currency}, and none of them passed.\n")
+            : string.Create(CultureInfo.InvariantCulture, $"The runs cost {cost:0.####} {currency}: {cost / passed:0.####} {currency} for every run that passed.\n");
+    }
+
+    private static string[] verificationOf(RunResult result)
+    {
+        var usage = result.Usage;
+
+        return
+        [
+            result.Scenario,
+            nameOf(result),
+            number(result.Tools.Where(tool => tool.Tool == verifyChange).Sum(tool => tool.Calls)),
+            number(usage.VerificationRounds),
+            number(usage.VerificationModelCalls),
+            usage.VerificationRounds == 0 ? none : perRound(usage.VerificationModelCalls, usage.VerificationRounds),
+        ];
+    }
+
+    private static string perRound(int modelCalls, int rounds) => string.Create(CultureInfo.InvariantCulture, $"{modelCalls / (double)rounds:0.0}");
 
     private static string[] rowOf(RunResult result)
     {

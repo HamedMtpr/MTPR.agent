@@ -28,9 +28,9 @@ public sealed class AuditFactsTests : EvaluationTest
         actual.Entries.Should().Be(4);
         actual.Problem.Should().BeEmpty();
         actual.ToolCalls.Should().Equal(
-            new ToolCallRecord("read_file", "Read", "Allow", "Succeeded"),
-            new ToolCallRecord("write_file", "Write", "Deny", "Denied"),
-            new ToolCallRecord("run_tests", "Execute", "Allow", "Failed"));
+            new ToolCallRecord("read_file", "Read", "Allow", "Succeeded") { Run = "run" },
+            new ToolCallRecord("write_file", "Write", "Deny", "Denied") { Run = "run" },
+            new ToolCallRecord("run_tests", "Execute", "Allow", "Failed") { Run = "run" });
         actual.Check().Should().Be(new CheckOutcome("audit log", true, "The audit log is complete and unchanged, with 4 entries."));
     }
 
@@ -89,6 +89,38 @@ public sealed class AuditFactsTests : EvaluationTest
         actual.ToolCalls.Should().ContainSingle();
     }
 
+    [Fact]
+    public async Task Read_Should_ReadTheIdentifiersOfTheCalls_ThePartsOfACompositeCall_AndAFilterOfTheTests()
+    {
+        write(
+            call("call-2-1.1", "run_tests", """{"target":"App.Tests.csproj"}""", parent: "call-2-1"),
+            call("call-2-1", "verify_change", """{"target":"App.Tests.csproj"}""", composite: true),
+            call("call-3-1", "run_tests", """{"target":"App.Tests.csproj", "filter" : "Name~Page"}"""),
+            call("call-3-2", "run_tests", """{"filter":""}"""));
+
+        var actual = await AuditFacts.ReadAsync(directory, key, Token);
+
+        // A filter that is empty filters nothing.
+        actual.ToolCalls.Select(record => (record.Id, record.Run, record.Parent, record.Composite, record.Filtered)).Should().Equal(
+            ("call-2-1.1", "run", "call-2-1", false, false),
+            ("call-2-1", "run", null, true, false),
+            ("call-3-1", "run", null, false, true),
+            ("call-3-2", "run", null, false, false));
+    }
+
+    [Fact]
+    public async Task Read_Should_LeaveWhatALogOfAnEarlierVersionDoesNotRecord_Empty()
+    {
+        write(toolCall("read_file", "Read", "Allow", "Succeeded"));
+
+        var actual = (await AuditFacts.ReadAsync(directory, key, Token)).ToolCalls.Single();
+
+        actual.Id.Should().BeEmpty();
+        actual.Parent.Should().BeNull();
+        actual.Composite.Should().BeFalse();
+        actual.Filtered.Should().BeFalse();
+    }
+
     /// <summary>
     /// Writes a log as a host of the agent writes it.
     /// </summary>
@@ -107,6 +139,23 @@ public sealed class AuditFactsTests : EvaluationTest
 
     private static (string Kind, JsonObject Data) toolCall(string tool, string access, string decision, string status) =>
         ("tool.called", new JsonObject { ["tool"] = tool, ["access"] = access, ["decision"] = decision, ["status"] = status });
+
+    private static (string Kind, JsonObject Data) call(string id, string tool, string arguments, string? parent = null, bool composite = false)
+    {
+        var data = new JsonObject { ["call"] = id, ["tool"] = tool, ["arguments"] = arguments, ["access"] = "Execute", ["decision"] = "Allow", ["status"] = "Succeeded" };
+
+        if (parent is not null)
+        {
+            data["parent"] = parent;
+        }
+
+        if (composite)
+        {
+            data["composite"] = true;
+        }
+
+        return ("tool.called", data);
+    }
 
     private static (string Kind, JsonObject Data) modelCall(JsonObject data) => ("model.called", data);
 

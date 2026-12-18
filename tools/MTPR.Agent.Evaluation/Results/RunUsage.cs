@@ -71,7 +71,9 @@ internal sealed record RunUsage
     public string? Currency { get; init; }
 
     /// <summary>
-    /// Gets the tool calls, including the calls that were not let through.
+    /// Gets the tool calls, including the calls that were not let through. A composite call, such as one of <c>verify_change</c>,
+    /// counts with its steps and not by itself, so that both arms of a comparison count every build, test run and review once;
+    /// one that ran no step, because it was refused, counts by itself.
     /// </summary>
     public int ToolCalls { get; init; }
 
@@ -106,6 +108,17 @@ internal sealed record RunUsage
     public int Approvals { get; init; }
 
     /// <summary>
+    /// Gets the rounds of verification that ended with a review: a build, a run of every test and a review of one state of the code,
+    /// with the single tools or in one call of <c>verify_change</c>.
+    /// </summary>
+    public int VerificationRounds { get; init; }
+
+    /// <summary>
+    /// Gets the model calls of the agent in which the rounds of verification made their calls.
+    /// </summary>
+    public int VerificationModelCalls { get; init; }
+
+    /// <summary>
     /// Gets the seconds that the run took. With a responder this includes the time that the responder took to answer.
     /// </summary>
     public double DurationSeconds { get; init; }
@@ -136,6 +149,9 @@ internal sealed record RunUsage
         decimal? cost = reports.Count > 0 && reports.TrueForAll(report => report.Cost is not null) ? reports.Sum(report => report.Cost!.Value) : null;
 
         var reviews = audit.ModelCalls.Where(call => call.Purpose == ModelCallPurposes.Review).ToList();
+        var parents = audit.ToolCalls.Where(call => call.Parent is not null).Select(call => (call.Run, call.Parent)).ToHashSet();
+        var toolCalls = audit.ToolCalls.Where(call => !call.Composite || !parents.Contains((call.Run, call.Id))).ToList();
+        var (rounds, roundModelCalls) = VerificationCounter.Count(audit.ToolCalls);
 
         return new()
         {
@@ -151,13 +167,15 @@ internal sealed record RunUsage
             TokensEstimated = simulated || reports.Exists(report => report.TokensAreEstimated),
             Cost = cost,
             Currency = cost is null ? null : reports[0].Currency,
-            ToolCalls = audit.ToolCalls.Count,
-            FailedToolCalls = audit.ToolCalls.Count(call => call.Status == ToolCallRecord.Failed),
-            RefusedToolCalls = audit.ToolCalls.Count(call => call.Status == ToolCallRecord.Refused),
+            ToolCalls = toolCalls.Count,
+            FailedToolCalls = toolCalls.Count(call => call.Status == ToolCallRecord.Failed),
+            RefusedToolCalls = toolCalls.Count(call => call.Status == ToolCallRecord.Refused),
             UnreadableToolCalls = events.UnreadableToolCalls,
             RejectedAnswers = events.RejectedAnswers,
             FallbacksToText = events.FallbacksToText,
             Approvals = approvals,
+            VerificationRounds = rounds,
+            VerificationModelCalls = roundModelCalls,
             DurationSeconds = seconds(reports.Sum(report => report.Duration.TotalSeconds)),
             ModelSeconds = seconds(reports.Sum(report => report.ModelDuration.TotalSeconds)),
             ToolSeconds = seconds(reports.Sum(report => report.ToolDuration.TotalSeconds)),

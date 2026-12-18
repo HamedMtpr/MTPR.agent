@@ -161,6 +161,11 @@ internal sealed class ScenarioCatalog
                 yield return $"has a check '{check.DisplayName}' that {problem}";
             }
         }
+
+        foreach (var problem in scenario.Workflow?.Problems() ?? [])
+        {
+            yield return problem;
+        }
     }
 
     private static bool isObjectOrMissing(JsonElement? settings) => settings is null || settings.Value.ValueKind == JsonValueKind.Object;

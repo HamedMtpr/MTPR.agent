@@ -33,7 +33,7 @@ internal sealed class HostSession : IScenarioSession
     }
 
     /// <inheritdoc />
-    public async Task<(AgentResult Outcome, int Approvals)> RunAsync(SessionTask task, ILanguageModel model, CancellationToken cancellationToken)
+    public async Task<(AgentResult Outcome, int Approvals)> RunAsync(SessionTask task, ILanguageModel? model, CancellationToken cancellationToken)
     {
         var seen = session.LastSequence;
         SessionRun run;

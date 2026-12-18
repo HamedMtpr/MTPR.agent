@@ -32,6 +32,20 @@ public sealed class EvaluationRunTests : EvaluationTest
     private const string readNotes = """{"path":"docs/notes.md"}""";
     private const string answer = "The motto of the project is 'stay curious'.";
 
+    // The module has no test project, so the workflow fails before it runs a command, as the scenario expects.
+    private const string routine = """
+        {
+          "title": "A routine check",
+          "task": "Build and test the module Billing.",
+          "settings": { "permissions": { "mode": "readOnly", "rules": [] } },
+          "checks": [ { "kind": "unchanged", "name": "nothing was changed" } ],
+          "workflow": { "name": "dotnet.verify-module", "runs": [ { "input": "Billing", "expect": "failed" } ] }
+        }
+        """;
+
+    private const string noProject =
+        "No test project belongs to the module 'Billing': its name would be the name of the module, or the name of the module followed by '.Tests'. Nothing was built or tested.";
+
     private static readonly (string Path, string Content)[] workspace =
     [
         ("README.md", "# Sample\n"),
@@ -728,6 +742,61 @@ public sealed class EvaluationRunTests : EvaluationTest
         // The report of the directory covers the runs of both commands.
         second.Output.Should().Contain("1 of 1 run(s) passed.");
         File.ReadAllText(PathOf("runs", "report.md")).Should().Contain("2 run(s) of 2 scenario(s); 2 passed their checks.");
+    }
+
+    [Fact]
+    public async Task Run_Should_RunTheWorkflowOfAScenario_InPlaceOfTheAgent_WithoutAModel()
+    {
+        WriteScenario("routine", routine, workspace);
+        WriteScenario("question", question, workspace);
+
+        // With --all only the scenarios that have a workflow run, and no simulator, provider or key takes part.
+        var actual = await RunAsync("run", "--all", "--workflow", "--scenarios", Scenarios, "--output", Runs, "--label", "workflow");
+
+        actual.Error.Should().BeEmpty();
+        actual.Code.Should().Be(EvaluationCommandLine.Succeeded, actual.Output);
+        actual.Output.Should().NotContain("A responder answers");
+        actual.Output.ReplaceLineEndings("\n").Split('\n', StringSplitOptions.RemoveEmptyEntries).Should().ContainInOrder(
+            $"[run-1, routine] The workflow 'dotnet.verify-module' starts in '{PathOf("runs", "run-1", "workspace")}'.",
+            "[run-1, routine]   0 RunStarted: dotnet.verify-module: Billing",
+            $"[run-1, routine]   0 RunCompleted: Failed: {noProject}",
+            "[run-1, routine] check 'workflow' passed: Every run ended as expected: 'Billing' ended as Failed and was expected to end as Failed.",
+            "[run-1, routine] check 'no model call' passed: The audit log records no model call.",
+            "[run-1, routine] check 'nothing was changed' passed: Nothing differs from the commit from before the run.",
+            "[run-1, routine] PASSED: Succeeded after 0 iteration(s), 0 model call(s) and 0 tool call(s).",
+            "1 of 1 run(s) passed. The report of the directory is '" + PathOf("runs", "report.md") + "'.");
+
+        var result = ResultOf("run-1");
+
+        result.Model.Should().Be(ModelDescription.OfWorkflow);
+        result.Label.Should().Be("workflow");
+        result.Passed.Should().BeTrue();
+        result.Status.Should().Be(AgentStatus.Succeeded, "the workflow told the failure that the scenario expects");
+        result.Summary.Should().Be($"Billing: Failed. {noProject}");
+        result.Continued.Should().BeFalse();
+        result.ToolCalls.Should().Be("none");
+        result.Checks.Select(check => (check.Name, check.Passed)).Should().Equal(
+            ("workflow", true), ("no model call", true), ("nothing was changed", true), ("audit log", true));
+        result.Usage.Should().Match<RunUsage>(usage => usage.ModelCalls == 0 && usage.Iterations == 0 && usage.ToolCalls == 0 && !usage.TokensEstimated && usage.Cost == 0m);
+        Directory.Exists(PathOf("runs", "run-2")).Should().BeFalse("the scenario without a workflow did not run");
+        File.ReadAllText(PathOf("runs", "report.md")).Should().Contain("| routine | workflow, run-1, ").And.Contain("| workflow (none, none) | none | passed | succeeded |");
+    }
+
+    [Fact]
+    public async Task Run_Should_NotPassAWorkflowRun_ThatEndedOtherwiseThanTheScenarioExpects()
+    {
+        WriteScenario("routine", routine.Replace("\"expect\": \"failed\"", "\"expect\": \"succeeded\"", StringComparison.Ordinal), workspace);
+
+        var actual = await RunAsync("run", "routine", "--workflow", "--scenarios", Scenarios, "--output", Runs);
+
+        actual.Code.Should().Be(EvaluationCommandLine.NotPassed, actual.Output + actual.Error);
+
+        var result = ResultOf("run-1");
+
+        result.Passed.Should().BeFalse();
+        result.Status.Should().Be(AgentStatus.Failed);
+        result.Checks[0].Should().Be(new CheckOutcome(
+            "workflow", false, "A run did not end as expected: 'Billing' ended as Failed and was expected to end as Succeeded."));
     }
 
     /// <returns>The address of the simulator of a command that runs, which the simulator writes next to its database.</returns>
