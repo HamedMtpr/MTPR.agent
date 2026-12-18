@@ -153,12 +153,14 @@ public sealed class AgentRunnerNativeToolCallTests : UnitTest
         actual.Summary.Should().Be(summary);
     }
 
-    [Fact]
-    public async Task RunAsync_Should_GoOnWithTheTextProtocol_When_TheServiceRefusesTheTools()
+    [Theory]
+    [InlineData(400)]
+    [InlineData(422)]
+    public async Task RunAsync_Should_GoOnWithTheTextProtocol_When_TheServiceRefusesTheTools(int status)
     {
         var tool = new StubTool("read_file");
         var model = new SequencedLanguageModel(
-            new LanguageModelException("GapGPT request failed with status 400: tools are not supported.", 400),
+            new LanguageModelException($"GapGPT request failed with status {status}: tools are not supported.", status),
             answer(callBlock),
             answer("Done."));
         var runner = createRunner(tool, model, ToolCallForm.Auto);
@@ -169,7 +171,7 @@ public sealed class AgentRunnerNativeToolCallTests : UnitTest
         tool.ExecutionCount.Should().Be(1);
         actual.Iterations.Should().Be(2);
         logger.Events.Should().ContainSingle(e => e.Kind == AgentEventKind.NativeToolsRefused).Which.Message.Should().Be(
-            "The service refused the tools of the request: GapGPT request failed with status 400: tools are not supported."
+            $"The service refused the tools of the request: GapGPT request failed with status {status}: tools are not supported."
             + " The run goes on with the text protocol.");
 
         // The same task goes again, in a conversation whose instructions describe the text protocol, and without tools.
