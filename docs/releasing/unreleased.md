@@ -21,6 +21,7 @@
 - `ChatMessage` carries the native calls of a message of the model and, in the new role `ChatRole.Tool`, the result of a call with its identifier. `ConversationCompactor` counts the arguments of the calls, and replaces the long arguments of an earlier call with a note that is still a JSON object.
 - `IModelSource.BeginAsync` of the evaluation returns the form of the answers with the model.
 - The report of the evaluation has the column `Form` and a table of the tokens.
+- CI runs the tests of the core and of the evaluation after every other test project. With the samples of the native form they kept a Windows runner so busy that xUnit gave up on the test process of another project, which did not answer within 60 seconds.
 
 ### Fixed
 
