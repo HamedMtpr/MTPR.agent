@@ -229,6 +229,79 @@ public sealed partial class ProductionEndToEndTests : WorkspaceTestBase, IDispos
     }
 
     [Fact]
+    [Trait("Category", "RealDotnet")]
+    public async Task CodingTask_VerifiesItsChangeInOneCall_AndAChangeAfterTheVerificationNeedsAnotherOne()
+    {
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
+        timeout.CancelAfter(TestTimeLimits.RealDotnet);
+        var token = timeout.Token;
+        await createWorkspaceAsync(token);
+
+        var settings = await writeSettingsAsync("agent.json", $$"""
+            {
+              "model": "gpt-4o",
+              "verifyChange": true,
+              "permissions": {
+                "mode": "acceptEdits",
+                "rules": [
+                  { "tool": "build_project", "decision": "allow" },
+                  { "tool": "run_tests", "decision": "allow" }
+                ]
+              },
+              "sandbox": { "commandTimeoutSeconds": 600 },
+              "limits": { "maxToolCalls": 40 },
+              "audit": { "directory": {{JsonSerializer.Serialize(auditDirectory)}}, "keyVariable": "{{auditKeyVariable}}" }
+            }
+            """, token);
+        var host = start([settings]);
+        var greeterWithComment = greeterWithFarewell.Replace("public static class Greeter", "// Says hello and goodbye.\npublic static class Greeter", StringComparison.Ordinal);
+
+        // The author changes the greeter, verifies the change in one call, and changes it once more after the verification.
+        // The fourth and the eighth responses are the answers of the reviewer, which the review step of a verification calls.
+        var model = new SequencedLanguageModel(
+            respond(toolCall("write_file", JsonSerializer.Serialize(new { path = "src/Greeter.cs", content = greeterWithFarewell }))),
+            respond(toolCall("write_file", JsonSerializer.Serialize(new { path = "tests/GreeterTests.cs", content = greeterTestsWithFarewell }))),
+            respond(toolCall("verify_change", targetArguments)),
+            respond(reviewPassed),
+            respond(toolCall("write_file", JsonSerializer.Serialize(new { path = "src/Greeter.cs", content = greeterWithComment }))),
+            respond(toolCall("complete_task", "{}")),
+            respond(toolCall("verify_change", targetArguments)),
+            respond(reviewPassed),
+            respond(toolCall("complete_task", "{}")),
+            respond("The greeter says goodbye now."));
+        var runner = AgentRunnerFactory.CreateForCoding(
+            model, workspace, host.Commands, policy, approval, logger, host.Configuration.Agent, production: host.Production);
+
+        var actual = await runner.RunAsync(new AgentTask("Add a farewell to the greeter."), token);
+
+        actual.Status.Should().Be(AgentStatus.Succeeded, actual.Summary);
+        greeterWithComment.Should().NotBe(greeterWithFarewell);
+        model.Requests[0].Messages[0].Content.Should().Contain("4. Verify the change with verify_change.");
+        contentOf(model, 4).Should().Contain("Verified: 'tests/App.Tests.csproj' was built, its ").And.Contain("review_code (call-3-1.3): Succeeded");
+
+        // The verification is not the completion: a change after it discarded what it proved, and the task needed another one.
+        contentOf(model, 6).Should().Contain("The build must pass after the last change");
+        contentOf(model, 9).Should().Contain("All completion criteria are met");
+
+        // Every step ran as a call of its own, under the permissions, and the limit counted the steps and not the composite calls.
+        var report = actual.Report!;
+
+        report.ToolCalls.Should().Be(11);
+        report.Tools.Select(tool => (tool.Tool, tool.Calls)).Should().Equal(
+            ("write_file", 3), ("build_project", 2), ("run_tests", 2), ("review_code", 2), ("complete_task", 2));
+        logger.Events.Where(agentEvent => agentEvent.Iteration == 3 && agentEvent.Kind == AgentEventKind.ToolCompleted).Select(agentEvent => agentEvent.Message).Should().Equal(
+            "build_project (call-3-1.1): Succeeded", "run_tests (call-3-1.2): Succeeded", "review_code (call-3-1.3): Succeeded", "verify_change (call-3-1): Succeeded");
+
+        var entries = entriesOf(await readSharedAsync(host.AuditLog.FilePath, token));
+
+        (await AuditLogVerifier.VerifyAsync(host.AuditLog.FilePath, host.Configuration.GetAuditKey(), token)).IsValid.Should().BeTrue();
+        dataOf(entries, "tool.called")
+            .Where(data => data.GetProperty("call").GetString()!.StartsWith("call-3-1", StringComparison.Ordinal))
+            .Select(data => (data.GetProperty("call").GetString(), data.TryGetProperty("parent", out var parent) ? parent.GetString() : null, data.TryGetProperty("composite", out _)))
+            .Should().Equal(("call-3-1.1", "call-3-1", false), ("call-3-1.2", "call-3-1", false), ("call-3-1.3", "call-3-1", false), ("call-3-1", null, true));
+    }
+
+    [Fact]
     public async Task ReadOnlyAgent_LooksAtTheRepository_AndChangesNothing()
     {
         var token = TestContext.Current.CancellationToken;

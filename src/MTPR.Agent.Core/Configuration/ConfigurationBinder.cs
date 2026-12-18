@@ -69,7 +69,8 @@ internal static class ConfigurationBinder
             (double?)numberOf(settings, "temperature"),
             intOf(settings, "maxOutputTokens"),
             intOf(settings, "maxConversationCharacters"),
-            textOf(settings, "toolCalls") is { } form ? Enum.Parse<ToolCallForm>(form, ignoreCase: true) : AgentOptions.DefaultToolCalls);
+            textOf(settings, "toolCalls") is { } form ? Enum.Parse<ToolCallForm>(form, ignoreCase: true) : AgentOptions.DefaultToolCalls,
+            settings.TryGetProperty("verifyChange", out var verifyChange) && verifyChange.GetBoolean());
 
     private static PermissionMode modeOf(JsonElement permissions) =>
         Enum.Parse<PermissionMode>(textOf(permissions, "mode") ?? nameof(PermissionMode.Default), ignoreCase: true);

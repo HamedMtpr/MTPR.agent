@@ -153,6 +153,31 @@ public sealed class AgentToolRegistryFactoryTests : WorkspaceTestBase
     }
 
     [Fact]
+    public void CreateForCoding_Should_OfferTheVerificationOfAChange_BesideTheSingleTools_OnlyWhenItIsSwitchedOn()
+    {
+        var session = new CodingSession();
+        var registry = AgentToolRegistryFactory.CreateForCoding(
+            Root,
+            new StubCommandRunner(),
+            new CommandAllowListPolicy(["git"]),
+            new StubApprovalService(approved: true),
+            session,
+            new VerifiedChangesCompletionCriteria(Root, new SolutionParser(), new ProjectParser()),
+            analysisOptions: null,
+            substantiveReviewer: null,
+            extensions: null,
+            knowledge: null,
+            canRead: null,
+            verifyChange: true);
+        var names = registry.Definitions.Select(definition => definition.Name).ToList();
+
+        // The single tools stay, for a bug that is reproduced and for the tests before the first change.
+        names.SkipWhile(name => name != "build_project").Take(5).Should().Equal("build_project", "run_tests", "review_code", "verify_change", "complete_task");
+        registry.Find("verify_change").Should().BeOfType<VerifyChangeTool>();
+        createCodingRegistry().Find("verify_change").Should().BeNull("the tool is switched off by default");
+    }
+
+    [Fact]
     public async Task CreateForCoding_Should_RecordBothPaths_When_AFileIsMoved()
     {
         var session = new CodingSession();

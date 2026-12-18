@@ -43,6 +43,9 @@ internal static class ToolAccessCatalog
         ["update_plan"] = ToolAccess.State,
         ["record_progress"] = ToolAccess.State,
         ["review_code"] = ToolAccess.State,
+
+        // The verification of a change runs no command and changes nothing by itself. Its steps are decided one by one, as calls of their own.
+        [VerifyChangeTool.Name] = ToolAccess.State,
         ["complete_task"] = ToolAccess.State,
         ["prepare_pull_request"] = ToolAccess.State,
         ["remember"] = ToolAccess.State
@@ -62,7 +65,8 @@ internal static class ToolAccessCatalog
         ["delete_file"] = "path",
         ["update_package"] = "path",
         ["build_project"] = "target",
-        ["run_tests"] = "target"
+        ["run_tests"] = "target",
+        [VerifyChangeTool.Name] = "target"
     }.ToFrozenDictionary(StringComparer.Ordinal);
 
     /// <returns>What a call does. A tool that is not built in is a tool of an extension, or it is not known.</returns>

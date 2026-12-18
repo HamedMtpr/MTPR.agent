@@ -152,6 +152,7 @@ public static class AgentConfigurationLoader
         {
             "string" => JsonValue.Create(value),
             "integer" => long.TryParse(value, NumberStyles.Integer, CultureInfo.InvariantCulture, out var whole) ? JsonValue.Create(whole) : null,
+            "boolean" => bool.TryParse(value, out var truth) ? JsonValue.Create(truth) : null,
             _ => decimal.TryParse(value, NumberStyles.Float, CultureInfo.InvariantCulture, out var number) ? JsonValue.Create(number) : null
         };
 

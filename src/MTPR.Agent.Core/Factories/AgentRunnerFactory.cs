@@ -150,8 +150,11 @@ public static class AgentRunnerFactory
             options,
             session,
             criteria,
-            new CodingSystemPromptBuilder(new SystemPromptBuilder()),
-            createContextBuilder([new EngineeringContextBuilder(session, engineeringOptions.RequirePullRequest)], extensions, knowledge),
+            new CodingSystemPromptBuilder(new SystemPromptBuilder(), verifyChange: parts.VerifiesChanges),
+            createContextBuilder(
+                [new EngineeringContextBuilder(session, engineeringOptions.RequirePullRequest, parts.VerifiesChanges)],
+                extensions,
+                knowledge),
             knowledge,
             extensions,
             checkpointer);
@@ -191,7 +194,8 @@ public static class AgentRunnerFactory
             new SubstantiveReviewer(parts.LanguageModel, options),
             extensions,
             knowledge,
-            parts.Supervision is null ? null : parts.Supervision.CanRead);
+            parts.Supervision is null ? null : parts.Supervision.CanRead,
+            parts.VerifiesChanges);
         IToolExecutor executor = new ToolExecutor(registry, new JsonSchemaValidator());
 
         if (parts.Supervision is not null)
@@ -245,8 +249,15 @@ public static class AgentRunnerFactory
         ICommandRunner CommandRunner,
         IApprovalService ApprovalService,
         IAgentLogger Logger,
-        RunSupervision? Supervision)
+        RunSupervision? Supervision,
+        bool VerifyChange)
     {
+        /// <summary>
+        /// Gets whether the runner is offered <c>verify_change</c>: when the options switch it on and the permissions are not read-only,
+        /// because an agent that only reads has nothing to verify.
+        /// </summary>
+        public bool VerifiesChanges => VerifyChange && Supervision is not { ReadsOnly: true };
+
         public static Parts Create(
             ILanguageModel languageModel,
             string workspaceRoot,
@@ -259,7 +270,7 @@ public static class AgentRunnerFactory
         {
             if (production is null)
             {
-                return new(languageModel, commandRunner, approvalService, logger, null);
+                return new(languageModel, commandRunner, approvalService, logger, null, options.VerifyChange);
             }
 
             var supervision = RunSupervision.Start(production, workspaceRoot, approvalService, logger, options, extensions);
@@ -269,7 +280,8 @@ public static class AgentRunnerFactory
                 supervision.Supervise(commandRunner),
                 supervision.ApprovalService,
                 supervision.Monitor,
-                supervision);
+                supervision,
+                options.VerifyChange);
         }
 
         /// <returns>The criteria for the completion of a coding run, as the permissions of the agent need them.</returns>
@@ -278,6 +290,6 @@ public static class AgentRunnerFactory
 
         /// <returns>The instructions of a coding run: the coding workflow, or the workflow of an agent that only reads.</returns>
         public CodingSystemPromptBuilder CodingPrompt() =>
-            new(new SystemPromptBuilder(), Supervision is { ReadsOnly: true });
+            new(new SystemPromptBuilder(), Supervision is { ReadsOnly: true }, VerifiesChanges);
     }
 }
