@@ -2,6 +2,41 @@
 
 - [Back to index](index.md)
 
+## M16 — Native Tool Calling
+
+### Added
+
+- Tool calls in the native form of every provider that offers one. The setting `toolCalls` of the configuration, or `MTPR_AGENT_TOOLCALLS`, chooses `text`, the protocol of the agent in the text of a reply; `native`, in which the tools go with every request in the form of the provider and every result goes back as a message of its own, bound to its call; or `auto`, which starts natively and goes on with the text protocol for a run whose service refuses the tools of its first request with `400` or `422`, which the event `NativeToolsRefused` reports.
+- The chat completions protocol of OpenAI, GapGPT and the OpenAI-compatible servers sends `tools` and reads `tool_calls`, also from a stream; the Messages protocol of Anthropic sends `tools` with their input schemas and reads `tool_use` blocks, with the results as `tool_result` blocks; the generate-content protocol of Google sends function declarations and reads `functionCall` parts with their thought signatures, with the results as `functionResponse` parts.
+- The instructions of the native form say that the tools come with the conversation, and list none. A call without a name or with arguments that are no JSON object is answered as a call that cannot be read and bound to its identifier; a call that a reply of the native form writes as text does not run.
+- The entry `model.called` of the audit log records the purpose of a call, `agent` or `review`, and the cached and the reasoning tokens that the service reports. `TokenUsage` carries them, and a value that a service does not report is unknown.
+- The provider simulator reads the tools, the calls and the results of the native form of every protocol, delivers the calls of an answer in that form, complete and streamed, and shows a responder the tools that a request offers. A recording keeps the form of its run, and replays in it.
+- The evaluation runs a scenario in the form of its settings, writes the form and the cached and reasoning tokens, the calls and tokens of the reviewer and the fallbacks to the text protocol into `result.json`, and shows the form of every run and a table of the tokens in the report.
+- Every sample scenario passes in the native form, and a recording of a native run replays in it.
+- The comparison of the two forms under `evaluation/validation/native-comparison`, with its settings, its reports and its results.
+
+### Changed
+
+- `ISystemPromptBuilder.Build` takes the form of the tool calls.
+- `ChatMessage` carries the native calls of a message of the model and, in the new role `ChatRole.Tool`, the result of a call with its identifier. `ConversationCompactor` counts the arguments of the calls, and replaces the long arguments of an earlier call with a note that is still a JSON object.
+- `IModelSource.BeginAsync` of the evaluation returns the form of the answers with the model.
+- The report of the evaluation has the column `Form` and a table of the tokens.
+
+### Fixed
+
+- What a command writes and Git ignores, such as the output of a build that a model starts with `run_command`, is no change of the task. Before, it was recorded as one, and every later review and coverage of the task failed with `Changed path ... is ignored by Git and cannot be reviewed`, until the run reached its iteration limit. A file that Git tracks is a change whatever the rules of Git say about its name.
+
+### Validated with a real model
+
+- Every scenario of M14 ran twice in each form with DeepSeek V4.1 Flash through the API of GapGPT and the agent service, and twice in the native form with the deployment that GapGPT hosts in Iran. The text protocol passed 18 of 18 runs, the native form 17 of 18 and the deployment hosted in Iran 17 of 18; neither run that did not pass failed because of its form. The text protocol could not read 17 tool calls in 9 runs, the native form one. The native form needed 19% more model calls and 12% more cost for a run that passed, because the model makes fewer calls in one answer in it, so the text protocol stays the default. The deployment hosted in Iran, which answered the text protocol with nothing in M15, works in the native form and was the cheapest of the three.
+- The recordings of the rounds of M14 replay with the outcomes of the reference on the agent of M16, in the text protocol in which they were made.
+
+### Known limitations
+
+- A server that ignores the tools of a request without refusing them leaves the model in the native form without a way to call a tool; it needs `text`.
+- Only a refusal of the first request with `400` or `422` counts as a refusal of the tools.
+- The native form was measured with the API of GapGPT only. The protocols of Anthropic and Google are covered by tests and by the simulator, not by their services.
+
 ## M15 — Agent Service
 
 ### Added

@@ -28,6 +28,7 @@ Only `model` is required.
 | `temperature` | number | provider default | The sampling temperature |
 | `maxOutputTokens` | whole number | provider default | The most tokens of one answer |
 | `maxConversationCharacters` | whole number | no limit | The characters of the conversation beyond which old messages are shortened |
+| `toolCalls` | `text`, `native` or `auto` | `text` | How the agent calls its tools: in its text protocol, in the native form of the provider, or natively with the text protocol for a service that refuses the tools. See [M16](m16_native_tool_calling.md) |
 
 ### `permissions`
 
