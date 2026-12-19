@@ -71,10 +71,12 @@ internal static partial class VerificationCounter
     /// The model call of the agent that made a call, as its run and the iteration of the call, which its identifier names:
     /// <c>call-3-2</c>, and <c>call-3-2.1</c> for the first step of a composite call; <see langword="null"/> for a call that no model made.
     /// </returns>
-    private static string? modelCallOf(ToolCallRecord call) =>
-        identifierPattern().Match(call.Id) is { Success: true } match
-            ? string.Create(CultureInfo.InvariantCulture, $"{call.Run}/{match.Groups["iteration"].Value}")
-            : null;
+    private static string? modelCallOf(ToolCallRecord call)
+    {
+        var match = identifierPattern().Match(call.Id);
+
+        return match.Success ? string.Create(CultureInfo.InvariantCulture, $"{call.Run}/{match.Groups["iteration"].Value}") : null;
+    }
 
     [GeneratedRegex(@"^call-(?<iteration>\d+)-\d+")]
     private static partial Regex identifierPattern();

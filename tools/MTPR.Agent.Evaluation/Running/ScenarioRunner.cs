@@ -16,7 +16,7 @@ namespace MTPR.Agent.Evaluation.Running;
 /// continues the task when a limit stopped it and the scenario says so, and checks what the run left behind. The session is one of the session host
 /// in this process, or one of an agent service that the runner starts for the run and drives through the protocol.
 /// In place of the agent, the workflow of the scenario can do its routine without a model, in a session of the session host in this process:
-/// the protocol of the agent service offers no workflow.
+/// the protocol of the agent service offers no workflow, so the command line runs no workflow through the service.
 /// </summary>
 /// <param name="commands">Runs the commands of the host: Git for the workspace, and the tests of the checks. The agent has a runner of its own, in its sandbox.</param>
 /// <param name="environment">The environment variables of the host.</param>
@@ -54,7 +54,6 @@ internal sealed class ScenarioRunner(
     {
         var (scenario, layout) = (request.Scenario, request.Layout);
         var workflow = request.Model.Answers == ModelDescription.Workflow ? scenario.Workflow : null;
-        var service = throughService && workflow is null;
         var startedAt = timeProvider.GetUtcNow();
         var baseline = await new WorkspacePreparer(commands, environment).PrepareAsync(scenario, layout, cancellationToken);
         SessionSettings settings = new(writeSettings(request), environment);
@@ -67,7 +66,7 @@ internal sealed class ScenarioRunner(
 
         output.WriteLine(
             $"[{request.Display}] {(workflow is null ? "The agent" : $"The workflow '{workflow.Name}'")} starts in '{layout.Workspace}'"
-            + $"{(service ? " through the agent service" : string.Empty)}.");
+            + $"{(throughService ? " through the agent service" : string.Empty)}.");
 
         using (EventRecorder events = new(layout.EventsFile, output, request.Display))
         {
@@ -81,7 +80,7 @@ internal sealed class ScenarioRunner(
                 CheckpointDirectory = layout.Checkpoints,
             };
 
-            await using (IScenarioSession session = service
+            await using (IScenarioSession session = throughService
                 ? await ServiceSession.OpenAsync(scenario, layout, options, events, cancellationToken)
                 : new HostSession(scenario, options, events))
             {

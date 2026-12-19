@@ -78,7 +78,7 @@ internal sealed partial record AuditFacts(int Entries, string Problem, IReadOnly
         return new(textOf(data, "tool"), textOf(data, "access"), textOf(data, "decision"), textOf(data, "status"))
         {
             Id = optionalTextOf(data, "call") ?? string.Empty,
-            Run = optionalTextOf(entry, "run") ?? string.Empty,
+            Run = textOf(entry, "run"),
             Parent = optionalTextOf(data, "parent"),
             Composite = data.TryGetProperty("composite", out var composite) && composite.GetBoolean(),
             Filtered = optionalTextOf(data, "arguments") is { } arguments && filterPattern().IsMatch(arguments),
