@@ -160,7 +160,7 @@ public sealed class VerifyChangeToolTests : UnitTest
     }
 
     [Fact]
-    public async Task ExecuteAsync_Should_Fail_When_TheReviewFoundAnError_AndPass_WithWarningsAndInformation()
+    public async Task ExecuteAsync_Should_Fail_When_TheReviewFoundAnError_AndPass_WithWarningsAndInformation_AndNoReasonOfAnIncompleteReview()
     {
         ReviewIssue error = new(ReviewSeverity.Error, ReviewCategory.PotentialRegression, "The change breaks the parser.");
         ReviewIssue warning = new(ReviewSeverity.Warning, ReviewCategory.CodeQuality, "A long method.");
@@ -171,7 +171,7 @@ public sealed class VerifyChangeToolTests : UnitTest
 
         actual.Content.Should().StartWith("Not verified: The review found 2 error(s), which block the verification.");
 
-        var passed = new ScriptedSteps(session) { Evidence = { ["review_code"] = evidence => evidence.SetReview(new([warning, information], "Fine.")) } };
+        var passed = new ScriptedSteps(session) { Evidence = { ["review_code"] = evidence => evidence.SetReview(new([warning, information], "Fine.", [])) } };
 
         (await new VerifyChangeTool(session).ExecuteAsync(callOf(target) with { Steps = passed }, CancellationToken.None)).Status.Should().Be(ToolStatus.Succeeded);
     }
