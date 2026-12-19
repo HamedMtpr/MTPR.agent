@@ -96,6 +96,32 @@ public sealed class AgentRunnerCompositeCallTests : UnitTest
         logger.Events.Should().NotContain(e => e.Kind == AgentEventKind.ToolCompleted && e.Message.StartsWith("verify", StringComparison.Ordinal));
     }
 
+    [Theory]
+    [InlineData("test")]
+    [InlineData("verify")]
+    public async Task RunAsync_Should_FailACompositeCall_When_ItDispatchesACallThatIsNoStepOfIt(string undeclared)
+    {
+        // The tool declares the build as its only step. What it dispatches beside it is another registered tool, or the composite tool itself.
+        var composite = new StubCompositeTool("verify", "build") { Dispatched = ["build", undeclared] };
+        var model = new SequencedLanguageModel(
+            new LanguageModelResponse(verifyCall, FinishReason.Stop, null),
+            new LanguageModelResponse("Done.", FinishReason.Stop, null));
+        var runner = createRunner(model, ToolCallForm.Text, composite, step("build"), step("test"));
+
+        await runner.RunAsync(new AgentTask("task"), CancellationToken.None);
+
+        // The declared step ran. The other call ran nothing and was reported by no event, and the composite call failed with the reason.
+        stepCalls.Select(call => call.Id).Should().Equal("call-1-1.1");
+        composite.Calls.Should().ContainSingle();
+        logger.Events.Where(e => e.Kind is AgentEventKind.ToolStarted or AgentEventKind.ToolCompleted).Select(e => e.Message).Should().Equal(
+            "verify (call-1-1)",
+            "build (call-1-1.1)",
+            "build (call-1-1.1): Succeeded",
+            "verify (call-1-1): Failed");
+        model.Requests[1].Messages[^1].Content.Should().Contain(
+            $"The composite tool 'verify' dispatched '{undeclared}', which is not one of its steps: build.");
+    }
+
     private DelegateTool step(string name) =>
         new(name, (call, _) =>
         {

@@ -9,7 +9,8 @@ namespace MTPR.Agent.Core.Abstractions;
 public interface ICompositeTool : ITool
 {
     /// <summary>
-    /// Gets the names of the tools that a call runs, in their order.
+    /// Gets the names of the tools that a call runs, in their order. A call runs no other tool: the registry refuses a composite tool whose step
+    /// is not a registered tool or is itself composite, and the dispatcher of a call refuses a call of anything else.
     /// </summary>
     IReadOnlyList<string> StepNames { get; }
 }

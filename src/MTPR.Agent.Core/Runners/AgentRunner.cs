@@ -445,10 +445,12 @@ public sealed class AgentRunner(
 
         // A composite call runs its steps as this runner runs every call: each one through the executor, reported, and recorded when it is refused.
         // Its steps are counted as calls, and the composite call itself not, so that every step counts once.
-        var composite = registry.Find(call.Name) is ICompositeTool;
-        var result = await executor.ExecuteAsync(composite ? call with { Steps = new StepDispatcher(this, state, call.Id) } : call, cancellationToken);
+        var composite = registry.Find(call.Name) as ICompositeTool;
+        var result = await executor.ExecuteAsync(
+            composite is null ? call : call with { Steps = new StepDispatcher(this, state, call.Id, composite) },
+            cancellationToken);
 
-        if (!composite)
+        if (composite is null)
         {
             state.RecordToolCall();
         }
@@ -494,9 +496,21 @@ public sealed class AgentRunner(
         logger.Log(new(kind, state.Iteration, message));
 
     // The steps of a composite call belong to the iteration of the call, and carry the identifier of the call as their parent.
-    private sealed class StepDispatcher(AgentRunner runner, AgentExecutionState state, string parent) : IToolCallDispatcher
+    private sealed class StepDispatcher(AgentRunner runner, AgentExecutionState state, string parent, ICompositeTool tool) : IToolCallDispatcher
     {
-        public Task<ToolResult> DispatchAsync(ToolCall call, CancellationToken cancellationToken) =>
-            runner.executeAsync(state, call with { ParentId = parent }, cancellationToken);
+        public Task<ToolResult> DispatchAsync(ToolCall call, CancellationToken cancellationToken)
+        {
+            ArgumentNullException.ThrowIfNull(call);
+
+            // The registry checked the steps that the tool declares: each of them is a registered tool that runs by itself. Any other call is no step
+            // of the tool. It could be a composite call, and a composite call inside another one is a second level, which the audit log does not have.
+            if (!tool.StepNames.Contains(call.Name, StringComparer.Ordinal))
+            {
+                throw new InvalidOperationException(
+                    $"The composite tool '{tool.Definition.Name}' dispatched '{call.Name}', which is not one of its steps: {string.Join(", ", tool.StepNames)}.");
+            }
+
+            return runner.executeAsync(state, call with { ParentId = parent }, cancellationToken);
+        }
     }
 }
