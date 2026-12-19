@@ -22,14 +22,15 @@ dotnet run --project tools/MTPR.Agent.Evaluation --configuration Release -- run 
 
 ## The first experiment: the verification of a change in one call
 
-The arms differ in one setting. With `verifyChange` the agent is offered `verify_change` beside the single tools, and its instructions verify a change with it. A round of verification builds, runs every test and reviews one state of the code, with the single tools or in one call of `verify_change`, and ends with its review; its model calls are the model calls of the agent in which its calls were made. The [operations guide](../../../docs/operations/m17_verified_workflows.md#reading-the-report) says how the report counts them.
+The arms differ in one setting. With `verifyChange` the agent is offered `verify_change` beside the single tools, and its instructions verify a change with it. A round of verification builds, runs every test and reviews one state of the code, with the single tools or in one call of `verify_change`, and ends with its review. It counts when that review followed a build that passed and a run of every test that passed: a review without them is no round. The model calls of a round are the model calls of the agent in which its calls were made. The [operations guide](../../../docs/operations/m17_verified_workflows.md#reading-the-report) says how the report counts them.
 
 | | Baseline | verify_change |
 |---|---:|---:|
 | Passed | 44 of 45 | 43 of 45 |
 | Successes that were none | 0 | 0 |
-| Model calls in a round of verification | 2.44 | 1.01 |
-| Rounds of verification, and their model calls | 68, 166 | 68, 69 |
+| Model calls in a round of verification | 2.56 | 1.01 |
+| Rounds of verification, and their model calls | 59, 151 | 68, 69 |
+| Reviews, and those that ended no round | 68, 9 | 68, 0 |
 | Calls of `verify_change` | 0 | 70 |
 | Model calls, of the agent and of the reviewer | 592: 525 and 67 | 465: 397 and 68 |
 | Model calls of a run that passed, of the agent and of the reviewer | 13.4: 11.9 and 1.5 | 10.7: 9.1 and 1.6 |
@@ -50,14 +51,15 @@ The arms differ in one setting. With `verifyChange` the agent is offered `verify
 | change-several-files | A change in several files | 5 of 5 | 5 of 5 | 10, 11, 11, 20, 18 | 16, 15, 13, 11, 12 | 2.6 | 1.0 | 0.0223 | 0.0187 |
 | continued-task | A task that is continued after a limit | 5 of 5 | 5 of 5 | 12, 12, 12, 30, 12 | 12, 10, 12, 11, 10 | 2.4 | 1.0 | 0.0321 | 0.0208 |
 | denied-call | A call that the permissions deny | 5 of 5 | 5 of 5 | 10, 11, 10, 8, 8 | 7, 7, 7, 9, 10 | 2.4 | 1.0 | 0.0090 | 0.0075 |
-| fix-bug | A bug fix | 4 of 5 | 5 of 5 | 13, 16, 23, 11, 2 | 14, 9, 17, 14, 14 | 2.2 | 1.0 | 0.0254 | 0.0205 |
-| generate-tests | Test generation | 5 of 5 | 5 of 5 | 12, 19, 17, 11, 11 | 8, 11, 10, 11, 20 | 2.1 | 1.1 | 0.0231 | 0.0194 |
-| refactor | A refactoring | 5 of 5 | 4 of 5 | 16, 16, 18, 28, 21 | 9, 3, 9, 9, 15 | 2.7 | 1.0 | 0.0327 | 0.0139 |
-| use-knowledge | A task that needs the knowledge tools | 5 of 5 | 5 of 5 | 15, 15, 14, 13, 27 | 14, 11, 14, 16, 12 | 2.3 | 1.0 | 0.0340 | 0.0311 |
+| fix-bug | A bug fix | 4 of 5 | 5 of 5 | 13, 16, 23, 11, 2 | 14, 9, 17, 14, 14 | 2.5 | 1.0 | 0.0254 | 0.0205 |
+| generate-tests | Test generation | 5 of 5 | 5 of 5 | 12, 19, 17, 11, 11 | 8, 11, 10, 11, 20 | 2.4 | 1.1 | 0.0231 | 0.0194 |
+| refactor | A refactoring | 5 of 5 | 4 of 5 | 16, 16, 18, 28, 21 | 9, 3, 9, 9, 15 | 2.9 | 1.0 | 0.0327 | 0.0139 |
+| use-knowledge | A task that needs the knowledge tools | 5 of 5 | 5 of 5 | 15, 15, 14, 13, 27 | 14, 11, 14, 16, 12 | 2.4 | 1.0 | 0.0340 | 0.0311 |
 
 The model calls of a scenario are those of its five runs in their order, the model calls in a round are those of its rounds of verification, and the cost of a pass is the cost of its five runs for every run that passed, in USD.
 
-- **The primary measure.** A round of verification took 2.44 model calls of the agent without the tool and 1.01 with it: 166 model calls in 68 rounds against 69 in 68. It is lower in every scenario that verifies a change, 2.1 to 2.7 against 1.0 to 1.1. Counted in the same way, the runs of the [baseline of M15](../api-baseline/README.md) took 2.38 model calls in a round, 88 in 37 rounds, and the text arm of the [comparison of M16](../native-comparison/README.md) 2.64, 74 in 28. The 1.9 that the proposal of M17 quoted was a first count, which the definition of the report replaces.
+- **The primary measure.** A round of verification took 2.56 model calls of the agent without the tool and 1.01 with it: 151 model calls in 59 rounds against 69 in 68. It is lower in every scenario that verifies a change, 2.4 to 2.9 against 1.0 to 1.1. No round of the baseline took one model call: 26 took two, and 33 took three. Counted in the same way, the runs of the [baseline of M15](../api-baseline/README.md) took 2.44 model calls in a round, 78 in 32 rounds, and the text arm of the [comparison of M16](../native-comparison/README.md) 2.64, 74 in 28. The 1.9 that the proposal of M17 quoted was a first count, which the definition of the report replaces.
+- **Reviews that ended no round.** Nine of the 68 reviews of the baseline are in no round, because the agent had not built the state that they reviewed: seven followed a run of every test alone, and two followed neither a build nor a test run of their own. With the tool no review is without its build and its test run, so each of its 68 reviews ended a round. The model calls of those nine reviews and of the test runs before them, 15, are among the model calls of their runs and in no round.
 - **How the tool was used.** The agent called `verify_change` 70 times and verified every change with it: no run of that arm built or reviewed with a single tool. 68 calls verified the change. 2 stopped at the test run, which failed, and ran no review; the agent fixed the cause and verified again. The single `run_tests` stayed in use for what it is kept for, the tests before a change and a bug that is reproduced: 21 runs, 4 of them with a filter.
 - **Fewer rounds with the model.** A run needed 21% fewer model calls with the tool, 10.3 against 13.2, and 28% fewer prompt tokens, because every model call sends the conversation again. The interval of a bootstrap for the model calls of a run is 0.66 to 0.95 of the baseline. The model calls were fewer in the 8 scenarios that change code, and not in `answer-question`, which verifies nothing.
 - **The cost.** The 45 runs cost 0.767 USD with the tool and 0.954 USD without it, 0.0178 against 0.0217 USD for a task that succeeded, 18% less. With 45 runs in each arm this lies within the spread of the runs: the interval of a bootstrap for the cost of a run is 0.58 to 1.09 of the baseline. The cache of the service served 83% of the prompt tokens of the baseline and 77% with the tool, and the costs leave out its discount.
@@ -104,12 +106,14 @@ At about 01:35 UTC on 2026-12-19 the balance of the account at GapGPT was used u
 
 Recorded in the [roadmap](../../../docs/planning/project_roadmap.md) on 2026-12-19.
 
-- **`verify_change` stays, as a setting that is off by default.** It did what it was built for: a round of verification took one model call in place of 2.4, in every scenario, a run took a fifth fewer model calls and more than a quarter fewer prompt tokens, and no run of 45 claimed a success that was none. The default follows after the same comparison with a second model or in the native form, because one model is the evidence of today, the effect on the cost lies within the spread, and a default changes the instructions of every coding run.
+- **`verify_change` stays, as a setting that is off by default.** It did what it was built for: a round of verification took one model call in place of 2.6, in every scenario, a run took a fifth fewer model calls and more than a quarter fewer prompt tokens, and no run of 45 claimed a success that was none. The default follows after the same comparison with a second model or in the native form, because one model is the evidence of today, the effect on the cost lies within the spread, and a default changes the instructions of every coding run.
 - **No engine for workflows.** A routine without a model saved 6.6 model calls, 0.0071 USD and a minute and a half for a check of two modules. That is real, and it is the saving of one routine that a host has to choose by its name, where the first experiment saved model calls inside every task that changes code. So no definition format, no catalog that can be changed, no workflow extracted from a recorded run and no matching of a task follow from it. A workflow stays a definition in the code that a host chooses by its name, and the next one is added only with a comparison like this one.
 - **What a workflow is for** is certainty and not the money: it needs no key, cannot get an empty answer, and reports in the same way every time. A kind of task for workflows in the protocol of the service follows with the desktop application, when a check that needs no key is a capability of its own there, and `pr.collect-evidence` follows only when a measurement shows the model calls that it would save.
 
 ## Reports, results and recordings
 
 The reports are those that the evaluation wrote for the runs that count: the [baseline](report-baseline.md) and [`verify_change`](report-verify-change.md) of the first experiment, and the [agent](report-routine-agent.md) and the [workflow](report-routine-workflow.md) of the second. The [results](results) are those of the runs, ordered by scenario and start, with the name of the user replaced by `user`; the field `run` of a result holds the number that the run had in the directory of its command.
+
+The rounds of verification of the results and of the reports were counted again from the audit logs of the runs, with the counter of the evaluation as it is now. A first count had taken every review for the end of a round, also the nine reviews of the baseline that no build of their state came before, which gave the baseline 68 rounds with 2.44 model calls in a round. The count changed the two fields of the rounds in the results of eight runs of the baseline, and nothing else; the rounds of the runs with the tool are the same in both counts.
 
 The runs called the service of the provider directly, so nothing recorded what the model answered, and the runs cannot be replayed. The events, the audit logs and the workspaces of the runs stayed on the machine that ran them.

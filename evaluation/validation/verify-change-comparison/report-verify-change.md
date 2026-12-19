@@ -130,7 +130,8 @@ The reviewer is the independent reviewer, whose calls and tokens are part of tho
 ## Verification
 
 A round of verification builds, runs every test and reviews one state of the code, with the single tools or in one call of `verify_change`,
-and ends with its review. Its model calls are the model calls of the agent in which its calls were made; those of the reviewer are not among them.
+and ends with its review. It counts when the review followed a build that passed and a run of every test that passed; a review without them is no round.
+Its model calls are the model calls of the agent in which its calls were made; those of the reviewer are not among them.
 
 | Scenario | Run | verify_change | Rounds | Model calls | Per round |
 |---|---|---:|---:|---:|---:|

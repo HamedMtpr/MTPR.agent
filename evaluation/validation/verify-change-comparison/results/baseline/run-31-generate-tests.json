@@ -67,8 +67,8 @@
     "rejectedAnswers": 0,
     "fallbacksToText": 0,
     "approvals": 0,
-    "verificationRounds": 2,
-    "verificationModelCalls": 3,
+    "verificationRounds": 1,
+    "verificationModelCalls": 2,
     "durationSeconds": 439.9,
     "modelSeconds": 223.9,
     "toolSeconds": 361.8

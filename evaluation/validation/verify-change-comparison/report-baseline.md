@@ -130,7 +130,8 @@ The reviewer is the independent reviewer, whose calls and tokens are part of tho
 ## Verification
 
 A round of verification builds, runs every test and reviews one state of the code, with the single tools or in one call of `verify_change`,
-and ends with its review. Its model calls are the model calls of the agent in which its calls were made; those of the reviewer are not among them.
+and ends with its review. It counts when the review followed a build that passed and a run of every test that passed; a review without them is no round.
+Its model calls are the model calls of the agent in which its calls were made; those of the reviewer are not among them.
 
 | Scenario | Run | verify_change | Rounds | Model calls | Per round |
 |---|---|---:|---:|---:|---:|
@@ -152,35 +153,35 @@ and ends with its review. Its model calls are the model calls of the agent in wh
 | continued-task | M17 comparison, baseline, run-16, 2026-12-19 00:44 | 0 | 1 | 3 | 3.0 |
 | continued-task | M17 comparison, baseline, run-17, 2026-12-19 00:51 | 0 | 1 | 2 | 2.0 |
 | continued-task | M17 comparison, baseline, run-18, 2026-12-19 00:57 | 0 | 2 | 4 | 2.0 |
-| continued-task | M17 comparison, baseline, run-19, 2026-12-19 01:06 | 0 | 3 | 8 | 2.7 |
+| continued-task | M17 comparison, baseline, run-19, 2026-12-19 01:06 | 0 | 2 | 6 | 3.0 |
 | continued-task | M17 comparison, baseline, run-20, 2026-12-19 01:23 | 0 | 1 | 2 | 2.0 |
 | denied-call | M17 comparison, baseline, run-21, 2026-12-19 01:29 | 0 | 1 | 3 | 3.0 |
 | denied-call | M17 comparison, baseline, run-26, 2026-12-19 17:59 | 0 | 1 | 3 | 3.0 |
 | denied-call | M17 comparison, baseline, run-27, 2026-12-19 18:07 | 0 | 1 | 2 | 2.0 |
 | denied-call | M17 comparison, baseline, run-28, 2026-12-19 18:13 | 0 | 1 | 2 | 2.0 |
 | denied-call | M17 comparison, baseline, run-29, 2026-12-19 18:18 | 0 | 1 | 2 | 2.0 |
-| fix-bug | M17 comparison, baseline, run-1, 2026-12-18 23:29 | 0 | 2 | 4 | 2.0 |
-| fix-bug | M17 comparison, baseline, run-2, 2026-12-18 23:41 | 0 | 2 | 4 | 2.0 |
+| fix-bug | M17 comparison, baseline, run-1, 2026-12-18 23:29 | 0 | 1 | 3 | 3.0 |
+| fix-bug | M17 comparison, baseline, run-2, 2026-12-18 23:41 | 0 | 1 | 2 | 2.0 |
 | fix-bug | M17 comparison, baseline, run-3, 2026-12-18 23:52 | 0 | 3 | 7 | 2.3 |
 | fix-bug | M17 comparison, baseline, run-4, 2026-12-19 00:05 | 0 | 1 | 3 | 3.0 |
 | fix-bug | M17 comparison, baseline, run-5, 2026-12-19 00:10 | 0 | 0 | 0 | - |
-| generate-tests | M17 comparison, baseline, run-6, 2026-12-19 00:12 | 0 | 2 | 3 | 1.5 |
-| generate-tests | M17 comparison, baseline, run-7, 2026-12-19 00:24 | 0 | 2 | 5 | 2.5 |
-| generate-tests | M17 comparison, baseline, run-8, 2026-12-19 00:36 | 0 | 2 | 5 | 2.5 |
+| generate-tests | M17 comparison, baseline, run-6, 2026-12-19 00:12 | 0 | 1 | 2 | 2.0 |
+| generate-tests | M17 comparison, baseline, run-7, 2026-12-19 00:24 | 0 | 1 | 3 | 3.0 |
+| generate-tests | M17 comparison, baseline, run-8, 2026-12-19 00:36 | 0 | 1 | 3 | 3.0 |
 | generate-tests | M17 comparison, baseline, run-9, 2026-12-19 00:49 | 0 | 1 | 2 | 2.0 |
 | generate-tests | M17 comparison, baseline, run-10, 2026-12-19 01:00 | 0 | 1 | 2 | 2.0 |
 | refactor | M17 comparison, baseline, run-11, 2026-12-19 01:10 | 0 | 2 | 5 | 2.5 |
 | refactor | M17 comparison, baseline, run-12, 2026-12-19 01:18 | 0 | 2 | 6 | 3.0 |
 | refactor | M17 comparison, baseline, run-21, 2026-12-19 17:59 | 0 | 2 | 6 | 3.0 |
-| refactor | M17 comparison, baseline, run-22, 2026-12-19 18:14 | 0 | 5 | 12 | 2.4 |
+| refactor | M17 comparison, baseline, run-22, 2026-12-19 18:14 | 0 | 3 | 9 | 3.0 |
 | refactor | M17 comparison, baseline, run-23, 2026-12-19 18:29 | 0 | 3 | 9 | 3.0 |
 | use-knowledge | M17 comparison, baseline, run-24, 2026-12-19 18:42 | 0 | 2 | 4 | 2.0 |
-| use-knowledge | M17 comparison, baseline, run-25, 2026-12-19 18:52 | 0 | 2 | 5 | 2.5 |
+| use-knowledge | M17 comparison, baseline, run-25, 2026-12-19 18:52 | 0 | 1 | 3 | 3.0 |
 | use-knowledge | M17 comparison, baseline, run-26, 2026-12-19 19:01 | 0 | 2 | 4 | 2.0 |
 | use-knowledge | M17 comparison, baseline, run-27, 2026-12-19 19:08 | 0 | 2 | 6 | 3.0 |
 | use-knowledge | M17 comparison, baseline, run-28, 2026-12-19 19:16 | 0 | 4 | 9 | 2.3 |
 
-68 round(s) of verification took 166 model call(s) of the agent: 2.4 for a round.
+59 round(s) of verification took 151 model call(s) of the agent: 2.6 for a round.
 
 ## Where runs went wrong
 
