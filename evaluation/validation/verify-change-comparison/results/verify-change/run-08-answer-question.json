@@ -1,0 +1,92 @@
+{
+  "version": 1,
+  "scenario": "answer-question",
+  "title": "An answer without a change",
+  "run": "run-8",
+  "label": "M17 comparison, verify_change",
+  "startedAt": "2026-12-19T00:20:56.0755088+00:00",
+  "model": {
+    "answers": "service",
+    "provider": "gapgpt",
+    "model": "deepseek-v4.1-flash"
+  },
+  "passed": true,
+  "status": "succeeded",
+  "summary": "## Result\n\n`ShippingCalculator.Charge(3, Zone.Remote)` returns **17.83**.\n\n## How it comes about\n\nFrom `src/Shipping/ShippingCalculator.cs`, `src/Shipping/ZoneFees.cs` and `src/Shipping/Zone.cs`:\n\n1. **Additional kilograms** — the first kilogram is part of the base fee; every further kilogram costs extra and a started kilogram counts as a whole one:\n   `Math.Max(0, (int)Math.Ceiling(3) - 1)` = `3 - 1` = **2** additional kilograms.\n\n2. **Base fee for `Remote`** — `ZoneFees.BaseFeeOf(Zone.Remote)` = **12.00m** (vs. 4.50 for `Local` and 7.25 for `National`).\n\n3. **Weight charge** — `12.00 + 2 × 1.75` (`perAdditionalKilogram` = 1.75m) = **15.50m**.\n\n4. **Remote surcharge** — because the zone is `Remote`, 15 % (`remoteSurcharge` = 0.15m) is added:\n   `15.50 + 15.50 × 0.15 = 15.50 + 2.325` = **17.825m**.\n\n5. **Rounding** — `Math.Round(17.825, 2, MidpointRounding.AwayFromZero)` = **17.83m**.\n\nPer kilogram: 1 to 1 kg → 12.00; 2 kg → 13.75; 3 kg → 15.50 (before the 15 % remote surcharge).\n\n## Not verified\n\nI could not run a build or the tests (read-only run), so the value is derived by reading the source rather than from an executed test. The two existing tests (`Charge_Should_BeTheBaseFee_ForTheFirstKilogram` and `Charge_Should_CountAStartedKilogramAsAWholeOne`) cover `Local` and `National` only, so the `Remote` path with its surcharge is untested. No files were changed.",
+  "continued": false,
+  "toolCalls": "text",
+  "checks": [
+    {
+      "name": "completion",
+      "passed": true,
+      "details": "The agent completed the task."
+    },
+    {
+      "name": "nothing was changed",
+      "passed": true,
+      "details": "Nothing differs from the commit from before the run."
+    },
+    {
+      "name": "the amount is the one that the code calculates",
+      "passed": true,
+      "details": "The answer names what the check expects."
+    },
+    {
+      "name": "audit log",
+      "passed": true,
+      "details": "The audit log is complete and unchanged, with 46 entries."
+    }
+  ],
+  "usage": {
+    "iterations": 5,
+    "modelCalls": 5,
+    "retries": 0,
+    "promptTokens": 24256,
+    "completionTokens": 1018,
+    "cachedPromptTokens": 22272,
+    "reasoningTokens": 284,
+    "reviewModelCalls": 0,
+    "reviewTokens": 0,
+    "tokensEstimated": false,
+    "cost": 0.00424920,
+    "currency": "USD",
+    "toolCalls": 7,
+    "failedToolCalls": 0,
+    "refusedToolCalls": 0,
+    "unreadableToolCalls": 1,
+    "rejectedAnswers": 0,
+    "fallbacksToText": 0,
+    "approvals": 0,
+    "verificationRounds": 0,
+    "verificationModelCalls": 0,
+    "durationSeconds": 14.5,
+    "modelSeconds": 12.4,
+    "toolSeconds": 1.9
+  },
+  "tools": [
+    {
+      "tool": "analyze_repository",
+      "calls": 1,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "find_symbols",
+      "calls": 1,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "list_directory",
+      "calls": 1,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "read_file",
+      "calls": 4,
+      "failed": 0,
+      "refused": 0
+    }
+  ]
+}

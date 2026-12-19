@@ -1,0 +1,117 @@
+{
+  "version": 1,
+  "scenario": "add-feature",
+  "title": "A feature with its tests",
+  "run": "run-2",
+  "label": "M17 comparison, baseline",
+  "startedAt": "2026-12-18T23:38:37.2114106+00:00",
+  "model": {
+    "answers": "service",
+    "provider": "gapgpt",
+    "model": "deepseek-v4.1-flash"
+  },
+  "passed": true,
+  "status": "succeeded",
+  "summary": "Done. I added the `Slug` class and tests, and everything builds and passes.\n\n**What changed**\n\n- `src/Texts/Slug.cs` (new): `public static class Slug` in the `Texts` namespace with `public static string From(string title)`. It iterates the title, lower-cases letters/digits with `char.ToLowerInvariant`, and collapses each run of non-alphanumeric characters into a single hyphen. The hyphen is only appended once a following alphanumeric character is seen and is skipped when the buffer is empty, so the slug never starts or ends with a hyphen. A title with no letter or digit yields `string.Empty`.\n\n- `tests/Texts.Tests/SlugTests.cs` (new): six xUnit tests covering lower-casing, digit retention, collapsing runs of other characters, no leading/trailing hyphen, and empty results for a title without letters/digits and for an empty title.\n\n**Verification**\n\n- Build of `tests/Texts.Tests/Texts.Tests.csproj`: succeeded, 0 warnings, 0 errors.\n- Tests: 8 passed, 0 failed (6 new Slug tests plus the 2 existing WordCounter tests).\n- Code review: only an informational note about uncommitted changes; no blocking issues.",
+  "continued": false,
+  "toolCalls": "text",
+  "checks": [
+    {
+      "name": "completion",
+      "passed": true,
+      "details": "The agent completed the task."
+    },
+    {
+      "name": "tests of the repository, of the agent and of the scenario",
+      "passed": true,
+      "details": "14 of 14 test(s) passed."
+    },
+    {
+      "name": "audit log",
+      "passed": true,
+      "details": "The audit log is complete and unchanged, with 178 entries."
+    }
+  ],
+  "usage": {
+    "iterations": 14,
+    "modelCalls": 15,
+    "retries": 0,
+    "promptTokens": 87497,
+    "completionTokens": 6366,
+    "cachedPromptTokens": 74496,
+    "reasoningTokens": 4007,
+    "reviewModelCalls": 1,
+    "reviewTokens": 5516,
+    "tokensEstimated": false,
+    "cost": 0.01694415,
+    "currency": "USD",
+    "toolCalls": 15,
+    "failedToolCalls": 0,
+    "refusedToolCalls": 0,
+    "unreadableToolCalls": 3,
+    "rejectedAnswers": 0,
+    "fallbacksToText": 0,
+    "approvals": 0,
+    "verificationRounds": 1,
+    "verificationModelCalls": 3,
+    "durationSeconds": 391.5,
+    "modelSeconds": 71.8,
+    "toolSeconds": 328.6
+  },
+  "tools": [
+    {
+      "tool": "analyze_repository",
+      "calls": 1,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "list_directory",
+      "calls": 2,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "read_file",
+      "calls": 3,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "update_plan",
+      "calls": 3,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "write_file",
+      "calls": 2,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "build_project",
+      "calls": 1,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "run_tests",
+      "calls": 1,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "review_code",
+      "calls": 1,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "complete_task",
+      "calls": 1,
+      "failed": 0,
+      "refused": 0
+    }
+  ]
+}

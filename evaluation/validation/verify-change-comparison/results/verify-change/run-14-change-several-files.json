@@ -1,0 +1,123 @@
+{
+  "version": 1,
+  "scenario": "change-several-files",
+  "title": "A change in several files",
+  "run": "run-14",
+  "label": "M17 comparison, verify_change",
+  "startedAt": "2026-12-19T00:42:29.55259+00:00",
+  "model": {
+    "answers": "service",
+    "provider": "gapgpt",
+    "model": "deepseek-v4.1-flash"
+  },
+  "passed": true,
+  "status": "succeeded",
+  "summary": "Done. Books now support an optional year of publication.\n\n**Production changes**\n- `src/Books/Book.cs`: the record gained a third parameter, `int? Year = null`, so the change is backwards compatible.\n- `src/Books/Catalog.cs`: added `IReadOnlyList<Book> PublishedIn(int year)`, which filters by `Year` and keeps the insertion order of the underlying list.\n- `src/Books/CatalogFormatter.cs`: `Format(Book)` now writes `Title (Year) by Author` when the year is known and `Title by Author` otherwise. The catalog overload reuses it, so it inherits the behaviour.\n\n**Tests added**\n- `CatalogTests.PublishedIn_Should_FindTheBooksOfAYearInTheOrderTheyWereAdded` (order preserved) and `PublishedIn_Should_ReturnNoBookWithoutTheYear`.\n- `CatalogFormatterTests.Format_Should_WriteTheYearWhenItIsKnown` (`Dune (1965) by Frank Herbert`) and the multi-line catalog test now mixes a book with and a book without a year.\n\n**Verification**\n`verify_change` on `tests/Books.Tests/Books.Tests.csproj`: build succeeded with 0 warnings/errors, all 6 tests passed, and the review found no error (only an informational note about uncommitted changes). All plan steps are done and `complete_task` reports every criterion met.",
+  "continued": false,
+  "toolCalls": "text",
+  "checks": [
+    {
+      "name": "completion",
+      "passed": true,
+      "details": "The agent completed the task."
+    },
+    {
+      "name": "tests of the repository, of the agent and of the scenario",
+      "passed": true,
+      "details": "11 of 11 test(s) passed."
+    },
+    {
+      "name": "audit log",
+      "passed": true,
+      "details": "The audit log is complete and unchanged, with 215 entries."
+    }
+  ],
+  "usage": {
+    "iterations": 10,
+    "modelCalls": 11,
+    "retries": 0,
+    "promptTokens": 70668,
+    "completionTokens": 5790,
+    "cachedPromptTokens": 61568,
+    "reasoningTokens": 2556,
+    "reviewModelCalls": 1,
+    "reviewTokens": 5728,
+    "tokensEstimated": false,
+    "cost": 0.01407420,
+    "currency": "USD",
+    "toolCalls": 20,
+    "failedToolCalls": 0,
+    "refusedToolCalls": 0,
+    "unreadableToolCalls": 2,
+    "rejectedAnswers": 0,
+    "fallbacksToText": 0,
+    "approvals": 0,
+    "verificationRounds": 1,
+    "verificationModelCalls": 1,
+    "durationSeconds": 223.6,
+    "modelSeconds": 52,
+    "toolSeconds": 171.9
+  },
+  "tools": [
+    {
+      "tool": "list_directory",
+      "calls": 2,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "read_file",
+      "calls": 5,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "update_plan",
+      "calls": 3,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "edit_file",
+      "calls": 5,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "record_progress",
+      "calls": 1,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "build_project",
+      "calls": 1,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "run_tests",
+      "calls": 1,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "review_code",
+      "calls": 1,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "verify_change",
+      "calls": 1,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "complete_task",
+      "calls": 1,
+      "failed": 0,
+      "refused": 0
+    }
+  ]
+}

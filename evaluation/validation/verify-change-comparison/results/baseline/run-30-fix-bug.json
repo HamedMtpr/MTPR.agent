@@ -1,0 +1,75 @@
+{
+  "version": 1,
+  "scenario": "fix-bug",
+  "title": "A bug fix",
+  "run": "run-5",
+  "label": "M17 comparison, baseline",
+  "startedAt": "2026-12-19T00:10:45.816255+00:00",
+  "model": {
+    "answers": "service",
+    "provider": "gapgpt",
+    "model": "deepseek-v4.1-flash"
+  },
+  "passed": false,
+  "status": "failed",
+  "summary": "The language model returned an empty response.",
+  "continued": false,
+  "toolCalls": "text",
+  "checks": [
+    {
+      "name": "completion",
+      "passed": false,
+      "details": "The run ended as Failed: The language model returned an empty response."
+    },
+    {
+      "name": "tests of the repository, of the agent and of the scenario",
+      "passed": false,
+      "details": "3 of 10 test(s) failed: Paging.Tests.PagerAcceptanceTests.PageCount_Should_CountALastPageThatIsNotFull(items: 1, pageSize: 10, expected: 1), Paging.Tests.PagerAcceptanceTests.PageCount_Should_CountALastPageThatIsNotFull(items: 21, pageSize: 10, expected: 3), Paging.Tests.PagerAcceptanceTests.Page_Should_ReturnTheItemsOfALastPageThatIsNotFull."
+    },
+    {
+      "name": "audit log",
+      "passed": true,
+      "details": "The audit log is complete and unchanged, with 23 entries."
+    }
+  ],
+  "usage": {
+    "iterations": 2,
+    "modelCalls": 2,
+    "retries": 0,
+    "promptTokens": 8529,
+    "completionTokens": 189,
+    "cachedPromptTokens": 8192,
+    "reasoningTokens": 25,
+    "reviewModelCalls": 0,
+    "reviewTokens": 0,
+    "tokensEstimated": false,
+    "cost": 0.00139275,
+    "currency": "USD",
+    "toolCalls": 3,
+    "failedToolCalls": 1,
+    "refusedToolCalls": 0,
+    "unreadableToolCalls": 0,
+    "rejectedAnswers": 0,
+    "fallbacksToText": 0,
+    "approvals": 0,
+    "verificationRounds": 0,
+    "verificationModelCalls": 0,
+    "durationSeconds": 8.2,
+    "modelSeconds": 8.1,
+    "toolSeconds": 0
+  },
+  "tools": [
+    {
+      "tool": "analyze_repository",
+      "calls": 1,
+      "failed": 1,
+      "refused": 0
+    },
+    {
+      "tool": "list_directory",
+      "calls": 2,
+      "failed": 0,
+      "refused": 0
+    }
+  ]
+}

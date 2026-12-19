@@ -1,0 +1,123 @@
+{
+  "version": 1,
+  "scenario": "change-several-files",
+  "title": "A change in several files",
+  "run": "run-11",
+  "label": "M17 comparison, baseline",
+  "startedAt": "2026-12-19T00:08:12.2503182+00:00",
+  "model": {
+    "answers": "service",
+    "provider": "gapgpt",
+    "model": "deepseek-v4.1-flash"
+  },
+  "passed": true,
+  "status": "succeeded",
+  "summary": "All steps are complete and verified.\n\n## Summary\n\nI added an optional year of publication to the `Books` library, spanning three files.\n\n**Production changes**\n\n- **`src/Books/Book.cs`** — added a third positional parameter `int? Year = null` to the record and documented it. Because the parameter is optional, existing `new Book(\"Emma\", \"Jane Austen\")` calls keep working.\n- **`src/Books/Catalog.cs`** — added `IReadOnlyList<Book> PublishedIn(int year)`, which filters books by `Year == year` using a filtered collection expression, preserving the insertion order.\n- **`src/Books/CatalogFormatter.cs`** — `Format(Book)` now writes `Dune (1965) by Frank Herbert` when the year is known, and the previous `Emma by Jane Austen` form when it is `null`. The catalog overload reuses `Format`, so lines are formatted consistently.\n\n**Tests**\n\n- **`CatalogTests`** — added `PublishedIn_Should_FindTheBooksOfAYearInTheOrderTheyWereAdded` (verifies ordering and exclusion of other years), `PublishedIn_Should_IgnoreTheBooksWithoutAYear`, and `Book_Should_HaveNoYearByDefault`.\n- **`CatalogFormatterTests`** — added `Format_Should_WriteTheYearInParenthesesWhenItIsKnown` and `Format_Should_WriteTheYearOfTheBooksThatHaveOne` (mixed catalog lines, with and without a year).\n\n**Verification**\n\n- `dotnet build` of `tests/Books.Tests/Books.Tests.csproj`: succeeded, 0 warnings, 0 errors. (One typo — a stray comma — was introduced while writing a test and fixed before the passing run.)\n- `dotnet test` of the same target: 8 passed, 0 failed, 0 skipped.\n- Code review: only an informational note about uncommitted changes; no blocking issues.",
+  "continued": false,
+  "toolCalls": "text",
+  "checks": [
+    {
+      "name": "completion",
+      "passed": true,
+      "details": "The agent completed the task."
+    },
+    {
+      "name": "tests of the repository, of the agent and of the scenario",
+      "passed": true,
+      "details": "13 of 13 test(s) passed."
+    },
+    {
+      "name": "audit log",
+      "passed": true,
+      "details": "The audit log is complete and unchanged, with 254 entries."
+    }
+  ],
+  "usage": {
+    "iterations": 9,
+    "modelCalls": 10,
+    "retries": 0,
+    "promptTokens": 79334,
+    "completionTokens": 5337,
+    "cachedPromptTokens": 66560,
+    "reasoningTokens": 1394,
+    "reviewModelCalls": 1,
+    "reviewTokens": 4480,
+    "tokensEstimated": false,
+    "cost": 0.01510230,
+    "currency": "USD",
+    "toolCalls": 27,
+    "failedToolCalls": 2,
+    "refusedToolCalls": 0,
+    "unreadableToolCalls": 0,
+    "rejectedAnswers": 0,
+    "fallbacksToText": 0,
+    "approvals": 0,
+    "verificationRounds": 1,
+    "verificationModelCalls": 3,
+    "durationSeconds": 289.3,
+    "modelSeconds": 47,
+    "toolSeconds": 235.6
+  },
+  "tools": [
+    {
+      "tool": "analyze_repository",
+      "calls": 1,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "list_directory",
+      "calls": 2,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "read_file",
+      "calls": 6,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "update_plan",
+      "calls": 4,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "edit_file",
+      "calls": 7,
+      "failed": 1,
+      "refused": 0
+    },
+    {
+      "tool": "build_project",
+      "calls": 2,
+      "failed": 1,
+      "refused": 0
+    },
+    {
+      "tool": "record_progress",
+      "calls": 2,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "run_tests",
+      "calls": 1,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "review_code",
+      "calls": 1,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "complete_task",
+      "calls": 1,
+      "failed": 0,
+      "refused": 0
+    }
+  ]
+}

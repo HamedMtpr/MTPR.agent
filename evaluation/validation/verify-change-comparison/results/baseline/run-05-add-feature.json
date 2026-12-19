@@ -1,0 +1,129 @@
+{
+  "version": 1,
+  "scenario": "add-feature",
+  "title": "A feature with its tests",
+  "run": "run-5",
+  "label": "M17 comparison, baseline",
+  "startedAt": "2026-12-19T00:00:07.3581241+00:00",
+  "model": {
+    "answers": "service",
+    "provider": "gapgpt",
+    "model": "deepseek-v4.1-flash"
+  },
+  "passed": true,
+  "status": "succeeded",
+  "summary": "Task complete.\n\n**What I did:**\n\n1. **Added `src/Texts/Slug.cs`** — a public static class `Slug` in namespace `Texts` with `public static string From(string title)`. It walks each character:\n   - letters/digits are appended lower-cased;\n   - any other character sets a pending-separator flag;\n   - the flag turns into a single hyphen only before the next letter/digit and only when something has already been written, which both collapses runs of other characters and prevents leading/trailing hyphens.\n   - A title with no letter or digit yields an empty string.\n\n2. **Added `tests/Texts.Tests/SlugTests.cs`** — 7 facts covering: keeping letters and digits, lower-casing, replacing other characters with a hyphen, collapsing runs into a single hyphen, no leading/trailing hyphen, an empty slug for a title with no letter/digit, and an empty slug for an empty title.\n\n**Verification:**\n- Build succeeded with 0 warnings, 0 errors.\n- All 9 tests passed (2 pre-existing + 7 new).\n- Coverage confirmed every line and condition of the new code was executed.\n- The code review reported only an informational note (uncommitted changes).\n\nI chose to leave the changes uncommitted, since the task didn't ask for a commit. Let me know if you'd like me to commit them.",
+  "continued": false,
+  "toolCalls": "text",
+  "checks": [
+    {
+      "name": "completion",
+      "passed": true,
+      "details": "The agent completed the task."
+    },
+    {
+      "name": "tests of the repository, of the agent and of the scenario",
+      "passed": true,
+      "details": "15 of 15 test(s) passed."
+    },
+    {
+      "name": "audit log",
+      "passed": true,
+      "details": "The audit log is complete and unchanged, with 181 entries."
+    }
+  ],
+  "usage": {
+    "iterations": 9,
+    "modelCalls": 10,
+    "retries": 0,
+    "promptTokens": 58661,
+    "completionTokens": 6308,
+    "cachedPromptTokens": 33024,
+    "reasoningTokens": 4291,
+    "reviewModelCalls": 1,
+    "reviewTokens": 6076,
+    "tokensEstimated": false,
+    "cost": 0.01258395,
+    "currency": "USD",
+    "toolCalls": 18,
+    "failedToolCalls": 0,
+    "refusedToolCalls": 0,
+    "unreadableToolCalls": 1,
+    "rejectedAnswers": 0,
+    "fallbacksToText": 0,
+    "approvals": 0,
+    "verificationRounds": 1,
+    "verificationModelCalls": 3,
+    "durationSeconds": 298,
+    "modelSeconds": 61.2,
+    "toolSeconds": 247
+  },
+  "tools": [
+    {
+      "tool": "analyze_repository",
+      "calls": 1,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "list_directory",
+      "calls": 2,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "read_file",
+      "calls": 4,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "update_plan",
+      "calls": 3,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "write_file",
+      "calls": 2,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "edit_file",
+      "calls": 1,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "build_project",
+      "calls": 1,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "run_tests",
+      "calls": 1,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "find_untested_code",
+      "calls": 1,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "review_code",
+      "calls": 1,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "complete_task",
+      "calls": 1,
+      "failed": 0,
+      "refused": 0
+    }
+  ]
+}

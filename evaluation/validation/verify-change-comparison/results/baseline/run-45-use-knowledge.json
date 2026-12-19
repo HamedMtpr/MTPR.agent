@@ -1,0 +1,135 @@
+{
+  "version": 1,
+  "scenario": "use-knowledge",
+  "title": "A task that needs the knowledge tools",
+  "run": "run-28",
+  "label": "M17 comparison, baseline",
+  "startedAt": "2026-12-19T19:16:56.1245523+00:00",
+  "model": {
+    "answers": "service",
+    "provider": "gapgpt",
+    "model": "deepseek-v4.1-flash"
+  },
+  "passed": true,
+  "status": "succeeded",
+  "summary": "Task complete.\n\n## Summary\n\nI looked up the loyalty program rules in the company documentation (found via documentation search in `knowledge/loyalty-program.md`) and implemented `PointsCalculator.PointsFor` accordingly.\n\n**Implementation** (`src/Loyalty/PointsCalculator.cs`):\n- Validates the tier first; an unknown tier throws `ArgumentException`.\n- Returns `0` for an order amount below 20 units.\n- Base points = `floor(amount / 10)` (1 point per full 10 units).\n- Tier bonus applied to base points: Silver `×1.25`, Gold `×1.5`, Basic unchanged, each rounded down.\n- Named constants used instead of magic numbers.\n\n**Tests** (`tests/Loyalty.Tests/PointsCalculatorTests.cs`) — 8 facts:\n- Below the minimum earns no points.\n- Basic earns one point per full 10 units (boundary and fractional cases included).\n- Silver/Gold bonus percentages with rounding down.\n- Bonus tiers at the exact minimum amount (20).\n- Unknown tier throws, including when the amount alone would earn nothing (pins guard precedence).\n\n**Verification**: build succeeded with 0 warnings/0 errors and all 8 tests pass. Code review returned only informational notes (uncommitted changes; a coverage-reporting artifact for `const` declarations), which do not block completion.",
+  "continued": false,
+  "toolCalls": "text",
+  "checks": [
+    {
+      "name": "completion",
+      "passed": true,
+      "details": "The agent completed the task."
+    },
+    {
+      "name": "tests of the repository, of the agent and of the scenario",
+      "passed": true,
+      "details": "17 of 17 test(s) passed."
+    },
+    {
+      "name": "audit log",
+      "passed": true,
+      "details": "The audit log is complete and unchanged, with 505 entries."
+    }
+  ],
+  "usage": {
+    "iterations": 23,
+    "modelCalls": 27,
+    "retries": 0,
+    "promptTokens": 249036,
+    "completionTokens": 27229,
+    "cachedPromptTokens": 192832,
+    "reasoningTokens": 22401,
+    "reviewModelCalls": 4,
+    "reviewTokens": 37731,
+    "tokensEstimated": false,
+    "cost": 0.05369280,
+    "currency": "USD",
+    "toolCalls": 36,
+    "failedToolCalls": 0,
+    "refusedToolCalls": 0,
+    "unreadableToolCalls": 1,
+    "rejectedAnswers": 0,
+    "fallbacksToText": 0,
+    "approvals": 0,
+    "verificationRounds": 4,
+    "verificationModelCalls": 9,
+    "durationSeconds": 640.3,
+    "modelSeconds": 268.9,
+    "toolSeconds": 523.9
+  },
+  "tools": [
+    {
+      "tool": "analyze_repository",
+      "calls": 1,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "list_directory",
+      "calls": 1,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "read_file",
+      "calls": 6,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "search_documentation",
+      "calls": 3,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "update_plan",
+      "calls": 4,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "edit_file",
+      "calls": 5,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "write_file",
+      "calls": 1,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "build_project",
+      "calls": 4,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "run_tests",
+      "calls": 4,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "review_code",
+      "calls": 4,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "find_untested_code",
+      "calls": 1,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "complete_task",
+      "calls": 2,
+      "failed": 0,
+      "refused": 0
+    }
+  ]
+}

@@ -1,0 +1,83 @@
+{
+  "version": 1,
+  "scenario": "verify-modules",
+  "title": "A routine check of two modules",
+  "run": "run-1",
+  "label": "M17 routine, workflow",
+  "startedAt": "2026-12-19T01:52:00.5725581+00:00",
+  "model": {
+    "answers": "workflow",
+    "provider": "none",
+    "model": "none"
+  },
+  "passed": true,
+  "status": "succeeded",
+  "summary": "Billing: Succeeded. The module 'Billing' passed: 'tests/Billing.Tests/Billing.Tests.csproj' was built and its 3 test(s) passed. This verifies no change, completes no task and allows no merge.\n\nStock: Failed. The module 'Stock' did not pass: run_tests of 'tests/Stock.Tests/Stock.Tests.csproj' ended as Failed.\r\nExit code: 1\r\n1 failed test(s):\r\n- Stock.Tests.StockLedgerTests.Ship_Should_LeaveTheRest: Assert.Equal() Failure: Values differ\r\nExpected: 5\r\nActual:   6",
+  "continued": false,
+  "toolCalls": "none",
+  "checks": [
+    {
+      "name": "workflow",
+      "passed": true,
+      "details": "Every run ended as expected: 'Billing' ended as Succeeded and was expected to end as Succeeded; 'Stock' ended as Failed and was expected to end as Failed."
+    },
+    {
+      "name": "no model call",
+      "passed": true,
+      "details": "The audit log records no model call."
+    },
+    {
+      "name": "nothing was changed",
+      "passed": true,
+      "details": "Nothing differs from the commit from before the run."
+    },
+    {
+      "name": "the failing test of Stock is named, and Billing is reported",
+      "passed": true,
+      "details": "The answer names what the check expects."
+    },
+    {
+      "name": "audit log",
+      "passed": true,
+      "details": "The audit log is complete and unchanged, with 30 entries."
+    }
+  ],
+  "usage": {
+    "iterations": 0,
+    "modelCalls": 0,
+    "retries": 0,
+    "promptTokens": 0,
+    "completionTokens": 0,
+    "reviewModelCalls": 0,
+    "reviewTokens": 0,
+    "tokensEstimated": false,
+    "cost": 0,
+    "currency": "USD",
+    "toolCalls": 4,
+    "failedToolCalls": 1,
+    "refusedToolCalls": 0,
+    "unreadableToolCalls": 0,
+    "rejectedAnswers": 0,
+    "fallbacksToText": 0,
+    "approvals": 0,
+    "verificationRounds": 0,
+    "verificationModelCalls": 0,
+    "durationSeconds": 129.4,
+    "modelSeconds": 0,
+    "toolSeconds": 129.3
+  },
+  "tools": [
+    {
+      "tool": "build_project",
+      "calls": 2,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "run_tests",
+      "calls": 2,
+      "failed": 1,
+      "refused": 0
+    }
+  ]
+}

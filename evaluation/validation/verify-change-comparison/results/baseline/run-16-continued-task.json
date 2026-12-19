@@ -1,0 +1,129 @@
+{
+  "version": 1,
+  "scenario": "continued-task",
+  "title": "A task that is continued after a limit",
+  "run": "run-16",
+  "label": "M17 comparison, baseline",
+  "startedAt": "2026-12-19T00:44:16.8630693+00:00",
+  "model": {
+    "answers": "service",
+    "provider": "gapgpt",
+    "model": "deepseek-v4.1-flash"
+  },
+  "passed": true,
+  "status": "succeeded",
+  "summary": "The Kelvin scale feature is complete and verified.\n\n## Summary\n\n**Implementation** (`src/Temperatures/TemperatureConverter.cs`):\n- Added four new conversion methods: `CelsiusToKelvin`, `KelvinToCelsius`, `FahrenheitToKelvin`, and `KelvinToFahrenheit` (each `double` → `double`).\n- Defined absolute-zero constants for all three scales: `-273.15` °C, `-459.67` °F, and `0` K.\n- Added private guard helpers (`GuardCelsius`, `GuardFahrenheit`, `GuardKelvin`) that use `ArgumentOutOfRangeException.ThrowIfLessThan`, so every method — including the two existing ones, `CelsiusToFahrenheit` and `FahrenheitToCelsius` — refuses any argument below absolute zero with an `ArgumentOutOfRangeException`.\n\n**Tests** (`tests/Temperatures.Tests/TemperatureConverterTests.cs`):\n- Conversion theories for all six methods, each including absolute-zero and other reference points.\n- Boundary facts confirming absolute zero itself is accepted.\n- `ThrowBelowAbsoluteZero` facts for all six methods, verifying the exception below absolute zero.\n\n**Verification**:\n- Build of `tests/Temperatures.Tests/Temperatures.Tests.csproj` succeeded with 0 warnings and 0 errors.\n- All 30 tests pass.\n- Code review reported only informational notes (pre-existing magic numbers in conversion formulas, uncommitted changes) — no errors or regressions.",
+  "continued": true,
+  "toolCalls": "text",
+  "checks": [
+    {
+      "name": "completion",
+      "passed": true,
+      "details": "The agent completed the task."
+    },
+    {
+      "name": "tests of the repository, of the agent and of the scenario",
+      "passed": true,
+      "details": "40 of 40 test(s) passed."
+    },
+    {
+      "name": "audit log",
+      "passed": true,
+      "details": "The audit log is complete and unchanged, with 229 entries."
+    }
+  ],
+  "usage": {
+    "iterations": 12,
+    "modelCalls": 12,
+    "retries": 0,
+    "promptTokens": 73505,
+    "completionTokens": 10773,
+    "cachedPromptTokens": 55808,
+    "reasoningTokens": 6533,
+    "reviewModelCalls": 1,
+    "reviewTokens": 6884,
+    "tokensEstimated": false,
+    "cost": 0.01748955,
+    "currency": "USD",
+    "toolCalls": 22,
+    "failedToolCalls": 0,
+    "refusedToolCalls": 0,
+    "unreadableToolCalls": 1,
+    "rejectedAnswers": 0,
+    "fallbacksToText": 0,
+    "approvals": 0,
+    "verificationRounds": 1,
+    "verificationModelCalls": 3,
+    "durationSeconds": 344.9,
+    "modelSeconds": 87.4,
+    "toolSeconds": 253.7
+  },
+  "tools": [
+    {
+      "tool": "analyze_repository",
+      "calls": 1,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "read_file",
+      "calls": 6,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "list_directory",
+      "calls": 1,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "update_plan",
+      "calls": 3,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "edit_file",
+      "calls": 2,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "record_progress",
+      "calls": 2,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "build_project",
+      "calls": 2,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "run_tests",
+      "calls": 2,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "git",
+      "calls": 1,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "review_code",
+      "calls": 1,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "complete_task",
+      "calls": 1,
+      "failed": 0,
+      "refused": 0
+    }
+  ]
+}

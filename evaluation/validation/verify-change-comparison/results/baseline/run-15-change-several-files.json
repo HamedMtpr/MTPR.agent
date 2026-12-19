@@ -1,0 +1,123 @@
+{
+  "version": 1,
+  "scenario": "change-several-files",
+  "title": "A change in several files",
+  "run": "run-15",
+  "label": "M17 comparison, baseline",
+  "startedAt": "2026-12-19T00:37:53.8356408+00:00",
+  "model": {
+    "answers": "service",
+    "provider": "gapgpt",
+    "model": "deepseek-v4.1-flash"
+  },
+  "passed": true,
+  "status": "succeeded",
+  "summary": "The feature is implemented and verified. Summary of the changes:\n\n**Production code**\n- `src/Books/Book.cs`: `Book` record now has a third parameter `int? Year = null`, documented as the optional year of publication. Existing two-argument construction still compiles.\n- `src/Books/Catalog.cs`: added `IReadOnlyList<Book> PublishedIn(int year)`, which filters by `book.Year == year`. Since it enumerates the backing list, results keep the order in which books were added.\n- `src/Books/CatalogFormatter.cs`: `Format(Book)` now writes `Title (Year) by Author` when the year is known (e.g. `Dune (1965) by Frank Herbert`), and the previous `Title by Author` form when it is not.\n\n**Tests**\n- `tests/Books.Tests/BookTests.cs` (new): default year is `null`; an explicit year is kept.\n- `tests/Books.Tests/CatalogTests.cs`: `PublishedIn` returns only matching books in insertion order, and returns empty when no book matches.\n- `tests/Books.Tests/CatalogFormatterTests.cs`: a book with a year is written with the year in parentheses; the multi-book catalog format accounts for years.\n\n**Verification**\n- Build of `tests/Books.Tests/Books.Tests.csproj`: succeeded, 0 warnings, 0 errors.\n- Test run against the same target: 8 passed, 0 failed.\n- Code review: no issues (one informational note about uncommitted changes).\n- All plan steps completed.",
+  "continued": false,
+  "toolCalls": "text",
+  "checks": [
+    {
+      "name": "completion",
+      "passed": true,
+      "details": "The agent completed the task."
+    },
+    {
+      "name": "tests of the repository, of the agent and of the scenario",
+      "passed": true,
+      "details": "13 of 13 test(s) passed."
+    },
+    {
+      "name": "audit log",
+      "passed": true,
+      "details": "The audit log is complete and unchanged, with 249 entries."
+    }
+  ],
+  "usage": {
+    "iterations": 17,
+    "modelCalls": 18,
+    "retries": 0,
+    "promptTokens": 121521,
+    "completionTokens": 7124,
+    "cachedPromptTokens": 111808,
+    "reasoningTokens": 3707,
+    "reviewModelCalls": 1,
+    "reviewTokens": 6488,
+    "tokensEstimated": false,
+    "cost": 0.02250255,
+    "currency": "USD",
+    "toolCalls": 22,
+    "failedToolCalls": 0,
+    "refusedToolCalls": 0,
+    "unreadableToolCalls": 1,
+    "rejectedAnswers": 0,
+    "fallbacksToText": 0,
+    "approvals": 0,
+    "verificationRounds": 1,
+    "verificationModelCalls": 3,
+    "durationSeconds": 279.8,
+    "modelSeconds": 76.2,
+    "toolSeconds": 213.4
+  },
+  "tools": [
+    {
+      "tool": "list_directory",
+      "calls": 2,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "read_file",
+      "calls": 5,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "update_plan",
+      "calls": 4,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "edit_file",
+      "calls": 5,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "write_file",
+      "calls": 1,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "build_project",
+      "calls": 1,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "run_tests",
+      "calls": 1,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "record_progress",
+      "calls": 1,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "review_code",
+      "calls": 1,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "complete_task",
+      "calls": 1,
+      "failed": 0,
+      "refused": 0
+    }
+  ]
+}

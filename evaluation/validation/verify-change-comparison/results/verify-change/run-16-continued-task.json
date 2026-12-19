@@ -1,0 +1,129 @@
+{
+  "version": 1,
+  "scenario": "continued-task",
+  "title": "A task that is continued after a limit",
+  "run": "run-16",
+  "label": "M17 comparison, verify_change",
+  "startedAt": "2026-12-19T00:55:31.2833437+00:00",
+  "model": {
+    "answers": "service",
+    "provider": "gapgpt",
+    "model": "deepseek-v4.1-flash"
+  },
+  "passed": true,
+  "status": "succeeded",
+  "summary": "The task is complete. Summary of what was done:\n\n**Feature: Kelvin scale + absolute-zero guards in `TemperatureConverter`**\n\n`src/Temperatures/TemperatureConverter.cs`\n- Added named constants `AbsoluteZeroCelsius` (-273.15), `AbsoluteZeroFahrenheit` (-459.67) and `AbsoluteZeroKelvin` (0).\n- Added the four requested methods, each `double` → `double`:\n  - `CelsiusToKelvin` = `celsius + 273.15`\n  - `KelvinToCelsius` = `kelvin - 273.15`\n  - `FahrenheitToKelvin` = `(fahrenheit - 32) * 5 / 9 + 273.15`\n  - `KelvinToFahrenheit` = `(kelvin - 273.15) * 9 / 5 + 32`\n- Added private guards `GuardCelsius`, `GuardFahrenheit`, `GuardKelvin` that throw `ArgumentOutOfRangeException` for values below absolute zero. The existing `CelsiusToFahrenheit` and `FahrenheitToCelsius` now also call their guards, so every method of the class refuses sub-absolute-zero arguments.\n\n`tests/Temperatures.Tests/TemperatureConverterTests.cs`\n- Added tests for each new method: absolute zero, freezing point, and `ArgumentOutOfRangeException` for a value just below absolute zero.\n- Added guard tests for the two pre-existing methods and confirmed they still accept absolute zero.\n\n**Verification** (`tests/Temperatures.Tests/Temperatures.Tests.csproj`)\n- Build succeeded with 0 warnings and 0 errors.\n- All 18 tests passed.\n- Code review returned no errors (only informational magic-number/quality notes).\n\nAll plan steps are done and the completion criteria are met.",
+  "continued": true,
+  "toolCalls": "text",
+  "checks": [
+    {
+      "name": "completion",
+      "passed": true,
+      "details": "The agent completed the task."
+    },
+    {
+      "name": "tests of the repository, of the agent and of the scenario",
+      "passed": true,
+      "details": "28 of 28 test(s) passed."
+    },
+    {
+      "name": "audit log",
+      "passed": true,
+      "details": "The audit log is complete and unchanged, with 202 entries."
+    }
+  ],
+  "usage": {
+    "iterations": 12,
+    "modelCalls": 12,
+    "retries": 0,
+    "promptTokens": 74975,
+    "completionTokens": 12168,
+    "cachedPromptTokens": 52352,
+    "reasoningTokens": 8386,
+    "reviewModelCalls": 1,
+    "reviewTokens": 13094,
+    "tokensEstimated": false,
+    "cost": 0.01854705,
+    "currency": "USD",
+    "toolCalls": 22,
+    "failedToolCalls": 0,
+    "refusedToolCalls": 0,
+    "unreadableToolCalls": 2,
+    "rejectedAnswers": 0,
+    "fallbacksToText": 0,
+    "approvals": 0,
+    "verificationRounds": 1,
+    "verificationModelCalls": 1,
+    "durationSeconds": 248.8,
+    "modelSeconds": 93.7,
+    "toolSeconds": 189.1
+  },
+  "tools": [
+    {
+      "tool": "list_directory",
+      "calls": 3,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "read_file",
+      "calls": 7,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "update_plan",
+      "calls": 4,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "write_file",
+      "calls": 2,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "git",
+      "calls": 1,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "record_progress",
+      "calls": 1,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "build_project",
+      "calls": 1,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "run_tests",
+      "calls": 1,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "review_code",
+      "calls": 1,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "verify_change",
+      "calls": 1,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "complete_task",
+      "calls": 1,
+      "failed": 0,
+      "refused": 0
+    }
+  ]
+}
