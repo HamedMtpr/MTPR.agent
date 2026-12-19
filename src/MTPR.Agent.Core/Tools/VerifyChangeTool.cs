@@ -14,6 +14,7 @@ namespace MTPR.Agent.Core.Tools;
 /// approved, limited and recorded on its own. The verification stops at the first step that fails, that is refused, or that leaves no evidence
 /// in the session, and says which step and why. What decides is the evidence of the session and not the text of a step: a review that ran
 /// is no approval when it is incomplete or found an error. A verified change is not a completed task: the completion criteria still decide.
+/// A run that is cancelled while a step runs ends the call as cancelled, also when that step ended normally: the verification claims nothing then.
 /// </summary>
 /// <param name="session">Holds the evidence of the steps: the build, the test run and the review of the task.</param>
 public sealed class VerifyChangeTool(CodingSession session) : ICompositeTool
@@ -76,6 +77,10 @@ public sealed class VerifyChangeTool(CodingSession session) : ICompositeTool
                 name,
                 JsonElement.Parse(arguments.ToJsonString()));
             var result = await dispatcher.DispatchAsync(step, cancellationToken);
+
+            // A step can end normally although the run was cancelled while it ran. A verification that was cancelled claims nothing, whatever
+            // its step returned, and starts no further step: the runner ends the run as cancelled.
+            cancellationToken.ThrowIfCancellationRequested();
 
             reports
                 .AppendLine()

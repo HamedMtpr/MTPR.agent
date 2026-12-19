@@ -211,6 +211,23 @@ public sealed class VerifyChangeToolTests : UnitTest
         steps.Calls.Select(call => call.Name).Should().Equal("build_project", "run_tests");
     }
 
+    [Theory]
+    [InlineData("build_project", 1)]
+    [InlineData("run_tests", 2)]
+    [InlineData("review_code", 3)]
+    public async Task ExecuteAsync_Should_EndAsCancelled_When_TheRunIsCancelledDuringAStepThatEndsNormally(string step, int dispatched)
+    {
+        using var cancellation = new CancellationTokenSource();
+        var steps = new ScriptedSteps(session) { During = { [step] = cancellation.Cancel } };
+
+        var execute = () => new VerifyChangeTool(session).ExecuteAsync(callOf(target) with { Steps = steps }, cancellation.Token);
+
+        // The step succeeded and left its evidence. The verification still claims nothing and starts no further step: also not after the review,
+        // whose success would otherwise be the success of the verification.
+        await execute.Should().ThrowAsync<OperationCanceledException>();
+        steps.Calls.Should().HaveCount(dispatched);
+    }
+
     [Fact]
     public async Task ExecuteAsync_Should_RefuseACallWithoutArguments() =>
         await new VerifyChangeTool(session).Invoking(tool => tool.ExecuteAsync(null!, CancellationToken.None)).Should().ThrowAsync<ArgumentNullException>();
@@ -229,6 +246,11 @@ public sealed class VerifyChangeToolTests : UnitTest
 
         public Dictionary<string, Action<CodingSession>> Evidence { get; } = [];
 
+        /// <summary>
+        /// Gets what happens while a step runs, before it ends normally: such as the cancellation of the run.
+        /// </summary>
+        public Dictionary<string, Action> During { get; } = [];
+
         public string? Cancelled { get; init; }
 
         public Task<ToolResult> DispatchAsync(ToolCall call, CancellationToken cancellationToken)
@@ -239,6 +261,8 @@ public sealed class VerifyChangeToolTests : UnitTest
             {
                 throw new OperationCanceledException();
             }
+
+            During.GetValueOrDefault(call.Name)?.Invoke();
 
             var status = Outcomes.GetValueOrDefault(call.Name, ToolStatus.Succeeded);
             var tested = call.Arguments.TryGetProperty("target", out var value) ? value.GetString()! : string.Empty;

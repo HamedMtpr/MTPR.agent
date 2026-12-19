@@ -441,6 +441,10 @@ public sealed class AgentRunner(
         ToolCall call,
         CancellationToken cancellationToken)
     {
+        // The call before this one can end normally although the run was cancelled while it ran. No further call starts then:
+        // neither the next call of the same answer nor the next step of a composite call.
+        cancellationToken.ThrowIfCancellationRequested();
+
         log(state, AgentEventKind.ToolStarted, $"{call.Name} ({call.Id})");
 
         // A composite call runs its steps as this runner runs every call: each one through the executor, reported, and recorded when it is refused.

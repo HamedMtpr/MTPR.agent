@@ -162,20 +162,32 @@ public sealed class VerifyModuleWorkflowTests : WorkspaceTestBase
         commands.Commands.Should().ContainSingle();
     }
 
-    [Fact]
-    public async Task RunAsync_Should_EndAsCancelled_When_ItIsStopped()
+    [Theory]
+    [InlineData("build", 1)]
+    [InlineData("test", 2)]
+    public async Task RunAsync_Should_EndAsCancelled_When_ItIsStoppedDuringAStepThatEndsNormally(string during, int commandsRun)
     {
         using var cancellation = new CancellationTokenSource();
-        var commands = new ScriptedCommandRunner(_ =>
+        var commands = new ScriptedCommandRunner(arguments =>
         {
-            cancellation.Cancel();
+            if (arguments[0] == during)
+            {
+                cancellation.Cancel();
+            }
 
-            return new(0, string.Empty);
+            // The command ends as if nothing had happened: the build succeeds, and every test passes.
+            return new(0, arguments[0] == "test" ? passed : string.Empty);
         });
 
         var actual = await create(commands).RunAsync(WorkflowNames.VerifyModule, "Billing", cancellation.Token);
 
+        // Whatever the step returned, a workflow that was stopped claims nothing and starts no further step: also not after its last step,
+        // whose success would otherwise be the success of the workflow.
         actual.Should().Be(new AgentResult(AgentStatus.Cancelled, "The workflow was cancelled."));
+        commands.Commands.Should().HaveCount(commandsRun);
+        logger.Events.TakeLast(2).Select(e => (e.Kind, e.Message)).Should().Equal(
+            (AgentEventKind.ToolCompleted, $"{(during == "build" ? "build_project (step-1)" : "run_tests (step-2)")}: Succeeded"),
+            (AgentEventKind.RunCompleted, "Cancelled: The workflow was cancelled."));
     }
 
     [Fact]

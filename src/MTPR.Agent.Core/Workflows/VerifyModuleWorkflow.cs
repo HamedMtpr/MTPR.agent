@@ -35,6 +35,7 @@ internal sealed class VerifyModuleWorkflow(string workspaceRoot, IToolExecutor e
     /// <param name="module">The name of the module.</param>
     /// <param name="cancellationToken">Stops the workflow.</param>
     /// <returns>The outcome: succeeded when the build and every test of the project passed, and failed otherwise, with the reason.</returns>
+    /// <exception cref="OperationCanceledException">The workflow was stopped, also when the step that ran at that time ended normally.</exception>
     public async Task<AgentResult> RunAsync(string module, CancellationToken cancellationToken)
     {
         var projects = await testProjectsOfAsync(module, cancellationToken);
@@ -60,6 +61,10 @@ internal sealed class VerifyModuleWorkflow(string workspaceRoot, IToolExecutor e
             var result = await executor.ExecuteAsync(call, cancellationToken);
 
             logger.Log(new(AgentEventKind.ToolCompleted, 0, $"{name} ({call.Id}): {result.Status}"));
+
+            // A step can end normally although the workflow was stopped while it ran. A workflow that was stopped claims nothing, whatever
+            // its step returned, and starts no further step.
+            cancellationToken.ThrowIfCancellationRequested();
 
             if (result.Status != ToolStatus.Succeeded)
             {
