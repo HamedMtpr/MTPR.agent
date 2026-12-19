@@ -22,3 +22,4 @@ This document describes how to contribute code to the project.
 - [M14 — Live Model Validation](m14_live_model_validation.md)
 - [M15 — Agent Service](m15_agent_service.md)
 - [M16 — Native Tool Calling](m16_native_tool_calling.md)
+- [M17 — Verified Workflows](m17_verified_workflows.md)

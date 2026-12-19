@@ -770,7 +770,7 @@ The questions were open at the start. The first one was decided on 2026-12-18 by
 
 # M17 — Verified Workflows
 
-Status: proposed. M17 tests whether a routine part of the work can be done again with the method of an earlier success, without asking the model for every step, and decides by the evidence of two experiments whether workflows go further. Its comparisons run both arms on one commit, with the experiment switched off by default, so M17 needs no particular order with M16 and does not hold up the Desktop Application Track. The measurement that it needs is part of M16: the audit log records the purpose of a model call, and the cached and the reasoning tokens that a provider reports.
+Status: complete within the scope and accepted limitations below. All deliverables are implemented and tested with 100% line and branch coverage, and CI validates them on Ubuntu, Windows and macOS. Both experiments were measured with DeepSeek V4.1 Flash through the API of GapGPT: `verify_change` against the agent without it, in five runs of every scenario of M14 in each arm, and the workflow `dotnet.verify-module` against the agent, in five runs of a routine check of two modules. `verify_change` stays a setting that is off by default, and a workflow stays a definition in the code, without an engine for workflows. M17 did not hold up the Desktop Application Track.
 
 ### Goal
 
@@ -778,11 +778,11 @@ Do a verified routine step again by its method, under the permissions, the appro
 
 ### Deliverables
 
-- [ ] Verification of a change in one call
-- [ ] A routine task without a model
-- [ ] Measurement of both experiments
-- [ ] Decision on the next step of workflows
-- [ ] Documentation
+- [x] Verification of a change in one call
+- [x] A routine task without a model
+- [x] Measurement of both experiments
+- [x] Decision on the next step of workflows
+- [x] Documentation
 
 ### Expected Result
 
@@ -800,7 +800,7 @@ The agent can verify a change in one call, which builds, tests and reviews it wi
    - In the read-only mode the tool is not offered.
 3. **A routine task without a model** (`dotnet.verify-module`): a definition in the code, chosen explicitly, maps its input to one allowed project and stops at none or several, and runs the real build and tests in the sandbox. Its success means that the build and the tests passed in the named scope, not that a change is verified, a task completed or a merge allowed. It uses the tools as they are, without settings that they do not take, and runs in the evaluation runner without a provider and without a model call. A catalog that can be changed, if one is needed later, lies outside the workspace and is approved by the hash of its content, and no sensitive input is recorded as it is.
 4. **Measurement**:
-   - The primary measure of the first experiment is the number of model calls in a round of verification, which was 1.9 in the baseline of M15; the cost of a task that succeeded follows it. The run-to-run spread of the baseline, up to 4.5 times the cost between two runs of one scenario, hides an effect of ten percent in the cost of a few runs.
+   - The primary measure of the first experiment is the number of model calls in a round of verification, which was 2.4 in the baseline of M15, counted as the report of the evaluation counts it; the proposal quoted 1.9 from a first count. The cost of a task that succeeded follows it. The run-to-run spread of the baseline, up to 4.5 times the cost between two runs of one scenario, hides an effect of ten percent in the cost of a few runs.
    - Both arms run on one commit, with the same model, protocol, reviewer, budget, permissions and start, several times each, at least five runs of every scenario. The calls of a reply are not counted as model calls.
    - The recordings of M14 replay as the regression; the use of the new tool needs live runs.
    - The calls of the model and of the reviewer, the time, the time of a person, the cost of a task that succeeded and every success that was none are reported apart, and the second experiment is reported apart from the first.
@@ -808,19 +808,35 @@ The agent can verify a change in one call, which builds, tests and reviews it wi
 5. **Failures that must not end as a success**: a build that fails, a test that fails or no test at all, a filtered test run, an ambiguous target, a step that the permissions refuse in the middle, a cancellation, an incomplete review or one with an error, and a change after the review.
 6. **Not in scope**: workflows extracted from a recorded run, a workflow chosen by matching a task, planning again and handing over to a model on its own, a kind of task for workflows in the protocol of the service and `pr.collect-evidence`, which reuses `PullRequestComposer` and follows only after the first measurement, and workflows of the metadata of MTPR, which belong to M9.
 
-### Decisions before the start
+### Decisions
 
-- The number of runs of every scenario in each arm, and the budget of the comparison.
-- Where the switch of `verify_change` lies: a setting of the configuration, so that a run and its service choose it.
+Made on 2026-12-18, before the start.
+
+- **The runs and the budget**: five runs of every scenario of M14 in each arm, with the model of the baseline of M15, DeepSeek V4.1 Flash through the API of GapGPT, in the text protocol and through the agent service, under a limit of 0.25 USD for every run. The second experiment runs its scenario five times with the agent and five times with its workflow.
+- **The switch** of `verify_change` is the setting `verifyChange` of the configuration, so that a run and its service choose it, and `MTPR_AGENT_VERIFYCHANGE` replaces it. It is off by default.
+- **A composite call runs its steps through the runner** of the agent and not inside the executor, so that every step is reported as an event and recorded for the reviewer when it is refused, as a call of the model is.
+- **The second experiment has a scenario of its own**, `verify-modules`, with a module whose tests pass and a module with a test that fails, and the workflow arm runs in the evaluation runner with `run --workflow`.
+
+Made on 2026-12-19, by the [comparisons](../../evaluation/validation/verify-change-comparison/README.md), which cost 1.80 USD.
+
+- **`verify_change` stays, as a setting that is off by default.** A round of verification took 1.01 model calls of the agent with it and 2.44 without it, in every scenario that verifies a change. A run took 21% fewer model calls and 28% fewer prompt tokens, and a task that succeeded cost 0.0178 USD in place of 0.0217 USD, which lies within the spread of the runs. 43 of 45 runs passed with the tool and 44 of 45 without it; the three that did not got an empty answer of the service, and no run of either arm ended as a success that was none. The time of a run did not change. The default follows after the same comparison with a second model or in the native form: one model is the evidence of today, and a default changes the instructions of every coding run.
+- **No engine for workflows.** The workflow did the routine of two modules in five of five runs without a model call, at no cost, in 2.2 minutes; the agent did it in five of five runs with 6.6 model calls, for 0.0071 USD, in 3.8 minutes. The saving is real, and it is that of one routine that a host has to choose by its name, where the first experiment saved model calls inside every task that changes code. So no definition format, no catalog that can be changed, no workflow extracted from a recorded run and no matching of a task follow. A workflow stays a definition in the code that a host chooses by its name, and the next one is added only with a comparison like this one.
+- **The next steps**, in this order: the comparison of `verify_change` with a second model, which decides its default; a kind of task for workflows in the protocol of the service together with the Desktop Application Track, when a check that needs no key is a capability of its own there; and `pr.collect-evidence` only when a measurement shows the model calls that it would save. What a workflow is for is certainty and not the money: it needs no key, cannot get an empty answer, and reports in the same way every time.
+
+### Accepted limitations
+
+- The comparisons measured one model in the text protocol, and five runs of a scenario do not establish an effect on the cost.
+- A run whose service answers with nothing fails at once, in either arm; three of the 90 runs of the first experiment did.
+- A workflow runs in the session host of a process. The agent service and the console client do not offer it.
 
 ### Exit Criteria for M17
 
-- [ ] `verify_change` verifies a change under the permissions, the approvals, the budget and the audit log of every tool, and no scenario of failure ends as a success
-- [ ] `dotnet.verify-module` reports a real success and a real failure of two modules without a provider and without a model call
-- [ ] The comparison of each experiment with the agent that works step by step is recorded, with the measures above
-- [ ] The decision on the next step of workflows is recorded with its evidence
-- [ ] Documentation of both experiments, their switches and their limits
-- [ ] Build, tests and coverage gate pass in CI on Ubuntu, Windows and macOS
+- [x] `verify_change` verifies a change under the permissions, the approvals, the budget and the audit log of every tool, and no scenario of failure ends as a success
+- [x] `dotnet.verify-module` reports a real success and a real failure of two modules without a provider and without a model call
+- [x] The comparison of each experiment with the agent that works step by step is recorded, with the measures above
+- [x] The decision on the next step of workflows is recorded with its evidence
+- [x] Documentation of both experiments, their switches and their limits
+- [x] Build, tests and coverage gate pass in CI on Ubuntu, Windows and macOS
 
 ---
 

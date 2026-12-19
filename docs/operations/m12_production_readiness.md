@@ -9,7 +9,7 @@ This guide is for the person who runs a host of the agent: an application that e
 ## Where the settings come from
 
 - **Files.** The host names the configuration files, the most general one first, for example a file for the machine and a file for the user. A file that does not exist is skipped. A file is a JSON object; an unknown setting is an error.
-- **Environment variables.** A variable whose name starts with `MTPR_AGENT_` sets one setting with a single value and wins over the files. The names of the sections and of the setting follow the prefix, separated by two underscores, in any case: `MTPR_AGENT_LIMITS__MAXCOST=5` sets `limits.maxCost`, and `MTPR_AGENT_MODEL=gpt-4o` sets `model`. Lists, rules, prices and the variables of the sandbox are set in a file.
+- **Environment variables.** A variable whose name starts with `MTPR_AGENT_` sets one setting with a single value and wins over the files. The names of the sections and of the setting follow the prefix, separated by two underscores, in any case: `MTPR_AGENT_LIMITS__MAXCOST=5` sets `limits.maxCost`, `MTPR_AGENT_MODEL=gpt-4o` sets `model`, and `MTPR_AGENT_VERIFYCHANGE=true` sets `verifyChange`. Lists, rules, prices and the variables of the sandbox are set in a file.
 - **Merging.** A later file replaces single settings of an earlier one. Sections are merged setting by setting. A list, such as the rules, is replaced as a whole.
 - **Outside the workspace.** A configuration file must not lie inside the workspace that the agent works on. The agent refuses to work with it there, because the repository or the agent itself could then decide what the agent may do.
 - **Mistakes.** The configuration is checked before the agent starts. Every problem is reported at once, with the file or the variable and the setting that it is about, and the agent does not start with a configuration that has one.
@@ -29,6 +29,7 @@ Only `model` is required.
 | `maxOutputTokens` | whole number | provider default | The most tokens of one answer |
 | `maxConversationCharacters` | whole number | no limit | The characters of the conversation beyond which old messages are shortened |
 | `toolCalls` | `text`, `native` or `auto` | `text` | How the agent calls its tools: in its text protocol, in the native form of the provider, or natively with the text protocol for a service that refuses the tools. See [M16](m16_native_tool_calling.md) |
+| `verifyChange` | `true` or `false` | `false` | Whether the agent is offered `verify_change`, which builds, tests and reviews a change in one call. An agent in the read-only mode is never offered it. See [M17](m17_verified_workflows.md) |
 
 ### `permissions`
 
@@ -69,7 +70,7 @@ A name in a list of variables can end with `*`. The default list holds what the 
 | `maxTotalTokens` | whole number | no limit | The prompt and completion tokens of all model calls |
 | `maxCost` | number | no limit | The price of those tokens, in the currency of the prices. Needs a price for the model |
 | `maxModelCalls` | whole number | no limit | The number of model calls |
-| `maxToolCalls` | whole number | no limit | The number of tool calls, including refused ones |
+| `maxToolCalls` | whole number | no limit | The number of tool calls, including refused ones. The steps of a composite call such as `verify_change` count, and the composite call itself not |
 | `maxToolOutputCharacters` | whole number | no limit | The characters of one tool result that the model receives |
 
 ### `retry`
