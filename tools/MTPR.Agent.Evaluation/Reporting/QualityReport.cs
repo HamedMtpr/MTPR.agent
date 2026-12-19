@@ -93,7 +93,8 @@ internal static class QualityReport
         builder
             .Append("\n## Verification\n\n")
             .Append("A round of verification builds, runs every test and reviews one state of the code, with the single tools or in one call of `verify_change`,\n")
-            .Append("and ends with its review. Its model calls are the model calls of the agent in which its calls were made; those of the reviewer are not among them.\n\n");
+            .Append("and ends with its review. It counts when the review followed a build that passed and a run of every test that passed; a review without them is no round.\n")
+            .Append("Its model calls are the model calls of the agent in which its calls were made; those of the reviewer are not among them.\n\n");
         table(
             builder,
             ["Scenario", "Run", verifyChange, "Rounds", "Model calls", "Per round"],

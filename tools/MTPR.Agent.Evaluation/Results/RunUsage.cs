@@ -108,8 +108,8 @@ internal sealed record RunUsage
     public int Approvals { get; init; }
 
     /// <summary>
-    /// Gets the rounds of verification that ended with a review: a build, a run of every test and a review of one state of the code,
-    /// with the single tools or in one call of <c>verify_change</c>.
+    /// Gets the rounds of verification: a build that passed, a run of every test that passed and a review of one state of the code,
+    /// with the single tools or in one call of <c>verify_change</c>. A review that followed no such build and test run is no round.
     /// </summary>
     public int VerificationRounds { get; init; }
 
