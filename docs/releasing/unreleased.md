@@ -17,7 +17,7 @@
 ### Changed
 
 - `ToolCall` carries `ParentId` and the dispatcher of the steps of a composite call, `Steps`.
-- `ToolRegistry` refuses a composite tool whose step is not a registered tool or is itself composite.
+- `ToolRegistry` refuses a composite tool whose step is not a registered tool or is itself composite, and the dispatcher of a composite call refuses a call that is not one of the steps that the tool declares.
 - A setting of the type `boolean` of the configuration can be set by an environment variable.
 - `IModelSource.BeginAsync` and `IScenarioSession.RunAsync` of the evaluation take no model for a workflow.
 - The usage of a run counts a composite call with its steps, and `result.json` holds `verificationRounds` and `verificationModelCalls`. The report has the column `False successes`, the cost of a run that passed and the section `Verification`.

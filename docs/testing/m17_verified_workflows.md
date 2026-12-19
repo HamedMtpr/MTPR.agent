@@ -13,6 +13,7 @@ The tests establish that `verify_change` verifies a change under the permissions
 - A step that is cancelled ends the run as cancelled, and the composite call does not complete.
 - Through the executor of production, every step is decided by the permissions on its own: a rule refuses a step of a composite call that was allowed. The audit log writes the parent of every step and marks the composite call; the limit of the tool calls, the time of the tools and the measures count the steps alone, and a run whose steps used the limit cannot make another call.
 - The registry refuses a composite tool whose step is not registered or is itself composite.
+- A composite call that dispatches a call that is no step of its tool, another registered tool or the composite tool itself, fails with the reason. That call runs nothing and is reported by no event, and the steps before it ran.
 
 ## `verify_change`
 
