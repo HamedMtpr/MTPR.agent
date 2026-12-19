@@ -33,6 +33,7 @@ One call builds the target, runs every test of the same target and reviews the c
 - **Events.** A client sees `verify_change (call-3-1)` start, then every step with the identifier `call-3-1.1` to `call-3-1.3`, and then the end of the verification.
 - **The reviewer.** The review step calls the independent reviewer where the configuration requires it, so a verification is no run without a model call. Its review is not cached.
 - **Not a completion.** A verified change is not a completed task: `complete_task` still decides, and a change after the verification needs another one.
+- **Cancellation.** A run that is cancelled during a verification ends as cancelled, and the verification claims nothing: also when the step that ran at that time ended normally, and also after the review.
 
 ### What the audit log records
 
@@ -44,7 +45,7 @@ The entries `tool.called` of the steps carry `parent`, the identifier of the com
 
 The workflow takes the name of a module, finds its one test project, a test project whose name is the name of the module or the name of the module followed by `.Tests`, and builds and tests it with the tools of the agent. It stops before any command when the module has no test project or several. Its success means that the build and every test of that project passed, and nothing more: it verifies no change, completes no task and allows no merge.
 
-The workflow calls no model and needs no provider and no key. Its steps go through the sandbox, the permissions, the approvals, the limits and the audit log of the configuration, as the steps of the agent do: a configuration in the read-only mode needs rules that allow `build_project` and `run_tests`.
+The workflow calls no model and needs no provider and no key. Its steps go through the sandbox, the permissions, the approvals, the limits and the audit log of the configuration, as the steps of the agent do: a configuration in the read-only mode needs rules that allow `build_project` and `run_tests`. A workflow that is stopped ends as cancelled, also when the step that ran at that time ended normally: it then starts no further step and reports no success.
 
 ### Running it
 
@@ -69,7 +70,7 @@ The report of the evaluation shows, in addition to what it showed before:
 | Runs, `Answers` | `workflow (none, none)` for a run of a workflow, whose form is `none` |
 | Verification | For every run the calls of `verify_change`, the rounds of verification and their model calls, and for all runs the model calls in a round |
 
-A round of verification builds, runs every test and reviews one state of the code, with the single tools or in one call of `verify_change`, and ends with its review. Its model calls are the model calls of the agent in which its calls were made; the calls of the reviewer are counted apart, in the tokens. A round that a change ended before its review does not count, and a filtered test run is no part of a round.
+A round of verification builds, runs every test and reviews one state of the code, with the single tools or in one call of `verify_change`, and ends with its review. It counts when that review followed a build that passed and a run of every test that passed, the latest of the round. A review without them is no round, such as a review after a test run alone or a review that is repeated, and neither is a round that a change ended before its review; so a run can have more reviews than rounds. A call that was refused, a filtered test run and a review that failed are no part of a round. Its model calls are the model calls of the agent in which its calls were made; the calls of the reviewer are counted apart, in the tokens.
 
 The tool calls of a run count the steps of a composite call and not the composite call, so both arms of a comparison count every build, test run and review once; the table of the tools lists `verify_change` with its calls.
 
@@ -89,7 +90,7 @@ dotnet run --project tools/MTPR.Agent.Evaluation --configuration Release -- run 
 |---|---:|---:|
 | Passed | 44 of 45 | 43 of 45 |
 | Successes that were none | 0 | 0 |
-| Model calls in a round of verification | 2.44 | 1.01 |
+| Model calls in a round of verification | 2.56 | 1.01 |
 | Model calls of a run that passed | 13.4 | 10.7 |
 | Cost of a task that succeeded | 0.0217 USD | 0.0178 USD |
 | Time of a run that passed | 6.3 minutes | 6.3 minutes |
