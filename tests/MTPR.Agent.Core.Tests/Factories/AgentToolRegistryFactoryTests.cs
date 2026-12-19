@@ -177,6 +177,41 @@ public sealed class AgentToolRegistryFactoryTests : WorkspaceTestBase
         createCodingRegistry().Find("verify_change").Should().BeNull("the tool is switched off by default");
     }
 
+    [Theory]
+    [InlineData("""{"target":"src"}""", 0, "The target 'src' must be a solution or project file")]
+    [InlineData("{}", 1, "MSB1011")]
+    public async Task VerifyChange_Should_NotVerifyATargetThatTheBuildCannotTell(string arguments, int commands, string reason)
+    {
+        // A directory is no target, and a workspace with several solutions has none without one: the build refuses both, and nothing is verified.
+        var session = new CodingSession();
+        var runner = new StubCommandRunner(
+            exitCode: 1,
+            output: "MSBUILD : error MSB1011: Specify which project or solution file to use because this folder contains more than one project or solution file.");
+        var registry = AgentToolRegistryFactory.CreateForCoding(
+            Root,
+            runner,
+            new CommandAllowListPolicy(["git"]),
+            new StubApprovalService(approved: true),
+            session,
+            new VerifiedChangesCompletionCriteria(Root, new SolutionParser(), new ProjectParser()),
+            analysisOptions: null,
+            substantiveReviewer: null,
+            extensions: null,
+            knowledge: null,
+            canRead: null,
+            verifyChange: true);
+        var executor = new ToolExecutor(registry, new JsonSchemaValidator());
+        var call = new ToolCall("call-1", "verify_change", JsonElement.Parse(arguments)) { Steps = new ExecutorSteps(executor) };
+
+        var actual = await executor.ExecuteAsync(call, TestContext.Current.CancellationToken);
+
+        actual.Status.Should().Be(ToolStatus.Failed);
+        actual.Content.Should().StartWith("Not verified: build_project did not succeed.").And.Contain(reason);
+        actual.Content.Should().NotContain("run_tests (call-1.2)", "nothing runs after the build that failed");
+        runner.RunCount.Should().Be(commands);
+        session.Build.Should().NotBe(VerificationState.Passed);
+    }
+
     [Fact]
     public async Task CreateForCoding_Should_RecordBothPaths_When_AFileIsMoved()
     {
@@ -384,4 +419,12 @@ public sealed class AgentToolRegistryFactoryTests : WorkspaceTestBase
             options,
             extensions,
             knowledge);
+
+    /// <summary>
+    /// Runs the steps of a composite call through an executor, as the runner of the agent does.
+    /// </summary>
+    private sealed class ExecutorSteps(IToolExecutor executor) : IToolCallDispatcher
+    {
+        public Task<ToolResult> DispatchAsync(ToolCall call, CancellationToken cancellationToken) => executor.ExecuteAsync(call, cancellationToken);
+    }
 }
