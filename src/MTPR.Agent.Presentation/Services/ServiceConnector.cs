@@ -64,7 +64,12 @@ public sealed class ServiceConnector(ServiceConnectorOptions options) : IService
     }
 
     /// <inheritdoc />
-    public async Task<ServiceConnection> ConnectAsync(CancellationToken cancellationToken)
+    public Task<ServiceConnection> ConnectAsync(CancellationToken cancellationToken) =>
+        // Finding a service reads a file, and starting one starts a program, which can take seconds on a slow disk.
+        // The user interface that waits for the service does not stand still meanwhile.
+        Task.Run(() => connectAsync(cancellationToken), cancellationToken);
+
+    private async Task<ServiceConnection> connectAsync(CancellationToken cancellationToken)
     {
         if (await attachAsync(cancellationToken) is { } running)
         {
