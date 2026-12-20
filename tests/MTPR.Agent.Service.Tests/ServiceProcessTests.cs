@@ -77,9 +77,20 @@ public sealed class ServiceProcessTests : IntegrationTest, IDisposable
     {
         var start = () => AgentServiceProcess.StartAsync(ServiceProcessOptions.For(library, "--port", "none"), Token);
 
+        // The service writes its options after what went wrong, and the client leaves them out.
         (await start.Should().ThrowAsync<AgentServiceException>())
-            .WithMessage("The agent service ended with the exit code 2 before its handshake. The port 'none' is no number from 0 to 65535.*")
+            .WithMessage("The agent service ended with the exit code 2 before its handshake. The port 'none' is no number from 0 to 65535.")
             .Which.Status.Should().BeNull();
+    }
+
+    [Fact]
+    public async Task StartAsync_Should_ShortenALongReason()
+    {
+        var name = new string('x', 600);
+        var start = () => AgentServiceProcess.StartAsync(ServiceProcessOptions.For(library, "--provider", name), Token);
+
+        (await start.Should().ThrowAsync<AgentServiceException>())
+            .WithMessage($"The agent service ended with the exit code 2 before its handshake. The provider '{new string('x', 486)}...");
     }
 
     [Fact]

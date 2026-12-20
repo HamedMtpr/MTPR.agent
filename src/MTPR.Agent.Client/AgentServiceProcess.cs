@@ -12,7 +12,7 @@ namespace MTPR.Agent.Client;
 /// </summary>
 public sealed class AgentServiceProcess : IAsyncDisposable
 {
-    private const int longestReason = 2000;
+    private const int longestReason = 500;
 
     private readonly Process process;
     private readonly ServiceProcessOptions options;
@@ -113,11 +113,12 @@ public sealed class AgentServiceProcess : IAsyncDisposable
 
         if (line is null)
         {
-            // The output ended without a line: the service could not start, and its error output says why.
+            // The output ended without a line: the service could not start, and the first line of its error output says why.
+            // The service writes its options after that line, which a user of an application has no use for.
             await process.WaitForExitAsync(CancellationToken.None);
 
             var code = process.ExitCode;
-            var reason = (await errors).Trim();
+            var reason = (await errors).Trim().Split('\n')[0].TrimEnd();
 
             process.Dispose();
 
