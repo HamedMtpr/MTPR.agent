@@ -1,3 +1,5 @@
+using System.Diagnostics;
+using System.Globalization;
 using System.Net;
 using System.Net.Sockets;
 using System.Runtime.InteropServices;
@@ -59,6 +61,8 @@ public sealed class CommandLineTests : IntegrationTest, IDisposable
     [InlineData(new[] { "--key-variable", "MISSING_KEY" }, "The environment variable 'MISSING_KEY' does not hold a key that the agent would keep to itself: *")]
     [InlineData(new[] { "--key-variable", "SHORT_KEY" }, "The environment variable 'SHORT_KEY' does not hold a key *")]
     [InlineData(new[] { "--key-variable", "COLOUR" }, "The environment variable 'COLOUR' does not hold a key *")]
+    [InlineData(new[] { "--client-process", "the-desktop" }, "The process 'the-desktop' of the client is no identifier of a process.")]
+    [InlineData(new[] { "--client-process", "0" }, "The process '0' of the client is no identifier of a process.")]
     public async Task Service_Should_RefuseOptionsThatItCannotUnderstand(string[] arguments, string message)
     {
         using StringWriter output = new();
@@ -156,6 +160,54 @@ public sealed class CommandLineTests : IntegrationTest, IDisposable
     }
 
     [Fact]
+    public async Task Service_Should_Stop_WhenTheProcessOfItsClientEnds()
+    {
+        using LineWriter output = new();
+
+        // A program that waits for its input stands in for the client that started the service.
+        using var client = Process.Start(new ProcessStartInfo(OperatingSystem.IsWindows() ? "cmd.exe" : "cat")
+        {
+            Arguments = OperatingSystem.IsWindows() ? "/c \"set /p line=\"" : string.Empty,
+            RedirectStandardInput = true,
+            RedirectStandardOutput = true,
+            UseShellExecute = false,
+            CreateNoWindow = true,
+        })!;
+
+        var id = client.Id.ToString(CultureInfo.InvariantCulture);
+        var running = ServiceCommandLine.RunAsync(["--endpoint-file", "none", "--client-process", id], output, error, environment(), Token);
+        var handshake = ServiceHandshake.Parse(await output.FirstLine.WaitAsync(longestStart, Token));
+
+        using (AgentServiceClient serviceClient = new(handshake, "tests"))
+        {
+            (await serviceClient.GetServiceAsync(Token)).Sessions.Should().Be(0);
+        }
+
+        running.IsCompleted.Should().BeFalse();
+
+        // The client ends without asking the service to stop, as an application does that is ended from outside.
+        client.Kill(entireProcessTree: true);
+
+        (await running.WaitAsync(longestStart, Token)).Should().Be(ServiceCommandLine.Succeeded);
+        error.ToString().Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task Service_Should_StopAtOnce_WhenTheProcessOfItsClientIsGoneAlready()
+    {
+        using LineWriter output = new();
+
+        // No process has this identifier on any system.
+        var gone = int.MaxValue.ToString(CultureInfo.InvariantCulture);
+
+        var exitCode = await ServiceCommandLine.RunAsync(["--endpoint-file", "none", "--client-process", gone], output, error, environment(), Token)
+            .WaitAsync(longestStart, Token);
+
+        exitCode.Should().Be(ServiceCommandLine.Succeeded);
+        ServiceHandshake.Parse(await output.FirstLine.WaitAsync(longestStart, Token)).Protocol.Should().Be(ServiceProtocol.Version);
+    }
+
+    [Fact]
     public async Task Service_Should_LeaveNoEndpointFile_WhenItIsToldSo()
     {
         using LineWriter output = new();
@@ -183,7 +235,7 @@ public sealed class CommandLineTests : IntegrationTest, IDisposable
 
         try
         {
-            var port = ((IPEndPoint)occupied.LocalEndpoint).Port.ToString(System.Globalization.CultureInfo.InvariantCulture);
+            var port = ((IPEndPoint)occupied.LocalEndpoint).Port.ToString(CultureInfo.InvariantCulture);
 
             var exitCode = await ServiceCommandLine.RunAsync(["--port", port], output, error, environment(), Token);
 

@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Globalization;
 using MTPR.Agent.Hosting;
 using MTPR.Agent.Service.Settings;
@@ -44,12 +45,14 @@ internal static class ServiceCommandLine
           --approval-timeout <seconds>   How long a request for approval waits for an answer, or none to wait until its run stops; 600 by default
           --endpoint-file <file>         Where the handshake is left for a client that did not start the service, in a file that only the user
                                          can read; none to leave it nowhere. By default endpoint.json in the application data of the user
+          --client-process <id>          The process of the client that started the service. The service stops when that process ends,
+                                         also when it ends without asking the service to stop
           --help                         Shows this text
 
         """;
 
     private static readonly string[] options =
-        ["--port", "--data", "--provider", "--address", "--key-variable", "--timeout", "--approval-timeout", "--endpoint-file"];
+        ["--port", "--data", "--provider", "--address", "--key-variable", "--timeout", "--approval-timeout", "--endpoint-file", "--client-process"];
 
     /// <summary>
     /// Runs the service.
@@ -75,10 +78,11 @@ internal static class ServiceCommandLine
         }
 
         ServiceOptions parsed;
+        int? client;
 
         try
         {
-            parsed = parse(arguments, environment);
+            (parsed, client) = parse(arguments, environment);
         }
         catch (UsageException exception)
         {
@@ -105,9 +109,12 @@ internal static class ServiceCommandLine
         {
             output.WriteLine(host.Handshake.ToJson());
 
+            // A service that a client started for itself has nobody to work for once that client is gone, however it ended.
+            var clientEnded = client is { } process ? endOfAsync(process) : new TaskCompletionSource().Task;
+
             try
             {
-                await host.StopRequested.WaitAsync(cancellationToken);
+                await Task.WhenAny(host.StopRequested, clientEnded).WaitAsync(cancellationToken);
             }
             catch (OperationCanceledException)
             {
@@ -118,7 +125,28 @@ internal static class ServiceCommandLine
         return Succeeded;
     }
 
-    private static ServiceOptions parse(string[] arguments, ServiceEnvironment environment)
+    /// <returns>A task that completes when the process ended, and at once for a process that is not there any more.</returns>
+    private static async Task endOfAsync(int id)
+    {
+        Process process;
+
+        try
+        {
+            process = Process.GetProcessById(id);
+        }
+        catch (ArgumentException)
+        {
+            // The client ended before the service looked for it.
+            return;
+        }
+
+        using (process)
+        {
+            await process.WaitForExitAsync(CancellationToken.None);
+        }
+    }
+
+    private static (ServiceOptions Options, int? Client) parse(string[] arguments, ServiceEnvironment environment)
     {
         Dictionary<string, string> named = new(StringComparer.Ordinal);
         List<string> settings = [];
@@ -155,7 +183,7 @@ internal static class ServiceCommandLine
             throw new UsageException($"The provider '{provider}' is not known. The providers are {string.Join(", ", ProviderCatalog.Names)}.");
         }
 
-        return new()
+        ServiceOptions parsed = new()
         {
             Port = portOf(named.GetValueOrDefault("--port", "0")),
             SettingsFiles = settings,
@@ -169,7 +197,14 @@ internal static class ServiceCommandLine
             Environment = environment.Variables,
             TimeProvider = environment.TimeProvider,
         };
+
+        return (parsed, named.GetValueOrDefault("--client-process") is { } client ? processOf(client) : null);
     }
+
+    private static int processOf(string text) =>
+        int.TryParse(text, NumberStyles.None, CultureInfo.InvariantCulture, out var id) && id > 0
+            ? id
+            : throw new UsageException($"The process '{text}' of the client is no identifier of a process.");
 
     private static string fullPath(string path, ServiceEnvironment environment) => Path.GetFullPath(path, environment.CurrentDirectory);
 
