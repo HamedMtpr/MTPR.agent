@@ -1,0 +1,87 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:presentation="using:MTPR.Agent.Presentation"
+             x:Class="MTPR.Agent.Desktop.Views.RunView"
+             x:DataType="presentation:RunViewModel">
+  <Grid RowDefinitions="Auto,Auto,Auto,Auto,Auto,*,Auto" RowSpacing="8" Margin="12">
+    <TextBlock Grid.Row="0" Name="Hint" Classes="muted" Text="Open the folder of a repository to give the agent a task in it."
+               IsVisible="{Binding Workspace, Converter={x:Static ObjectConverters.IsNull}}" />
+
+    <!-- The task, and the two things that the user does with it. -->
+    <Grid Grid.Row="1" ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8">
+      <TextBox Grid.Column="0" Name="TaskText" Text="{Binding TaskText}" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="64" MaxHeight="160"
+               PlaceholderText="What should the agent do in this repository?" />
+      <Button Grid.Column="1" Name="Start" Content="Start" Command="{Binding StartCommand}" Classes="accent" VerticalAlignment="Top" />
+      <Button Grid.Column="2" Name="Stop" Content="Stop" Command="{Binding StopCommand}" VerticalAlignment="Top" />
+    </Grid>
+
+    <TextBlock Grid.Row="2" Name="Problem" Text="{Binding Problem}" Classes="problem" TextWrapping="Wrap"
+               IsVisible="{Binding Problem, Converter={x:Static ObjectConverters.IsNotNull}}" />
+
+    <!-- What the run did so far, in numbers, and what it does at this moment. -->
+    <StackPanel Grid.Row="3" Name="Counters" Orientation="Horizontal" Spacing="16">
+      <TextBlock Name="Iteration" Text="{Binding Iteration, StringFormat='Iteration {0}'}" />
+      <TextBlock Name="ModelCalls" Text="{Binding ModelCalls, StringFormat='Model calls {0}'}" />
+      <TextBlock Name="ToolCalls" Text="{Binding ToolCalls, StringFormat='Tool calls {0}'}" />
+      <TextBlock Name="Denials" Text="{Binding Denials, StringFormat='Denied {0}'}" />
+      <TextBlock Name="Retries" Text="{Binding Retries, StringFormat='Retries {0}'}" />
+      <ProgressBar Name="Working" IsIndeterminate="True" Width="60" IsVisible="{Binding IsRunning}" VerticalAlignment="Center" />
+      <TextBlock Name="Activity" Text="{Binding Activity}" FontStyle="Italic" />
+    </StackPanel>
+
+    <!-- The requests of the run for the approval of the user. -->
+    <ItemsControl Grid.Row="4" Name="Approvals" ItemsSource="{Binding Approvals}">
+      <ItemsControl.ItemTemplate>
+        <DataTemplate x:DataType="presentation:ApprovalViewModel">
+          <Border Classes="card" Margin="0,0,0,6">
+            <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8">
+              <StackPanel Grid.Column="0" Spacing="2">
+                <TextBlock Text="{Binding Action, StringFormat='The agent asks for your approval: {0}'}" Classes="label" Margin="0" />
+                <TextBlock Text="{Binding Details}" TextWrapping="Wrap" />
+                <TextBlock Text="{Binding Waits}" Classes="muted" />
+              </StackPanel>
+              <Button Grid.Column="1" Content="Approve" Command="{Binding ApproveCommand}" Classes="accent" VerticalAlignment="Center" />
+              <Button Grid.Column="2" Content="Deny" Command="{Binding DenyCommand}" VerticalAlignment="Center" />
+            </Grid>
+          </Border>
+        </DataTemplate>
+      </ItemsControl.ItemTemplate>
+    </ItemsControl>
+
+    <!-- What the run does, as the service reports it. -->
+    <ListBox Grid.Row="5" Name="Events" ItemsSource="{Binding Events}">
+      <ListBox.Styles>
+        <Style Selector="ListBoxItem">
+          <Setter Property="Padding" Value="8,2" />
+          <Setter Property="MinHeight" Value="0" />
+        </Style>
+      </ListBox.Styles>
+      <ListBox.ItemTemplate>
+        <DataTemplate x:DataType="presentation:EventLine">
+          <Grid ColumnDefinitions="64,28,170,*" ColumnSpacing="8">
+            <TextBlock Grid.Column="0" Text="{Binding Time}" Classes="muted" />
+            <TextBlock Grid.Column="1" Text="{Binding Step}" Classes="muted" TextAlignment="Right" />
+            <TextBlock Grid.Column="2" Text="{Binding Kind}" Classes.problem="{Binding IsProblem}" FontWeight="SemiBold" />
+            <TextBlock Grid.Column="3" Text="{Binding Text}" Classes.problem="{Binding IsProblem}" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Text}" />
+          </Grid>
+        </DataTemplate>
+      </ListBox.ItemTemplate>
+    </ListBox>
+
+    <!-- How the run ended, what it used and what it cost. -->
+    <Border Grid.Row="6" Name="Outcome" Classes="card" IsVisible="{Binding Outcome, Converter={x:Static ObjectConverters.IsNotNull}}">
+      <Grid ColumnDefinitions="*,Auto" ColumnSpacing="16">
+        <StackPanel Grid.Column="0" Spacing="6">
+          <TextBlock Name="OutcomeTitle" Text="{Binding Outcome.Title}" Classes="heading problem" Classes.good="{Binding Outcome.Succeeded}" />
+          <ScrollViewer MaxHeight="150">
+            <SelectableTextBlock Name="OutcomeSummary" Text="{Binding Outcome.Summary}" TextWrapping="Wrap" />
+          </ScrollViewer>
+        </StackPanel>
+        <StackPanel Grid.Column="1" Spacing="2" MinWidth="280">
+          <TextBlock Name="OutcomeCost" Text="{Binding Outcome.Cost, StringFormat='Cost: {0}'}" Classes="label" Margin="0" />
+          <ItemsControl Name="OutcomeUsage" ItemsSource="{Binding Outcome.Usage}" />
+        </StackPanel>
+      </Grid>
+    </Border>
+  </Grid>
+</UserControl>

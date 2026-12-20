@@ -1,0 +1,131 @@
+using System.Diagnostics;
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Headless;
+using Avalonia.Input;
+using Avalonia.Media.Imaging;
+using Avalonia.Threading;
+using Avalonia.VisualTree;
+using MTPR.Agent.Presentation;
+
+namespace MTPR.Agent.Desktop.Tests;
+
+/// <summary>
+/// What a test does with a window as a user does: it finds what the window shows, clicks, waits, and takes a picture.
+/// </summary>
+internal static class Screen
+{
+    private static readonly TimeSpan longestWait = TimeSpan.FromMinutes(3);
+
+    /// <summary>
+    /// Finds the control with a name among everything that a part of the window shows.
+    /// </summary>
+    public static T Find<T>(this Visual root, string name)
+        where T : Control
+    {
+        Dispatcher.UIThread.RunJobs();
+
+        return root.GetVisualDescendants().OfType<T>().Single(control => control.Name == name);
+    }
+
+    /// <summary>
+    /// Finds the buttons with a caption among everything that a part of the window shows.
+    /// </summary>
+    public static List<Button> Buttons(this Visual root, string caption)
+    {
+        Dispatcher.UIThread.RunJobs();
+
+        return [.. root.GetVisualDescendants().OfType<Button>().Where(button => Equals(button.Content, caption))];
+    }
+
+    /// <summary>
+    /// Clicks a control in its middle, with the mouse.
+    /// </summary>
+    public static void Click(this Window window, Control control)
+    {
+        Dispatcher.UIThread.RunJobs();
+
+        var middle = control.TranslatePoint(new Point(control.Bounds.Width / 2, control.Bounds.Height / 2), window)
+            ?? throw new InvalidOperationException($"The control {control.Name} is not in the window.");
+
+        window.MouseDown(middle, MouseButton.Left);
+        window.MouseUp(middle, MouseButton.Left);
+        Dispatcher.UIThread.RunJobs();
+    }
+
+    /// <summary>
+    /// Waits until the window shows what the test expects.
+    /// </summary>
+    public static async Task UntilAsync(Func<bool> shown, string what)
+    {
+        var waited = Stopwatch.StartNew();
+
+        while (!shown())
+        {
+            if (waited.Elapsed > longestWait)
+            {
+                throw new TimeoutException($"The window did not show in time: {what}.");
+            }
+
+            await Task.Delay(TimeSpan.FromMilliseconds(20), TestContext.Current.CancellationToken);
+        }
+
+        Dispatcher.UIThread.RunJobs();
+    }
+
+    /// <summary>
+    /// Takes a picture of the window, when the tests are asked for pictures.
+    /// </summary>
+    public static void Capture(this Window window, string name)
+    {
+        if (TestApplication.Pictures is not { } pictures)
+        {
+            return;
+        }
+
+        Dispatcher.UIThread.RunJobs();
+        Directory.CreateDirectory(pictures);
+        window.CaptureRenderedFrame()!.Save(Path.Combine(pictures, name + ".png"), PngBitmapEncoderOptions.Default);
+    }
+
+    /// <summary>
+    /// Shows a window while a test works with it, and closes it afterwards as a user closes it. The test waits until the window is gone,
+    /// which is after the application left the agent service. When the test fails, a picture shows what the window showed then, and the
+    /// application leaves the service without asking, so that no service outlives a failed test.
+    /// </summary>
+    /// <param name="window">The window.</param>
+    /// <param name="name">The name of the picture of a failure.</param>
+    /// <param name="test">What the test does with the window.</param>
+    public static async Task ShowAsync(this Window window, string name, Func<Task> test)
+    {
+        TaskCompletionSource closed = new();
+
+        window.Closed += (_, _) => closed.TrySetResult();
+        window.Show();
+
+        try
+        {
+            await test();
+        }
+        catch
+        {
+            window.Capture("failed-" + name);
+
+            if (window.DataContext is ShellViewModel shell)
+            {
+                await shell.ShutdownAsync();
+            }
+
+            window.Close();
+
+            throw;
+        }
+
+        // A test that closed the window itself, as a user does, left nothing to close.
+        if (!closed.Task.IsCompleted)
+        {
+            window.Close();
+            await closed.Task.WaitAsync(longestWait, CancellationToken.None);
+        }
+    }
+}

@@ -1,9 +1,51 @@
 <Window xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:presentation="using:MTPR.Agent.Presentation"
+        xmlns:views="using:MTPR.Agent.Desktop.Views"
         x:Class="MTPR.Agent.Desktop.Views.MainWindow"
         x:DataType="presentation:ShellViewModel"
         Title="{Binding Title}"
-        Width="1100" Height="720">
-  <TextBlock Text="{Binding Title}" HorizontalAlignment="Center" VerticalAlignment="Center" />
+        Width="1180" Height="760"
+        MinWidth="820" MinHeight="520">
+  <Window.DataTemplates>
+    <DataTemplate DataType="presentation:RunViewModel">
+      <views:RunView />
+    </DataTemplate>
+    <DataTemplate DataType="presentation:SettingsViewModel">
+      <views:SettingsView />
+    </DataTemplate>
+  </Window.DataTemplates>
+
+  <DockPanel>
+    <!-- The folder of the repository, and the way to the settings. -->
+    <Border DockPanel.Dock="Top" Classes="bar">
+      <Grid ColumnDefinitions="Auto,*,Auto,Auto,Auto" ColumnSpacing="8">
+        <TextBlock Grid.Column="0" Text="Repository" Classes="label" Margin="0" VerticalAlignment="Center" />
+        <TextBox Grid.Column="1" Name="WorkspacePath" Text="{Binding WorkspacePath}" PlaceholderText="The full path of the folder of a repository" />
+        <Button Grid.Column="2" Name="Open" Content="Open" Command="{Binding OpenCommand}" />
+        <Button Grid.Column="3" Name="Browse" Content="Browse..." Command="{Binding BrowseCommand}" />
+        <Button Grid.Column="4" Name="Settings" Content="Settings" Command="{Binding ToggleSettingsCommand}" />
+      </Grid>
+    </Border>
+
+    <!-- What the application knows about its connection to the agent service. -->
+    <Border DockPanel.Dock="Bottom" Classes="bar">
+      <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="8">
+        <ProgressBar Grid.Column="0" Name="Connecting" IsIndeterminate="True" Width="80" IsVisible="{Binding IsConnecting}" VerticalAlignment="Center" />
+        <TextBlock Grid.Column="1" Name="Status" Text="{Binding Status}" Classes.problem="{Binding HasFailed}" TextTrimming="CharacterEllipsis"
+                   ToolTip.Tip="{Binding Status}" VerticalAlignment="Center" />
+        <Button Grid.Column="2" Name="Connect" Content="Connect again" Command="{Binding ConnectCommand}" IsVisible="{Binding HasFailed}" />
+      </Grid>
+    </Border>
+
+    <TextBlock DockPanel.Dock="Top" Name="Problem" Text="{Binding Problem}" Classes="problem" Margin="12,8,12,0" TextWrapping="Wrap"
+               IsVisible="{Binding Problem, Converter={x:Static ObjectConverters.IsNotNull}}" />
+
+    <Grid ColumnDefinitions="*,Auto">
+      <ContentControl Grid.Column="0" Name="Run" Content="{Binding Run}" />
+      <Border Grid.Column="1" Name="SettingsPane" Classes="side" Width="400" IsVisible="{Binding IsSettingsOpen}">
+        <ContentControl Content="{Binding Settings}" />
+      </Border>
+    </Grid>
+  </DockPanel>
 </Window>
