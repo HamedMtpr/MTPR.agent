@@ -2,7 +2,7 @@ name: CI
 
 on:
   push:
-    branches: [main, "M*", "temp/**"]
+    branches: [main, "M*", "D*", "temp/**"]
   pull_request:
     branches: [main]
 
@@ -47,7 +47,7 @@ jobs:
           options=(--no-build --configuration Release --settings coverlet.runsettings
             --collect:"XPlat Code Coverage" --logger trx --logger "console;verbosity=minimal")
           coverage=(-- 'DataCollectionRunSettings.DataCollectors.DataCollector.Configuration.Include=[MTPR.Agent.*]*'
-            'DataCollectionRunSettings.DataCollectors.DataCollector.Configuration.Exclude=[*.Tests]*')
+            'DataCollectionRunSettings.DataCollectors.DataCollector.Configuration.Exclude=[*.Tests]*,[MTPR.Agent.Desktop]*')
           # xUnit v3 gives up on a test process that does not answer within 60 seconds. The tests of the core and of the evaluation
           # start builds and programs and keep a runner busy, so every other test project runs first, on a runner that is not busy,
           # and those two run together afterwards.
@@ -83,7 +83,7 @@ jobs:
           & ./.tools/reportgenerator `
             '-reports:tests/*.Tests/TestResults/**/coverage.cobertura.xml' `
             '-targetdir:coveragereport' `
-            '-assemblyfilters:+MTPR.Agent.*;-*.Tests' `
+            '-assemblyfilters:+MTPR.Agent.*;-*.Tests;-MTPR.Agent.Desktop' `
             '-reporttypes:Html;TextSummary;Cobertura'
           exit $LASTEXITCODE
 
