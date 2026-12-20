@@ -55,7 +55,7 @@ A page in a browser cannot set the header `Authorization` with the `EventSource`
 
 | Status | Meaning |
 |---|---|
-| `400` | The request cannot be understood, or the agent cannot do it: a body that cannot be read, a path that is not full, a workspace that does not exist, a task that the agent refuses, settings that the agent refuses |
+| `400` | The request cannot be understood, or the agent cannot do it: a body that cannot be read, a path that is not full, a workspace that does not exist, a task that the agent refuses, settings that the agent refuses, a provider that the agent does not have, an address, a key or a variable that the service cannot use |
 | `401` | The request lacks the secret |
 | `403` | The request does not come from a program of the user |
 | `404` | The path does not exist, or names a session, a run or a request for approval that does not exist |
@@ -68,6 +68,9 @@ A page in a browser cannot set the header `Authorization` with the `EventSource`
 |---|---|---|
 | `GET /v1/service` | | `200` with [service](#service) |
 | `POST /v1/service/stop` | | `202`; the service closes its sessions and stops |
+| `GET /v1/service/providers` | | `200` with a list of [providers](#providers) |
+| `PUT /v1/service/provider` | [provider choice](#provider-choice) | `200` with [service](#service); `400` when the service cannot use the choice, which then changes nothing |
+| `POST /v1/service/check` | | `200` with a [check](#check) of the connection to the provider |
 | `GET /v1/settings` | | `200` with [settings](#settings) |
 | `PUT /v1/settings` | the changes, as a configuration file | `200` with [settings](#settings); `400` when the agent would refuse them |
 | `GET /v1/sessions` | | `200` with a list of [sessions](#session) |
@@ -91,13 +94,62 @@ Names in a path are escaped as the parts of a URL are.
   "provider": "gapgpt",
   "address": "https://api.gapgpt.app/v1/",
   "keySet": true,
+  "keyVariable": "GAPGPT_API_KEY",
   "model": "deepseek-v4.1-flash",
   "approvalTimeoutSeconds": 600,
   "sessions": 1
 }
 ```
 
-`keySet` says whether the service has a key for the provider; the key itself is never shown. `model` is the model of the settings in effect, and `null` when the settings cannot be used. `approvalTimeoutSeconds` is `null` when a request for approval waits until its run stops.
+`provider` and `address` name the provider that the runs call from now on; a [provider choice](#provider-choice) changes them. `keySet` says whether the service has a key for the provider; the key itself is never shown. `keyVariable` names the environment variable of the service that holds the key when a client named one, and is `null` otherwise. `model` is the model of the settings in effect, and `null` when the settings cannot be used. `approvalTimeoutSeconds` is `null` when a request for approval waits until its run stops.
+
+### Providers
+
+```json
+[
+  { "name": "gapgpt", "address": "https://api.gapgpt.app/v1/", "needsKey": true },
+  { "name": "local", "address": "http://localhost:11434/v1/", "needsKey": false }
+]
+```
+
+The providers that the service can call: `gapgpt`, `openai`, `openai-compatible`, `local`, `anthropic` and `google`. `address` is the address of the service of the provider as the provider names it, which a choice without an address uses. `needsKey` is `false` for a server on the machine of the user.
+
+### Provider choice
+
+```json
+{ "provider": "local", "address": "http://127.0.0.1:11434/v1", "key": null, "keyVariable": null }
+```
+
+The provider that the runs call from now on; a run that works keeps the provider that it started with. Only `provider` is needed.
+
+| Field | Meaning |
+|---|---|
+| `provider` | The name of one of the [providers](#providers) |
+| `address` | The address of the service of the provider, of a local server, or of the provider simulator that stands in for them, on HTTP or HTTPS, with or without the slash at its end. Without it, the address of the provider itself |
+| `key` | The key of the provider. The service holds it in its memory until it stops, shows it in no answer and writes it to no file. An empty key removes the key of the provider. A key has at least 8 characters of ASCII without spaces, so that the agent can keep it out of what it sends to the model and out of what it records |
+| `keyVariable` | The environment variable of the service that holds the key, in place of the key itself. Its value has at least 8 characters, and its name contains a word such as `KEY`, `TOKEN` or `SECRET`, as for the option `--key-variable` of the service |
+
+A choice names `key` or `keyVariable`, not both. With neither, the key of the provider stays what it is: the service keeps the key of every provider that it was given until it stops, so a client that changes only the address sends no key again, and the key of one provider is never sent to another one.
+
+The service keeps the provider, the address and the name of the variable in `provider.json` of its data directory, and never a key. A service that is started without `--provider`, `--address` and `--key-variable` calls the provider of that file, and `gapgpt` when no client chose one; a service that is started with one of the three calls what its options say. A variable that holds no key any more at the next start leaves the provider without a key: `keySet` is `false`, and `keyVariable` still names it.
+
+### Check
+
+```json
+{
+  "succeeded": false,
+  "provider": "gapgpt",
+  "address": "https://api.gapgpt.app/v1/",
+  "model": "deepseek-v4.1-flash",
+  "keySet": true,
+  "seconds": 0.412,
+  "finding": "The service of the provider refused the key. GapGPT request failed with status 401: Incorrect API key provided."
+}
+```
+
+The service sends one short request to the model of the settings, with the provider, the address and the key that a run would use, and with a limit of 16 tokens for the answer. A provider that charges for its answers charges for this one as well. A check that fails is a finding and no refusal: the answer is `200`, `succeeded` is `false`, and `finding` says in words for the user what came back, without a key that the service of the provider repeated. The findings tell apart a model that answered, a key that was refused or is missing (`401` and `403`), an address or a model that the service of the provider does not know (`404`), another refusal, a service that cannot be reached, an answer that is not the answer of the provider, and no answer within 30 seconds. When the settings cannot be used, nothing is sent, `model` is `null`, and `finding` says why.
+
+A provider simulator that replays a recording gives the check the next recorded answer, as it gives every request. A recorded run is therefore started without a check before it.
 
 ### Settings
 
@@ -112,7 +164,7 @@ The settings of the runs are configuration files of M12. A run reads them when i
 }
 ```
 
-`effective` is `null` and `problem` says why when the settings cannot be used; no run starts then. `PUT /v1/settings` replaces the changes as a whole: its body is an object in the form of a configuration file, and `{}` removes every change. The service keeps the changes in its data directory, so they outlive the service. Secrets are no settings: a key lies in an environment variable of the service, and a client never sends one.
+`effective` is `null` and `problem` says why when the settings cannot be used; no run starts then. `PUT /v1/settings` replaces the changes as a whole: its body is an object in the form of a configuration file, and `{}` removes every change. The service keeps the changes in its data directory, so they outlive the service. Secrets are no settings: the key of the provider belongs to the [provider choice](#provider-choice), and the service never writes it to a file.
 
 ### Open session
 

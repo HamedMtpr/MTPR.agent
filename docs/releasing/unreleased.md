@@ -2,6 +2,28 @@
 
 - [Back to index](index.md)
 
+## D1 — Desktop Shell and Live Run
+
+### Added
+
+- The desktop application `MTPR.Agent.Desktop`, on Avalonia, for Windows, macOS and Linux: a window on the agent service that contains no agent. It opens the folder of a repository as a workspace of the service, runs a coding task in it and stops it, shows live what the run does, with the counts of the model calls, the tool calls, the denials and the retries, asks the user where the run asks for approval, and shows how the run ended, what it used and what it cost.
+- The settings of the application: the provider, the address of its service or of a local server, the model, and the key, entered or named as an environment variable of the service, with a test of the connection. The service keeps the settings, so the console client sees the same ones.
+- The application finds its service by itself: a service of the user that runs already is used and left running, and otherwise the application starts the service that lies in the directory `service` next to it, and stops it when it closes. The options of the application are the options of that service, and `MTPR_DESKTOP_SERVICE` names another program of the service. Before it closes, the application asks when a run in its own service would be lost.
+- `MTPR.Agent.Presentation`, the view models of the application without a user interface: `ShellViewModel`, `RunViewModel`, `SettingsViewModel` and `ServiceConnector`.
+- `AgentServiceProcess` in the client library, which starts the agent service as a process of its own, reads its handshake from its output, and stops it: it asks the service to stop and ends the process when the service does not stop in time.
+- The provider choice in the protocol of the service, within version 1: `GET /v1/service/providers` lists the providers, and `PUT /v1/service/provider` chooses the provider that the runs call from then on, with its address and with its key or the environment variable that holds it. The service keeps the provider, the address and the name of the variable in `provider.json` of its data directory, and never a key. A key that a client sends is held in the memory of the service until it stops, and the agent keeps it out of what it sends to the model and out of what it records.
+- The check of the connection, `POST /v1/service/check`: the service sends one short request to the model of its settings and says in words what came back.
+- The option `--client-process` of the agent service: the service stops when the process of the client that started it ends, also when that process ends without asking the service to stop.
+- `AgentServiceClient.GetProvidersAsync`, `ChangeProviderAsync` and `CheckProviderAsync`, and `ProviderCatalog.NeedsKey`.
+
+### Changed
+
+- A service that is started without `--provider`, `--address` and `--key-variable` calls the provider that a client chose before, and GapGPT when no client chose one. A service that is started with one of the three calls what its options say, as before.
+- `ServiceOptions.Provider` and `ServiceOptions.Address` can be left out, and `ServiceOptions.CheckTimeout` limits the check of the connection.
+- What the service says about itself names the environment variable that holds the key, `keyVariable`, when a client named one.
+- The workflows run on pushes to the branches of the desktop track, whose names start with `D`, and the coverage leaves the assembly of the views, `MTPR.Agent.Desktop`, out of the measurement.
+- `NOTICE` names the third-party components that the desktop application is distributed with.
+
 ## M17 — Verified Workflows
 
 ### Added

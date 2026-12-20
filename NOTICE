@@ -17,4 +17,23 @@ its notice is reproduced in this file, in the section below.
 Attribution notices
 --------------------------------------------------------------------------------
 
-(No third-party attribution notices are required at this time.)
+The desktop application (MTPR.Agent.Desktop) is distributed together with the
+following third-party components. Each of them keeps its own license, whose full
+text is part of its package.
+
+- Avalonia, with its platform, theme, font and rendering packages
+  Copyright 2013-2026 (c) The AvaloniaUI Project. MIT License.
+- Inter typeface, embedded in Avalonia.Fonts.Inter
+  Copyright (c) 2016 The Inter Project Authors. SIL Open Font License, Version 1.1.
+- ANGLE, in Avalonia.Angle.Windows.Natives
+  Copyright 2018 The ANGLE Project Authors. BSD 3-Clause License.
+- SkiaSharp and HarfBuzzSharp
+  Copyright (c) Microsoft Corporation. MIT License. They contain Skia
+  (Copyright (c) 2011 Google Inc., BSD 3-Clause License) and HarfBuzz
+  (Old MIT License).
+- CommunityToolkit.Mvvm
+  Copyright (c) .NET Foundation and Contributors. MIT License.
+- MicroCom.Runtime
+  Copyright 2021 (c) Nikita Tsukanov. MIT License.
+- Tmds.DBus.Protocol
+  Copyright (c) Tom Deseyn. MIT License.

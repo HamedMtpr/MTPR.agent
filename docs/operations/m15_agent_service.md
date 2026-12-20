@@ -35,13 +35,14 @@ The service runs until a client asks it to stop or until the process is asked to
 |---|---|---|
 | `--port <port>` | The port on `127.0.0.1` | `0`, a free port that the system chooses |
 | `--settings <file>` | A configuration file of M12; repeat it for several, the most general one first | none |
-| `--data <directory>` | The data directory: the settings that clients change, and the audit logs | `MTPR.Agent/Service` in the application data of the user |
-| `--provider <name>` | `gapgpt`, `openai`, `openai-compatible`, `local`, `anthropic` or `google` | `gapgpt` |
+| `--data <directory>` | The data directory: the settings and the provider that clients choose, and the audit logs | `MTPR.Agent/Service` in the application data of the user |
+| `--provider <name>` | `gapgpt`, `openai`, `openai-compatible`, `local`, `anthropic` or `google` | the provider that a client chose before, and `gapgpt` when none did |
 | `--address <address>` | The address of the service of the provider, or of the provider simulator | the address of the provider |
 | `--key-variable <variable>` | The environment variable that holds the key of the provider | no key |
 | `--timeout <seconds>` | How long one call of the model may take | `600` |
 | `--approval-timeout <seconds>` | How long a request for approval waits for an answer before it counts as denied; `none` waits until the run stops | `600` |
 | `--endpoint-file <file>` | Where the handshake is left for a client that did not start the service; `none` leaves it nowhere | `endpoint.json` in `MTPR.Agent/Service` of the application data of the user |
+| `--client-process <id>` | The process of the client that started the service. The service stops when that process ends, also when it ends without asking the service to stop | the service runs until it is asked to stop |
 | `--help` | Shows the options | |
 
 Relative paths start from the current directory. The exit code is `0` when the service ran and stopped, `1` when it could not start, because its port is in use or its data directory cannot be used, and `2` when the options cannot be understood; the reason is written to the error output.
@@ -56,9 +57,18 @@ The settings of the runs are the configuration files of M12. A run reads them wh
 
 A later file replaces single settings of an earlier one, and the environment variables `MTPR_AGENT_*` replace single settings of all of them, as in M12. A configuration file that lies inside a workspace is refused, as in M12. A change that the agent would refuse is not kept. When the settings cannot be used, the service still starts: `MTPR.Agent.Cli status` says that there is no model, `MTPR.Agent.Cli settings` says why, and no run starts until they are fixed.
 
+### The provider
+
+The three options `--provider`, `--address` and `--key-variable` say which provider the runs call. A service that is started with one of them calls what they say: without `--provider` that is `gapgpt`, and without `--address` the address of the provider itself. A service that is started without all three calls the provider that a client chose before, which lies in `provider.json` of the data directory, and `gapgpt` when no client chose one. A client, such as the desktop application, chooses another provider while the service runs, for the runs that start from then on; the choice is described in the [protocol reference](../protocol/agent_service_v1.md#provider-choice).
+
 ### The key
 
-The key of the provider lies in an environment variable of the service, never in a file and never in a request. The variable must hold at least 8 characters, and its name must contain a word such as `KEY`, `TOKEN` or `SECRET`, so that the agent removes the value from what it sends to the model and from what it records; otherwise the service refuses to start. The protocol says whether a key is set and never shows it. A provider that needs no key, such as a local server, runs without `--key-variable`. The secure store of the operating system follows in a later milestone.
+The key of the provider is never written to a file. It reaches the service in one of two ways:
+
+- **An environment variable of the service**, named with `--key-variable` at the start, or by a client while the service runs. The variable must hold at least 8 characters, and its name must contain a word such as `KEY`, `TOKEN` or `SECRET`, so that the agent removes the value from what it sends to the model and from what it records; otherwise the service refuses to start, or refuses the choice of the client. The name of a variable that a client named is kept for the next start.
+- **A key that a client sends**, as the desktop application does for a key that the user enters. The service holds it in its memory until it stops, and the agent keeps it out of what it sends to the model and out of what it records, as it does with the value of a variable. After a restart of the service the key is entered again.
+
+The protocol says whether a key is set and never shows it. A provider that needs no key, such as a local server, runs without one. The secure store of the operating system follows in a later milestone.
 
 ### The endpoint file
 
@@ -72,6 +82,7 @@ One service per user is the usual case. A second service needs its own `--endpoi
 |---|---|
 | `defaults.json` | The defaults of the service, written at every start |
 | `settings.json` | The changes of the clients |
+| `provider.json` | The provider that a client chose: its name, its address and the name of the variable that holds its key, never a key |
 | `audit/` | The audit logs of the runs, unless the settings name another directory |
 | `endpoint.json` | The handshake, when the endpoint file has its default place |
 

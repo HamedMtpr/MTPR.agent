@@ -69,7 +69,7 @@ The settings of a continuation lie in `continuation.json`, which is listed from 
 - **The handshake on the standard output and in a private file.** The client that started the service reads the first line; a second client reads the file. The file is removed only by the service that wrote it.
 - **One approval desk per run, the first answer decides.** Several clients can follow a session, and the audit log records which one answered. A request that nobody answers counts as denied after ten minutes, a setting of the service, so a run does not wait for ever for a client that is gone.
 - **Events that end with their session.** A client that follows a session gets the end of its run, also when the session is closed or the service stops, and a client that connects again learns from `404` that the session is gone.
-- **Keys in environment variables.** A client never holds a key, the protocol only says whether one is set, and the agent removes the value from what it sends and records.
+- **Keys in environment variables.** A client never holds a key, the protocol only says whether one is set, and the agent removes the value from what it sends and records. Since D1 a client can pass on a key that its user entered, which the service holds in its memory and treats in the same way; the [implementation details of D1](d1_desktop_shell.md#the-provider-of-the-runs) describe it.
 - **Settings as configuration files.** The changes of the clients are one more file of M12, checked by the same loader, so the service has no second form of settings.
 
 ## Limitations
@@ -77,4 +77,4 @@ The settings of a continuation lie in `continuation.json`, which is listed from 
 - One user on one machine; no access over a network.
 - Sessions and their events live in the memory of the service and end with it.
 - Version 1 serves no page; a UI in the browser needs the service to serve it under its own origin.
-- The keys lie in environment variables until the secure store of the operating system is used.
+- The keys lie in environment variables, and since D1 in the memory of the service as well, until the secure store of the operating system is used.

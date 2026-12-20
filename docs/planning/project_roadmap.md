@@ -848,15 +848,42 @@ The first step already runs the agent. A shell that cannot run a task would leav
 
 ### D1 — Desktop Shell and Live Run
 
-- [ ] Avalonia application running on Windows, macOS, and Linux
-- [ ] The application starts the agent service of M15, connects to it, and stops it when it closes
-- [ ] Open a repository folder
-- [ ] Settings screen (provider, API key, model, address of a local server) with a connection test
-- [ ] Run view: a task is entered, started and stopped
-- [ ] Live display of model calls, tool calls, permission decisions and retries
-- [ ] Approval prompts for file writes and commands
-- [ ] Outcome of a run with its usage and its cost
-- [ ] The application works with the provider simulator of M13: with a responder, or with a recorded run that needs no model
+Status: complete within the scope and accepted limitations below. All deliverables are implemented and tested: the view models with 100% line and branch coverage, and the window on the headless platform, with the agent service in a process of its own and the provider simulator in place of the provider. CI validates them on Ubuntu, Windows and macOS. No model was called for D1; the live runs of M14 and M15 stand for the agent.
+
+- [x] Avalonia application running on Windows, macOS, and Linux
+- [x] The application starts the agent service of M15, connects to it, and stops it when it closes
+- [x] Open a repository folder
+- [x] Settings screen (provider, API key, model, address of a local server) with a connection test
+- [x] Run view: a task is entered, started and stopped
+- [x] Live display of model calls, tool calls, permission decisions and retries
+- [x] Approval prompts for file writes and commands
+- [x] Outcome of a run with its usage and its cost
+- [x] The application works with the provider simulator of M13: with a responder, or with a recorded run that needs no model
+- [x] Documentation
+
+#### Decisions
+
+Made on 2026-12-20, the first five before the start and the others during the implementation.
+
+- **Avalonia 12.2 and CommunityToolkit.Mvvm 8.4**, both under the MIT license. Avalonia collects anonymous usage data at build time unless `AVALONIA_TELEMETRY_OPTOUT=1` is set; the building guide describes it.
+- **Two projects for the application**: `MTPR.Agent.Presentation` holds the view models and is covered completely, and `MTPR.Agent.Desktop` holds the views, which decide nothing, and is left out of the coverage explicitly.
+- **The workflows run on the branches of the track**, whose names start with `D`.
+- **The application ships together with the service**, which lies in a directory of its own next to it and runs in a process of its own. The application contains no agent.
+- **A running service is used, and otherwise the application starts one.** A service of the user that runs already is used and left running, so that two programs never work on the settings and the sessions of a user with two services. A service that the application started stops with it, also when the application is ended from outside.
+- **The provider is chosen through the protocol and kept by the service**: its name, its address and the name of the variable that holds its key. The options of a start count before the choice. The application stores no setting, so the console client and a later UI in the browser see the same ones.
+- **A key that the user enters is held in the memory of the service** until it stops, and is written nowhere. The agent keeps it out of what it sends to the model and out of what it records, as the value of a variable. The secure store of the operating system is a later step.
+- **The connection test is a command of the service**, which alone has the key: one short request to the model of the settings.
+- **The three commands are additions within version 1 of the protocol.**
+
+#### Scope and accepted limitations
+
+1. **What the application runs**: coding tasks. Engineering tasks, follow-up messages, the history of the sessions and the rich display of changes and of the output of builds and tests are D2.
+2. **The key**: a key that is entered in the application is entered again after the service was started again. A variable of the service that holds the key is read at every start.
+3. **Permissions and limits** are settings of M12 that the window does not show. They are set in a configuration file or with the console client, and the window keeps them.
+4. **Sessions**: a session in a service that goes on after the application stays open until a client closes it.
+5. **Displays**: the window was opened on a real display on Windows. On macOS and Linux the same views, bindings and code run on the headless platform in CI, without their window systems.
+6. **A recorded run and the connection test**: a simulator that replays a recording gives the test of the connection the next recorded answer, so a recorded run is started without a test before it.
+7. **Packaging**: the application runs from the output of a build or of `dotnet publish`. Installers and signing are not part of D1.
 
 ### D2 — Agent Chat UI
 
@@ -871,13 +898,6 @@ The first step already runs the agent. A shell that cannot run a task would leav
 - [ ] Run the Avalonia UI in the browser via WebAssembly, as a client of the agent service
 
 The agent runs in the service, on a machine that has the repository, the .NET SDK and Git; the browser is only the screen. The service can serve the browser UI itself, which keeps both under one address. A service that is hosted for several users is another product and not part of D3.
-
-### Decisions before D1
-
-- **Coverage of UI code**: the coverage gate requires 100% of every `MTPR.Agent.*` assembly that the tests load. Proposed: the view models are covered completely, and the views contain no logic and are excluded explicitly.
-- **Avalonia and MVVM**: the version of Avalonia and the MVVM library.
-- **CI for the branches of the track**: the workflows run on pushes to `main`, `M*` and `temp/**`. A branch whose name starts with `D` gets no run before its pull request, unless the workflows name it.
-- **Packaging**: the application ships together with the service. Installers and signing are not part of D1.
 
 ---
 
