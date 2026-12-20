@@ -20,6 +20,7 @@
     <Project Path="tests/MTPR.Agent.Desktop.Tests/MTPR.Agent.Desktop.Tests.csproj" />
     <Project Path="tests/MTPR.Agent.Evaluation.Tests/MTPR.Agent.Evaluation.Tests.csproj" />
     <Project Path="tests/MTPR.Agent.Hosting.Tests/MTPR.Agent.Hosting.Tests.csproj" />
+    <Project Path="tests/MTPR.Agent.Presentation.Tests/MTPR.Agent.Presentation.Tests.csproj" />
     <Project Path="tests/MTPR.Agent.Providers.GapGpt.Tests/MTPR.Agent.Providers.GapGpt.Tests.csproj" />
     <Project Path="tests/MTPR.Agent.Providers.Google.Tests/MTPR.Agent.Providers.Google.Tests.csproj" />
     <Project Path="tests/MTPR.Agent.Providers.OpenAiCompatible.Tests/MTPR.Agent.Providers.OpenAiCompatible.Tests.csproj" />
