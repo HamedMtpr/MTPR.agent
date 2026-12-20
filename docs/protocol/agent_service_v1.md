@@ -315,3 +315,16 @@ await foreach (var happened in client.FollowAsync(session.Id, session.LastSequen
 ```
 
 A refusal of the service throws `AgentServiceException` with its status and the message of the service; a service that cannot be reached throws it without a status.
+
+A client that has no service yet starts one with `AgentServiceProcess`, as the desktop application does. It starts the program of the service, reads the handshake from the first line of its output, and stops the service when it is disposed: it asks the service to stop, and ends the process when the service does not stop in time.
+
+```csharp
+await using var service = await AgentServiceProcess.StartAsync(
+    ServiceProcessOptions.For("service/MTPR.Agent.Service.dll", "--client-process", Environment.ProcessId.ToString()),
+    cancellationToken);
+using AgentServiceClient client = new(service.Handshake, "desktop");
+
+await client.ChangeProviderAsync(new("local", "http://127.0.0.1:11434/v1/"), cancellationToken);
+
+var check = await client.CheckProviderAsync(cancellationToken);
+```
