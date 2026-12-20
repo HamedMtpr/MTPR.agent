@@ -23,7 +23,7 @@ public sealed class ServiceHost : IAsyncDisposable
 
     private readonly WebApplication application;
     private readonly SessionHost sessions;
-    private readonly HttpClient provider;
+    private readonly ProviderStore providers;
     private readonly TaskCompletionSource stopRequested = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private string? endpointFile;
     private int disposed;
@@ -31,23 +31,21 @@ public sealed class ServiceHost : IAsyncDisposable
     private ServiceHost(
         WebApplication application,
         SessionHost sessions,
-        HttpClient provider,
+        ProviderStore providers,
         ServiceOptions options,
         SettingsStore settings,
         string secret)
     {
         this.application = application;
         this.sessions = sessions;
-        this.provider = provider;
+        this.providers = providers;
 
-        var models = options.Models ?? (() => ProviderCatalog.Create(options.Provider, provider, options.Key));
+        var models = options.Models ?? providers.CreateModel;
         ServiceDescription description = new(
             typeof(ServiceHost).Assembly.GetName().Version!.ToString(),
-            options.Provider,
-            options.Address.ToString(),
-            options.Key.Length > 0,
             options.ApprovalTimeout == Timeout.InfiniteTimeSpan ? null : options.ApprovalTimeout.TotalSeconds);
-        RequestRouter router = new(sessions, settings, description, models, secret, () => stopRequested.TrySetResult());
+        ConnectionCheck check = new(providers, settings, models, options.CheckTimeout, options.TimeProvider);
+        RequestRouter router = new(sessions, settings, providers, check, description, models, secret, () => stopRequested.TrySetResult());
 
         application.Run(router.HandleAsync);
     }
@@ -69,16 +67,19 @@ public sealed class ServiceHost : IAsyncDisposable
     /// <param name="cancellationToken">Cancels the start.</param>
     /// <returns>The service, which the caller disposes to stop it.</returns>
     /// <exception cref="ServiceException">The service cannot use its data directory, or it cannot listen on its port.</exception>
+    /// <exception cref="HostingException">The options name a provider that the agent does not have.</exception>
     public static async Task<ServiceHost> StartAsync(ServiceOptions options, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(options);
 
+        ProviderStore providers;
         SettingsStore settings;
 
         try
         {
             Directory.CreateDirectory(options.DataDirectory);
-            settings = new(options.SettingsFiles, options.DataDirectory, options.Environment);
+            providers = new(options);
+            settings = new(options.SettingsFiles, options.DataDirectory, () => providers.Environment);
         }
         catch (IOException exception)
         {
@@ -99,7 +100,7 @@ public sealed class ServiceHost : IAsyncDisposable
         ServiceHost host = new(
             builder.Build(),
             new(new() { ApprovalTimeout = options.ApprovalTimeout, TimeProvider = options.TimeProvider }),
-            new() { BaseAddress = options.Address, Timeout = options.ModelTimeout },
+            providers,
             options,
             settings,
             secret);
@@ -155,6 +156,6 @@ public sealed class ServiceHost : IAsyncDisposable
             EndpointFile.Delete(file, Handshake);
         }
 
-        provider.Dispose();
+        providers.Dispose();
     }
 }

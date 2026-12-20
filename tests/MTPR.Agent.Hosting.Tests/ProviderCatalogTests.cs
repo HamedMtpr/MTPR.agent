@@ -10,18 +10,19 @@ namespace MTPR.Agent.Hosting.Tests;
 public sealed class ProviderCatalogTests : UnitTest
 {
     [Theory]
-    [InlineData("gapgpt", typeof(GapGptLanguageModel), "https://api.gapgpt.app/v1/")]
-    [InlineData("openai", typeof(OpenAiLanguageModel), "https://api.openai.com/v1/")]
-    [InlineData("openai-compatible", typeof(OpenAiCompatibleLanguageModel), "http://localhost:11434/v1/")]
-    [InlineData("local", typeof(OpenAiCompatibleLanguageModel), "http://localhost:11434/v1/")]
-    [InlineData("anthropic", typeof(AnthropicLanguageModel), "https://api.anthropic.com/v1/")]
-    [InlineData("google", typeof(GoogleLanguageModel), "https://generativelanguage.googleapis.com/v1beta/")]
-    public void Catalog_Should_CreateTheProvider_AndKnowTheAddressOfItsService(string name, Type expected, string address)
+    [InlineData("gapgpt", typeof(GapGptLanguageModel), "https://api.gapgpt.app/v1/", true)]
+    [InlineData("openai", typeof(OpenAiLanguageModel), "https://api.openai.com/v1/", true)]
+    [InlineData("openai-compatible", typeof(OpenAiCompatibleLanguageModel), "http://localhost:11434/v1/", true)]
+    [InlineData("local", typeof(OpenAiCompatibleLanguageModel), "http://localhost:11434/v1/", false)]
+    [InlineData("anthropic", typeof(AnthropicLanguageModel), "https://api.anthropic.com/v1/", true)]
+    [InlineData("google", typeof(GoogleLanguageModel), "https://generativelanguage.googleapis.com/v1beta/", true)]
+    public void Catalog_Should_CreateTheProvider_AndKnowTheAddressOfItsService_AndWhetherItAsksForAKey(string name, Type expected, string address, bool needsKey)
     {
         using HttpClient http = new();
 
         ProviderCatalog.Create(name, http, "a key").Should().BeOfType(expected);
         ProviderCatalog.AddressOf(name).Should().Be(address);
+        ProviderCatalog.NeedsKey(name).Should().Be(needsKey);
     }
 
     [Fact]
@@ -32,9 +33,11 @@ public sealed class ProviderCatalogTests : UnitTest
 
         var create = () => ProviderCatalog.Create("mistral", http, "a key");
         var address = () => ProviderCatalog.AddressOf("mistral");
+        var needsKey = () => ProviderCatalog.NeedsKey("mistral");
 
         create.Should().Throw<HostingException>().WithMessage(expected).Which.Problem.Should().Be(HostingProblem.Invalid);
         address.Should().Throw<HostingException>().WithMessage(expected);
+        needsKey.Should().Throw<HostingException>().WithMessage(expected);
     }
 
     [Fact]

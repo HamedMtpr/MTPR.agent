@@ -1,6 +1,6 @@
 using System.Globalization;
-using MTPR.Agent.Core.Security;
 using MTPR.Agent.Hosting;
+using MTPR.Agent.Service.Settings;
 
 namespace MTPR.Agent.Service.CommandLine;
 
@@ -34,10 +34,12 @@ internal static class ServiceCommandLine
         Options:
           --port <port>                  The port on 127.0.0.1; 0, the default, lets the system choose a free one
           --settings <file>              A configuration file of the agent; repeat it for several, the most general one first
-          --data <directory>             Where the service keeps the settings that clients change and the audit logs
+          --data <directory>             Where the service keeps the settings and the provider that clients choose, and the audit logs
           --provider <name>              The provider whose service the runs call: gapgpt, openai, openai-compatible, local, anthropic or google
           --address <address>            The address of the service of the provider, or of the provider simulator that stands in for it
           --key-variable <variable>      The environment variable that holds the key of the service of the provider
+                                         Without these three options the service calls the provider that a client chose before, and gapgpt
+                                         when no client chose one. A client can choose another provider while the service runs
           --timeout <seconds>            How long one call of the model may take; 600 by default
           --approval-timeout <seconds>   How long a request for approval waits for an answer, or none to wait until its run stops; 600 by default
           --endpoint-file <file>         Where the handshake is left for a client that did not start the service, in a file that only the user
@@ -146,9 +148,9 @@ internal static class ServiceCommandLine
             }
         }
 
-        var provider = named.GetValueOrDefault("--provider", ProviderCatalog.Default);
+        var provider = named.GetValueOrDefault("--provider");
 
-        if (!ProviderCatalog.Names.Contains(provider, StringComparer.Ordinal))
+        if (provider is not null && !ProviderCatalog.Names.Contains(provider, StringComparer.Ordinal))
         {
             throw new UsageException($"The provider '{provider}' is not known. The providers are {string.Join(", ", ProviderCatalog.Names)}.");
         }
@@ -159,7 +161,7 @@ internal static class ServiceCommandLine
             SettingsFiles = settings,
             DataDirectory = fullPath(named.GetValueOrDefault("--data", environment.DataDirectory), environment),
             Provider = provider,
-            Address = addressOf(named.GetValueOrDefault("--address", ProviderCatalog.AddressOf(provider))),
+            Address = named.GetValueOrDefault("--address") is { } address ? addressOf(address) : null,
             Key = keyOf(named.GetValueOrDefault("--key-variable"), environment),
             ModelTimeout = secondsOf("--timeout", named.GetValueOrDefault("--timeout", "600")),
             ApprovalTimeout = approvalTimeoutOf(named.GetValueOrDefault("--approval-timeout", "600")),
@@ -188,15 +190,7 @@ internal static class ServiceCommandLine
             ? TimeSpan.FromSeconds(seconds)
             : throw new UsageException($"The option {option} takes a number of seconds above 0, not '{text}'.");
 
-    private static Uri addressOf(string text)
-    {
-        // The path of a call is appended to the address, which works only behind a slash.
-        var named = text.EndsWith('/') ? text : text + "/";
-
-        return Uri.TryCreate(named, UriKind.Absolute, out var address) && address.Scheme is "http" or "https"
-            ? address
-            : throw new UsageException($"The address '{text}' is no address of a service on HTTP or HTTPS.");
-    }
+    private static Uri addressOf(string text) => ProviderAddress.Parse(text) ?? throw new UsageException(ProviderAddress.ProblemOf(text));
 
     private static string keyOf(string? variable, ServiceEnvironment environment)
     {
@@ -205,13 +199,6 @@ internal static class ServiceCommandLine
             return string.Empty;
         }
 
-        var key = environment.Variables.GetValueOrDefault(variable, string.Empty);
-
-        // The agent removes a secret from what it sends to the model and from what it records only when it knows that the value is one.
-        return SecretRedactor.FromEnvironment([new(variable, key)]).Count == 1
-            ? key
-            : throw new UsageException(
-                $"The environment variable '{variable}' does not hold a key that the agent would keep to itself: it is not set, its value has fewer than "
-                + $"{SecretRedactor.MinSecretLength} characters, or its name does not contain a word such as KEY, TOKEN or SECRET.");
+        return ProviderKey.InVariable(variable, environment.Variables) ?? throw new UsageException(ProviderKey.ProblemOfVariable(variable));
     }
 }

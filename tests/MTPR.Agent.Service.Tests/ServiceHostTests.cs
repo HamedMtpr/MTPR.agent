@@ -1,9 +1,5 @@
-using System.Net;
-using System.Text;
-using Microsoft.AspNetCore.Builder;
-using Microsoft.AspNetCore.Hosting;
-using Microsoft.AspNetCore.Http;
 using MTPR.Agent.Client;
+using MTPR.Agent.Hosting;
 using MTPR.Agent.Service.Tests.TestDoubles;
 
 namespace MTPR.Agent.Service.Tests;
@@ -142,6 +138,14 @@ public sealed class ServiceHostTests : ServiceTest
     }
 
     [Fact]
+    public async Task Start_Should_Fail_WhenTheOptionsNameAProviderThatTheAgentDoesNotHave()
+    {
+        var act = () => StartAsync(OptionsOf("unknown") with { Provider = "mistral" });
+
+        (await act.Should().ThrowAsync<HostingException>()).WithMessage("The provider 'mistral' is not known. *");
+    }
+
+    [Fact]
     public async Task Start_Should_NeedOptions()
     {
         var act = () => ServiceHost.StartAsync(null!, Token);
@@ -181,59 +185,5 @@ public sealed class ServiceHostTests : ServiceTest
         await second.DisposeAsync();
 
         File.Exists(file).Should().BeFalse();
-    }
-
-    /// <summary>
-    /// A service of a provider that speaks the chat completions of OpenAI and answers every call with the same text.
-    /// </summary>
-    private sealed class FakeProvider : IAsyncDisposable
-    {
-        private readonly WebApplication application;
-
-        private FakeProvider(WebApplication application)
-        {
-            this.application = application;
-        }
-
-        public Uri Address => new(application.Urls.Single() + "/v1/");
-
-        public List<string> Paths { get; } = [];
-
-        public List<string> Authorizations { get; } = [];
-
-        public static async Task<FakeProvider> StartAsync(string answer)
-        {
-            var builder = WebApplication.CreateEmptyBuilder(new());
-
-            builder.WebHost.UseKestrelCore().ConfigureKestrel(kestrel => kestrel.Listen(IPAddress.Loopback, 0));
-
-            FakeProvider provider = new(builder.Build());
-            var body = $$$"""
-                {"id":"call-1","object":"chat.completion","choices":[{"index":0,"message":{"role":"assistant","content":"{{{answer}}}"},"finish_reason":"stop"}],
-                 "usage":{"prompt_tokens":10,"completion_tokens":5,"total_tokens":15}}
-                """;
-
-            provider.application.Run(async context =>
-            {
-                lock (provider.Paths)
-                {
-                    provider.Paths.Add(context.Request.Path.ToString());
-                    provider.Authorizations.Add(context.Request.Headers.Authorization.ToString());
-                }
-
-                context.Response.ContentType = "application/json";
-                await context.Response.WriteAsync(body, Encoding.UTF8, context.RequestAborted);
-            });
-
-            await provider.application.StartAsync(TestContext.Current.CancellationToken);
-
-            return provider;
-        }
-
-        public async ValueTask DisposeAsync()
-        {
-            await application.StopAsync();
-            await application.DisposeAsync();
-        }
     }
 }

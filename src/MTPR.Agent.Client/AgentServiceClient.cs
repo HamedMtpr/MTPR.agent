@@ -66,6 +66,35 @@ public sealed class AgentServiceClient : IDisposable
     }
 
     /// <summary>
+    /// Gets the providers that the service can call.
+    /// </summary>
+    public Task<IReadOnlyList<ProviderInfo>> GetProvidersAsync(CancellationToken cancellationToken) =>
+        sendAsync<IReadOnlyList<ProviderInfo>>(HttpMethod.Get, "v1/service/providers", null, cancellationToken);
+
+    /// <summary>
+    /// Chooses the provider that the runs call from now on, with its address and its key.
+    /// </summary>
+    /// <param name="request">The provider, its address, and its key or the environment variable of the service that holds it.</param>
+    /// <param name="cancellationToken">Cancels the request.</param>
+    /// <returns>What the service says about itself after the change.</returns>
+    /// <exception cref="AgentServiceException">The service does not know the provider, or it cannot use the address, the key or the variable (400).</exception>
+    public Task<ServiceInfo> ChangeProviderAsync(ProviderRequest request, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+
+        return sendAsync<ServiceInfo>(HttpMethod.Put, "v1/service/provider", request, cancellationToken);
+    }
+
+    /// <summary>
+    /// Checks the connection to the provider: the service sends one short request to the model of its settings, with its key.
+    /// A provider that charges for its answers charges for this one as well.
+    /// </summary>
+    /// <param name="cancellationToken">Cancels the request.</param>
+    /// <returns>What the check found.</returns>
+    public Task<CheckInfo> CheckProviderAsync(CancellationToken cancellationToken) =>
+        sendAsync<CheckInfo>(HttpMethod.Post, "v1/service/check", null, cancellationToken);
+
+    /// <summary>
     /// Gets the settings of the runs.
     /// </summary>
     public Task<SettingsInfo> GetSettingsAsync(CancellationToken cancellationToken) => sendAsync<SettingsInfo>(HttpMethod.Get, "v1/settings", null, cancellationToken);

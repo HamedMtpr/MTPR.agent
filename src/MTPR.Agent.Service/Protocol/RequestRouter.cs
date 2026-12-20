@@ -19,6 +19,8 @@ namespace MTPR.Agent.Service.Protocol;
 /// </summary>
 /// <param name="sessions">The sessions of the service.</param>
 /// <param name="settings">The settings of the runs.</param>
+/// <param name="providers">The provider that the runs call.</param>
+/// <param name="check">Checks the connection to the provider.</param>
 /// <param name="description">What the service says about itself.</param>
 /// <param name="models">Creates the model of a run.</param>
 /// <param name="secret">The secret of the service.</param>
@@ -26,6 +28,8 @@ namespace MTPR.Agent.Service.Protocol;
 internal sealed partial class RequestRouter(
     SessionHost sessions,
     SettingsStore settings,
+    ProviderStore providers,
+    ConnectionCheck check,
     ServiceDescription description,
     Func<ILanguageModel> models,
     string secret,
@@ -33,6 +37,9 @@ internal sealed partial class RequestRouter(
 {
     // A client that does not name itself is recorded under this name.
     private const string unnamed = "client";
+
+    private static readonly IReadOnlyList<ProviderInfo> known =
+        [.. ProviderCatalog.Names.Select(name => new ProviderInfo(name, ProviderCatalog.AddressOf(name), ProviderCatalog.NeedsKey(name)))];
 
     /// <summary>
     /// Answers a request.
@@ -75,6 +82,9 @@ internal sealed partial class RequestRouter(
         {
             ["v1", "service"] => only(method, HttpMethods.Get, () => writeAsync(context, StatusCodes.Status200OK, describe())),
             ["v1", "service", "stop"] => only(method, HttpMethods.Post, () => stopAsync(context)),
+            ["v1", "service", "providers"] => only(method, HttpMethods.Get, () => writeAsync(context, StatusCodes.Status200OK, known)),
+            ["v1", "service", "provider"] => only(method, HttpMethods.Put, () => changeProviderAsync(context)),
+            ["v1", "service", "check"] => only(method, HttpMethods.Post, () => checkAsync(context)),
             ["v1", "settings"] => method switch
             {
                 "GET" => writeAsync(context, StatusCodes.Status200OK, settings.Describe()),
@@ -125,16 +135,32 @@ internal sealed partial class RequestRouter(
                 $"The name of a client in the header {ServiceProtocol.ClientHeader} consists of 1 to 64 letters, digits, dots, hyphens and underscores.");
     }
 
-    private ServiceInfo describe() =>
-        new(
+    private ServiceInfo describe()
+    {
+        var provider = providers.Current;
+
+        return new(
             ServiceProtocol.Version,
             description.Agent,
-            description.Provider,
-            description.Address,
-            description.KeySet,
+            provider.Provider,
+            provider.Address,
+            provider.KeySet,
             settings.Model(),
             description.ApprovalTimeoutSeconds,
-            sessions.Sessions.Count);
+            sessions.Sessions.Count)
+        {
+            KeyVariable = provider.KeyVariable,
+        };
+    }
+
+    private async Task changeProviderAsync(HttpContext context)
+    {
+        providers.Change(await readAsync<ProviderRequest>(context));
+
+        await writeAsync(context, StatusCodes.Status200OK, describe());
+    }
+
+    private async Task checkAsync(HttpContext context) => await writeAsync(context, StatusCodes.Status200OK, await check.RunAsync());
 
     private async Task stopAsync(HttpContext context)
     {

@@ -19,19 +19,21 @@ public sealed record ServiceOptions
     public IReadOnlyList<string> SettingsFiles { get; init; } = [];
 
     /// <summary>
-    /// Gets the directory of the service: the settings that clients change, and by default the audit logs.
+    /// Gets the directory of the service: the settings and the provider that clients choose, and by default the audit logs.
     /// </summary>
     public required string DataDirectory { get; init; }
 
     /// <summary>
-    /// Gets the provider of the agent whose service the runs call.
+    /// Gets the provider of the agent whose service the runs call. A service that is started without a provider, an address and a key
+    /// calls the provider that a client chose before, and <see cref="ProviderCatalog.Default"/> when no client chose one.
     /// </summary>
-    public string Provider { get; init; } = ProviderCatalog.Default;
+    public string? Provider { get; init; }
 
     /// <summary>
-    /// Gets the address of the service of the provider, or of the provider simulator that stands in for it.
+    /// Gets the address of the service of the provider, or of the provider simulator that stands in for it; the address of the provider
+    /// itself when omitted.
     /// </summary>
-    public required Uri Address { get; init; }
+    public Uri? Address { get; init; }
 
     /// <summary>
     /// Gets the key of the service of the provider; empty for a service that needs none.
@@ -42,6 +44,11 @@ public sealed record ServiceOptions
     /// Gets how long one call of the model may take.
     /// </summary>
     public TimeSpan ModelTimeout { get; init; } = TimeSpan.FromMinutes(10);
+
+    /// <summary>
+    /// Gets how long the one call may take with which the service checks the connection to the provider.
+    /// </summary>
+    public TimeSpan CheckTimeout { get; init; } = TimeSpan.FromSeconds(30);
 
     /// <summary>
     /// Gets the environment variables that the runs read: they set single settings, and they hold the secrets.
