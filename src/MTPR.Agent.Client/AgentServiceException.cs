@@ -19,6 +19,15 @@ public sealed class AgentServiceException : Exception
     }
 
     /// <summary>
+    /// Initializes an exception about a service that did not start.
+    /// </summary>
+    /// <param name="message">What went wrong.</param>
+    public AgentServiceException(string message)
+        : base(message)
+    {
+    }
+
+    /// <summary>
     /// Initializes an exception about a service that cannot be reached.
     /// </summary>
     /// <param name="message">What went wrong.</param>
