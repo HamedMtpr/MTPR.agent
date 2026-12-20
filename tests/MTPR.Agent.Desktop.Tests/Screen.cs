@@ -15,6 +15,9 @@ namespace MTPR.Agent.Desktop.Tests;
 /// </summary>
 internal static class Screen
 {
+    // The frames that a window is given to show what a click would hit.
+    private const int frames = 5;
+
     private static readonly TimeSpan longestWait = TimeSpan.FromMinutes(3);
 
     /// <summary>
@@ -39,19 +42,46 @@ internal static class Screen
     }
 
     /// <summary>
-    /// Clicks a control in its middle, with the mouse.
+    /// Clicks a control in its middle, with the mouse, as a user does who first scrolls it into sight.
     /// </summary>
     public static void Click(this Window window, Control control)
     {
+        Dispatcher.UIThread.RunJobs();
+        control.BringIntoView();
         Dispatcher.UIThread.RunJobs();
 
         var middle = control.TranslatePoint(new Point(control.Bounds.Width / 2, control.Bounds.Height / 2), window)
             ?? throw new InvalidOperationException($"The control {control.Name} is not in the window.");
 
+        // What a click hits is read from the window as it was drawn last, and a window that was shown or scrolled a moment ago
+        // needs more than one frame for that. A click that would still land on something else says so at once, and not by a wait
+        // that never ends.
+        Visual? hit = null;
+
+        for (var frame = 1; frame <= frames && !isOn(control, hit); frame++)
+        {
+            AvaloniaHeadlessPlatform.ForceRenderTimerTick();
+            Dispatcher.UIThread.RunJobs();
+            hit = window.InputHitTest(middle) as Visual;
+        }
+
+        if (!isOn(control, hit))
+        {
+            var scroll = control.FindAncestorOfType<ScrollViewer>();
+
+            throw new InvalidOperationException(
+                $"The {control.GetType().Name} '{control.Name}' cannot be clicked at {middle} in a window of {window.ClientSize}: "
+                + $"it is covered or out of sight, and a click there would hit {hit?.GetType().Name ?? "nothing"} '{(hit as Control)?.Name}'. "
+                + $"The control is {(control.IsEffectivelyEnabled ? "enabled" : "disabled")} and {(control.IsEffectivelyVisible ? "visible" : "hidden")}, "
+                + $"with the bounds {control.Bounds}; its scroll viewer shows {scroll?.Viewport} of {scroll?.Extent} at {scroll?.Offset}.");
+        }
+
         window.MouseDown(middle, MouseButton.Left);
         window.MouseUp(middle, MouseButton.Left);
         Dispatcher.UIThread.RunJobs();
     }
+
+    private static bool isOn(Control control, Visual? hit) => hit is not null && (hit == control || control.IsVisualAncestorOf(hit));
 
     /// <summary>
     /// Waits until the window shows what the test expects.
