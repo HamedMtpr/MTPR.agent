@@ -138,9 +138,10 @@ public abstract class PresentationTest : IntegrationTest, IAsyncLifetime
     /// Whether the client waits long before it tries to follow the events again, so that a test can send requests in a session
     /// before the client gives up on its events.
     /// </param>
-    protected AgentServiceClient UnreachableClient(bool patient = false)
+    /// <param name="handler">What fails the requests; a network that cannot reach the service when omitted.</param>
+    protected AgentServiceClient UnreachableClient(bool patient = false, HttpMessageHandler? handler = null)
     {
-        AgentServiceClient client = new(new(ServiceProtocol.Version, new("http://127.0.0.1:9/"), "the-secret"), "desktop", new UnreachableHandler())
+        AgentServiceClient client = new(new(ServiceProtocol.Version, new("http://127.0.0.1:9/"), "the-secret"), "desktop", handler ?? new UnreachableHandler())
         {
             ReconnectAttempts = 1,
             ReconnectDelay = patient ? LongestWait : TimeSpan.FromMilliseconds(10),

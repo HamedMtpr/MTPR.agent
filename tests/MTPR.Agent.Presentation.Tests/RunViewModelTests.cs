@@ -349,6 +349,42 @@ public sealed class RunViewModelTests : PresentationTest
     });
 
     [Fact]
+    public Task Commands_Should_CountARunAsWorkingOrAsStopping_WhileTheirRequestIsOnItsWay() => Ui(async () =>
+    {
+        GatedHandler handler = new();
+
+        await using var view = RunOf(UnreachableClient(patient: true, handler));
+
+        await view.AttachAsync(new("session-1", Workspace, null, 0, []));
+        view.TaskText = task;
+
+        var starting = view.StartCommand.ExecuteAsync(null);
+
+        // The request is on its way. Until the service reports the run or refuses it, the run counts as working, and no second one is started.
+        view.IsRunning.Should().BeTrue();
+        view.StartCommand.CanExecute(null).Should().BeFalse();
+
+        handler.Release();
+        await starting;
+
+        view.IsRunning.Should().BeFalse();
+        view.StartCommand.CanExecute(null).Should().BeTrue();
+
+        view.Apply(started("run-1"));
+
+        var stopping = view.StopCommand.ExecuteAsync(null);
+
+        // A run that was asked to stop is not asked a second time.
+        view.StopCommand.CanExecute(null).Should().BeFalse();
+        view.Activity.Should().Be("Stopping. The run ends at the next step of the agent.");
+
+        handler.Release();
+        await stopping;
+
+        view.StopCommand.CanExecute(null).Should().BeTrue();
+    });
+
+    [Fact]
     public Task Approval_Should_ShowWhatTheServiceRefused_WhenItKnowsNoSuchRequest() => Ui(async () =>
     {
         var session = await Other.OpenSessionAsync(new(Workspace), Token);
