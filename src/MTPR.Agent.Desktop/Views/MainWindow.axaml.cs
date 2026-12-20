@@ -8,6 +8,7 @@ namespace MTPR.Agent.Desktop.Views;
 /// </summary>
 public sealed partial class MainWindow : Window
 {
+    private bool leaving;
     private bool left;
 
     /// <summary>
@@ -30,11 +31,13 @@ public sealed partial class MainWindow : Window
 
         e.Cancel = true;
 
-        if (shell.CloseQuestion is { } question && !await new ConfirmWindow(question).ShowDialog<bool>(this))
+        // A second request to close changes nothing while the application leaves the service.
+        if (leaving || (shell.CloseQuestion is { } question && !await new ConfirmWindow(question).ShowDialog<bool>(this)))
         {
             return;
         }
 
+        leaving = true;
         await shell.ShutdownAsync();
         left = true;
         Close();
