@@ -125,24 +125,44 @@ internal sealed class RunMonitor : IAgentLogger, IRunMonitor
                 $"Attempt {attempt} of the model call failed: {reason} The call is tried again in {delay.TotalSeconds:0.###} seconds."));
     }
 
-    public void ToolCalled(ToolCall call, PermissionEvaluation evaluation, ToolResult result, TimeSpan duration)
+    /// <param name="call">The call. A step of a composite call names the composite call as its parent.</param>
+    /// <param name="evaluation">What the permissions decided about the call.</param>
+    /// <param name="result">The result of the call.</param>
+    /// <param name="duration">How long the call took.</param>
+    /// <param name="composite">
+    /// Whether the call is the call of a composite tool. Its steps count by themselves, so the call itself is recorded but not counted:
+    /// counted again, the limit and the time of the tool calls would count its steps twice.
+    /// </param>
+    public void ToolCalled(ToolCall call, PermissionEvaluation evaluation, ToolResult result, TimeSpan duration, bool composite = false)
     {
-        budget.RecordToolCall(call.Name, result.Status == ToolStatus.Succeeded, duration);
-        telemetry.RecordToolCall(call.Name, result.Status, evaluation, duration);
-        trail.Write(
-            "tool.called",
-            new JsonObject
-            {
-                ["call"] = call.Id,
-                ["tool"] = call.Name,
-                ["arguments"] = shorten(call.Arguments.GetRawText()),
-                ["access"] = evaluation.Access.ToString(),
-                ["decision"] = evaluation.Decision.ToString(),
-                ["reason"] = evaluation.Reason,
-                ["status"] = result.Status.ToString(),
-                ["resultCharacters"] = result.Content.Length,
-                ["durationMs"] = milliseconds(duration)
-            });
+        if (!composite)
+        {
+            budget.RecordToolCall(call.Name, result.Status == ToolStatus.Succeeded, duration);
+            telemetry.RecordToolCall(call.Name, result.Status, evaluation, duration);
+        }
+
+        var data = new JsonObject
+        {
+            ["call"] = call.Id,
+            ["tool"] = call.Name,
+            ["arguments"] = shorten(call.Arguments.GetRawText()),
+            ["access"] = evaluation.Access.ToString(),
+            ["decision"] = evaluation.Decision.ToString(),
+            ["reason"] = evaluation.Reason,
+            ["status"] = result.Status.ToString(),
+            ["resultCharacters"] = result.Content.Length,
+            ["durationMs"] = milliseconds(duration)
+        };
+
+        // The parent and its children are written as such, so that a reader of the log counts every step once.
+        add(data, "parent", call.ParentId);
+
+        if (composite)
+        {
+            data["composite"] = true;
+        }
+
+        trail.Write("tool.called", data);
     }
 
     public void ApprovalAnswered(string action, string details, PermissionDecision decision, bool approved)

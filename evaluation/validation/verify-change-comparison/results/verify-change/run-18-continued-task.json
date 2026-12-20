@@ -1,0 +1,135 @@
+{
+  "version": 1,
+  "scenario": "continued-task",
+  "title": "A task that is continued after a limit",
+  "run": "run-18",
+  "label": "M17 comparison, verify_change",
+  "startedAt": "2026-12-19T01:06:18.703873+00:00",
+  "model": {
+    "answers": "service",
+    "provider": "gapgpt",
+    "model": "deepseek-v4.1-flash"
+  },
+  "passed": true,
+  "status": "succeeded",
+  "summary": "The task is complete.\n\n## Summary\n\nI added the Kelvin scale to `TemperatureConverter` and enforced absolute zero across the whole class.\n\n**Production code — `src/Temperatures/TemperatureConverter.cs`**\n- Added named constants `AbsoluteZeroCelsius` (-273.15), `AbsoluteZeroFahrenheit` (-459.67) and `AbsoluteZeroKelvin` (0).\n- Added the four requested methods, each `double → double`: `CelsiusToKelvin`, `KelvinToCelsius`, `FahrenheitToKelvin`, `KelvinToFahrenheit`.\n- Every method — including the two pre-existing ones (`CelsiusToFahrenheit`, `FahrenheitToCelsius`) — now rejects an argument below absolute zero with an `ArgumentOutOfRangeException`, guarded in the input's own scale via `ArgumentOutOfRangeException.ThrowIfLessThan`.\n\n**Tests — `tests/Temperatures.Tests/TemperatureConverterTests.cs`**\n- Conversion tests for all four new methods.\n- Boundary tests confirming absolute zero itself is accepted (including the Fahrenheit equivalent).\n- Rejection tests for all six methods, each covering just below absolute zero, clearly below it, and negative infinity.\n\n**Verification** (target `tests/Temperatures.Tests/Temperatures.Tests.csproj`)\n- Build succeeded with 0 warnings and 0 errors.\n- All 28 tests passed.\n- Review found no errors; only informational magic-number notes matching the existing code style.",
+  "continued": true,
+  "toolCalls": "text",
+  "checks": [
+    {
+      "name": "completion",
+      "passed": true,
+      "details": "The agent completed the task."
+    },
+    {
+      "name": "tests of the repository, of the agent and of the scenario",
+      "passed": true,
+      "details": "38 of 38 test(s) passed."
+    },
+    {
+      "name": "audit log",
+      "passed": true,
+      "details": "The audit log is complete and unchanged, with 211 entries."
+    }
+  ],
+  "usage": {
+    "iterations": 12,
+    "modelCalls": 12,
+    "retries": 0,
+    "promptTokens": 73641,
+    "completionTokens": 24873,
+    "cachedPromptTokens": 55552,
+    "reasoningTokens": 19929,
+    "reviewModelCalls": 1,
+    "reviewTokens": 19950,
+    "tokensEstimated": false,
+    "cost": 0.02596995,
+    "currency": "USD",
+    "toolCalls": 24,
+    "failedToolCalls": 0,
+    "refusedToolCalls": 0,
+    "unreadableToolCalls": 2,
+    "rejectedAnswers": 0,
+    "fallbacksToText": 0,
+    "approvals": 0,
+    "verificationRounds": 1,
+    "verificationModelCalls": 1,
+    "durationSeconds": 349.3,
+    "modelSeconds": 192.8,
+    "toolSeconds": 271.4
+  },
+  "tools": [
+    {
+      "tool": "analyze_repository",
+      "calls": 1,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "read_file",
+      "calls": 7,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "list_directory",
+      "calls": 3,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "update_plan",
+      "calls": 4,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "git",
+      "calls": 1,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "write_file",
+      "calls": 2,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "record_progress",
+      "calls": 2,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "build_project",
+      "calls": 1,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "run_tests",
+      "calls": 1,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "review_code",
+      "calls": 1,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "verify_change",
+      "calls": 1,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "complete_task",
+      "calls": 1,
+      "failed": 0,
+      "refused": 0
+    }
+  ]
+}

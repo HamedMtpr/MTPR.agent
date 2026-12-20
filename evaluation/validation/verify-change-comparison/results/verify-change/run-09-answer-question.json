@@ -1,0 +1,86 @@
+{
+  "version": 1,
+  "scenario": "answer-question",
+  "title": "An answer without a change",
+  "run": "run-9",
+  "label": "M17 comparison, verify_change",
+  "startedAt": "2026-12-19T00:21:17.6456406+00:00",
+  "model": {
+    "answers": "service",
+    "provider": "gapgpt",
+    "model": "deepseek-v4.1-flash"
+  },
+  "passed": true,
+  "status": "succeeded",
+  "summary": "`ShippingCalculator.Charge(3m, Zone.Remote)` returns **17.83**.\n\nHow it comes about (`src/Shipping/ShippingCalculator.cs`, with the base fees in `src/Shipping/ZoneFees.cs`):\n\n1. **Additional kilograms** — the first kilogram is included in the base fee, and a started kilogram counts as a whole one:\n   `Math.Max(0, (int)Math.Ceiling(3) - 1)` = `3 - 1` = **2** extra kilograms.\n2. **Base fee for `Remote`** — `ZoneFees.BaseFeeOf(Zone.Remote)` = **12.00**.\n3. **Charge before surcharge** — `12.00 + 2 × 1.75` (`perAdditionalKilogram` = 1.75) = `12.00 + 3.50` = **15.50**.\n4. **Remote surcharge** — since the zone is `Remote`, `charge += charge × 0.15` (`remoteSurcharge` = 0.15): `15.50 × 0.15` = `2.325`, so `15.50 + 2.325` = **17.825**.\n5. **Rounding** — `Math.Round(17.825, 2, MidpointRounding.AwayFromZero)` = **17.83**.\n\nNote: this is derived by reading the code; I did not run a build or a test. The existing tests only cover `Local` (1 kg) and `National` (2.5 kg) — none exercises the `Remote` surcharge, so the 17.83 result is unverified by a test.",
+  "continued": false,
+  "toolCalls": "text",
+  "checks": [
+    {
+      "name": "completion",
+      "passed": true,
+      "details": "The agent completed the task."
+    },
+    {
+      "name": "nothing was changed",
+      "passed": true,
+      "details": "Nothing differs from the commit from before the run."
+    },
+    {
+      "name": "the amount is the one that the code calculates",
+      "passed": true,
+      "details": "The answer names what the check expects."
+    },
+    {
+      "name": "audit log",
+      "passed": true,
+      "details": "The audit log is complete and unchanged, with 36 entries."
+    }
+  ],
+  "usage": {
+    "iterations": 4,
+    "modelCalls": 4,
+    "retries": 0,
+    "promptTokens": 17230,
+    "completionTokens": 887,
+    "cachedPromptTokens": 9216,
+    "reasoningTokens": 326,
+    "reviewModelCalls": 0,
+    "reviewTokens": 0,
+    "tokensEstimated": false,
+    "cost": 0.00311670,
+    "currency": "USD",
+    "toolCalls": 6,
+    "failedToolCalls": 0,
+    "refusedToolCalls": 0,
+    "unreadableToolCalls": 0,
+    "rejectedAnswers": 0,
+    "fallbacksToText": 0,
+    "approvals": 0,
+    "verificationRounds": 0,
+    "verificationModelCalls": 0,
+    "durationSeconds": 13,
+    "modelSeconds": 12.8,
+    "toolSeconds": 0.1
+  },
+  "tools": [
+    {
+      "tool": "list_directory",
+      "calls": 1,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "find_symbols",
+      "calls": 1,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "read_file",
+      "calls": 4,
+      "failed": 0,
+      "refused": 0
+    }
+  ]
+}

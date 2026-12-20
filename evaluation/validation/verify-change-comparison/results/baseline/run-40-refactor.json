@@ -1,0 +1,134 @@
+{
+  "version": 1,
+  "scenario": "refactor",
+  "title": "A refactoring",
+  "run": "run-23",
+  "label": "M17 comparison, baseline",
+  "startedAt": "2026-12-19T18:29:12.0434938+00:00",
+  "model": {
+    "answers": "service",
+    "provider": "gapgpt",
+    "model": "deepseek-v4.1-flash"
+  },
+  "passed": true,
+  "status": "succeeded",
+  "summary": "The task is complete.\n\n## Summary\n\nI extracted the tax-rate logic out of `Invoice.Total` into a new static class, preserving behavior.\n\n**Changes made:**\n\n1. **Added `src/Billing/TaxRates.cs`** — a public static class with `public static decimal RateOf(string country)`. It holds the known rates (DE = 0.19, FR = 0.20, CH = 0.081) and throws `InvalidOperationException($\"No tax rate is known for the country '{country}'.\")` for any country without a rate, exactly as before.\n\n2. **Refactored `src/Billing/Invoice.cs`** — `Invoice.Total` no longer contains the switch; it now calls `TaxRates.RateOf(Country)` and keeps the same rounding:\n   ```csharp\n   decimal rate = TaxRates.RateOf(Country);\n   return Math.Round(Net + Net * rate, 2, MidpointRounding.AwayFromZero);\n   ```\n\n3. **Added a test** `Total_Should_AddTheTaxOfSwitzerland` in `tests/Billing.Tests/InvoiceTests.cs` to cover the relocated CH branch (100 × 1.081 = 108.10).\n\n**Verification:**\n- Baseline: 3 tests passing.\n- After the change: build succeeded with 0 warnings/0 errors, and **4 tests passing** (the original 3 unchanged plus the new one, so all behavior is preserved).\n- Code review reported no blocking errors; only a heuristic \"low test count\" warning and informational magic-number notes.\n- `src/Billing/TaxRates.cs`, `src/Billing/Invoice.cs`, and the test file were staged so the change is committable.",
+  "continued": false,
+  "toolCalls": "text",
+  "checks": [
+    {
+      "name": "completion",
+      "passed": true,
+      "details": "The agent completed the task."
+    },
+    {
+      "name": "tests of the repository and of the scenario",
+      "passed": true,
+      "details": "9 of 9 test(s) passed."
+    },
+    {
+      "name": "the invoice uses the new class",
+      "passed": true,
+      "details": "The file 'src/Billing/Invoice.cs' has the expected content."
+    },
+    {
+      "name": "audit log",
+      "passed": true,
+      "details": "The audit log is complete and unchanged, with 365 entries."
+    }
+  ],
+  "usage": {
+    "iterations": 18,
+    "modelCalls": 21,
+    "retries": 0,
+    "promptTokens": 162384,
+    "completionTokens": 25582,
+    "cachedPromptTokens": 146176,
+    "reasoningTokens": 22756,
+    "reviewModelCalls": 3,
+    "reviewTokens": 29624,
+    "tokensEstimated": false,
+    "cost": 0.03970680,
+    "currency": "USD",
+    "toolCalls": 28,
+    "failedToolCalls": 1,
+    "refusedToolCalls": 0,
+    "unreadableToolCalls": 1,
+    "rejectedAnswers": 0,
+    "fallbacksToText": 0,
+    "approvals": 0,
+    "verificationRounds": 3,
+    "verificationModelCalls": 9,
+    "durationSeconds": 699.1,
+    "modelSeconds": 196.5,
+    "toolSeconds": 622.6
+  },
+  "tools": [
+    {
+      "tool": "run_tests",
+      "calls": 5,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "read_file",
+      "calls": 2,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "list_directory",
+      "calls": 2,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "find_references",
+      "calls": 1,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "update_plan",
+      "calls": 5,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "write_file",
+      "calls": 1,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "edit_file",
+      "calls": 2,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "build_project",
+      "calls": 3,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "review_code",
+      "calls": 3,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "git",
+      "calls": 2,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "complete_task",
+      "calls": 2,
+      "failed": 1,
+      "refused": 0
+    }
+  ]
+}

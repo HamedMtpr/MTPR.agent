@@ -86,18 +86,23 @@ public sealed class Session
     /// Starts a run. The run works apart from the caller; its events tell what it does, and <see cref="SessionRun.Completion"/> how it ended.
     /// </summary>
     /// <param name="task">What the run works on.</param>
-    /// <param name="model">The model that answers the agent.</param>
+    /// <param name="model">The model that answers the agent; <see langword="null"/> for a workflow, which calls no model.</param>
     /// <param name="client">The client that starts the run; the audit log records it.</param>
     /// <returns>The run.</returns>
     /// <exception cref="HostingException">The session is closed or runs a task already, it keeps no checkpoints for an engineering task,
     /// or the settings of the run cannot be used.</exception>
-    public SessionRun Start(SessionTask task, ILanguageModel model, string client)
+    public SessionRun Start(SessionTask task, ILanguageModel? model, string client)
     {
         ArgumentNullException.ThrowIfNull(task);
-        ArgumentNullException.ThrowIfNull(model);
         ArgumentException.ThrowIfNullOrWhiteSpace(client);
 
-        if (task.Kind != SessionTaskKind.Coding && options.CheckpointDirectory is null)
+        if (task.Kind != SessionTaskKind.Workflow)
+        {
+            ArgumentNullException.ThrowIfNull(model);
+        }
+
+        // A workflow keeps no checkpoint, and the protocol of the service offers none: for a client the session runs coding tasks only.
+        if (task.Kind is SessionTaskKind.Engineering or SessionTaskKind.Continuation && options.CheckpointDirectory is null)
         {
             throw new HostingException($"The session '{Id}' keeps no checkpoints, so it runs coding tasks only.");
         }

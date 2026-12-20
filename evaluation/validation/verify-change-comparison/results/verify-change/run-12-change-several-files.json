@@ -1,0 +1,141 @@
+{
+  "version": 1,
+  "scenario": "change-several-files",
+  "title": "A change in several files",
+  "run": "run-12",
+  "label": "M17 comparison, verify_change",
+  "startedAt": "2026-12-19T00:27:24.9294171+00:00",
+  "model": {
+    "answers": "service",
+    "provider": "gapgpt",
+    "model": "deepseek-v4.1-flash"
+  },
+  "passed": true,
+  "status": "succeeded",
+  "summary": "Done. I implemented the optional publication year for books.\n\n**Production changes**\n- `src/Books/Book.cs`: added a third optional parameter `int? Year = null` to the `Book` record.\n- `src/Books/Catalog.cs`: added `IReadOnlyList<Book> PublishedIn(int year)`, which returns the books whose `Year` matches, in the order they were added.\n- `src/Books/CatalogFormatter.cs`: `Format(Book)` now writes `Title (Year) by Author` when the year is known, e.g. `Dune (1965) by Frank Herbert`, and the previous `Title by Author` form otherwise.\n\n**Tests added**\n- `tests/Books.Tests/BookTests.cs`: year is `null` by default and kept when given.\n- `tests/Books.Tests/CatalogTests.cs`: `PublishedIn` returns the year's books in insertion order, and returns empty for a year with no books.\n- `tests/Books.Tests/CatalogFormatterTests.cs`: a book with a year is formatted with the year in parentheses, and a mixed multi-line catalog renders each book correctly.\n\n**Verification**\nThe target `tests/Books.Tests/Books.Tests.csproj` built with 0 warnings/errors, all 8 tests passed, and the code review was clean. I removed one redundant test the first review flagged.",
+  "continued": false,
+  "toolCalls": "text",
+  "checks": [
+    {
+      "name": "completion",
+      "passed": true,
+      "details": "The agent completed the task."
+    },
+    {
+      "name": "tests of the repository, of the agent and of the scenario",
+      "passed": true,
+      "details": "13 of 13 test(s) passed."
+    },
+    {
+      "name": "audit log",
+      "passed": true,
+      "details": "The audit log is complete and unchanged, with 350 entries."
+    }
+  ],
+  "usage": {
+    "iterations": 13,
+    "modelCalls": 15,
+    "retries": 0,
+    "promptTokens": 106298,
+    "completionTokens": 9052,
+    "cachedPromptTokens": 82496,
+    "reasoningTokens": 5399,
+    "reviewModelCalls": 2,
+    "reviewTokens": 11829,
+    "tokensEstimated": false,
+    "cost": 0.02137590,
+    "currency": "USD",
+    "toolCalls": 30,
+    "failedToolCalls": 0,
+    "refusedToolCalls": 0,
+    "unreadableToolCalls": 0,
+    "rejectedAnswers": 0,
+    "fallbacksToText": 0,
+    "approvals": 0,
+    "verificationRounds": 2,
+    "verificationModelCalls": 2,
+    "durationSeconds": 356.5,
+    "modelSeconds": 88.8,
+    "toolSeconds": 293.5
+  },
+  "tools": [
+    {
+      "tool": "analyze_repository",
+      "calls": 1,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "list_directory",
+      "calls": 1,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "read_file",
+      "calls": 7,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "update_plan",
+      "calls": 4,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "edit_file",
+      "calls": 6,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "get_dependency_graph",
+      "calls": 1,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "write_file",
+      "calls": 1,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "record_progress",
+      "calls": 2,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "build_project",
+      "calls": 2,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "run_tests",
+      "calls": 2,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "review_code",
+      "calls": 2,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "verify_change",
+      "calls": 2,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "complete_task",
+      "calls": 1,
+      "failed": 0,
+      "refused": 0
+    }
+  ]
+}

@@ -133,12 +133,54 @@ public sealed class RunUsageTests : EvaluationTest
             new ToolCount("run_command", 1, 0, 1));
 
     [Fact]
+    public void Usage_Should_CountTheStepsOfACompositeCall_AndTheCompositeCallOnlyWhenItRanNoStep()
+    {
+        var verified = new AuditFacts(
+            20,
+            string.Empty,
+            [
+                step("call-2-1.1", "build_project", ToolCallRecord.Succeeded),
+                step("call-2-1.2", "run_tests", ToolCallRecord.Failed),
+                composite("call-2-1", ToolCallRecord.Failed),
+                composite("call-3-1", ToolCallRecord.Refused),
+                new("edit_file", "Write", "Allow", ToolCallRecord.Succeeded) { Id = "call-3-2", Run = "run" },
+                step("call-4-1.1", "build_project", ToolCallRecord.Succeeded),
+                step("call-4-1.2", "run_tests", ToolCallRecord.Succeeded),
+                step("call-4-1.3", "review_code", ToolCallRecord.Succeeded),
+                composite("call-4-1", ToolCallRecord.Succeeded),
+            ]);
+
+        using var events = eventsWith(0, 0);
+
+        var actual = RunUsage.Of([new(AgentStatus.Succeeded, "Done.", 4, reportOf(5, 0, 100, 10, cost: null))], verified, events, 0, simulated: false);
+
+        // A composite call that ran steps counts with them; the one that was refused ran none, and counts by itself.
+        // The change after the failed verification starts the round again, so the round that passed took one model call.
+        actual.ToolCalls.Should().Be(7);
+        actual.FailedToolCalls.Should().Be(1);
+        actual.RefusedToolCalls.Should().Be(1);
+        actual.VerificationRounds.Should().Be(1);
+        actual.VerificationModelCalls.Should().Be(1);
+        ToolCount.Of(verified.ToolCalls).Should().Contain(new ToolCount("verify_change", 3, 1, 1));
+    }
+
+    [Fact]
     public void Model_Should_BeSimulated_UnlessTheServiceOfAProviderAnswered()
     {
         new ModelDescription(ModelDescription.Responder, "gapgpt", "simulated-model").Simulated.Should().BeTrue();
         new ModelDescription(ModelDescription.Recording, "gapgpt", "simulated-model").Simulated.Should().BeTrue();
         new ModelDescription(ModelDescription.Service, "gapgpt", "gpt-4o-mini").Simulated.Should().BeFalse();
+
+        // A workflow calls no model, so it has no tokens to estimate.
+        ModelDescription.OfWorkflow.Should().Be(new ModelDescription("workflow", "none", "none"));
+        ModelDescription.OfWorkflow.Simulated.Should().BeFalse();
     }
+
+    private static ToolCallRecord step(string id, string tool, string status) =>
+        new(tool, "Execute", "Allow", status) { Id = id, Run = "run", Parent = id[..id.IndexOf('.', StringComparison.Ordinal)] };
+
+    private static ToolCallRecord composite(string id, string status) =>
+        new("verify_change", "State", status == ToolCallRecord.Refused ? "Deny" : "Allow", status) { Id = id, Run = "run", Composite = true };
 
     private static RunReport reportOf(int modelCalls, int retries, long promptTokens, long completionTokens, decimal? cost, bool estimated = false, double seconds = 10) =>
         new(

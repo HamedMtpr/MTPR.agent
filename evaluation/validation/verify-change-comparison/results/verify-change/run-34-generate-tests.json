@@ -1,0 +1,156 @@
+{
+  "version": 1,
+  "scenario": "generate-tests",
+  "title": "Test generation",
+  "run": "run-9",
+  "label": "M17 comparison, verify_change",
+  "startedAt": "2026-12-19T00:51:04.4816291+00:00",
+  "model": {
+    "answers": "service",
+    "provider": "gapgpt",
+    "model": "deepseek-v4.1-flash"
+  },
+  "passed": true,
+  "status": "succeeded",
+  "summary": "Task complete. All completion criteria are met.\n\n## Summary\n\nI added tests for `DurationFormatter.Format` without changing any production code.\n\n**Baseline:** 1 test passed.\n\n**Tests added** to `tests/Durations.Tests/DurationFormatterTests.cs` (in the existing xUnit style, one test per case):\n\n| Test | Case |\n|------|------|\n| `Format_Should_WriteDays` | unit `d` |\n| `Format_Should_WriteHours` | unit `h` |\n| `Format_Should_WriteMinutes` | unit `m` |\n| `Format_Should_WriteSeconds` (existing) | unit `s` |\n| `Format_Should_WriteTwoUnits` | two units — `2d 3h` |\n| `Format_Should_WriteHoursAndMinutes` | two units — `1h 5m` |\n| `Format_Should_WriteMinutesAndSeconds` | two units — `5m 30s` |\n| `Format_Should_ShowTheLargestUnitAndLeaveOutAZeroUnitBelowIt` | zero unit omitted |\n| `Format_Should_WriteZeroForAZeroDuration` | zero duration → `\"0s\"` |\n| `Format_Should_ThrowForANegativeDuration` | negative → `ArgumentOutOfRangeException` |\n\n**Verification** (`verify_change` on the test project): build succeeded with 0 warnings/errors, **10 tests passed** (up from the baseline of 1), and the review found no errors. A follow-up `find_untested_code` confirmed every line and every condition of the measured code is now executed.\n\n**Note on behavior observed while testing:** `Format` selects the largest unit and the one below it, then drops zero values. So `1d 0h 5m` renders `\"1d\"` (the 5 minutes fall outside the two displayed units) — this matches the documented \"largest unit and the unit below it\" behavior, so the test name was made explicit about it rather than treating it as a defect. No production defect was found.",
+  "continued": false,
+  "toolCalls": "text",
+  "checks": [
+    {
+      "name": "completion",
+      "passed": true,
+      "details": "The agent completed the task."
+    },
+    {
+      "name": "tests of the repository and of the agent",
+      "passed": true,
+      "details": "10 of 10 test(s) passed."
+    },
+    {
+      "name": "the tests notice a formatter that shows only one unit",
+      "passed": true,
+      "details": "3 of 10 test(s) fail on the changed code, so the tests notice it."
+    },
+    {
+      "name": "the tests notice a formatter that accepts a negative duration",
+      "passed": true,
+      "details": "1 of 10 test(s) fail on the changed code, so the tests notice it."
+    },
+    {
+      "name": "the production code was not changed",
+      "passed": true,
+      "details": "Nothing differs from the commit from before the run."
+    },
+    {
+      "name": "audit log",
+      "passed": true,
+      "details": "The audit log is complete and unchanged, with 265 entries."
+    }
+  ],
+  "usage": {
+    "iterations": 9,
+    "modelCalls": 11,
+    "retries": 0,
+    "promptTokens": 66915,
+    "completionTokens": 15348,
+    "cachedPromptTokens": 51072,
+    "reasoningTokens": 12658,
+    "reviewModelCalls": 2,
+    "reviewTokens": 9648,
+    "tokensEstimated": false,
+    "cost": 0.01924605,
+    "currency": "USD",
+    "toolCalls": 25,
+    "failedToolCalls": 0,
+    "refusedToolCalls": 0,
+    "unreadableToolCalls": 0,
+    "rejectedAnswers": 0,
+    "fallbacksToText": 0,
+    "approvals": 0,
+    "verificationRounds": 2,
+    "verificationModelCalls": 2,
+    "durationSeconds": 509.4,
+    "modelSeconds": 136,
+    "toolSeconds": 423.4
+  },
+  "tools": [
+    {
+      "tool": "run_tests",
+      "calls": 4,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "analyze_repository",
+      "calls": 1,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "list_directory",
+      "calls": 2,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "read_file",
+      "calls": 4,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "update_plan",
+      "calls": 3,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "find_untested_code",
+      "calls": 2,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "find_symbols",
+      "calls": 1,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "edit_file",
+      "calls": 2,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "build_project",
+      "calls": 2,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "review_code",
+      "calls": 2,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "verify_change",
+      "calls": 2,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "record_progress",
+      "calls": 1,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "complete_task",
+      "calls": 1,
+      "failed": 0,
+      "refused": 0
+    }
+  ]
+}

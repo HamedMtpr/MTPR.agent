@@ -8,6 +8,7 @@ using MTPR.Agent.Core.Factories;
 using MTPR.Agent.Core.Options;
 using MTPR.Agent.Core.Policies;
 using MTPR.Agent.Core.Runners;
+using MTPR.Agent.Core.Workflows;
 
 namespace MTPR.Agent.Hosting;
 
@@ -100,6 +101,14 @@ internal sealed class AgentAssembly : IDisposable
             new(checkpointDirectory),
             knowledge: knowledge,
             production: production);
+
+    /// <summary>
+    /// Assembles the runner of the workflows, which call no model. Their tools work under the same sandbox, permissions, limits and audit log
+    /// as those of the agent.
+    /// </summary>
+    /// <exception cref="ArgumentException">The production options cannot be used for the model of the configuration.</exception>
+    public WorkflowRunner CreateWorkflowRunner(IApprovalService approval, IAgentLogger logger) =>
+        WorkflowRunnerFactory.Create(workspace, commands, approval, logger, Configuration.Agent, production);
 
     /// <summary>
     /// Writes an entry of the session host to the audit log of the run. Its texts are names and identifiers, never what a user wrote.

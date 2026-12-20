@@ -161,6 +161,54 @@ public sealed class ProductionRunnerFactoryTests : WorkspaceTestBase
         model.Conversations[0][0].Content.Should().Contain("Coding workflow.").And.NotContain("Read-only workflow.");
     }
 
+    [Theory]
+    [InlineData(PermissionMode.Default, true)]
+    [InlineData(PermissionMode.Autonomous, true)]
+    [InlineData(PermissionMode.ReadOnly, false)]
+    public async Task RunAsync_Should_OfferTheVerificationOfAChange_WhenItIsSwitchedOn_ToAnAgentThatChanges(PermissionMode mode, bool offered)
+    {
+        // An agent that only reads has no change to verify.
+        var model = new StubLanguageModel(respond("Done."));
+        var runner = AgentRunnerFactory.CreateForCoding(
+            model,
+            workspace,
+            new StubCommandRunner(),
+            new CommandAllowListPolicy(["git"]),
+            approval,
+            logger,
+            new AgentOptions("m", maxIterations: 1, verifyChange: true),
+            production: new ProductionOptions(new PermissionOptions(mode)));
+
+        await runner.RunAsync(new AgentTask("Describe the workspace."), TestContext.Current.CancellationToken);
+
+        var instructions = model.Conversations[0][0].Content;
+
+        instructions.Contains("- verify_change: Verifies the change in one call", StringComparison.Ordinal).Should().Be(offered);
+        instructions.Contains("4. Verify the change with verify_change.", StringComparison.Ordinal).Should().Be(offered);
+    }
+
+    [Fact]
+    public async Task EngineeringTask_Should_VerifyItsChangeInOneCall_OnItsTarget_When_TheSwitchIsOn()
+    {
+        var model = new StubLanguageModel(respond("Done."));
+        var runner = AgentRunnerFactory.CreateForEngineering(
+            model,
+            workspace,
+            new StubCommandRunner(),
+            new CommandAllowListPolicy(["git"]),
+            approval,
+            logger,
+            new AgentOptions("m", maxIterations: 1, verifyChange: true),
+            new EngineeringOptions(PathOf(Path.Combine("state", "tasks"))));
+
+        await runner.RunAsync(new EngineeringTask("Add a README.", target: "App.slnx"), TestContext.Current.CancellationToken);
+
+        var instructions = model.Conversations[0][0].Content;
+
+        instructions.Should().Contain("- verify_change: Verifies the change in one call").And.Contain("4. Verify the change with verify_change.");
+        instructions.Should().Contain("The target of the task is 'App.slnx'. Pass it as the target of build_project, run_tests and verify_change.");
+    }
+
     [Fact]
     public async Task RunAsync_Should_StillVerifyAChange_ThatARuleAllowedToAnAgentThatOnlyReads()
     {

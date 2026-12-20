@@ -21,6 +21,10 @@ public sealed class EvaluationCommandLineTests : EvaluationTest
 
     private const string hint = "The command 'help' explains the commands.";
 
+    private const string workflowOptions =
+        "A workflow calls no model and runs in this process, so the option --workflow goes with none of the options --live, --replay, "
+        + "--provider, --model, --address, --key-variable, --timeout, --port and --through-service.";
+
     [Theory]
     [InlineData("help")]
     [InlineData("--help")]
@@ -65,6 +69,11 @@ public sealed class EvaluationCommandLineTests : EvaluationTest
     [InlineData(new[] { "question", "--key-variable", "OPENAI_API_KEY" }, "The options --address and --key-variable belong to the service of a provider, which the option --live asks for.")]
     [InlineData(new[] { "question", "--live" }, "A run against the service of a provider needs the model of the option --model.")]
     [InlineData(new[] { "question", "--live", "--address", "not an address", "--model", "m" }, "'not an address' is not the address of a service.")]
+    [InlineData(new[] { "question", "--workflow", "--live", "--model", "m" }, workflowOptions)]
+    [InlineData(new[] { "question", "--workflow", "--through-service" }, workflowOptions)]
+    [InlineData(new[] { "question", "--workflow", "--replay", "recordings" }, workflowOptions)]
+    [InlineData(new[] { "question", "--workflow", "--provider", "gapgpt" }, workflowOptions)]
+    [InlineData(new[] { "question", "--workflow", "--port", "8113" }, workflowOptions)]
     public async Task Run_Should_SayWhatIsWrongWithItsOptions(string[] arguments, string expected)
     {
         WriteScenario("question", question);
@@ -82,6 +91,8 @@ public sealed class EvaluationCommandLineTests : EvaluationTest
     [InlineData(new[] { "question", "--live", "--provider", "mistral", "--model", "m" }, "The provider 'mistral' is not known. The providers are 'gapgpt', 'openai', 'openai-compatible', 'local', 'anthropic', 'google'.")]
     [InlineData(new[] { "question", "--live", "--provider", "mistral", "--model", "m", "--address", "https://api.mistral.example/v1" }, "The provider 'mistral' is not known. The providers are 'gapgpt', 'openai', 'openai-compatible', 'local', 'anthropic', 'google'.")]
     [InlineData(new[] { "question", "--timeout", "90000" }, "The wait for an answer is longer than zero and at most a day.")]
+    [InlineData(new[] { "question", "--workflow" }, "These scenarios have no workflow: 'question'.")]
+    [InlineData(new[] { "--all", "--workflow" }, "No scenario has a workflow.")]
     public async Task Run_Should_SayWhyItCannotStart(string[] arguments, string expected)
     {
         WriteScenario("question", question);

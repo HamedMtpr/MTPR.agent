@@ -1,0 +1,134 @@
+{
+  "version": 1,
+  "scenario": "refactor",
+  "title": "A refactoring",
+  "run": "run-23",
+  "label": "M17 comparison, verify_change",
+  "startedAt": "2026-12-19T18:19:14.4505762+00:00",
+  "model": {
+    "answers": "service",
+    "provider": "gapgpt",
+    "model": "deepseek-v4.1-flash"
+  },
+  "passed": true,
+  "status": "succeeded",
+  "summary": "I refactored the tax-rate logic out of `Invoice.Total` into a new, separately testable class, without changing behavior.\n\n## Changes\n\n**New file `src/Billing/TaxRates.cs`**\n- Added `public static class TaxRates` with `public static decimal RateOf(string country)`, holding the same rates (`DE` = 0.19, `FR` = 0.20, `CH` = 0.081).\n- The unknown-country case throws `InvalidOperationException` with the same message text as before, so the failure behavior is unchanged.\n\n**`src/Billing/Invoice.cs`**\n- `Total()` no longer contains the `switch` statement; it now delegates to `TaxRates.RateOf(Country)` and keeps the same rounding (`Math.Round(Net + Net * rate, 2, MidpointRounding.AwayFromZero)`).\n\n**`tests/Billing.Tests/InvoiceTests.cs`**\n- Added `Total_Should_AddTheTaxOfSwitzerland` to exercise the `CH` rate (10.81 for a 10 net line), which the coverage report flagged as previously untested when the value moved.\n\n## Verification\n- Build succeeded with 0 warnings and 0 errors.\n- Tests: 4 passed, 0 failed — above the baseline of 3 passing tests, with the same expectations unchanged.\n- Code review reported no error; I addressed the coverage warning by adding the CH-rate test. Remaining notes are informational (magic-number style hints, uncommitted changes).",
+  "continued": false,
+  "toolCalls": "text",
+  "checks": [
+    {
+      "name": "completion",
+      "passed": true,
+      "details": "The agent completed the task."
+    },
+    {
+      "name": "tests of the repository and of the scenario",
+      "passed": true,
+      "details": "9 of 9 test(s) passed."
+    },
+    {
+      "name": "the invoice uses the new class",
+      "passed": true,
+      "details": "The file 'src/Billing/Invoice.cs' has the expected content."
+    },
+    {
+      "name": "audit log",
+      "passed": true,
+      "details": "The audit log is complete and unchanged, with 264 entries."
+    }
+  ],
+  "usage": {
+    "iterations": 13,
+    "modelCalls": 15,
+    "retries": 0,
+    "promptTokens": 98736,
+    "completionTokens": 7648,
+    "cachedPromptTokens": 81792,
+    "reasoningTokens": 5443,
+    "reviewModelCalls": 2,
+    "reviewTokens": 10076,
+    "tokensEstimated": false,
+    "cost": 0.01939920,
+    "currency": "USD",
+    "toolCalls": 19,
+    "failedToolCalls": 0,
+    "refusedToolCalls": 0,
+    "unreadableToolCalls": 2,
+    "rejectedAnswers": 0,
+    "fallbacksToText": 0,
+    "approvals": 0,
+    "verificationRounds": 2,
+    "verificationModelCalls": 2,
+    "durationSeconds": 510,
+    "modelSeconds": 96,
+    "toolSeconds": 436.7
+  },
+  "tools": [
+    {
+      "tool": "run_tests",
+      "calls": 3,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "analyze_repository",
+      "calls": 1,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "read_file",
+      "calls": 4,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "update_plan",
+      "calls": 2,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "find_references",
+      "calls": 1,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "write_file",
+      "calls": 1,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "edit_file",
+      "calls": 2,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "build_project",
+      "calls": 2,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "review_code",
+      "calls": 2,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "verify_change",
+      "calls": 2,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "complete_task",
+      "calls": 1,
+      "failed": 0,
+      "refused": 0
+    }
+  ]
+}

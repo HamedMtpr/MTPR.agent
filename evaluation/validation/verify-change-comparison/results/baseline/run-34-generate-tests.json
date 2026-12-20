@@ -1,0 +1,144 @@
+{
+  "version": 1,
+  "scenario": "generate-tests",
+  "title": "Test generation",
+  "run": "run-9",
+  "label": "M17 comparison, baseline",
+  "startedAt": "2026-12-19T00:49:03.5881881+00:00",
+  "model": {
+    "answers": "service",
+    "provider": "gapgpt",
+    "model": "deepseek-v4.1-flash"
+  },
+  "passed": true,
+  "status": "succeeded",
+  "summary": "The task is complete.\n\n**Summary:**\n\nI added test coverage for `DurationFormatter` in `tests/Durations.Tests/DurationFormatterTests.cs`, expanding the suite from 1 test to 9 tests. No production code was modified.\n\nThe 8 new tests cover the requested behaviors:\n- **Every unit**: seconds, minutes, hours, days\n- **A duration with two units**: `\"2d 3h\"`\n- **A unit that is zero**: omitted (`\"2h\"`, and zero between two units → `\"1d\"`)\n- **A duration of zero**: `\"0s\"`\n- **A negative duration**: throws `ArgumentOutOfRangeException`\n\n**Verification:**\n- Baseline: 1 test passed\n- After changes: 9 tests passed, build succeeded with 0 warnings/errors\n- Code review: only informational notes\n- `complete_task`: all criteria met\n\nThe workspace has uncommitted test changes (noted by the review as informational), which is expected since the task only required adding tests.",
+  "continued": false,
+  "toolCalls": "text",
+  "checks": [
+    {
+      "name": "completion",
+      "passed": true,
+      "details": "The agent completed the task."
+    },
+    {
+      "name": "tests of the repository and of the agent",
+      "passed": true,
+      "details": "9 of 9 test(s) passed."
+    },
+    {
+      "name": "the tests notice a formatter that shows only one unit",
+      "passed": true,
+      "details": "1 of 9 test(s) fail on the changed code, so the tests notice it."
+    },
+    {
+      "name": "the tests notice a formatter that accepts a negative duration",
+      "passed": true,
+      "details": "1 of 9 test(s) fail on the changed code, so the tests notice it."
+    },
+    {
+      "name": "the production code was not changed",
+      "passed": true,
+      "details": "Nothing differs from the commit from before the run."
+    },
+    {
+      "name": "audit log",
+      "passed": true,
+      "details": "The audit log is complete and unchanged, with 193 entries."
+    }
+  ],
+  "usage": {
+    "iterations": 10,
+    "modelCalls": 11,
+    "retries": 0,
+    "promptTokens": 68278,
+    "completionTokens": 18861,
+    "cachedPromptTokens": 57728,
+    "reasoningTokens": 16608,
+    "reviewModelCalls": 1,
+    "reviewTokens": 13843,
+    "tokensEstimated": false,
+    "cost": 0.02155830,
+    "currency": "USD",
+    "toolCalls": 19,
+    "failedToolCalls": 0,
+    "refusedToolCalls": 0,
+    "unreadableToolCalls": 0,
+    "rejectedAnswers": 0,
+    "fallbacksToText": 0,
+    "approvals": 0,
+    "verificationRounds": 1,
+    "verificationModelCalls": 2,
+    "durationSeconds": 417.1,
+    "modelSeconds": 139.7,
+    "toolSeconds": 345.3
+  },
+  "tools": [
+    {
+      "tool": "run_tests",
+      "calls": 3,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "analyze_repository",
+      "calls": 1,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "list_directory",
+      "calls": 2,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "read_file",
+      "calls": 3,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "update_plan",
+      "calls": 4,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "find_untested_code",
+      "calls": 1,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "edit_file",
+      "calls": 1,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "build_project",
+      "calls": 1,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "review_code",
+      "calls": 1,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "complete_task",
+      "calls": 1,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "record_progress",
+      "calls": 1,
+      "failed": 0,
+      "refused": 0
+    }
+  ]
+}

@@ -19,4 +19,10 @@ public enum SessionTaskKind
     /// The continuation of an engineering task from its checkpoint.
     /// </summary>
     Continuation,
+
+    /// <summary>
+    /// A workflow of the agent, chosen by its name: a routine that runs the tools of the agent without a model.
+    /// The protocol of the agent service does not offer it.
+    /// </summary>
+    Workflow,
 }

@@ -133,6 +133,26 @@ public sealed class RunMonitorTests : UnitTest, IDisposable
         monitor.Complete(new(AgentStatus.Failed, "Failed.")).Tools.Should().Equal(new ToolUsage("run_command", 1, 1, TimeSpan.FromMilliseconds(40), TimeSpan.FromMilliseconds(40)));
     }
 
+    [Fact]
+    public void ToolCalled_Should_RecordACompositeCallAndItsSteps_AsParentAndChildren_AndCountEveryStepOnce()
+    {
+        var limited = create(new ResourceLimitOptions(maxToolCalls: 2));
+        var evaluation = new PermissionEvaluation(PermissionDecision.Allow, ToolAccess.Execute, "rule");
+
+        limited.ToolCalled(new ToolCall("call-2-1.1", "build_project", JsonElement.Parse("{}")) { ParentId = "call-2-1" }, evaluation, new("call-2-1.1", ToolStatus.Succeeded, "ok"), TimeSpan.FromSeconds(3));
+        limited.ToolCalled(new ToolCall("call-2-1.2", "run_tests", JsonElement.Parse("{}")) { ParentId = "call-2-1" }, evaluation, new("call-2-1.2", ToolStatus.Failed, "x"), TimeSpan.FromSeconds(4));
+        limited.ToolCalled(new ToolCall("call-2-1", "verify_change", JsonElement.Parse("{}")), evaluation, new("call-2-1", ToolStatus.Failed, "Not verified."), TimeSpan.FromSeconds(7), composite: true);
+
+        // The log tells the composite call from its steps; the limit, the time and the measures count the steps alone.
+        var calls = audit.Entries.Where(entry => entry.Kind == "tool.called").Select(entry => entry.Data).ToList();
+
+        calls.Select(data => (data["call"]!.GetValue<string>(), data["parent"]?.GetValue<string>(), data["composite"]?.GetValue<bool>())).Should().Equal(
+            ("call-2-1.1", "call-2-1", null), ("call-2-1.2", "call-2-1", null), ("call-2-1", null, true));
+        limited.Complete(new(AgentStatus.Failed, "Failed.")).Should().Match<RunReport>(report => report.ToolCalls == 2 && report.ToolDuration == TimeSpan.FromSeconds(7));
+        metrics.Of("mtpr.agent.tool.calls").Select(measure => measure.Tags["tool"]).Should().Equal("build_project", "run_tests");
+        limited.Invoking(monitor => monitor.EnsureToolCallAllowed()).Should().Throw<ResourceLimitException>("the two steps used the limit, and the composite call is not a third call");
+    }
+
     [Theory]
     [InlineData(PermissionDecision.Ask, true, "user")]
     [InlineData(PermissionDecision.Ask, false, "user")]

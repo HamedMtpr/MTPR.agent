@@ -78,6 +78,12 @@ internal sealed record Scenario
     public IReadOnlyList<ScenarioCheck> Checks { get; init; } = [];
 
     /// <summary>
+    /// Gets the workflow that does the routine of the task without a model, for a comparison with the agent;
+    /// <see langword="null"/> for a scenario that only the agent does.
+    /// </summary>
+    public ScenarioWorkflow? Workflow { get; init; }
+
+    /// <summary>
     /// Gets the directory with the repository that the agent works in. Every run works in a copy of it.
     /// </summary>
     [JsonIgnore]

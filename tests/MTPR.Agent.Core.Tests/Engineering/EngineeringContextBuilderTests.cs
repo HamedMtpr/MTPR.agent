@@ -50,6 +50,15 @@ public sealed class EngineeringContextBuilderTests : UnitTest
     }
 
     [Fact]
+    public async Task BuildAsync_Should_NameTheTargetOfTheVerification_When_TheAgentIsOfferedVerifyChange()
+    {
+        var actual = await new EngineeringContextBuilder(session, verifyChange: true)
+            .BuildAsync(new EngineeringTask("Add a README.", target: "src/Shop/Shop.csproj"), TestContext.Current.CancellationToken);
+
+        actual.Should().Be("The target of the task is 'src/Shop/Shop.csproj'. Pass it as the target of build_project, run_tests and verify_change.");
+    }
+
+    [Fact]
     public async Task BuildAsync_Should_SayThatCompletionNeedsAPullRequest_When_TheHostRequiresOne()
     {
         var actual = await new EngineeringContextBuilder(session, requirePullRequest: true)

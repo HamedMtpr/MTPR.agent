@@ -1,0 +1,146 @@
+{
+  "version": 1,
+  "scenario": "refactor",
+  "title": "A refactoring",
+  "run": "run-21",
+  "label": "M17 comparison, verify_change",
+  "startedAt": "2026-12-19T17:59:54.9893554+00:00",
+  "model": {
+    "answers": "service",
+    "provider": "gapgpt",
+    "model": "deepseek-v4.1-flash"
+  },
+  "passed": true,
+  "status": "succeeded",
+  "summary": "The refactoring is complete and verified.\n\n**What I did:**\n\n1. **Created `src/Billing/TaxRates.cs`** with a `public static class TaxRates` exposing `public static decimal RateOf(string country)`. The method holds the country-to-rate mapping (`DE` → 0.19, `FR` → 0.20, `CH` → 0.081) and throws `InvalidOperationException` with the same message for unknown countries.\n\n2. **Changed `Invoice.Total`** in `src/Billing/Invoice.cs` to call `TaxRates.RateOf(Country)` instead of the inline `switch`, keeping the rounding logic unchanged.\n\n**Verification:**\n- Build of `tests/Billing.Tests/Billing.Tests.csproj` succeeded with 0 warnings/0 errors.\n- All 3 tests passed — equal to the baseline of 3.\n- The review found no errors; the warnings were pre-existing/informational (unmodified test files, magic numbers moved verbatim, and a pre-existing coverage gap for the Swiss `CH` rate).\n\nBehavior is preserved: the same rates produce the same totals, and a country without a rate still fails with an `InvalidOperationException`.",
+  "continued": false,
+  "toolCalls": "text",
+  "checks": [
+    {
+      "name": "completion",
+      "passed": true,
+      "details": "The agent completed the task."
+    },
+    {
+      "name": "tests of the repository and of the scenario",
+      "passed": true,
+      "details": "8 of 8 test(s) passed."
+    },
+    {
+      "name": "the invoice uses the new class",
+      "passed": true,
+      "details": "The file 'src/Billing/Invoice.cs' has the expected content."
+    },
+    {
+      "name": "audit log",
+      "passed": true,
+      "details": "The audit log is complete and unchanged, with 184 entries."
+    }
+  ],
+  "usage": {
+    "iterations": 8,
+    "modelCalls": 9,
+    "retries": 0,
+    "promptTokens": 55897,
+    "completionTokens": 2879,
+    "cachedPromptTokens": 39936,
+    "reasoningTokens": 1084,
+    "reviewModelCalls": 1,
+    "reviewTokens": 3432,
+    "tokensEstimated": false,
+    "cost": 0.01011195,
+    "currency": "USD",
+    "toolCalls": 18,
+    "failedToolCalls": 0,
+    "refusedToolCalls": 0,
+    "unreadableToolCalls": 0,
+    "rejectedAnswers": 0,
+    "fallbacksToText": 0,
+    "approvals": 0,
+    "verificationRounds": 1,
+    "verificationModelCalls": 1,
+    "durationSeconds": 443.2,
+    "modelSeconds": 38.8,
+    "toolSeconds": 386.8
+  },
+  "tools": [
+    {
+      "tool": "run_tests",
+      "calls": 2,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "analyze_repository",
+      "calls": 1,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "list_directory",
+      "calls": 1,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "read_file",
+      "calls": 3,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "find_references",
+      "calls": 1,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "search_files",
+      "calls": 1,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "update_plan",
+      "calls": 4,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "write_file",
+      "calls": 1,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "edit_file",
+      "calls": 1,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "build_project",
+      "calls": 1,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "review_code",
+      "calls": 1,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "verify_change",
+      "calls": 1,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "complete_task",
+      "calls": 1,
+      "failed": 0,
+      "refused": 0
+    }
+  ]
+}

@@ -125,6 +125,29 @@ public sealed class AgentRunnerTests : UnitTest
     }
 
     [Fact]
+    public async Task RunAsync_Should_StartNoFurtherCallOfAnAnswer_When_TheRunWasCancelledDuringACallThatEndedNormally()
+    {
+        using var source = new CancellationTokenSource();
+        var tool = new DelegateTool("read_file", (call, _) =>
+        {
+            // The tool does not notice that the run is cancelled while it works, and ends normally.
+            source.Cancel();
+
+            return Task.FromResult(new ToolResult(call.Id, ToolStatus.Succeeded, "content"));
+        });
+        var runner = createRunner(tool, respond($"{callBlock}\n{callBlock}"), respond("Done."));
+
+        var actual = await runner.RunAsync(new AgentTask("task"), source.Token);
+
+        // The second call of the answer does not start, and is reported by no event.
+        actual.Status.Should().Be(AgentStatus.Cancelled);
+        tool.Calls.Should().ContainSingle();
+        logger.Events.Where(e => e.Kind is AgentEventKind.ToolStarted or AgentEventKind.ToolCompleted).Select(e => e.Message).Should().Equal(
+            "read_file (call-1-1)",
+            "read_file (call-1-1): Succeeded");
+    }
+
+    [Fact]
     public async Task RunAsync_Should_ContinueUntilCriteriaAreMet_When_FinalAnswerIsPremature()
     {
         var criteria = Substitute.For<ICompletionCriteria>();

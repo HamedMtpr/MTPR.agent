@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Text.RegularExpressions;
 using MTPR.Agent.Core.Auditing;
 using MTPR.Agent.Evaluation.Checks;
 
@@ -10,7 +11,7 @@ namespace MTPR.Agent.Evaluation.Running;
 /// <param name="Entries">The number of entries that are in order.</param>
 /// <param name="Problem">What is wrong with the first log that does not verify; empty when every log is complete and unchanged.</param>
 /// <param name="ToolCalls">The tool calls in the order in which they were recorded.</param>
-internal sealed record AuditFacts(int Entries, string Problem, IReadOnlyList<ToolCallRecord> ToolCalls)
+internal sealed partial record AuditFacts(int Entries, string Problem, IReadOnlyList<ToolCallRecord> ToolCalls)
 {
     private const string toolCalled = "tool.called";
     private const string modelCalled = "model.called";
@@ -73,7 +74,15 @@ internal sealed record AuditFacts(int Entries, string Problem, IReadOnlyList<Too
     {
         var data = entry.GetProperty("data");
 
-        return new(textOf(data, "tool"), textOf(data, "access"), textOf(data, "decision"), textOf(data, "status"));
+        // A log of an earlier version records neither the identifier of a call nor its parent; what it does not record stays empty.
+        return new(textOf(data, "tool"), textOf(data, "access"), textOf(data, "decision"), textOf(data, "status"))
+        {
+            Id = optionalTextOf(data, "call") ?? string.Empty,
+            Run = textOf(entry, "run"),
+            Parent = optionalTextOf(data, "parent"),
+            Composite = data.TryGetProperty("composite", out var composite) && composite.GetBoolean(),
+            Filtered = optionalTextOf(data, "arguments") is { } arguments && filterPattern().IsMatch(arguments),
+        };
     }
 
     private static ModelCallRecord modelCallOf(JsonElement entry)
@@ -91,4 +100,10 @@ internal sealed record AuditFacts(int Entries, string Problem, IReadOnlyList<Too
     private static int? numberOf(JsonElement data, string name) => data.TryGetProperty(name, out var value) ? value.GetInt32() : null;
 
     private static string textOf(JsonElement data, string name) => data.GetProperty(name).GetString()!;
+
+    private static string? optionalTextOf(JsonElement data, string name) => data.TryGetProperty(name, out var value) ? value.GetString() : null;
+
+    // The arguments are recorded as their JSON text, which a long call has shortened. A filter is a text that is not empty.
+    [GeneratedRegex("\"filter\"\\s*:\\s*\"[^\"]")]
+    private static partial Regex filterPattern();
 }

@@ -14,9 +14,9 @@ internal interface IScenarioSession : IAsyncDisposable
     /// Runs a task and follows it to its end. The runner answers in place of the user what the permissions leave to the user.
     /// </summary>
     /// <param name="task">The task.</param>
-    /// <param name="model">The model that answers the agent.</param>
+    /// <param name="model">The model that answers the agent; <see langword="null"/> for a workflow, which calls none.</param>
     /// <param name="cancellationToken">Stops the run, which then ends as cancelled; the call throws once the run ended.</param>
     /// <returns>How the run ended, and the number of requests that the permissions left to the user.</returns>
     /// <exception cref="EvaluationException">The run cannot start with the settings of the scenario.</exception>
-    Task<(AgentResult Outcome, int Approvals)> RunAsync(SessionTask task, ILanguageModel model, CancellationToken cancellationToken);
+    Task<(AgentResult Outcome, int Approvals)> RunAsync(SessionTask task, ILanguageModel? model, CancellationToken cancellationToken);
 }

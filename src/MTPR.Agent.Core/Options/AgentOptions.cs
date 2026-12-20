@@ -58,6 +58,12 @@ public sealed class AgentOptions
     public ToolCallForm ToolCalls { get; }
 
     /// <summary>
+    /// Gets whether the agent is offered <c>verify_change</c>, which builds, tests and reviews a change in one call. It is switched off by default,
+    /// and an agent in the read-only mode is never offered it.
+    /// </summary>
+    public bool VerifyChange { get; }
+
+    /// <summary>
     /// Initializes the options.
     /// </summary>
     /// <param name="model">Identifier of the model to use.</param>
@@ -69,6 +75,7 @@ public sealed class AgentOptions
     /// Optional upper bound on the characters of the instructions and the conversation; older long messages are shortened when it is exceeded.
     /// </param>
     /// <param name="toolCalls">How the agent calls its tools.</param>
+    /// <param name="verifyChange">Whether the agent is offered <c>verify_change</c>.</param>
     public AgentOptions(
         string model,
         int maxIterations = DefaultMaxIterations,
@@ -76,7 +83,8 @@ public sealed class AgentOptions
         double? temperature = null,
         int? maxOutputTokens = null,
         int? maxConversationCharacters = null,
-        ToolCallForm toolCalls = DefaultToolCalls)
+        ToolCallForm toolCalls = DefaultToolCalls,
+        bool verifyChange = false)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(model);
         ArgumentOutOfRangeException.ThrowIfLessThan(maxIterations, 1);
@@ -99,5 +107,6 @@ public sealed class AgentOptions
         MaxOutputTokens = maxOutputTokens;
         MaxConversationCharacters = maxConversationCharacters;
         ToolCalls = toolCalls;
+        VerifyChange = verifyChange;
     }
 }

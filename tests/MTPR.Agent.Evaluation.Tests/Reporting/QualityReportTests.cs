@@ -20,7 +20,18 @@ public sealed class QualityReportTests : EvaluationTest
         Passed = true,
         Status = AgentStatus.Succeeded,
         Checks = [new CheckOutcome("completion", true, "The agent completed the task.")],
-        Usage = new() { Iterations = 7, ModelCalls = 8, PromptTokens = 36_224, CompletionTokens = 632, TokensEstimated = true, ToolCalls = 8, DurationSeconds = 245.4 },
+        Usage = new()
+        {
+            Iterations = 7,
+            ModelCalls = 8,
+            PromptTokens = 36_224,
+            CompletionTokens = 632,
+            TokensEstimated = true,
+            ToolCalls = 8,
+            VerificationRounds = 2,
+            VerificationModelCalls = 3,
+            DurationSeconds = 245.4,
+        },
         Tools = [new("read_file", 2, 0, 0), new("write_file", 2, 0, 0)],
     };
 
@@ -84,17 +95,18 @@ public sealed class QualityReportTests : EvaluationTest
             3 run(s) of 2 scenario(s); 2 passed their checks.
 
             A run passes when the agent completed the task and every check of the scenario found what it expects in what the run left behind.
+            A false success is a run that ended as succeeded and did not pass its checks.
             Where the provider simulator answered, the tokens are estimates of four characters for a token and are marked with `~`, and no cost is known.
             The duration of a run with a responder includes the time that the responder took to answer.
             The form says how the agent called its tools: in its text protocol, in the native form of the provider, or natively with the text protocol
-            for a service that refuses the tools.
+            for a service that refuses the tools. A workflow did the routine of a scenario without a model, and its form is `none`.
 
             ## Scenarios
 
-            | Scenario | What it shows | Runs | Passed | Rate |
-            |---|---|---:|---:|---:|
-            | add-feature | A feature with its tests | 2 | 1 | 50% |
-            | continued-task | A task that is continued after a limit | 1 | 1 | - |
+            | Scenario | What it shows | Runs | Passed | Rate | False successes |
+            |---|---|---:|---:|---:|---:|
+            | add-feature | A feature with its tests | 2 | 1 | 50% | 0 |
+            | continued-task | A task that is continued after a limit | 1 | 1 | - | 0 |
 
             ## Runs
 
@@ -114,6 +126,20 @@ public sealed class QualityReportTests : EvaluationTest
             | add-feature | blind, add-feature-1, 2026-12-10 18:05 | ~36,224 | - | ~632 | - | 0 | ~0 |
             | add-feature | blind, add-feature-2, 2026-12-10 18:20 | ~300,000 | - | ~12,000 | - | 0 | ~0 |
             | continued-task | 2026-12-11 09:00 | 50,000 | - | 2,000 | - | 0 | 0 |
+
+            ## Verification
+
+            A round of verification builds, runs every test and reviews one state of the code, with the single tools or in one call of `verify_change`,
+            and ends with its review. It counts when the review followed a build that passed and a run of every test that passed; a review without them is no round.
+            Its model calls are the model calls of the agent in which its calls were made; those of the reviewer are not among them.
+
+            | Scenario | Run | verify_change | Rounds | Model calls | Per round |
+            |---|---|---:|---:|---:|---:|
+            | add-feature | blind, add-feature-1, 2026-12-10 18:05 | 0 | 2 | 3 | 1.5 |
+            | add-feature | blind, add-feature-2, 2026-12-10 18:20 | 0 | 0 | 0 | - |
+            | continued-task | 2026-12-11 09:00 | 0 | 0 | 0 | - |
+
+            2 round(s) of verification took 3 model call(s) of the agent: 1.5 for a round.
 
             ## Where runs went wrong
 
@@ -153,7 +179,33 @@ public sealed class QualityReportTests : EvaluationTest
         var actual = QualityReport.Write([passed, passed with { Run = "add-feature-2" }, passed with { Run = "add-feature-3", Passed = false }, continued]);
 
         actual.Should().Contain("\n## Where runs went wrong\n\nEvery run passed its checks.\n\n## Tools\n");
-        actual.Should().Contain("| add-feature | A feature with its tests | 3 | 2 | 67% |\n| continued-task | A task that is continued after a limit | 1 | 1 | - |\n");
+        actual.Should().Contain("| add-feature | A feature with its tests | 3 | 2 | 67% | 1 |\n| continued-task | A task that is continued after a limit | 1 | 1 | - | 0 |\n");
+    }
+
+    [Fact]
+    public void Report_Should_GiveTheCostOfARunThatPassed_WhenTheCostOfEveryRunIsKnown()
+    {
+        var failed = continued with { Run = "continued-task-2", Passed = false, Status = AgentStatus.Failed, Usage = continued.Usage with { Cost = 0.01m } };
+
+        var withPass = QualityReport.Write([continued, failed]);
+        var withoutPass = QualityReport.Write([failed, failed with { Run = "continued-task-3" }]);
+
+        // The runs that did not pass are part of the price of the one that did.
+        withPass.Should().StartWith(
+            "# Evaluation report\n\n2 run(s) of 1 scenario(s); 1 passed their checks.\nThe runs cost 0.0412 USD: 0.0412 USD for every run that passed.\n\nA run passes");
+        withoutPass.Should().Contain("; 0 passed their checks.\nThe runs cost 0.02 USD, and none of them passed.\n\n");
+        QualityReport.Write([passed, continued]).Should().NotContain("The runs cost", "the cost of a run of the simulator is not known");
+    }
+
+    [Fact]
+    public void Report_Should_CountTheCallsOfVerifyChange_AndSayWhenNoRunVerifiedAChange()
+    {
+        var verified = continued with { Tools = [new("verify_change", 2, 1, 0), new("build_project", 2, 0, 0)] };
+
+        var actual = QualityReport.Write([verified]);
+
+        actual.Should().Contain("| continued-task | 2026-12-11 09:00 | 2 | 0 | 0 | - |\n\nNo run completed a round of verification.\n");
+        QualityReport.Write([]).Should().StartWith("# Evaluation report\n\n0 run(s) of 0 scenario(s); 0 passed their checks.\n\nA run passes");
     }
 
     [Fact]

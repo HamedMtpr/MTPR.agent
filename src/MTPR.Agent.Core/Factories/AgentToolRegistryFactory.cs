@@ -105,7 +105,7 @@ public static class AgentToolRegistryFactory
 
     /// <summary>
     /// Creates the registry of <see cref="CreateForCoding(string, ICommandRunner, ICommandPolicy, IApprovalService, CodingSession, ICompletionCriteria, RepositoryAnalysisOptions?, ISubstantiveReviewer?, IExtensionCatalog?, IWorkspaceKnowledge?)"/>
-    /// with a search that reads only the files that the permissions of the agent let it read.
+    /// with a search that reads only the files that the permissions of the agent let it read, and with <c>verify_change</c> when it is switched on.
     /// </summary>
     internal static ToolRegistry CreateForCoding(
         string workspaceRoot,
@@ -118,7 +118,8 @@ public static class AgentToolRegistryFactory
         ISubstantiveReviewer? substantiveReviewer,
         IExtensionCatalog? extensions,
         IWorkspaceKnowledge? knowledge,
-        Func<string, bool>? canRead)
+        Func<string, bool>? canRead,
+        bool verifyChange = false)
     {
         var pathPolicy = new WorkspacePathPolicy(workspaceRoot);
         var buildParser = new BuildDiagnosticParser();
@@ -144,6 +145,13 @@ public static class AgentToolRegistryFactory
                 buildParser,
                 new Reviewers.ReviewChangeInputCollector(commandRunner, session)));
         tools.Add(new ReviewCodeTool(session, codeReviewer, workspaceRoot));
+
+        // The single tools stay: they reproduce a bug and run the tests before the first change, which a verification of a change does not do.
+        if (verifyChange)
+        {
+            tools.Add(new VerifyChangeTool(session));
+        }
+
         tools.Add(new CompleteTaskTool(session, criteria));
         tools.AddRange(createEngineeringTools(workspaceRoot, commandRunner, approvalService, session, pathPolicy));
 

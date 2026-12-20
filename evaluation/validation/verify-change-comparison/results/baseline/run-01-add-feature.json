@@ -1,0 +1,129 @@
+{
+  "version": 1,
+  "scenario": "add-feature",
+  "title": "A feature with its tests",
+  "run": "run-1",
+  "label": "M17 comparison, baseline",
+  "startedAt": "2026-12-18T23:29:12.5659493+00:00",
+  "model": {
+    "answers": "service",
+    "provider": "gapgpt",
+    "model": "deepseek-v4.1-flash"
+  },
+  "passed": true,
+  "status": "succeeded",
+  "summary": "Done. Here's a summary of the work.\n\n## What I added\n\n**`src/Texts/Slug.cs`** — a new `public static class Slug` in the namespace `Texts` with `public static string From(string title)`:\n\n- Uses `char.IsLetterOrDigit` to keep letters and digits, lower-casing letters with `char.ToLowerInvariant`.\n- Every run of non-letter/digit characters collapses into a single hyphen: a `pendingHyphen` flag is set on separator characters and only flushed when the next kept character arrives, so consecutive separators (and leading separators) never produce duplicate or leading hyphens.\n- No trailing hyphen is produced because a hyphen is only ever appended just before a kept character.\n- A title with no letter or digit yields an empty string (nothing is ever appended).\n- Added `using System.Text;` for `StringBuilder`, since `System.Text` is not among the default implicit usings.\n\n**`tests/Texts.Tests/SlugTests.cs`** — six xUnit facts covering lower-casing/spaces, collapsing runs of mixed separators, trimming leading/trailing punctuation, keeping digits, an all-punctuation title (empty), and an empty title.\n\n## Verification\n\n- `dotnet build tests/Texts.Tests/Texts.Tests.csproj`: succeeded, 0 warnings, 0 errors.\n- `dotnet test` on the same project: **8 passed, 0 failed** (6 new + 2 existing).\n- `review_code` reported only an informational note about uncommitted changes (the earlier notes about a redundant guard were addressed by simplifying the condition, and the resulting code was rebuilt, retested, and re-reviewed).\n- `complete_task` confirmed all completion criteria are met.\n\nThe changes are staged in the working tree but not committed.",
+  "continued": false,
+  "toolCalls": "text",
+  "checks": [
+    {
+      "name": "completion",
+      "passed": true,
+      "details": "The agent completed the task."
+    },
+    {
+      "name": "tests of the repository, of the agent and of the scenario",
+      "passed": true,
+      "details": "14 of 14 test(s) passed."
+    },
+    {
+      "name": "audit log",
+      "passed": true,
+      "details": "The audit log is complete and unchanged, with 285 entries."
+    }
+  ],
+  "usage": {
+    "iterations": 16,
+    "modelCalls": 18,
+    "retries": 0,
+    "promptTokens": 120442,
+    "completionTokens": 9298,
+    "cachedPromptTokens": 82496,
+    "reasoningTokens": 6111,
+    "reviewModelCalls": 2,
+    "reviewTokens": 9613,
+    "tokensEstimated": false,
+    "cost": 0.02364510,
+    "currency": "USD",
+    "toolCalls": 25,
+    "failedToolCalls": 0,
+    "refusedToolCalls": 0,
+    "unreadableToolCalls": 0,
+    "rejectedAnswers": 0,
+    "fallbacksToText": 0,
+    "approvals": 0,
+    "verificationRounds": 2,
+    "verificationModelCalls": 5,
+    "durationSeconds": 435.7,
+    "modelSeconds": 96.8,
+    "toolSeconds": 339.9
+  },
+  "tools": [
+    {
+      "tool": "analyze_repository",
+      "calls": 1,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "list_directory",
+      "calls": 2,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "read_file",
+      "calls": 4,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "update_plan",
+      "calls": 6,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "write_file",
+      "calls": 2,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "edit_file",
+      "calls": 2,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "build_project",
+      "calls": 2,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "run_tests",
+      "calls": 2,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "review_code",
+      "calls": 2,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "complete_task",
+      "calls": 1,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "record_progress",
+      "calls": 1,
+      "failed": 0,
+      "refused": 0
+    }
+  ]
+}

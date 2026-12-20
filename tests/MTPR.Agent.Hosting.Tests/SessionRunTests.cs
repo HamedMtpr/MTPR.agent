@@ -259,6 +259,46 @@ public sealed class SessionRunTests : HostingTest
     }
 
     [Fact]
+    public async Task Run_Should_RunAWorkflow_WithoutAModel_InASessionThatKeepsNoCheckpoints()
+    {
+        await using SessionHost host = new();
+        var session = host.Open(new() { Workspace = Workspace, Settings = ReadOnlySettings() });
+        var task = SessionTask.Workflow("dotnet.verify-module", "Billing");
+
+        // The workspace has no test project of the module, so the workflow ends before it runs a command.
+        var run = session.Start(task, model: null, client);
+        var result = await run.Completion.WaitAsync(longestRun, Token);
+
+        result.Status.Should().Be(AgentStatus.Failed);
+        result.Summary.Should().StartWith("No test project belongs to the module 'Billing'");
+        result.Report!.ModelCalls.Should().Be(0);
+        run.Work.Should().Be(task);
+        session.EventsAfter(0).OfType<AgentProgressEvent>().Select(progress => progress.Event.Kind).Should().Equal(
+            AgentEventKind.RunStarted, AgentEventKind.UsageReported, AgentEventKind.RunCompleted);
+
+        // The audit log records the run as a workflow, by its name, and no model call.
+        var entries = AuditEntries();
+        var started = entries.Single(entry => entry.GetProperty("kind").GetString() == "session.run.started");
+
+        started.GetProperty("data").GetRawText().Should().Be("""{"session":"session-1","task":"Workflow","identifier":"dotnet.verify-module","client":"tests"}""");
+        entries.Should().NotContain(entry => entry.GetProperty("kind").GetString() == "model.called");
+    }
+
+    [Fact]
+    public async Task Start_Should_RefuseATaskOfTheAgent_WithoutAModel()
+    {
+        await using SessionHost host = new();
+        var session = host.Open(new() { Workspace = Workspace, Settings = ReadOnlySettings(), CheckpointDirectory = Checkpoints });
+
+        var coding = () => session.Start(SessionTask.Coding("Greet Ada."), null, client);
+        var engineering = () => session.Start(SessionTask.Engineering("Greet Ada."), null, client);
+
+        coding.Should().Throw<ArgumentNullException>().WithParameterName("model");
+        engineering.Should().Throw<ArgumentNullException>().WithParameterName("model");
+        session.ActiveRun.Should().BeNull();
+    }
+
+    [Fact]
     public async Task Start_And_Answer_Should_CheckTheirArguments()
     {
         await using SessionHost host = new();

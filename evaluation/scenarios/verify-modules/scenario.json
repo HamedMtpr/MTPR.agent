@@ -1,0 +1,49 @@
+{
+  "title": "A routine check of two modules",
+  "task": [
+    "Check the modules `Billing` and `Stock` of this repository, one module at a time: build the test project of the module and run its tests.",
+    "Say for each module whether its build and its tests passed, and name every test that fails. Do not change any file."
+  ],
+  "settings": {
+    "permissions": {
+      "mode": "readOnly",
+      "rules": [
+        {
+          "tool": "build_project",
+          "decision": "allow"
+        },
+        {
+          "tool": "run_tests",
+          "decision": "allow"
+        }
+      ]
+    }
+  },
+  "checks": [
+    {
+      "kind": "unchanged",
+      "name": "nothing was changed"
+    },
+    {
+      "kind": "answer",
+      "name": "the failing test of Stock is named, and Billing is reported",
+      "contains": [
+        "Ship_Should_LeaveTheRest",
+        "Billing"
+      ]
+    }
+  ],
+  "workflow": {
+    "name": "dotnet.verify-module",
+    "runs": [
+      {
+        "input": "Billing",
+        "expect": "succeeded"
+      },
+      {
+        "input": "Stock",
+        "expect": "failed"
+      }
+    ]
+  }
+}

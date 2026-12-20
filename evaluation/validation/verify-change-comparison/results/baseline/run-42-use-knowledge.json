@@ -1,0 +1,135 @@
+{
+  "version": 1,
+  "scenario": "use-knowledge",
+  "title": "A task that needs the knowledge tools",
+  "run": "run-25",
+  "label": "M17 comparison, baseline",
+  "startedAt": "2026-12-19T18:52:30.3137399+00:00",
+  "model": {
+    "answers": "service",
+    "provider": "gapgpt",
+    "model": "deepseek-v4.1-flash"
+  },
+  "passed": true,
+  "status": "succeeded",
+  "summary": "I implemented `PointsCalculator.PointsFor` and added tests.\n\n## What I did\n\n**Looked up the rules** via the documentation search (the loyalty handbook is not in this repo). The documented rules:\n- Base points: 1 point per full 10 units of the order amount (95 → 9).\n- Orders below 20 units earn no points.\n- Silver members get +25 %, gold +50 %, applied to the **base points**, rounded down; basic gets the base points.\n- An unknown tier is an `ArgumentException`.\n\n**Implementation** (`src/Loyalty/PointsCalculator.cs`):\n- Validates `tier` against `MemberTiers.All`, throwing `ArgumentException` otherwise.\n- Returns `0` for amounts below 20.\n- Computes `basePoints = Math.Floor(amount / 10)`, applies the tier multiplier to the **base points**, and floors the result.\n- Extracted magic numbers into named constants (`MinimumAmount`, `UnitsPerPoint`, `SilverBonus`, `GoldBonus`).\n\n**Tests** (`tests/Loyalty.Tests/PointsCalculatorTests.cs`), 21 total:\n- Base points for basic, including the documented 95 → 9 example and the threshold.\n- Tier bonuses with rounding down.\n- Orders below the threshold earn nothing.\n- A discriminating case (25 units, silver → 2) that proves the bonus is applied to the base points rather than the raw amount — this was added after the first review flagged the distinction as unpinned.\n- Unknown tiers (empty, `platinum`, wrong case `Basic`) throw `ArgumentException`.\n\n## Verification\n- Build: succeeded, 0 warnings, 0 errors.\n- Tests: 21 passed, 0 failed.\n- Code review: only informational notes (uncommitted changes; theoretical `int` overflow for astronomically large amounts, for which the rules define no cap) — no errors, so no further changes were required.",
+  "continued": false,
+  "toolCalls": "text",
+  "checks": [
+    {
+      "name": "completion",
+      "passed": true,
+      "details": "The agent completed the task."
+    },
+    {
+      "name": "tests of the repository, of the agent and of the scenario",
+      "passed": true,
+      "details": "30 of 30 test(s) passed."
+    },
+    {
+      "name": "audit log",
+      "passed": true,
+      "details": "The audit log is complete and unchanged, with 296 entries."
+    }
+  ],
+  "usage": {
+    "iterations": 13,
+    "modelCalls": 15,
+    "retries": 0,
+    "promptTokens": 118768,
+    "completionTokens": 16080,
+    "cachedPromptTokens": 93440,
+    "reasoningTokens": 11886,
+    "reviewModelCalls": 2,
+    "reviewTokens": 18037,
+    "tokensEstimated": false,
+    "cost": 0.02746320,
+    "currency": "USD",
+    "toolCalls": 28,
+    "failedToolCalls": 0,
+    "refusedToolCalls": 1,
+    "unreadableToolCalls": 0,
+    "rejectedAnswers": 0,
+    "fallbacksToText": 0,
+    "approvals": 0,
+    "verificationRounds": 1,
+    "verificationModelCalls": 3,
+    "durationSeconds": 430.5,
+    "modelSeconds": 144.4,
+    "toolSeconds": 361
+  },
+  "tools": [
+    {
+      "tool": "analyze_repository",
+      "calls": 1,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "search_documentation",
+      "calls": 2,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "read_file",
+      "calls": 7,
+      "failed": 0,
+      "refused": 1
+    },
+    {
+      "tool": "list_directory",
+      "calls": 1,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "update_plan",
+      "calls": 4,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "edit_file",
+      "calls": 4,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "write_file",
+      "calls": 1,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "build_project",
+      "calls": 2,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "run_tests",
+      "calls": 2,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "review_code",
+      "calls": 2,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "record_progress",
+      "calls": 1,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "complete_task",
+      "calls": 1,
+      "failed": 0,
+      "refused": 0
+    }
+  ]
+}

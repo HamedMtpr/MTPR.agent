@@ -30,6 +30,7 @@ public sealed class AgentConfigurationLoaderTests : WorkspaceTestBase
         actual.Agent.MaxOutputTokens.Should().BeNull();
         actual.Agent.MaxConversationCharacters.Should().BeNull();
         actual.Agent.ToolCalls.Should().Be(AgentOptions.DefaultToolCalls);
+        actual.Agent.VerifyChange.Should().BeFalse("the verification of a change in one call is switched off by default");
         actual.Permissions.Mode.Should().Be(PermissionMode.Default);
         actual.Permissions.Rules.Should().BeEmpty();
         actual.Limits.MaxDuration.Should().BeNull();
@@ -75,6 +76,35 @@ public sealed class AgentConfigurationLoaderTests : WorkspaceTestBase
         var act = () => AgentConfigurationLoader.Load([file], noEnvironment);
 
         act.Should().Throw<ConfigurationException>().Which.Problems.Should().Equal($"{file}: $.toolCalls: value is not one of the allowed values.");
+    }
+
+    [Theory]
+    [InlineData("true", true)]
+    [InlineData("false", false)]
+    public void Load_Should_ReadTheSwitchOfTheVerificationOfAChange_FromAFileOrFromTheEnvironment(string value, bool expected)
+    {
+        var file = write("agent.json", $$"""{ "model": "m", "verifyChange": {{value}} }""");
+        var plain = write("plain.json", """{ "model": "m" }""");
+
+        AgentConfigurationLoader.Load([file], noEnvironment).Agent.VerifyChange.Should().Be(expected);
+        AgentConfigurationLoader.Load([plain], new Dictionary<string, string> { ["MTPR_AGENT_VERIFYCHANGE"] = value }).Agent.VerifyChange.Should().Be(expected);
+
+        // A later source replaces the switch of an earlier one, as it replaces any single setting.
+        AgentConfigurationLoader.Load([file], new Dictionary<string, string> { ["MTPR_AGENT_VERIFYCHANGE"] = (!expected).ToString() }).Agent.VerifyChange.Should().Be(!expected);
+    }
+
+    [Fact]
+    public void Load_Should_RefuseASwitchOfTheVerificationOfAChange_ThatIsNoTruthValue()
+    {
+        var file = write("agent.json", """{ "model": "m", "verifyChange": "yes" }""");
+        var plain = write("plain.json", """{ "model": "m" }""");
+
+        var fromFile = () => AgentConfigurationLoader.Load([file], noEnvironment);
+        var fromEnvironment = () => AgentConfigurationLoader.Load([plain], new Dictionary<string, string> { ["MTPR_AGENT_VERIFYCHANGE"] = "yes" });
+
+        fromFile.Should().Throw<ConfigurationException>().Which.Problems.Should().ContainSingle().Which.Should().StartWith($"{file}: $.verifyChange:");
+        fromEnvironment.Should().Throw<ConfigurationException>().Which.Problems.Should().Equal(
+            "MTPR_AGENT_VERIFYCHANGE: The value 'yes' does not fit the setting 'verifyChange', which is of the type boolean.");
     }
 
     [Fact]

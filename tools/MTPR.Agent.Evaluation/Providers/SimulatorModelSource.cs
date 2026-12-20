@@ -78,7 +78,7 @@ internal sealed class SimulatorModelSource : IModelSource
     /// in that form, whatever the settings choose, so that the requests of the replay are the recorded ones. A script holds answers only,
     /// which fit either form, and its run takes the form of the settings.
     /// </remarks>
-    public async Task<(ILanguageModel Model, string? ToolCalls)> BeginAsync(string run, string scenario, CancellationToken cancellationToken)
+    public async Task<(ILanguageModel? Model, string? ToolCalls)> BeginAsync(string run, string scenario, CancellationToken cancellationToken)
     {
         if (recordings is null)
         {

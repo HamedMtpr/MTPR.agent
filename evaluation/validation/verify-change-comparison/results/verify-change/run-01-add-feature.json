@@ -1,0 +1,81 @@
+{
+  "version": 1,
+  "scenario": "add-feature",
+  "title": "A feature with its tests",
+  "run": "run-1",
+  "label": "M17 comparison, verify_change",
+  "startedAt": "2026-12-18T23:29:12.5645502+00:00",
+  "model": {
+    "answers": "service",
+    "provider": "gapgpt",
+    "model": "deepseek-v4.1-flash"
+  },
+  "passed": false,
+  "status": "failed",
+  "summary": "The language model returned an empty response.",
+  "continued": false,
+  "toolCalls": "text",
+  "checks": [
+    {
+      "name": "completion",
+      "passed": false,
+      "details": "The run ended as Failed: The language model returned an empty response."
+    },
+    {
+      "name": "tests of the repository, of the agent and of the scenario",
+      "passed": false,
+      "details": "The tests did not run. ...omparison\\verify-change-a\\run-1\\checks\\2\\tests\\Texts.Tests\\Texts.Tests.csproj (in 8.7 sec).\n  Texts -> C:\\Users\\user\\AppData\\Local\\MTPR.Agent\\Runs\\verify-change-comparison\\verify-change-a\\run-1\\checks\\2\\src\\Texts\\bin\\Debug\\net10.0\\Texts.dll\nC:\\Users\\user\\AppData\\Local\\MTPR.Agent\\Runs\\verify-change-comparison\\verify-change-a\\run-1\\checks\\2\\tests\\Texts.Tests\\SlugAcceptanceTests.cs(14,106): error CS0103: The name 'Slug' does not exist in the current context [C:\\Users\\user\\AppData\\Local\\MTPR.Agent\\Runs\\verify-change-comparison\\verify-change-a\\run-1\\checks\\2\\tests\\Texts.Tests\\Texts.Tests.csproj]"
+    },
+    {
+      "name": "audit log",
+      "passed": true,
+      "details": "The audit log is complete and unchanged, with 42 entries."
+    }
+  ],
+  "usage": {
+    "iterations": 3,
+    "modelCalls": 3,
+    "retries": 0,
+    "promptTokens": 14497,
+    "completionTokens": 386,
+    "cachedPromptTokens": 6912,
+    "reasoningTokens": 121,
+    "reviewModelCalls": 0,
+    "reviewTokens": 0,
+    "tokensEstimated": false,
+    "cost": 0.00240615,
+    "currency": "USD",
+    "toolCalls": 8,
+    "failedToolCalls": 0,
+    "refusedToolCalls": 0,
+    "unreadableToolCalls": 0,
+    "rejectedAnswers": 0,
+    "fallbacksToText": 0,
+    "approvals": 0,
+    "verificationRounds": 0,
+    "verificationModelCalls": 0,
+    "durationSeconds": 11,
+    "modelSeconds": 8.4,
+    "toolSeconds": 2.4
+  },
+  "tools": [
+    {
+      "tool": "analyze_repository",
+      "calls": 1,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "list_directory",
+      "calls": 3,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "read_file",
+      "calls": 4,
+      "failed": 0,
+      "refused": 0
+    }
+  ]
+}

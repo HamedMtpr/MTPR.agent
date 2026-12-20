@@ -68,7 +68,7 @@ internal sealed class ServiceSession : IScenarioSession
     }
 
     /// <inheritdoc />
-    public async Task<(AgentResult Outcome, int Approvals)> RunAsync(SessionTask task, ILanguageModel model, CancellationToken cancellationToken)
+    public async Task<(AgentResult Outcome, int Approvals)> RunAsync(SessionTask task, ILanguageModel? model, CancellationToken cancellationToken)
     {
         var seen = (await client.GetSessionAsync(session, CancellationToken.None)).LastSequence;
         RunInfo run;

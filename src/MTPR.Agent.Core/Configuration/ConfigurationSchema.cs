@@ -19,6 +19,7 @@ internal static class ConfigurationSchema
             "maxOutputTokens": { "type": "integer" },
             "maxConversationCharacters": { "type": "integer" },
             "toolCalls": { "type": "string", "enum": ["native", "text", "auto"] },
+            "verifyChange": { "type": "boolean" },
             "permissions": {
               "type": "object",
               "properties": {
@@ -127,7 +128,7 @@ internal static class ConfigurationSchema
     /// <param name="segments">The names of the sections on the way to the setting, and the name of the setting.</param>
     /// <param name="path">The names as the configuration writes them.</param>
     /// <param name="type">The type of the setting.</param>
-    /// <returns><see langword="true"/> when the segments name a setting with a single value: a text or a number.</returns>
+    /// <returns><see langword="true"/> when the segments name a setting with a single value: a text, a number or a truth value.</returns>
     public static bool TryFindSetting(IReadOnlyList<string> segments, out List<string> path, out string type)
     {
         var schema = Root;
@@ -152,6 +153,6 @@ internal static class ConfigurationSchema
 
         type = schema.GetProperty("type").GetString()!;
 
-        return type is "string" or "integer" or "number";
+        return type is "string" or "integer" or "number" or "boolean";
     }
 }

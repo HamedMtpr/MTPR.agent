@@ -43,8 +43,8 @@ internal sealed class ServiceModelSource : IModelSource
     public ModelDescription Description { get; }
 
     /// <inheritdoc />
-    public Task<(ILanguageModel Model, string? ToolCalls)> BeginAsync(string run, string scenario, CancellationToken cancellationToken) =>
-        Task.FromResult<(ILanguageModel, string?)>((model, null));
+    public Task<(ILanguageModel? Model, string? ToolCalls)> BeginAsync(string run, string scenario, CancellationToken cancellationToken) =>
+        Task.FromResult<(ILanguageModel? Model, string? ToolCalls)>((model, null));
 
     /// <inheritdoc />
     public Task EndAsync(string run, RunLayout layout, CancellationToken cancellationToken) => Task.CompletedTask;

@@ -1,0 +1,123 @@
+{
+  "version": 1,
+  "scenario": "change-several-files",
+  "title": "A change in several files",
+  "run": "run-14",
+  "label": "M17 comparison, baseline",
+  "startedAt": "2026-12-19T00:27:25.2963052+00:00",
+  "model": {
+    "answers": "service",
+    "provider": "gapgpt",
+    "model": "deepseek-v4.1-flash"
+  },
+  "passed": true,
+  "status": "succeeded",
+  "summary": "Done. All three changes for the optional year of publication are implemented and tested.\n\n**Production changes**\n\n- `src/Books/Book.cs` — the record gained a third parameter `int? Year = null` with documentation.\n- `src/Books/Catalog.cs` — added `IReadOnlyList<Book> PublishedIn(int year)`, returning the books of that year in the order they were added.\n- `src/Books/CatalogFormatter.cs` — `Format` now writes the year in parentheses behind the title when it is known (`Dune (1965) by Frank Herbert`) and leaves a book without a year as before.\n\n**Tests added**\n\n- `tests/Books.Tests/BookTests.cs` (new) — `Year` defaults to `null` and stores a supplied year.\n- `tests/Books.Tests/CatalogTests.cs` — `PublishedIn` returns the matching books in insertion order (using distinct titles so ordering is actually verified), excludes books without a year from a mixed catalog, and returns an empty list when no book matches.\n- `tests/Books.Tests/CatalogFormatterTests.cs` — formatting with a year and without a year.\n\n**Verification**\n\n- Build of `tests/Books.Tests/Books.Tests.csproj`: succeeded, 0 warnings, 0 errors.\n- Tests: 9 passed, 0 failed.\n- Code review: no blocking issues; the only remaining item is the informational note that uncommitted changes exist. Note that `tests/Books.Tests/BookTests.cs` is a new untracked file and must be `git add`-ed when committing.\n\nAll plan steps are done and the completion criteria are met.",
+  "continued": false,
+  "toolCalls": "text",
+  "checks": [
+    {
+      "name": "completion",
+      "passed": true,
+      "details": "The agent completed the task."
+    },
+    {
+      "name": "tests of the repository, of the agent and of the scenario",
+      "passed": true,
+      "details": "14 of 14 test(s) passed."
+    },
+    {
+      "name": "audit log",
+      "passed": true,
+      "details": "The audit log is complete and unchanged, with 474 entries."
+    }
+  ],
+  "usage": {
+    "iterations": 17,
+    "modelCalls": 20,
+    "retries": 0,
+    "promptTokens": 167853,
+    "completionTokens": 14713,
+    "cachedPromptTokens": 146688,
+    "reasoningTokens": 9031,
+    "reviewModelCalls": 3,
+    "reviewTokens": 19050,
+    "tokensEstimated": false,
+    "cost": 0.03400575,
+    "currency": "USD",
+    "toolCalls": 35,
+    "failedToolCalls": 0,
+    "refusedToolCalls": 0,
+    "unreadableToolCalls": 2,
+    "rejectedAnswers": 0,
+    "fallbacksToText": 0,
+    "approvals": 0,
+    "verificationRounds": 3,
+    "verificationModelCalls": 6,
+    "durationSeconds": 530.8,
+    "modelSeconds": 134,
+    "toolSeconds": 451.6
+  },
+  "tools": [
+    {
+      "tool": "list_directory",
+      "calls": 3,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "read_file",
+      "calls": 7,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "update_plan",
+      "calls": 3,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "edit_file",
+      "calls": 8,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "record_progress",
+      "calls": 3,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "build_project",
+      "calls": 3,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "run_tests",
+      "calls": 3,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "review_code",
+      "calls": 3,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "write_file",
+      "calls": 1,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "complete_task",
+      "calls": 1,
+      "failed": 0,
+      "refused": 0
+    }
+  ]
+}

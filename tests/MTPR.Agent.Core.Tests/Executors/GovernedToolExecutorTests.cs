@@ -244,6 +244,31 @@ public sealed class GovernedToolExecutorTests : UnitTest
         await act.Should().ThrowAsync<ArgumentNullException>();
     }
 
+    [Fact]
+    public async Task ExecuteAsync_Should_DecideEveryStepOfACompositeCall_AndCountTheStepsAlone()
+    {
+        var composite = new StubCompositeTool("verify", "read_file", "generator__write_code");
+        var write = new StubTool("generator__write_code");
+        var executor = create(
+            [composite, new StubTool("read_file", pathSchema), write],
+            rules: [PermissionRule.ForTool("generator__write_code", PermissionDecision.Deny)],
+            limits: new ResourceLimitOptions(maxToolCalls: 2),
+            changingTools: ["generator__write_code"]);
+
+        var actual = await executor.ExecuteAsync(call("verify", "{}") with { Steps = new Steps(executor, "call-1") }, TestContext.Current.CancellationToken);
+
+        // That the composite call was allowed allowed none of its steps: the rule refused the second one.
+        actual.Should().Be(new ToolResult("call-1", ToolStatus.Failed, "generator__write_code ended as Denied."));
+        write.ExecutionCount.Should().Be(0);
+        audit.Of("tool.called").Select(entry => (entry.Data["call"]!.GetValue<string>(), entry.Data["status"]!.GetValue<string>(), entry.Data["composite"]?.GetValue<bool>()))
+            .Should().Equal(("call-1.1", "Succeeded", null), ("call-1.2", "Denied", null), ("call-1", "Failed", true));
+
+        // The two steps used the limit of two calls; the composite call did not count as a third.
+        var next = () => executor.ExecuteAsync(call("read_file", """{"path":"a.txt"}"""), TestContext.Current.CancellationToken);
+
+        await next.Should().ThrowAsync<ResourceLimitException>();
+    }
+
     private GovernedToolExecutor create(
         IReadOnlyList<ITool> tools,
         PermissionMode mode = PermissionMode.Default,
@@ -279,4 +304,13 @@ public sealed class GovernedToolExecutorTests : UnitTest
     }
 
     private static ToolCall call(string name, string json) => new("call-1", name, JsonElement.Parse(json));
+
+    /// <summary>
+    /// Runs the steps of a composite call through the executor, as the runner does.
+    /// </summary>
+    private sealed class Steps(IToolExecutor executor, string parent) : IToolCallDispatcher
+    {
+        public Task<ToolResult> DispatchAsync(ToolCall call, CancellationToken cancellationToken) =>
+            executor.ExecuteAsync(call with { ParentId = parent }, cancellationToken);
+    }
 }

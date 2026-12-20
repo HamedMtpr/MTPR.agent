@@ -1,0 +1,135 @@
+{
+  "version": 1,
+  "scenario": "continued-task",
+  "title": "A task that is continued after a limit",
+  "run": "run-17",
+  "label": "M17 comparison, baseline",
+  "startedAt": "2026-12-19T00:51:37.5991153+00:00",
+  "model": {
+    "answers": "service",
+    "provider": "gapgpt",
+    "model": "deepseek-v4.1-flash"
+  },
+  "passed": true,
+  "status": "succeeded",
+  "summary": "I added the Kelvin scale to `TemperatureConverter`.\n\n**Production code** (`src/Temperatures/TemperatureConverter.cs`):\n- New public constants `AbsoluteZeroCelsius` (-273.15), `AbsoluteZeroKelvin` (0) and `AbsoluteZeroFahrenheit` (-459.67).\n- Four new `double → double` methods: `CelsiusToKelvin`, `KelvinToCelsius`, `FahrenheitToKelvin`, `KelvinToFahrenheit`.\n- Every method — including the two existing `CelsiusToFahrenheit` and `FahrenheitToCelsius` — now refuses an argument below absolute zero with an `ArgumentOutOfRangeException` (carrying the parameter name and value), via small shared guard helpers.\n\n**Tests** (`tests/Temperatures.Tests/TemperatureConverterTests.cs`):\n- Conversions at freezing point, boiling point and absolute zero for each new method, plus round-trip checks.\n- Acceptance of exact absolute zero by every method.\n- Rejection tests (`ArgumentOutOfRangeException`) for every method with below-zero inputs.\n\n**Verification**: Build succeeded with 0 warnings/0 errors; all 26 tests pass. `review_code` reported only informational items (magic-number suggestions and the uncommitted-changes notice), none blocking.",
+  "continued": true,
+  "toolCalls": "text",
+  "checks": [
+    {
+      "name": "completion",
+      "passed": true,
+      "details": "The agent completed the task."
+    },
+    {
+      "name": "tests of the repository, of the agent and of the scenario",
+      "passed": true,
+      "details": "36 of 36 test(s) passed."
+    },
+    {
+      "name": "audit log",
+      "passed": true,
+      "details": "The audit log is complete and unchanged, with 216 entries."
+    }
+  ],
+  "usage": {
+    "iterations": 12,
+    "modelCalls": 12,
+    "retries": 0,
+    "promptTokens": 71061,
+    "completionTokens": 10353,
+    "cachedPromptTokens": 55680,
+    "reasoningTokens": 6322,
+    "reviewModelCalls": 1,
+    "reviewTokens": 9358,
+    "tokensEstimated": false,
+    "cost": 0.01687095,
+    "currency": "USD",
+    "toolCalls": 28,
+    "failedToolCalls": 3,
+    "refusedToolCalls": 0,
+    "unreadableToolCalls": 1,
+    "rejectedAnswers": 0,
+    "fallbacksToText": 0,
+    "approvals": 0,
+    "verificationRounds": 1,
+    "verificationModelCalls": 2,
+    "durationSeconds": 229.2,
+    "modelSeconds": 81.7,
+    "toolSeconds": 169.4
+  },
+  "tools": [
+    {
+      "tool": "analyze_repository",
+      "calls": 1,
+      "failed": 1,
+      "refused": 0
+    },
+    {
+      "tool": "list_directory",
+      "calls": 5,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "read_file",
+      "calls": 7,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "search_files",
+      "calls": 4,
+      "failed": 2,
+      "refused": 0
+    },
+    {
+      "tool": "git",
+      "calls": 1,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "update_plan",
+      "calls": 3,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "write_file",
+      "calls": 2,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "build_project",
+      "calls": 1,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "run_tests",
+      "calls": 1,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "record_progress",
+      "calls": 1,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "review_code",
+      "calls": 1,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "complete_task",
+      "calls": 1,
+      "failed": 0,
+      "refused": 0
+    }
+  ]
+}

@@ -77,4 +77,31 @@ public sealed class CodingSystemPromptBuilderTests : UnitTest
 
         actual.Should().StartWith("NATIVE").And.Contain("Coding workflow");
     }
+
+    [Fact]
+    public void Build_Should_VerifyAChangeInOneCall_When_TheAgentIsOfferedVerifyChange()
+    {
+        var inner = Substitute.For<ISystemPromptBuilder>();
+        inner.Build(Arg.Any<IReadOnlyList<ToolDefinition>>(), ToolCallForm.Text).Returns("BASE");
+
+        var actual = new CodingSystemPromptBuilder(inner, verifyChange: true).Build([], ToolCallForm.Text);
+
+        actual.Should().StartWith("BASE").And.Contain("Coding workflow. Follow it for every coding task:");
+        actual.Should().Contain("4. Verify the change with verify_change.");
+        actual.Should().Contain("build_project and run_tests remain for reproducing a bug and for the tests before the first change.");
+        actual.Should().Contain("An error of the review or a reason for an incomplete review fails the verification.");
+        actual.IndexOf("verify_change", StringComparison.Ordinal).Should().BeLessThan(actual.IndexOf("6. Call complete_task.", StringComparison.Ordinal));
+        actual.Should().NotContain("4. Build with build_project");
+    }
+
+    [Fact]
+    public void Build_Should_KeepTheReadOnlyWorkflow_When_TheAgentOnlyReads_WhateverTheSwitchOfVerifyChange()
+    {
+        var inner = Substitute.For<ISystemPromptBuilder>();
+        inner.Build(Arg.Any<IReadOnlyList<ToolDefinition>>(), ToolCallForm.Text).Returns("BASE");
+
+        var actual = new CodingSystemPromptBuilder(inner, readOnly: true, verifyChange: true).Build([], ToolCallForm.Text);
+
+        actual.Should().Contain("Read-only workflow.").And.NotContain("verify_change");
+    }
 }

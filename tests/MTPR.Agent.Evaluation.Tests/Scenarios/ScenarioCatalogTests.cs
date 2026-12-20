@@ -1,3 +1,4 @@
+using MTPR.Agent.Core.Models.Agents;
 using MTPR.Agent.Core.Models.Engineering;
 using MTPR.Agent.Evaluation.Checks;
 using MTPR.Agent.Evaluation.Scenarios;
@@ -92,6 +93,60 @@ public sealed class ScenarioCatalogTests : EvaluationTest
         WriteScenario("question", question);
 
         ScenarioCatalog.Load(Scenarios).SettingsFile.Should().BeNull();
+    }
+
+    [Fact]
+    public void Load_Should_ReadTheWorkflowOfAScenario_WithItsRuns()
+    {
+        WriteScenario(
+            "modules",
+            """
+            {
+              "title": "Two modules",
+              "task": "Build and test the modules.",
+              "checks": [ { "kind": "unchanged" } ],
+              "workflow": {
+                "name": "dotnet.verify-module",
+                "runs": [ { "input": "Billing", "expect": "succeeded" }, { "input": "Stock", "expect": "failed" } ]
+              }
+            }
+            """);
+        WriteScenario("question", question);
+
+        var actual = ScenarioCatalog.Load(Scenarios);
+
+        actual.Find("modules").Workflow.Should().BeEquivalentTo(new ScenarioWorkflow
+        {
+            Name = "dotnet.verify-module",
+            Runs = [new("Billing", AgentStatus.Succeeded), new("Stock", AgentStatus.Failed)],
+        });
+        actual.Find("question").Workflow.Should().BeNull("a scenario that only the agent does has no workflow");
+    }
+
+    [Fact]
+    public void Load_Should_NameEveryProblemOfAWorkflow()
+    {
+        WriteScenario(
+            "unknown",
+            """{ "title": "T", "task": "Do it.", "checks": [ { "kind": "unchanged" } ], "workflow": { "name": "dotnet.format", "runs": [] } }""");
+        WriteScenario(
+            "careless",
+            """
+            {
+              "title": "T",
+              "task": "Do it.",
+              "checks": [ { "kind": "unchanged" } ],
+              "workflow": { "name": "dotnet.verify-module", "runs": [ { "input": " ", "expect": "succeeded" }, { "input": "Stock", "expect": "cancelled" } ] }
+            }
+            """);
+
+        var load = () => ScenarioCatalog.Load(Scenarios);
+
+        load.Should().Throw<EvaluationException>().Which.Message.ReplaceLineEndings("\n").Split('\n').Should().Equal(
+            "The scenario 'careless' has a run of its workflow without an input.",
+            "The scenario 'careless' expects a run of its workflow to end otherwise than as succeeded or as failed, which is all that a workflow tells.",
+            "The scenario 'unknown' names the workflow 'dotnet.format', which does not exist. The workflows are 'dotnet.verify-module'.",
+            "The scenario 'unknown' has a workflow without a run.");
     }
 
     [Fact]

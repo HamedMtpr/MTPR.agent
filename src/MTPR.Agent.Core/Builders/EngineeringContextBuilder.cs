@@ -13,7 +13,8 @@ namespace MTPR.Agent.Core.Builders;
 /// </summary>
 /// <param name="session">The state of the task.</param>
 /// <param name="requirePullRequest">Whether the task can only be completed after a pull request was prepared.</param>
-public sealed class EngineeringContextBuilder(CodingSession session, bool requirePullRequest = false) : IContextBuilder
+/// <param name="verifyChange">Whether the agent is offered <c>verify_change</c>, which takes the target of the task as well.</param>
+public sealed class EngineeringContextBuilder(CodingSession session, bool requirePullRequest = false, bool verifyChange = false) : IContextBuilder
 {
     private const int maxListedFiles = 30;
     private const int maxListedTests = 10;
@@ -50,7 +51,9 @@ public sealed class EngineeringContextBuilder(CodingSession session, bool requir
 
         if (task.Target.Length > 0)
         {
-            lines.Add($"The target of the task is '{task.Target}'. Pass it as the target of build_project and run_tests.");
+            lines.Add(verifyChange
+                ? $"The target of the task is '{task.Target}'. Pass it as the target of build_project, run_tests and verify_change."
+                : $"The target of the task is '{task.Target}'. Pass it as the target of build_project and run_tests.");
         }
 
         if (EngineeringEvidence.NeedsBaseline(task.Kind) && EngineeringEvidence.BaselineOf(session) is { } baseline)

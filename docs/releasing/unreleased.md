@@ -2,6 +2,41 @@
 
 - [Back to index](index.md)
 
+## M17 — Verified Workflows
+
+### Added
+
+- `verify_change`, which verifies a change in one call: it builds the target with `build_project`, runs every test of the same target with `run_tests` and reviews the changes with `review_code`, and stops at the first step that fails, is refused or leaves no evidence, with the step and the reason. Its success is read from the session and not from the text of a step: a test run without a test, a review that is incomplete or found an error, and evidence that is gone after the review fail it. A verified change is not a completed task; `complete_task` still decides. A run that is cancelled while a step runs ends the call as cancelled, also when that step ended normally. The setting `verifyChange` of the configuration, or `MTPR_AGENT_VERIFYCHANGE`, switches it on; it is off by default, and an agent in the read-only mode is never offered it. The single tools stay, and the instructions of a coding run verify a change with the tool when it is offered.
+- Composite tools: `ICompositeTool`, whose call runs other registered tools through the runner of the agent. Every step goes through the executor of every tool call, with its budget, permissions, approvals, removal of secrets and audit log, is reported as an event, and is recorded for the independent reviewer when it is refused. A step has the identifier `<call>.<position>` and names its parent; the audit log writes `parent` for a step and `composite: true` for the composite call, and the limit of the tool calls and the time of the tools count the steps and not the composite call.
+- Workflows of the agent, routines that a host chooses by their name and that run without a model: `WorkflowRunner`, `WorkflowRunnerFactory` and the first workflow, `dotnet.verify-module`, which maps the name of a module to its one test project, stops at none or several, and builds and tests that project with the tools of the agent under the sandbox, the permissions, the limits and the audit log of the configuration. Its success means only that the build and the tests passed. A workflow that is stopped ends as cancelled, also when the step that ran at that time ended normally.
+- The session host runs a workflow: `SessionTask.Workflow` of the new kind `SessionTaskKind.Workflow`, which `Session.Start` runs without a model and without checkpoints.
+- The evaluation counts the rounds of verification of a run and the model calls that they took, where a round counts when its review followed a build that passed and a run of every test that passed, shows the false successes of every scenario and the cost of a run that passed, and runs the workflow of a scenario in place of the agent with `run --workflow`, without a provider, the simulator or a key.
+- The scenario `verify-modules`, in which the agent builds and tests two modules in the read-only mode and names the test that fails, with its sample and its workflow.
+- The comparisons of both experiments under `evaluation/validation/verify-change-comparison`, with their settings, reports and results.
+
+### Changed
+
+- `ToolCall` carries `ParentId` and the dispatcher of the steps of a composite call, `Steps`.
+- `ToolRegistry` refuses a composite tool whose step is not a registered tool or is itself composite, and the dispatcher of a composite call refuses a call that is not one of the steps that the tool declares.
+- The agent starts no tool call after its run was cancelled, whatever the call before it returned: neither the next call of the same answer nor the next step of a composite call.
+- A setting of the type `boolean` of the configuration can be set by an environment variable.
+- `IModelSource.BeginAsync` and `IScenarioSession.RunAsync` of the evaluation take no model for a workflow.
+- The usage of a run counts a composite call with its steps, and `result.json` holds `verificationRounds` and `verificationModelCalls`. The report has the column `False successes`, the cost of a run that passed and the section `Verification`.
+
+### Validated with a real model
+
+- Every scenario of M14 ran five times with `verify_change` and five times without it, with DeepSeek V4.1 Flash through the API of GapGPT and the agent service, on one commit. A round of verification took 1.01 model calls of the agent with the tool and 2.56 without it, in every scenario that verifies a change. A run took 21% fewer model calls and 28% fewer prompt tokens, and a task that succeeded cost 0.0178 USD in place of 0.0217 USD, which lies within the spread of the runs. 43 of 45 runs passed with the tool and 44 of 45 without it: the three that did not got an empty answer of the service, and no run ended as a success that was none. The agent verified every change with the tool, 70 calls, and kept the single test run for the tests before a change and for a bug that is reproduced.
+- The scenario `verify-modules` ran five times with the agent and five times with its workflow. Both told the module that passes from the module with a test that fails in every run. The workflow called no model and cost nothing, in 2.2 minutes; the agent took 6.6 model calls, 0.0071 USD and 3.8 minutes.
+- By this evidence `verify_change` stays a setting that is off by default until a second model confirms it, and workflows get no engine, no definition format and no catalog: a workflow stays a definition in the code that a host chooses by its name.
+- The recordings of the rounds of M14 replay with the outcomes of the reference on the agent of M17, 30 of 30 runs, because `verify_change` is off by default.
+
+### Known limitations
+
+- A workflow runs in the session host of a process; the protocol of the agent service does not offer it yet.
+- `dotnet.verify-module` finds the test project of a module by its name only.
+- A review is not cached, so every verification calls the reviewer where it is required.
+- The comparisons measured one model in the text protocol. The effect of `verify_change` on the cost is not established by five runs of a scenario.
+
 ## M16 — Native Tool Calling
 
 ### Added

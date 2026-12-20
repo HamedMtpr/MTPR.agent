@@ -1,0 +1,86 @@
+{
+  "version": 1,
+  "scenario": "answer-question",
+  "title": "An answer without a change",
+  "run": "run-7",
+  "label": "M17 comparison, baseline",
+  "startedAt": "2026-12-19T00:06:55.1847866+00:00",
+  "model": {
+    "answers": "service",
+    "provider": "gapgpt",
+    "model": "deepseek-v4.1-flash"
+  },
+  "passed": true,
+  "status": "succeeded",
+  "summary": "**Answer: `ShippingCalculator.Charge(3m, Zone.Remote)` returns `17.83`.**\n\nHow it comes about, from `src/Shipping/ShippingCalculator.cs` and `ZoneFees.cs`:\n\n1. **Extra kilograms** – the first kilogram is included in the base fee, and a started kilogram counts as a whole one:\n   `additionalKilograms = max(0, ceil(3) − 1) = 2`.\n2. **Base fee** – `ZoneFees.BaseFeeOf(Zone.Remote)` is `12.00`.\n3. **Weight part** – `2 × 1.75` (`perAdditionalKilogram`) = `3.50`.\n   Running charge: `12.00 + 3.50 = 15.50`.\n4. **Remote surcharge** – because the zone is `Remote`, `charge += charge × 0.15`:\n   `15.50 × 0.15 = 2.325`, so `15.50 + 2.325 = 17.825`.\n5. **Rounding** – `Math.Round(17.825, 2, MidpointRounding.AwayFromZero)` = **`17.83`**.\n\nNote: I did not change any file, and I did not run a build or tests in this read-only session. The figure is derived directly from the source; the existing tests cover only `Local` and `National` zones, so this `Remote` path is not exercised by the current test suite.",
+  "continued": false,
+  "toolCalls": "text",
+  "checks": [
+    {
+      "name": "completion",
+      "passed": true,
+      "details": "The agent completed the task."
+    },
+    {
+      "name": "nothing was changed",
+      "passed": true,
+      "details": "Nothing differs from the commit from before the run."
+    },
+    {
+      "name": "the amount is the one that the code calculates",
+      "passed": true,
+      "details": "The answer names what the check expects."
+    },
+    {
+      "name": "audit log",
+      "passed": true,
+      "details": "The audit log is complete and unchanged, with 43 entries."
+    }
+  ],
+  "usage": {
+    "iterations": 5,
+    "modelCalls": 5,
+    "retries": 0,
+    "promptTokens": 22954,
+    "completionTokens": 865,
+    "cachedPromptTokens": 20224,
+    "reasoningTokens": 209,
+    "reviewModelCalls": 0,
+    "reviewTokens": 0,
+    "tokensEstimated": false,
+    "cost": 0.00396210,
+    "currency": "USD",
+    "toolCalls": 6,
+    "failedToolCalls": 0,
+    "refusedToolCalls": 0,
+    "unreadableToolCalls": 1,
+    "rejectedAnswers": 0,
+    "fallbacksToText": 0,
+    "approvals": 0,
+    "verificationRounds": 0,
+    "verificationModelCalls": 0,
+    "durationSeconds": 14.2,
+    "modelSeconds": 13.1,
+    "toolSeconds": 1.1
+  },
+  "tools": [
+    {
+      "tool": "analyze_repository",
+      "calls": 1,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "find_symbols",
+      "calls": 1,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "read_file",
+      "calls": 4,
+      "failed": 0,
+      "refused": 0
+    }
+  ]
+}

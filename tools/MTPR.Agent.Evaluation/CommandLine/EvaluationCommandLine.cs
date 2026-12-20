@@ -57,6 +57,8 @@ internal static class EvaluationCommandLine
               [--settings <file>]                   --settings adds a configuration file to every run, such as the prices and the
                                                     limits of a run against a service.
               [--provider <name>] [--model <model>] [--timeout <seconds>] [--port <port>]
+              [--workflow]                          With --workflow the workflow of every scenario does its routine without a model,
+                                                    a provider or a key, in place of the agent; --all then runs the scenarios that have one.
               [--output <directory>] [--label <text>] [--repeat <count>]
           report <directory>... [--output <file>]   Writes the report of the runs that lie in the directories.
 
@@ -84,7 +86,7 @@ internal static class EvaluationCommandLine
         ["list"] = new([scenariosOption], [], listAsync),
         ["run"] = new(
             [scenariosOption, "--output", "--label", "--repeat", "--provider", "--model", "--timeout", "--port", "--replay", "--address", "--key-variable", "--settings"],
-            ["--all", "--live", "--through-service"],
+            ["--all", "--live", "--through-service", "--workflow"],
             runAsync),
         ["report"] = new(["--output"], [], reportAsync),
         ["probe"] = new(["--address", "--model", "--key-variable", "--timeout"], [], probeAsync),
@@ -183,12 +185,19 @@ internal static class EvaluationCommandLine
         }
 
         IReadOnlyList<Scenario> scenarios = names.Count == 0 ? catalog.Scenarios : [.. names.Select(catalog.Find)];
+        var workflow = arguments.Has("--workflow");
+
+        if (workflow)
+        {
+            scenarios = withWorkflows(arguments, scenarios, all: names.Count == 0);
+        }
+
         var repeat = positive(arguments, "--repeat") ?? 1;
         var started = environment.TimeProvider.GetUtcNow().UtcDateTime.ToString("yyyyMMdd-HHmmss", CultureInfo.InvariantCulture);
         var outputDirectory = Path.GetFullPath(arguments.Value("--output") ?? Path.Combine(environment.DataDirectory, started), environment.CurrentDirectory);
         var commandSettings = arguments.Value("--settings") is { } named ? settingsFileOf(Path.GetFullPath(named, environment.CurrentDirectory)) : null;
 
-        await using var source = await sourceOfAsync(invocation, outputDirectory, cancellationToken);
+        await using var source = workflow ? new WorkflowSource() : await sourceOfAsync(invocation, outputDirectory, cancellationToken);
 
         ScenarioRunner runner = new(new ProcessCommandRunner(checkTimeout), environment.Variables, environment.TimeProvider, output, arguments.Has("--through-service"));
         EvaluationSession session = new(runner, source);
@@ -204,6 +213,33 @@ internal static class EvaluationCommandLine
 
     private static string settingsFileOf(string path) =>
         File.Exists(path) ? path : throw new EvaluationException($"The settings file '{path}' does not exist.");
+
+    // A workflow calls no model and runs in this process, so it takes no option of a model or of the agent service. A scenario that is named
+    // has to have a workflow, and --all stands for the scenarios that have one.
+    private static IReadOnlyList<Scenario> withWorkflows(CommandArguments arguments, IReadOnlyList<Scenario> scenarios, bool all)
+    {
+        string[] modelOptions = ["--replay", "--provider", "--model", "--address", "--key-variable", "--timeout", "--port"];
+
+        if (arguments.Has("--live") || arguments.Has("--through-service") || modelOptions.Any(option => arguments.Value(option) is not null))
+        {
+            throw new UsageException(
+                "A workflow calls no model and runs in this process, so the option --workflow goes with none of the options --live, --replay, "
+                + "--provider, --model, --address, --key-variable, --timeout, --port and --through-service.");
+        }
+
+        var without = scenarios.Where(scenario => scenario.Workflow is null).ToList();
+
+        if (all)
+        {
+            return without.Count < scenarios.Count
+                ? [.. scenarios.Where(scenario => scenario.Workflow is not null)]
+                : throw new EvaluationException("No scenario has a workflow.");
+        }
+
+        return without.Count == 0
+            ? scenarios
+            : throw new EvaluationException($"These scenarios have no workflow: {Texts.Quote(without.Select(scenario => scenario.Name))}.");
+    }
 
     private static Task<int> reportAsync(Invocation invocation, CancellationToken cancellationToken)
     {
