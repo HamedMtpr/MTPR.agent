@@ -3,7 +3,9 @@
     <Project Path="src/MTPR.Agent.Cli/MTPR.Agent.Cli.csproj" />
     <Project Path="src/MTPR.Agent.Client/MTPR.Agent.Client.csproj" />
     <Project Path="src/MTPR.Agent.Core/MTPR.Agent.Core.csproj" />
+    <Project Path="src/MTPR.Agent.Desktop/MTPR.Agent.Desktop.csproj" />
     <Project Path="src/MTPR.Agent.Hosting/MTPR.Agent.Hosting.csproj" />
+    <Project Path="src/MTPR.Agent.Presentation/MTPR.Agent.Presentation.csproj" />
     <Project Path="src/MTPR.Agent.Providers.GapGpt/MTPR.Agent.Providers.GapGpt.csproj" />
     <Project Path="src/MTPR.Agent.Providers.Google/MTPR.Agent.Providers.Google.csproj" />
     <Project Path="src/MTPR.Agent.Providers.OpenAiProtocol/MTPR.Agent.Providers.OpenAiProtocol.csproj" />
@@ -15,6 +17,7 @@
   <Folder Name="/tests/">
     <Project Path="tests/MTPR.Agent.Cli.Tests/MTPR.Agent.Cli.Tests.csproj" />
     <Project Path="tests/MTPR.Agent.Core.Tests/MTPR.Agent.Core.Tests.csproj" />
+    <Project Path="tests/MTPR.Agent.Desktop.Tests/MTPR.Agent.Desktop.Tests.csproj" />
     <Project Path="tests/MTPR.Agent.Evaluation.Tests/MTPR.Agent.Evaluation.Tests.csproj" />
     <Project Path="tests/MTPR.Agent.Hosting.Tests/MTPR.Agent.Hosting.Tests.csproj" />
     <Project Path="tests/MTPR.Agent.Providers.GapGpt.Tests/MTPR.Agent.Providers.GapGpt.Tests.csproj" />
