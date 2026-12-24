@@ -272,6 +272,37 @@ public sealed class ShellViewModelTests : PresentationTest
     });
 
     [Fact]
+    public Task Open_Should_KeepTheSessionBefore_WhenAnotherClientWorksInIt() => Ui(async () =>
+    {
+        LineHandler line = new() { Holds = LineHandler.To("/events") };
+
+        connector.Connections.Enqueue(() => ConnectionTo(Host, line: line));
+        Models.Enqueue(new ScriptedModel(ScriptedModel.Forever));
+
+        ShellViewModel shell = new(connector, folders, confirmation);
+
+        await shell.ConnectAsync();
+        await openAsync(shell, Workspace);
+
+        // Another client starts a run in the session of the application, and the event of its start is still on its way.
+        var session = (await Other.GetSessionsAsync(Token)).Single();
+
+        await Other.StartRunAsync(session.Id, TaskRequest.Coding(task), Token);
+
+        shell.Run!.IsRunning.Should().BeFalse();
+
+        await openAsync(shell, folder("second"));
+
+        shell.Problem.Should().BeNull();
+        shell.Run.Workspace.Should().Be(folder("second"));
+        (await Other.GetSessionAsync(session.Id, Token)).ActiveRun.Should().Be("run-1");
+
+        (await closeAsync(shell, true)).Should().BeTrue();
+
+        confirmation.Questions.Should().Equal(closingQuestion($"run-1 of console in {Workspace}"));
+    });
+
+    [Fact]
     public Task Browse_Should_OpenNothing_WhenTheServiceEndedWhileTheUserLookedForTheFolder() => Ui(async () =>
     {
         TaskCompletionSource ended = new();

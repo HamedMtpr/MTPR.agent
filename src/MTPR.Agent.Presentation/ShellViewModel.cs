@@ -454,7 +454,11 @@ public sealed class ShellViewModel : ObservableObject
     {
         try
         {
-            await client.CloseSessionAsync(session, CancellationToken.None);
+            // Closing a session ends its run, and another client can have started one there that the application was not told of yet.
+            if ((await client.GetSessionAsync(session, CancellationToken.None)).ActiveRun is null)
+            {
+                await client.CloseSessionAsync(session, CancellationToken.None);
+            }
         }
         catch (AgentServiceException)
         {
