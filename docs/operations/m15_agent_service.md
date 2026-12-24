@@ -29,7 +29,7 @@ The first line of the output is the handshake, one line of JSON with the version
 {"protocol":1,"address":"http://127.0.0.1:51234/","secret":"q9W2h0yXxP6iCq1J4m2dX9-4hHqX0p8vXo3w0kz7r_U"}
 ```
 
-The service runs until a client asks it to stop or until the process is asked to stop with Ctrl+C or a termination signal. Then it closes its sessions, so a run that works ends as cancelled and its audit log is complete, and it removes its endpoint file.
+The service runs until a client asks it to stop or until the process is asked to stop with Ctrl+C or a termination signal. Then it removes its endpoint file, so no client finds it any more, and closes its sessions, so a run that works ends as cancelled and its audit log is complete.
 
 | Option | Meaning | Default |
 |---|---|---|
@@ -45,7 +45,7 @@ The service runs until a client asks it to stop or until the process is asked to
 | `--client-process <id>` | The process of the client that started the service. The service stops when that process ends, also when it ends without asking the service to stop | the service runs until it is asked to stop |
 | `--help` | Shows the options | |
 
-Relative paths start from the current directory. The exit code is `0` when the service ran and stopped, `1` when it could not start, because its port is in use or its data directory cannot be used, and `2` when the options cannot be understood; the reason is written to the error output.
+Relative paths start from the current directory. The exit code is `0` when the service ran and stopped, or was asked to stop before it started. It is `1` when the service could not start: its port is in use, its data directory or its endpoint file cannot be used, or another service works with its data directory. It is `2` when the options cannot be understood. The reason is written to the error output.
 
 ### The settings
 
@@ -74,7 +74,9 @@ The protocol says whether a key is set and never shows it. A provider that needs
 
 The service leaves its handshake in an endpoint file, by default `endpoint.json` in `MTPR.Agent/Service` of the application data of the user: `%LOCALAPPDATA%\MTPR.Agent\Service` on Windows, `~/.local/share/MTPR.Agent/Service` on Linux and `~/Library/Application Support/MTPR.Agent/Service` on macOS. The console client finds the service through this file. On Linux and macOS only the owner can read it; on Windows it lies in the profile of the user. The file holds the secret, so it must not be copied to another user. The service removes it when it stops, unless a second service has written its own handshake into it meanwhile.
 
-One service per user is the usual case. A second service needs its own `--endpoint-file` and `--data`, and its clients name the file with `--endpoint-file`.
+One service per user is the usual case. A second service needs its own `--endpoint-file` and `--data`, and its clients name the file with `--endpoint-file`. The service sees to the data directory itself: a second service with the same `--data` waits up to 20 seconds, in case the first one is just stopping, and then ends with the exit code `1` and the reason.
+
+A client that starts a service when none runs, as the desktop application does, takes a turn first, so that two of them do not start two services at the same moment. The turn is the empty file `endpoint.json.lock` next to the endpoint file, which the client holds open meanwhile. The file stays and needs no care: the system frees it when its client ends, also when that client was killed.
 
 ### The data directory
 
@@ -85,6 +87,8 @@ One service per user is the usual case. A second service needs its own `--endpoi
 | `provider.json` | The provider that a client chose: its name, its address and the name of the variable that holds its key, never a key |
 | `audit/` | The audit logs of the runs, unless the settings name another directory |
 | `endpoint.json` | The handshake, when the endpoint file has its default place |
+| `endpoint.json.lock` | The turn of the clients that look for a service and start one, next to the endpoint file. An empty file, which stays |
+| `service.lock` | Held by the service that works with the directory. An empty file, which stays |
 
 The audit log records which client started a run (`session.run.started`) and which client answered a request for approval (`session.approval.answered`), and that a request expired (`session.approval.expired`), besides what M12 records.
 
@@ -176,7 +180,14 @@ The deployment that GapGPT hosts in Iran, `gapgpt/deepseek-v4.1-flash`, answered
 | `The request needs the secret of the agent service.` | The endpoint file belongs to an earlier start of the service. Start the service again; it writes a new file. |
 | `The session 'session-1' keeps no checkpoints, so it runs coding tasks only.` | The session of the workspace was opened without `--checkpoints`. Close it and run the engineering task with `--checkpoints`. |
 | `The session 'session-1' runs 'run-1'. A session runs one task at a time.` | Wait for the run, follow it with `attach`, or stop it with Ctrl+C in `attach`. |
+| `The endpoint file '...' of the agent service cannot be read.` | Another program holds the file, or it belongs to another user. The message names the reason. |
+
+| What the service says when it does not start | What to do |
+|---|---|
 | `The agent service cannot listen on the port 5000.` | Another program uses the port. Start the service without `--port`. |
+| `Another agent service works with the data directory '...'.` | Use the service that runs, which `MTPR.Agent.Cli status` finds, or stop it. For a second service name a directory of its own with `--data`, and an endpoint file of its own with `--endpoint-file`. |
+| `The data directory '...' of the agent service cannot be used.` | The directory or a file in it cannot be written. The message names the reason. |
+| `The endpoint file '...' of the agent service cannot be written.` | Name another file with `--endpoint-file`, or `none` for a service that only the client that started it uses. |
 
 ## Limitations
 
