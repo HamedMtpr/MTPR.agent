@@ -25,15 +25,18 @@ The line at the bottom of the window says what the application knows about its s
 | Connecting to the agent service... | The application looks for a service, or starts one |
 | Connected to the agent service that the application started. | No service ran, so the application started its own. It stops that service when it closes |
 | Connected to an agent service that was running already. | A service of the user ran, and the application uses it. It leaves that service running when it closes |
-| The connection to the agent service is lost. ... | The service ended or cannot be reached. **Connect again** looks for a service again, and opens the folder again that was open |
+| The connection to the agent service is lost. ... | The service ended or cannot be reached. **Connect again** stays with a service that still answers, so its runs go on, and otherwise looks for a service again. It opens the folder again that was open |
+| Leaving the agent service... | The window closes. The application stops the service that it started, or leaves the one that ran already |
 | Another sentence, in red | Why no service could be found or started; see [Troubleshooting](#troubleshooting) |
 
 ### The service of the application
 
-- **A running service is used.** A service leaves its handshake in its endpoint file, `endpoint.json` in `MTPR.Agent/Service` of the application data of the user, and the application looks there first. The console client finds the same service, so `MTPR.Agent.Cli status` and `MTPR.Agent.Cli attach` work with the service of an open application, and a second window of the application works with the service of the first.
+- **A running service is used.** A service leaves its handshake in its endpoint file, `endpoint.json` in `MTPR.Agent/Service` of the application data of the user, and the application looks there first. The console client finds the same service, so `MTPR.Agent.Cli status` and `MTPR.Agent.Cli attach` work with the service of an open application, and a second window of the application works with the service of the first. Windows that are started at the same moment take turns: the first one starts the service, and the others wait for it and use it.
 - **Otherwise the application starts one**, from the directory `service` next to itself. The service keeps its data where a service of the user keeps it, so the settings, the chosen provider and the audit logs are the same whether the application or the user started the service.
-- **The service stops with the application.** When the window closes, the application asks its service to stop, which closes the sessions and ends a run that works as cancelled. An application that is ended from outside leaves no service behind either: the service watches the process of the application.
-- **A run that would be lost is asked for.** When a run works in the service that the application started, the application asks before it closes. A run in a service that ran already goes on without the application, and nothing is asked.
+- **The service stops with the application.** When the window closes, the application asks the service that it started to stop. The service closes all its sessions, also those of a second window or of the console client, and a run that works ends as cancelled. An application that is ended from outside leaves no service behind either: the service watches the process of the application.
+- **Runs that would be lost are asked for.** Before the application stops its service, it asks the service what works there. When runs work, it names each of them with its client and its folder, whoever started them, and closes only after a yes. A run that starts while the question is open is asked about as well. When the service does not answer within five seconds, the application asks too, because it cannot know what works there. A run in a service that ran already goes on without the application, and nothing is asked.
+- **A service that outlives the window** is one that the user starts himself, as the [operations guide of the service](m15_agent_service.md#starting-the-service) describes. Every window and the console client use it, and no window stops it. It is the better choice when several clients work at the same time.
+- **One service works with a data directory at a time.** A second service that is started with the same directory waits up to 20 seconds, in case the first one is just stopping, and then does not start.
 
 ### The options of the application
 
@@ -41,7 +44,7 @@ The options of the application are the options of the service that it starts; th
 
 | Example | What it does |
 |---|---|
-| `MTPR.Agent.Desktop --data ~/mtpr-desktop --endpoint-file none` | A service of its own with data of its own. With `--endpoint-file none` the application looks for no running service and leaves no handshake |
+| `MTPR.Agent.Desktop --data ~/mtpr-desktop --endpoint-file none` | A service of its own with data of its own. With `--endpoint-file none` the application looks for no running service and leaves no handshake; without `--data` it would not start while another service works with the usual data directory |
 | `MTPR.Agent.Desktop --settings ~/mtpr/agent.json` | The service reads a configuration file of M12, for instance for the permissions and the limits |
 | `MTPR.Agent.Desktop --provider local --address http://127.0.0.1:11434/v1/` | The service calls this provider at every start, whatever was chosen in the application before |
 | `MTPR.Agent.Desktop --key-variable GAPGPT_API_KEY` | The service reads the key from this environment variable |
@@ -72,11 +75,11 @@ Write the full path of the folder into the field **Repository** and press **Open
 | Provider | `gapgpt`, `openai`, `openai-compatible`, `local`, `anthropic` or `google`. Another provider sets the address back to its own and empties the two key fields |
 | Address | The address of the service of the provider, of a local server such as Ollama, or of the provider simulator |
 | Model | The name of the model, as the provider names it. An empty field leaves the model as it is |
-| Key | A key to set or to replace. It is sent to the service once and never shown again; the line below says whether a key is set. The service holds it in its memory until it stops and writes it nowhere, so it is entered again after the service was started again |
+| Key | A key to set or to replace. It is sent to the service once and never shown again; the line below says whether a key is set, and for a provider that is chosen and not saved yet the service says it after the settings are saved. The service holds it in its memory until it stops and writes it nowhere, so it is entered again after the service was started again |
 | Environment variable with the key | The name of a variable of the service that holds the key, in place of a key. The service keeps the name and reads the variable at every start. The value has at least 8 characters, and the name contains a word such as `KEY`, `TOKEN` or `SECRET` |
 
 - **Save** sends the settings to the service. The runs that start from then on use them; a run that works keeps what it started with. A key that is entered counts before a variable. With both fields empty the key stays what it is.
-- **Save and test** saves, and then sends one short request to the model and says what came back: that the model answered, that the key was refused or is missing, that the address or the model is not known, that the service of the provider cannot be reached, or that no answer came in 30 seconds. A provider that charges for its answers charges for this one as well.
+- **Save and test** saves, and then sends one short request to the model and says what came back: that the model answered, that the key was refused or is missing, that the address or the model is not known, that the service of the provider cannot be reached, or that no answer came in 30 seconds. A provider that charges for its answers charges for this one as well. What came back counts for the settings that were tested: it disappears as soon as one of them changes, and a test during which they change shows no result and says why.
 - **Remove key** makes the service forget the key of the provider, and the name of its variable.
 
 The permissions, the limits and the prices of the runs are settings of M12 that the window does not show yet. They are set in a configuration file that the option `--settings` names, or with `MTPR.Agent.Cli settings --change <file>`, and the window keeps them when it saves the model.
@@ -87,7 +90,7 @@ Write the task and press **Start**. **Stop** ends the run as cancelled at the ne
 
 ![A run that asks before it writes a file](.media/d1_approval.png)
 
-- **The counts** show the iteration of the loop of the agent, the calls of the model and of tools, the calls that the permissions or the user did not let through, and the calls of the model that were tried again. The words after them say what the run does at this moment.
+- **The counts** show the iteration of the loop of the agent, the calls of the model and of tools, the calls that the permissions or the user did not let through, and the calls of the model that were tried again. They are the counts of the agent, so the last ones are those of the usage in the outcome. A call counts when it ended. The calls of the model that review a change count, and `verify_change` counts with its steps and not with its own call. The words after the counts say what the run does at this moment.
 - **The live display** shows what the service reports, one line for each step: the time, the iteration, what happened, and the details. A denial, a retry, a warning and a failed end are red. The display is that of the last run; the next run starts with an empty one.
 - **A request for approval** appears above the display, with what the run wants to do and when the request counts as denied without an answer, ten minutes by default. **Approve** lets the call run and **Deny** stops it. Unless the settings say otherwise, the agent asks before it changes a file and before it runs a command. Another client of the service can answer first; the display then says who did.
 - **The outcome** shows how the run ended, the answer of the agent, the cost, and what the run used: the calls of the model, the tokens, the calls of tools, the commands and the time. The cost is unknown when the settings give no price for the model.
@@ -148,6 +151,7 @@ A recording answers a run again as a model answered it once, so the application 
 - The application starts coding tasks. Engineering tasks, follow-up messages, the history of the sessions, and the display of changes and of the output of builds and tests belong to D2.
 - A key that is entered in the application is held in the memory of the service and is entered again after a restart. The secure store of the operating system is a later step.
 - The permissions and the limits are set in a configuration file or with the console client, not in the window.
+- An application that is ended from outside asks nobody. The service that it started stops, and the runs in it end as cancelled, also those of other clients. So does a run that another client starts in the moment between the answer of the user and the stop.
 - There is no installer. The application runs from the output of a build or of `dotnet publish`.
 - The window was tested on the headless platform on Windows, macOS and Linux, and opened on a real display on Windows only.
 
@@ -157,7 +161,10 @@ A recording answers a run again as a model answered it once, so the application 
 |---|---|
 | No agent service runs, and the program of the agent service was not found in '...'. | Build the solution, which puts the service into `service/` next to the application, or name the program in `MTPR_DESKTOP_SERVICE` |
 | The agent service ended with the exit code 2 before its handshake. ... | An option of the application is not an option of the service; the sentence names it |
-| The agent service ended with the exit code 1 before its handshake. ... | The service could not start: its port is in use, or its data directory cannot be used |
+| The agent service ended with the exit code 1 before its handshake. ... | The service could not start. The sentence says why: its port is in use, another service works with its data directory, or its data directory or its endpoint file cannot be used |
+| ... Another agent service works with the data directory '...'. | Use that service, by starting the application without `--endpoint-file` or with the endpoint file of that service, stop it, or give the application a data directory of its own with `--data` |
+| Another application still looks for the agent service, or starts it. | Another window has been starting its service for a minute. Press **Connect again**, or close the other window |
+| The application cannot look for a running agent service. ... | The endpoint file, or the file with `.lock` after its name next to it, cannot be read or written. The sentence names the reason |
 | The configuration of the agent is not valid. ... The setting 'model' is missing. | Name the model in the settings and save |
 | The service of the provider refused the key. / asks for a key | Enter the key, or the name of the variable that holds it, and save |
 | The connection to the agent service is lost. | Press **Connect again**. A run of a service that ended is lost; a run of a service that goes on is shown again |
