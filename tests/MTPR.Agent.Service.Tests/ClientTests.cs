@@ -58,6 +58,42 @@ public sealed class ClientTests : UnitTest
     }
 
     [Fact]
+    public async Task Client_Should_SayThatItWasClosed_ToWhateverStillWaitsForAnAnswer()
+    {
+        const string message = "The client of the agent service was closed before an answer came.";
+
+        AgentServiceClient client = new(handshake, "console", new SilentHandler());
+        var waiting = client.GetServiceAsync(Token);
+
+        client.Dispose();
+
+        var act = () => waiting;
+        var ended = (await act.Should().ThrowAsync<AgentServiceException>()).WithMessage(message).Which;
+
+        ended.Status.Should().BeNull();
+        ended.InnerException.Should().BeAssignableTo<OperationCanceledException>();
+
+        // A request that comes later is not sent any more, and says the same.
+        var late = () => client.GetServiceAsync(Token);
+
+        (await late.Should().ThrowAsync<AgentServiceException>()).WithMessage(message).WithInnerException<ObjectDisposedException>();
+    }
+
+    [Fact]
+    public async Task Client_Should_LeaveARequestThatItsCallerCancelledToTheCaller()
+    {
+        using var cancelled = CancellationTokenSource.CreateLinkedTokenSource(Token);
+        using AgentServiceClient client = new(handshake, "console", new SilentHandler());
+        var waiting = client.GetServiceAsync(cancelled.Token);
+
+        await cancelled.CancelAsync();
+
+        var act = () => waiting;
+
+        await act.Should().ThrowAsync<OperationCanceledException>();
+    }
+
+    [Fact]
     public async Task Follow_Should_TryAgain_AndGiveUp_WhenTheServiceCannotBeReached()
     {
         StubHandler handler = new(HttpStatusCode.OK, "{}", unreachable: true);

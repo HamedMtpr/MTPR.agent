@@ -213,7 +213,7 @@ public sealed class AgentServiceClient : IDisposable
     }
 
     /// <summary>
-    /// Releases the connections of the client.
+    /// Releases the connections of the client. A request that still waits for its answer ends with an <see cref="AgentServiceException"/>.
     /// </summary>
     public void Dispose() => http.Dispose();
 
@@ -309,6 +309,11 @@ public sealed class AgentServiceClient : IDisposable
         catch (HttpRequestException exception)
         {
             throw new AgentServiceException("The agent service cannot be reached.", exception);
+        }
+        catch (Exception exception) when (exception is ObjectDisposedException || (exception is OperationCanceledException && !cancellationToken.IsCancellationRequested))
+        {
+            // The caller cancelled nothing: a client that is closed ends its requests, whatever still waits for their answers.
+            throw new AgentServiceException("The client of the agent service was closed before an answer came.", exception);
         }
 
         await ensureSuccessAsync(response, cancellationToken);

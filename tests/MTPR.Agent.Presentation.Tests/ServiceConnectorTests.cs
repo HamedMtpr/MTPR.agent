@@ -266,7 +266,7 @@ public sealed class ServiceConnectorTests : PresentationTest
 
         var use = () => client.GetServiceAsync(Token);
 
-        await use.Should().ThrowAsync<ObjectDisposedException>();
+        (await use.Should().ThrowAsync<AgentServiceException>()).WithInnerException<ObjectDisposedException>();
     }
 
     private static int freePort()
