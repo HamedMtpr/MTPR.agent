@@ -24,9 +24,15 @@ The service creates a secret of 32 random bytes at its start. It writes the hand
 {"protocol":1,"address":"http://127.0.0.1:51234/","secret":"q9W2h0yXxP6iCq1J4m2dX9-4hHqX0p8vXo3w0kz7r_U"}
 ```
 
-It also leaves the handshake in an endpoint file, for a client that did not start it: by default `endpoint.json` in the directory `MTPR.Agent/Service` of the application data of the user (`%LOCALAPPDATA%` on Windows, `~/.local/share` on Linux, `~/Library/Application Support` on macOS). On Linux and macOS only the owner can read the file; on Windows it lies in the profile of the user, which other users cannot read. The service removes the file when it stops, unless another service has written its own handshake into it meanwhile.
+It also leaves the handshake in an endpoint file, for a client that did not start it: by default `endpoint.json` in the directory `MTPR.Agent/Service` of the application data of the user (`%LOCALAPPDATA%` on Windows, `~/.local/share` on Linux, `~/Library/Application Support` on macOS). On Linux and macOS only the owner can read the file; on Windows it lies in the profile of the user, which other users cannot read. The service removes the file as the first step of its stop, before it closes its sessions, so a client does not find a service that is about to end. It leaves the file when another service has written its own handshake into it meanwhile.
 
 A client reads the handshake with `ServiceHandshake.Parse`, or with `EndpointFile.Read`. A handshake of another version, or one without a secret, is refused. A secret is valid for one start of the service.
+
+### Starting a service
+
+A client can use a service that runs, and start one when none runs. Two clients that look at the same moment would both find no service and both start one, so such a client takes a turn before it reads the endpoint file. The turn is the file `<endpoint file>.lock`, for example `endpoint.json.lock`, which one process at a time holds open for itself alone: opened without sharing on Windows, and with an exclusive `flock` on Linux and macOS. The client gives the turn back when it found a service, or when the service that it started has left its handshake; the next client then finds that service. The system frees the file when the client ends, however it ended, and the file itself stays. `EndpointFile.TakeTurnAsync` takes a turn. A client that only looks for a service, as the console client does, needs none.
+
+One service works with a data directory at a time. It holds the file `service.lock` in the directory until it stopped. A second service with the same directory waits up to 20 seconds for one that is stopping. Then it ends with the exit code `1`, without a handshake, and says why on its error output.
 
 ## Access
 
@@ -250,7 +256,7 @@ Every event has `sequence`, `type`, `time` and `run`; the other fields belong to
 | Type | Fields | Meaning |
 |---|---|---|
 | `run.started` | `task`, `client` | A client started a run |
-| `agent` | `kind`, `iteration`, `message` | The agent reported what it does, such as `modelRequested`, `toolCompleted`, `permissionDenied` or `usageReported` |
+| `agent` | `kind`, `iteration`, `message`, `counts` | The agent reported what it does, such as `modelRequested`, `toolCompleted`, `permissionDenied` or `usageReported`, with what the run [counted](#counts) so far |
 | `approval.requested` | `approval` | The run waits for the approval of the user |
 | `approval.answered` | `approvalId`, `approved`, `client` | A client answered a request |
 | `approval.expired` | `approvalId` | Nobody answered in time; the request counts as denied |
@@ -259,7 +265,24 @@ Every event has `sequence`, `type`, `time` and `run`; the other fields belong to
 The events come after a number: the query `?after=<number>`, or the header `Last-Event-ID` that the standard of the events provides. When both are given, the larger counts; without either, every event of the session comes. Then each event comes as it happens.
 
 - **Reconnection.** A client that lost its connection connects again with the number of the last event that it has, and gets every event after it. A session lives in the service, not in a client, so a client that was closed finds its run again, with what it missed.
-- **The end.** The events end when the session is closed: after the `run.ended` of the run that worked in it. A client that connects again then gets `404`, which says that the session is gone. When the service stops, it closes its sessions first, so the clients get the end of their runs.
+- **The end.** The events end when the session is closed: after the `run.ended` of the run that worked in it. A client that connects again then gets `404`, which says that the session is gone. When the service stops, it closes its sessions before it ends the connections, so the clients get the end of their runs.
+
+### Counts
+
+```json
+{ "modelCalls": 3, "modelRetries": 0, "toolCalls": 4, "deniedCalls": 1 }
+```
+
+`counts` holds what the run counted up to the event. At the end of the run the first three are the numbers of its `usage`:
+
+| Field | What counts |
+|---|---|
+| `modelCalls` | The calls of the model that were answered, with the calls that a review of the change made |
+| `modelRetries` | The calls of the model that were repeated after a failure |
+| `toolCalls` | The calls of tools that ended, with the denied ones. The steps of `verify_change` count, and its own call does not |
+| `deniedCalls` | The calls of tools that the permissions, a client that was asked, or a policy did not let through |
+
+A client that shows a run while it works shows these numbers. The events alone do not tell what counts: the call of `verify_change` has events of its own beside those of its steps, and a call of the model for a review has none. `counts` is left out when the event comes from a part of the agent that nobody counts, such as the knowledge of the workspace; the counts did not change then.
 
 ## Approvals
 
@@ -314,9 +337,9 @@ await foreach (var happened in client.FollowAsync(session.Id, session.LastSequen
 }
 ```
 
-A refusal of the service throws `AgentServiceException` with its status and the message of the service; a service that cannot be reached throws it without a status.
+A refusal of the service throws `AgentServiceException` with its status and the message of the service. A service that cannot be reached throws it without a status, and so does a client that is closed before the answer came. A request that its caller cancelled ends with `OperationCanceledException`.
 
-A client that has no service yet starts one with `AgentServiceProcess`, as the desktop application does. It starts the program of the service, reads the handshake from the first line of its output, and stops the service when it is disposed: it asks the service to stop, and ends the process when the service does not stop in time.
+A client that has no service yet starts one with `AgentServiceProcess`, as the desktop application does. It starts the program of the service, reads the handshake from the first line of its output, and stops the service when it is disposed: it asks the service to stop, and ends the process when the service does not stop in time. A stop ends the runs of every client of the service, so the application asks `GetSessionsAsync` first what works there.
 
 ```csharp
 await using var service = await AgentServiceProcess.StartAsync(
