@@ -35,7 +35,9 @@ internal static class ServiceCommandLine
         Options:
           --port <port>                  The port on 127.0.0.1; 0, the default, lets the system choose a free one
           --settings <file>              A configuration file of the agent; repeat it for several, the most general one first
-          --data <directory>             Where the service keeps the settings and the provider that clients choose, and the audit logs
+          --data <directory>             Where the service keeps the settings and the provider that clients choose, and the audit logs.
+                                         One service at a time works with a directory: a second one waits 20 seconds for the first one
+                                         to stop, and then does not start
           --provider <name>              The provider whose service the runs call: gapgpt, openai, openai-compatible, local, anthropic or google
           --address <address>            The address of the service of the provider, or of the provider simulator that stands in for it
           --key-variable <variable>      The environment variable that holds the key of the service of the provider
