@@ -1,5 +1,6 @@
 using MTPR.Agent.Client;
 using MTPR.Agent.Core.Exceptions;
+using MTPR.Agent.Core.Models;
 using MTPR.Agent.Presentation.Tests.TestDoubles;
 
 namespace MTPR.Agent.Presentation.Tests;
@@ -7,6 +8,7 @@ namespace MTPR.Agent.Presentation.Tests;
 public sealed class SettingsViewModelTests : PresentationTest
 {
     private const string key = "sk-a-key-that-the-user-entered";
+    private const string unknownKey = "The service says whether it has a key for this provider after the settings are saved.";
 
     private static readonly Dictionary<string, string> variables = new() { ["PROVIDER_API_KEY"] = "sk-the-key-in-a-variable" };
 
@@ -190,6 +192,199 @@ public sealed class SettingsViewModelTests : PresentationTest
         Models.Should().ContainSingle();
     });
 
+    [Theory]
+    [InlineData(nameof(SettingsViewModel.Provider))]
+    [InlineData(nameof(SettingsViewModel.Address))]
+    [InlineData(nameof(SettingsViewModel.Model))]
+    [InlineData(nameof(SettingsViewModel.Key))]
+    [InlineData(nameof(SettingsViewModel.KeyVariable))]
+    public Task Finding_Should_Go_WhenTheUserChangesWhatTheTestWasAbout(string setting) => Ui(async () =>
+    {
+        var view = settingsOf(ClientOf(Host));
+
+        await view.LoadAsync();
+        Models.Enqueue(new ScriptedModel("ok"));
+        await view.TestCommand.ExecuteAsync(null);
+
+        view.Finding.Should().StartWith("The model 'scripted' answered.");
+        view.Reached.Should().BeTrue();
+        view.Notice.Should().Be("The settings are saved. The runs that start from now on use them.");
+
+        change(view, setting);
+
+        view.Finding.Should().BeNull();
+        view.Reached.Should().BeNull();
+        view.Notice.Should().BeNull();
+    });
+
+    [Theory]
+    [InlineData(nameof(SettingsViewModel.Provider))]
+    [InlineData(nameof(SettingsViewModel.Address))]
+    [InlineData(nameof(SettingsViewModel.Model))]
+    [InlineData(nameof(SettingsViewModel.Key))]
+    [InlineData(nameof(SettingsViewModel.KeyVariable))]
+    public Task Test_Should_NotShowWhatItFound_WhenTheUserChangedTheSettingsMeanwhile(string setting) => Ui(async () =>
+    {
+        var view = settingsOf(ClientOf(Host));
+        TaskCompletionSource asked = new();
+        TaskCompletionSource<LanguageModelResponse> answer = new();
+        Func<CancellationToken, Task<LanguageModelResponse>> slow = _ =>
+        {
+            asked.SetResult();
+
+            return answer.Task;
+        };
+
+        await view.LoadAsync();
+        Models.Enqueue(new ScriptedModel(slow));
+
+        var testing = view.TestCommand.ExecuteAsync(null);
+
+        await asked.Task.WaitAsync(LongestWait, Token);
+        change(view, setting);
+        answer.SetResult(new("ok", FinishReason.Stop, new TokenUsage(10, 5)));
+        await testing;
+
+        view.Problem.Should().BeNull();
+        view.Finding.Should().BeNull();
+        view.Reached.Should().BeNull();
+        view.Notice.Should().Be("The settings were changed while the test ran, so what it found does not count for them.");
+    });
+
+    [Fact]
+    public Task Finding_Should_StayAsLongAsTheSettingsStay() => Ui(async () =>
+    {
+        var view = settingsOf(ClientOf(Host));
+
+        await view.LoadAsync();
+        Models.Enqueue(new ScriptedModel("ok"));
+        await view.TestCommand.ExecuteAsync(null);
+
+        var finding = view.Finding;
+
+        // The user saves the same settings again, and closes the settings and opens them again, which reads them again.
+        await view.SaveCommand.ExecuteAsync(null);
+        await view.LoadAsync();
+
+        view.Finding.Should().NotBeNull().And.Be(finding);
+        view.Reached.Should().BeTrue();
+
+        // Another client gives the service another model, which the application learns when it reads the settings again.
+        await Other.ChangeSettingsAsync(new() { ["model"] = "named-elsewhere" }, Token);
+        await view.LoadAsync();
+
+        view.Model.Should().Be("named-elsewhere");
+        view.Finding.Should().BeNull();
+        view.Reached.Should().BeNull();
+    });
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public Task Finding_Should_Go_WhenTheServiceForgetsTheKey(bool here) => Ui(async () =>
+    {
+        var view = settingsOf(ClientOf(Host));
+
+        await view.LoadAsync();
+        view.Key = key;
+        Models.Enqueue(new ScriptedModel("ok"));
+        await view.TestCommand.ExecuteAsync(null);
+
+        view.Reached.Should().BeTrue();
+        view.KeyState.Should().Be("A key is set.");
+
+        // The user removes the key here, or another client does.
+        if (here)
+        {
+            await view.RemoveKeyCommand.ExecuteAsync(null);
+        }
+        else
+        {
+            await Other.ChangeProviderAsync(new(view.Provider!.Name, view.Address, Key: string.Empty), Token);
+            await view.LoadAsync();
+        }
+
+        view.KeyState.Should().Be("No key is set.");
+        view.Finding.Should().BeNull();
+        view.Reached.Should().BeNull();
+        view.Notice.Should().Be(here ? "The service holds no key for the provider any more." : null);
+    });
+
+    [Fact]
+    public Task Finding_Should_Go_WhenTheSettingsHaveAnotherProblemThanTheTestFound() => Ui(async () =>
+    {
+        var view = settingsOf(ClientOf(Host));
+
+        await File.WriteAllTextAsync(SettingsFile, "{}", Token);
+        await view.LoadAsync();
+        await view.TestCommand.ExecuteAsync(null);
+
+        view.Finding.Should().StartWith("Nothing was sent, because the settings cannot be used.").And.Contain("The setting 'model' is missing.");
+        view.Reached.Should().BeFalse();
+
+        // Somebody edits the configuration file, whose settings cannot be used for another reason now.
+        await File.WriteAllTextAsync(SettingsFile, """{ "model": "scripted", "maxIterations": -1 }""", Token);
+        await view.LoadAsync();
+
+        view.SettingsProblem.Should().Contain("maxIterations").And.NotContain("'model'");
+        view.Finding.Should().BeNull();
+        view.Reached.Should().BeNull();
+    });
+
+    [Fact]
+    public Task KeyState_Should_SpeakAboutTheProviderThatIsChosen() => Ui(async () =>
+    {
+        var view = settingsOf(ClientOf(Host));
+
+        await view.LoadAsync();
+        view.Key = key;
+        await view.SaveCommand.ExecuteAsync(null);
+
+        var saved = view.Provider!;
+
+        view.KeyState.Should().Be("A key is set.");
+
+        // The service says it about the provider that its runs call, and the user chose another one that is not saved yet.
+        view.Provider = view.Providers.Single(provider => provider.Name == "local");
+
+        view.KeyState.Should().Be(unknownKey);
+
+        view.Provider = saved;
+
+        view.KeyState.Should().Be("A key is set.");
+
+        view.Provider = view.Providers.Single(provider => provider.Name == "local");
+        await view.SaveCommand.ExecuteAsync(null);
+
+        view.KeyState.Should().Be("No key is set.");
+
+        // The service held the key of the first provider meanwhile.
+        view.Provider = saved;
+        view.Address = "http://127.0.0.1:9/gapgpt/v1/";
+        await view.SaveCommand.ExecuteAsync(null);
+
+        view.KeyState.Should().Be("A key is set.");
+    });
+
+    [Fact]
+    public Task KeyState_Should_SayNothingAboutAKey_BeforeTheServiceDid() => Ui(async () =>
+    {
+        LineHandler line = new() { Holds = LineHandler.To("/service") };
+        var client = ClientOf(Host, line: line);
+        var view = settingsOf(client);
+        var loading = view.LoadAsync();
+
+        await UntilAsync(() => view.Providers.Count > 0, "the providers of the service");
+
+        // The list of the providers is there already, and what the service says about itself is still on its way.
+        view.Provider = view.Providers[1];
+
+        view.KeyState.Should().Be(unknownKey);
+
+        client.Dispose();
+        await loading;
+    });
+
     [Fact]
     public Task Settings_Should_SayWhyNoRunCanStart_UntilTheUserNamesAModel() => Ui(async () =>
     {
@@ -256,6 +451,31 @@ public sealed class SettingsViewModelTests : PresentationTest
         var act = () => new SettingsViewModel(null!, Unreachable.Add);
 
         act.Should().Throw<ArgumentNullException>();
+    }
+
+    /// <summary>
+    /// Changes one of the settings, as a user does who writes something else into its field or chooses another provider.
+    /// </summary>
+    private static void change(SettingsViewModel view, string setting)
+    {
+        switch (setting)
+        {
+            case nameof(SettingsViewModel.Provider):
+                view.Provider = view.Providers.Single(provider => provider.Name == "local");
+                break;
+            case nameof(SettingsViewModel.Address):
+                view.Address = "http://127.0.0.1:8113/gapgpt/v1/";
+                break;
+            case nameof(SettingsViewModel.Model):
+                view.Model = "another";
+                break;
+            case nameof(SettingsViewModel.Key):
+                view.Key = key;
+                break;
+            default:
+                view.KeyVariable = "PROVIDER_API_KEY";
+                break;
+        }
     }
 
     private SettingsViewModel settingsOf(AgentServiceClient client) => new(client, Unreachable.Add);

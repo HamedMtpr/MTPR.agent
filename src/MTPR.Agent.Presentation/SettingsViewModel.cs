@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Runtime.CompilerServices;
 using CommunityToolkit.Mvvm.Input;
 using MTPR.Agent.Client;
 
@@ -8,6 +9,7 @@ namespace MTPR.Agent.Presentation;
 /// The settings that a user needs before the first run: the provider that the runs call, the address of its service or of a local server,
 /// its key, and the model. The service keeps them, so the application holds no setting and no key of its own. The key is sent to the service
 /// once and never comes back; the service says only whether it has one. A test sends one short request to the model and says what came back.
+/// What it found counts for the settings that it tested and for no others, so it goes as soon as one of them changes.
 /// </summary>
 public sealed class SettingsViewModel : ServiceViewModel
 {
@@ -23,6 +25,13 @@ public sealed class SettingsViewModel : ServiceViewModel
     private string? notice;
     private string? finding;
     private bool? reached;
+
+    // What the service said about itself last: the provider that its runs call, and whether it has a key for that provider.
+    private ServiceInfo? service;
+
+    // Counts the changes of the settings that are shown, and holds the count at which they were the ones of the service.
+    private int revision;
+    private int savedRevision;
 
     /// <summary>
     /// Initializes the settings.
@@ -74,7 +83,7 @@ public sealed class SettingsViewModel : ServiceViewModel
         set
         {
             // A list that is filled again shows no choice for a moment, which is no choice of the user.
-            if (value is null || !SetProperty(ref provider, value))
+            if (value is null || !change(ref provider, value))
             {
                 return;
             }
@@ -82,6 +91,7 @@ public sealed class SettingsViewModel : ServiceViewModel
             Address = value.Address;
             Key = string.Empty;
             KeyVariable = string.Empty;
+            KeyState = stateOfKey(value);
             SaveCommand.NotifyCanExecuteChanged();
             TestCommand.NotifyCanExecuteChanged();
             RemoveKeyCommand.NotifyCanExecuteChanged();
@@ -94,7 +104,7 @@ public sealed class SettingsViewModel : ServiceViewModel
     public string Address
     {
         get => address;
-        set => SetProperty(ref address, value);
+        set => change(ref address, value);
     }
 
     /// <summary>
@@ -103,7 +113,7 @@ public sealed class SettingsViewModel : ServiceViewModel
     public string Model
     {
         get => model;
-        set => SetProperty(ref model, value);
+        set => change(ref model, value);
     }
 
     /// <summary>
@@ -113,7 +123,7 @@ public sealed class SettingsViewModel : ServiceViewModel
     public string Key
     {
         get => key;
-        set => SetProperty(ref key, value);
+        set => change(ref key, value);
     }
 
     /// <summary>
@@ -122,16 +132,17 @@ public sealed class SettingsViewModel : ServiceViewModel
     public string KeyVariable
     {
         get => keyVariable;
-        set => SetProperty(ref keyVariable, value);
+        set => change(ref keyVariable, value);
     }
 
     /// <summary>
-    /// Gets whether the service has a key for the provider, and where it reads it.
+    /// Gets whether the service has a key for the provider, and where it reads it. The service says it about the provider that its runs call,
+    /// so for another provider it is known only after the settings are saved.
     /// </summary>
     public string KeyState
     {
         get => keyState;
-        private set => SetProperty(ref keyState, value);
+        private set => change(ref keyState, value);
     }
 
     /// <summary>
@@ -140,11 +151,11 @@ public sealed class SettingsViewModel : ServiceViewModel
     public string? SettingsProblem
     {
         get => settingsProblem;
-        private set => SetProperty(ref settingsProblem, value);
+        private set => change(ref settingsProblem, value);
     }
 
     /// <summary>
-    /// Gets what the last command did; <see langword="null"/> when it did nothing worth a word.
+    /// Gets what the last command did; <see langword="null"/> when it did nothing worth a word, and after a change of the settings.
     /// </summary>
     public string? Notice
     {
@@ -153,7 +164,8 @@ public sealed class SettingsViewModel : ServiceViewModel
     }
 
     /// <summary>
-    /// Gets what the last test of the connection found; <see langword="null"/> before the first test.
+    /// Gets what the last test of the connection found; <see langword="null"/> before the first test, and after a change of the settings
+    /// that it tested.
     /// </summary>
     public string? Finding
     {
@@ -162,7 +174,8 @@ public sealed class SettingsViewModel : ServiceViewModel
     }
 
     /// <summary>
-    /// Gets whether the model answered the last test of the connection; <see langword="null"/> before the first test.
+    /// Gets whether the model answered the last test of the connection; <see langword="null"/> before the first test, and after a change
+    /// of the settings that it tested.
     /// </summary>
     public bool? Reached
     {
@@ -188,17 +201,51 @@ public sealed class SettingsViewModel : ServiceViewModel
 
     private async Task showAsync()
     {
-        var service = await client.GetServiceAsync(CancellationToken.None);
+        var found = await client.GetServiceAsync(CancellationToken.None);
         var settings = await client.GetSettingsAsync(CancellationToken.None);
+        var called = Providers.First(known => known.Name == found.Provider);
 
-        Provider = Providers.First(known => known.Name == service.Provider);
-        Address = service.Address;
-        Model = service.Model ?? string.Empty;
+        service = found;
+        Provider = called;
+        Address = found.Address;
+        Model = found.Model ?? string.Empty;
         Key = string.Empty;
-        KeyVariable = service.KeyVariable ?? string.Empty;
-        KeyState = (service.KeySet ? "A key is set." : "No key is set.")
-            + (service.KeyVariable is { } variable ? $" The service reads it from its environment variable {variable}." : string.Empty);
+        KeyVariable = found.KeyVariable ?? string.Empty;
+        KeyState = stateOfKey(called);
         SettingsProblem = settings.Problem;
+        savedRevision = revision;
+    }
+
+    /// <summary>
+    /// Changes something that a test of the connection depends on. What was said about the settings before is not said about the ones that
+    /// are shown now, so it goes.
+    /// </summary>
+    /// <returns>Whether the value is another one than before.</returns>
+    private bool change<T>(ref T field, T value, [CallerMemberName] string property = "")
+    {
+        if (!SetProperty(ref field, value, property))
+        {
+            return false;
+        }
+
+        revision++;
+        Notice = null;
+        Finding = null;
+        Reached = null;
+
+        return true;
+    }
+
+    private string stateOfKey(ProviderInfo chosen)
+    {
+        // The service holds a key for every provider that got one, and it says it only about the provider that its runs call.
+        if (chosen.Name != service?.Provider)
+        {
+            return "The service says whether it has a key for this provider after the settings are saved.";
+        }
+
+        return (service.KeySet ? "A key is set." : "No key is set.")
+            + (service.KeyVariable is { } variable ? $" The service reads it from its environment variable {variable}." : string.Empty);
     }
 
     private Task<bool> saveAsync()
@@ -243,9 +290,19 @@ public sealed class SettingsViewModel : ServiceViewModel
             return;
         }
 
+        var tested = savedRevision;
+
         await SendAsync(async () =>
         {
             var check = await client.CheckProviderAsync(CancellationToken.None);
+
+            // A model can take its time to answer, and the user can change the settings meanwhile.
+            if (revision != tested)
+            {
+                Notice = "The settings were changed while the test ran, so what it found does not count for them.";
+
+                return;
+            }
 
             Reached = check.Succeeded;
             Finding = string.Create(CultureInfo.InvariantCulture, $"{check.Finding} ({check.Seconds:0.0} s)");

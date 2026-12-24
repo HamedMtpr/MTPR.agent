@@ -87,6 +87,12 @@ public sealed class LiveRunTests : IntegrationTest, IDisposable
             settingsView.Find<TextBlock>("SettingsProblem").IsVisible.Should().BeFalse();
             window.Capture("2-connection-tested");
 
+            // What the test found is about the model that it asked, so it goes when the user writes another name.
+            settingsView.Find<TextBox>("Model").Text = "another-model";
+            settingsView.Find<SelectableTextBlock>("Finding").IsVisible.Should().BeFalse();
+            settingsView.Find<TextBlock>("Notice").IsVisible.Should().BeFalse();
+            settingsView.Find<TextBox>("Model").Text = "simulated-model";
+
             window.Click(window.Find<Button>("Settings"));
 
             window.Find<Border>("SettingsPane").IsVisible.Should().BeFalse();
