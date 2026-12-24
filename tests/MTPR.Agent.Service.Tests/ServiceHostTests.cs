@@ -1,4 +1,5 @@
 using MTPR.Agent.Client;
+using MTPR.Agent.Core.Models;
 using MTPR.Agent.Hosting;
 using MTPR.Agent.Service.Tests.TestDoubles;
 
@@ -256,6 +257,45 @@ public sealed class ServiceHostTests : ServiceTest
         await host.DisposeAsync();
 
         File.Exists(file).Should().BeFalse();
+    }
+
+    [Fact]
+    public async Task EndpointFile_Should_BeRemoved_BeforeTheServiceEndsItsRuns()
+    {
+        var file = Path.Combine(Root, "endpoint.json");
+        TaskCompletionSource called = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        TaskCompletionSource<bool> found = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        // The model works until its run is stopped, and looks for the file at that moment.
+        Func<CancellationToken, Task<LanguageModelResponse>> untilTheStop = async cancellationToken =>
+        {
+            called.TrySetResult();
+
+            try
+            {
+                return await ScriptedModel.Forever(cancellationToken);
+            }
+            finally
+            {
+                found.TrySetResult(File.Exists(file));
+            }
+        };
+
+        Models.Enqueue(new ScriptedModel(untilTheStop));
+
+        var host = await StartAsync(OptionsOf("endpoint") with { EndpointFile = file });
+        var client = ClientOf(host);
+        var session = await client.OpenSessionAsync(new(Workspace), Token);
+
+        await client.StartRunAsync(session.Id, TaskRequest.Coding("What does the sample do?"), Token);
+        await called.Task.WaitAsync(LongestRun, Token);
+
+        File.Exists(file).Should().BeTrue();
+
+        await host.DisposeAsync();
+
+        // Whoever looks for a service while this one still ends its runs finds none, and not one that ends a moment later.
+        (await found.Task.WaitAsync(LongestRun, Token)).Should().BeFalse();
     }
 
     [Fact]
