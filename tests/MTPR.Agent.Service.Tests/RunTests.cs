@@ -58,6 +58,31 @@ public sealed class RunTests : ServiceTest
     }
 
     [Fact]
+    public async Task Events_Should_CarryWhatTheAgentCounted_UpToWhatTheUsageOfTheRunSays()
+    {
+        // The agent reads a file, tries to write one, which this mode denies, and answers.
+        Models.Enqueue(new ScriptedModel(
+            ScriptedModel.ToolCall("read_file", """{"path":"README.md"}"""),
+            ScriptedModel.ToolCall("write_file", """{"path":"NOTES.md","content":"A note."}"""),
+            Answer));
+
+        var session = await OpenAsync();
+
+        await Client.StartRunAsync(session.Id, TaskRequest.Coding("What does the sample do?"), Token);
+
+        var events = await EventsUntilEndAsync(session.Id);
+        var counts = events.Where(happened => happened.Type == ServiceEventTypes.Agent).Select(happened => happened.Counts).ToList();
+
+        counts[0].Should().Be(new CountsInfo(ModelCalls: 0, ModelRetries: 0, ToolCalls: 0, DeniedCalls: 0));
+        counts.Should().Contain(new CountsInfo(ModelCalls: 1, ModelRetries: 0, ToolCalls: 1, DeniedCalls: 0));
+        counts[^1].Should().Be(new CountsInfo(ModelCalls: 3, ModelRetries: 0, ToolCalls: 2, DeniedCalls: 1));
+        events[^1].Result!.Usage.Should().BeEquivalentTo(new { ModelCalls = 3, ModelRetries = 0, ToolCalls = 2 });
+
+        // The service reports the start and the end of a run itself. Those events belong to the session and carry no counts.
+        events.Where(happened => happened.Type != ServiceEventTypes.Agent).Should().OnlyContain(happened => happened.Counts == null);
+    }
+
+    [Fact]
     public async Task Start_Should_AnswerWithTheAddressOfTheRun_AndNameAClientThatNamesItselfNot()
     {
         Models.Enqueue(new ScriptedModel(Answer));

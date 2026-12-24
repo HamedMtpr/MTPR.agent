@@ -28,6 +28,27 @@ public sealed class RunBudgetTests : UnitTest
         report.Currency.Should().Be("USD");
         report.Models.Should().BeEmpty();
         report.Tools.Should().BeEmpty();
+        budget().Counts.Should().Be(new RunCounts(0, 0, 0, 0));
+    }
+
+    [Fact]
+    public void Counts_Should_FollowWhatTheRunnerDoes_AndTellTheCallsThatWereDenied()
+    {
+        var target = budget();
+
+        target.RecordModelCall("priced", new TokenUsage(1, 1), estimated: false, TimeSpan.Zero);
+        target.RecordModelFailure(TimeSpan.Zero);
+        target.RecordModelRetry();
+
+        // A model call that failed is no call that was answered: only its retry counts.
+        target.Counts.Should().Be(new RunCounts(ModelCalls: 1, ModelRetries: 1, ToolCalls: 0, DeniedCalls: 0));
+
+        target.RecordToolCall("read_file", ToolStatus.Succeeded, TimeSpan.Zero);
+        target.RecordToolCall("read_file", ToolStatus.Failed, TimeSpan.Zero);
+        target.RecordToolCall("write_file", ToolStatus.Denied, TimeSpan.Zero);
+
+        target.Counts.Should().Be(new RunCounts(ModelCalls: 1, ModelRetries: 1, ToolCalls: 3, DeniedCalls: 1));
+        target.CreateReport().Tools.Select(tool => (tool.Tool, tool.Calls, tool.Failures)).Should().Equal(("read_file", 2, 1), ("write_file", 1, 1));
     }
 
     [Fact]
@@ -41,10 +62,10 @@ public sealed class RunBudgetTests : UnitTest
         target.RecordModelCall("priced", new TokenUsage(500_000, 0), estimated: true, TimeSpan.FromSeconds(1)).Should().Be(0.5m);
         target.RecordModelFailure(TimeSpan.FromSeconds(2));
         target.RecordModelRetry();
-        target.RecordToolCall("read_file", succeeded: true, TimeSpan.FromSeconds(1));
-        target.RecordToolCall("read_file", succeeded: false, TimeSpan.FromSeconds(4));
-        target.RecordToolCall("read_file", succeeded: true, TimeSpan.FromSeconds(2));
-        target.RecordToolCall("write_file", succeeded: true, TimeSpan.FromSeconds(1));
+        target.RecordToolCall("read_file", ToolStatus.Succeeded, TimeSpan.FromSeconds(1));
+        target.RecordToolCall("read_file", ToolStatus.Failed, TimeSpan.FromSeconds(4));
+        target.RecordToolCall("read_file", ToolStatus.Succeeded, TimeSpan.FromSeconds(2));
+        target.RecordToolCall("write_file", ToolStatus.Succeeded, TimeSpan.FromSeconds(1));
         target.RecordCommand(TimeSpan.FromSeconds(5));
         clock.Advance(TimeSpan.FromSeconds(17));
 
@@ -154,7 +175,7 @@ public sealed class RunBudgetTests : UnitTest
         var target = budget(new ResourceLimitOptions(maxToolCalls: 1));
 
         target.EnsureToolCallAllowed();
-        target.RecordToolCall("read_file", succeeded: false, TimeSpan.Zero);
+        target.RecordToolCall("read_file", ToolStatus.Failed, TimeSpan.Zero);
 
         var act = target.EnsureToolCallAllowed;
 

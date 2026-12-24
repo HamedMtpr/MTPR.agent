@@ -19,12 +19,27 @@ internal sealed class RunBudget(ResourceLimitOptions limits, PricingOptions pric
     private int modelCalls;
     private int modelRetries;
     private int toolCalls;
+    private int deniedCalls;
     private int commands;
     private long tokens;
     private decimal cost;
     private TimeSpan modelDuration;
     private TimeSpan toolDuration;
     private TimeSpan commandDuration;
+
+    /// <summary>
+    /// Gets what the runner counted so far.
+    /// </summary>
+    public RunCounts Counts
+    {
+        get
+        {
+            lock (gate)
+            {
+                return new(modelCalls, modelRetries, toolCalls, deniedCalls);
+            }
+        }
+    }
 
     /// <exception cref="ResourceLimitException">The time, the model calls, the tokens or the cost of the runner are used up.</exception>
     public void EnsureModelCallAllowed()
@@ -95,7 +110,7 @@ internal sealed class RunBudget(ResourceLimitOptions limits, PricingOptions pric
         }
     }
 
-    public void RecordToolCall(string tool, bool succeeded, TimeSpan duration)
+    public void RecordToolCall(string tool, ToolStatus status, TimeSpan duration)
     {
         lock (gate)
         {
@@ -108,11 +123,12 @@ internal sealed class RunBudget(ResourceLimitOptions limits, PricingOptions pric
             }
 
             counter.Calls++;
-            counter.Failures += succeeded ? 0 : 1;
+            counter.Failures += status == ToolStatus.Succeeded ? 0 : 1;
             counter.Duration += duration;
             counter.Longest = duration > counter.Longest ? duration : counter.Longest;
 
             toolCalls++;
+            deniedCalls += status == ToolStatus.Denied ? 1 : 0;
             toolDuration += duration;
         }
     }

@@ -40,7 +40,7 @@ public sealed class RunMonitorTests : UnitTest, IDisposable
     {
         monitor.Log(new(AgentEventKind.ToolCompleted, 3, $"run_command: printed {secret}"));
 
-        logger.Events.Should().Equal(new AgentEvent(AgentEventKind.ToolCompleted, 3, "run_command: printed [secret removed]"));
+        logger.Events.Should().Equal(new AgentEvent(AgentEventKind.ToolCompleted, 3, "run_command: printed [secret removed]") { Counts = new(0, 0, 0, 0) });
         var entry = audit.Only("event.ToolCompleted");
 
         entry.Run.Should().Be(monitor.Run);
@@ -57,6 +57,35 @@ public sealed class RunMonitorTests : UnitTest, IDisposable
 
         logger.Events.Should().ContainSingle().Which.Message.Should().Be(message);
         audit.Only("event.Warning").Data["message"]!.GetValue<string>().Should().HaveLength(2_006).And.EndWith(" [...]");
+    }
+
+    [Fact]
+    public void Log_Should_TellTheCountsOfTheMoment_AsTheReportCountsThem()
+    {
+        var evaluation = new PermissionEvaluation(PermissionDecision.Allow, ToolAccess.Execute, "rule");
+
+        monitor.Log(new(AgentEventKind.RunStarted, 0, "task"));
+        monitor.ModelCalled("priced", new TokenUsage(1, 1), estimated: false, TimeSpan.Zero);
+        monitor.Log(new(AgentEventKind.ModelResponded, 1, "Finish reason: ToolCalls"));
+
+        // The two steps of a composite call count, one of them as denied. The composite call has the same events, and does not count.
+        monitor.ToolCalled(new ToolCall("call-1-1.1", "build_project", JsonElement.Parse("{}")) { ParentId = "call-1-1" }, evaluation, new("call-1-1.1", ToolStatus.Succeeded, "ok"), TimeSpan.Zero);
+        monitor.Log(new(AgentEventKind.ToolCompleted, 1, "build_project (call-1-1.1): Succeeded"));
+        monitor.ToolCalled(new ToolCall("call-1-1.2", "run_tests", JsonElement.Parse("{}")) { ParentId = "call-1-1" }, evaluation, new("call-1-1.2", ToolStatus.Denied, "x"), TimeSpan.Zero);
+        monitor.Log(new(AgentEventKind.ToolCompleted, 1, "run_tests (call-1-1.2): Denied"));
+        monitor.ToolCalled(new ToolCall("call-1-1", "verify_change", JsonElement.Parse("{}")), evaluation, new("call-1-1", ToolStatus.Failed, "Not verified."), TimeSpan.Zero, composite: true);
+        monitor.Log(new(AgentEventKind.ToolCompleted, 1, "verify_change (call-1-1): Failed"));
+
+        logger.Events.Select(agentEvent => agentEvent.Counts).Should().Equal(
+            new RunCounts(ModelCalls: 0, ModelRetries: 0, ToolCalls: 0, DeniedCalls: 0),
+            new RunCounts(ModelCalls: 1, ModelRetries: 0, ToolCalls: 0, DeniedCalls: 0),
+            new RunCounts(ModelCalls: 1, ModelRetries: 0, ToolCalls: 1, DeniedCalls: 0),
+            new RunCounts(ModelCalls: 1, ModelRetries: 0, ToolCalls: 2, DeniedCalls: 1),
+            new RunCounts(ModelCalls: 1, ModelRetries: 0, ToolCalls: 2, DeniedCalls: 1));
+        monitor.Complete(new(AgentStatus.Failed, "Failed.")).Should().Match<RunReport>(report => report.ModelCalls == 1 && report.ToolCalls == 2);
+
+        // The audit log has an entry for every call, and needs no counts.
+        audit.Entries.Where(entry => entry.Kind.StartsWith("event.", StringComparison.Ordinal)).Should().OnlyContain(entry => entry.Data.Count == 2);
     }
 
     [Fact]
@@ -113,7 +142,10 @@ public sealed class RunMonitorTests : UnitTest, IDisposable
         logger.Events[^1].Should().Be(new AgentEvent(
             AgentEventKind.ModelRetried,
             2,
-            "Attempt 1 of the model call failed: GapGPT request failed with status 503. The call is tried again in 1.5 seconds."));
+            "Attempt 1 of the model call failed: GapGPT request failed with status 503. The call is tried again in 1.5 seconds.")
+        {
+            Counts = new(ModelCalls: 0, ModelRetries: 1, ToolCalls: 0, DeniedCalls: 0),
+        });
         audit.Kinds.Should().Contain("event.ModelRetried");
         metrics.Of("mtpr.agent.model.retries").Should().ContainSingle();
         monitor.Complete(new(AgentStatus.Succeeded, "Done.")).ModelRetries.Should().Be(1);

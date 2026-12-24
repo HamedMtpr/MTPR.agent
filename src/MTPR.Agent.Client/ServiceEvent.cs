@@ -58,6 +58,13 @@ public sealed record ServiceEvent
     public string? Message { get; init; }
 
     /// <summary>
+    /// Gets what the run counted up to this event. It is left out when the event comes from a part of the agent that nobody counts,
+    /// such as the knowledge of the workspace; the counts did not change then.
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public CountsInfo? Counts { get; init; }
+
+    /// <summary>
     /// Gets a request for approval.
     /// </summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
