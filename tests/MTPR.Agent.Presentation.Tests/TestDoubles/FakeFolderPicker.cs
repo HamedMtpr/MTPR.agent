@@ -12,12 +12,18 @@ public sealed class FakeFolderPicker : IFolderPicker
     /// </summary>
     public string? Folder { get; set; }
 
+    /// <summary>
+    /// Gets or sets what happens while the dialog is open.
+    /// </summary>
+    public Func<Task> WhileOpen { get; set; } = () => Task.CompletedTask;
+
     public List<string> Titles { get; } = [];
 
-    public Task<string?> PickAsync(string title)
+    public async Task<string?> PickAsync(string title)
     {
         Titles.Add(title);
+        await WhileOpen();
 
-        return Task.FromResult(Folder);
+        return Folder;
     }
 }

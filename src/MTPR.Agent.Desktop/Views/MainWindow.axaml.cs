@@ -8,7 +8,7 @@ namespace MTPR.Agent.Desktop.Views;
 /// </summary>
 public sealed partial class MainWindow : Window
 {
-    private bool leaving;
+    private bool closing;
     private bool left;
 
     /// <summary>
@@ -17,7 +17,8 @@ public sealed partial class MainWindow : Window
     public MainWindow() => InitializeComponent();
 
     /// <summary>
-    /// Holds the window open until the application left the agent service, and asks the user first when a run would be lost.
+    /// Holds the window open until the application left the agent service. The shell asks the user first when a run would be lost,
+    /// and the window stays open when the user says no.
     /// </summary>
     /// <param name="e">The request to close the window.</param>
     protected override async void OnClosing(WindowClosingEventArgs e)
@@ -31,15 +32,19 @@ public sealed partial class MainWindow : Window
 
         e.Cancel = true;
 
-        // A second request to close changes nothing while the application leaves the service.
-        if (leaving || (shell.CloseQuestion is { } question && !await new ConfirmWindow(question).ShowDialog<bool>(this)))
+        // A second request to close changes nothing while the user is asked, or while the application leaves the service.
+        if (closing)
         {
             return;
         }
 
-        leaving = true;
-        await shell.ShutdownAsync();
-        left = true;
-        Close();
+        closing = true;
+        left = await shell.CloseAsync(question => new ConfirmWindow(question).ShowDialog<bool>(this));
+        closing = false;
+
+        if (left)
+        {
+            Close();
+        }
     }
 }

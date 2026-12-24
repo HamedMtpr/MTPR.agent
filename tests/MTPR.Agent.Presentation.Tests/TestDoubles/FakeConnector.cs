@@ -12,5 +12,15 @@ public sealed class FakeConnector : IServiceConnector
     /// </summary>
     public Queue<Func<ServiceConnection>> Connections { get; } = new();
 
-    public Task<ServiceConnection> ConnectAsync(CancellationToken cancellationToken) => Task.FromResult(Connections.Dequeue()());
+    /// <summary>
+    /// Gets or sets what the application waits for before it finds a service.
+    /// </summary>
+    public Task Search { get; set; } = Task.CompletedTask;
+
+    public async Task<ServiceConnection> ConnectAsync(CancellationToken cancellationToken)
+    {
+        await Search;
+
+        return Connections.Dequeue()();
+    }
 }

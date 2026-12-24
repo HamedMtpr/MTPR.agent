@@ -13,4 +13,7 @@ public enum ConnectionState
 
     /// <summary>No service could be found or started, or the service cannot be reached any more.</summary>
     Failed,
+
+    /// <summary>The application leaves the service and closes. Nothing can be started or opened any more.</summary>
+    Closing,
 }

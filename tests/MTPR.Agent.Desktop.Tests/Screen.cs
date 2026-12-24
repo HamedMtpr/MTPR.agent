@@ -143,7 +143,7 @@ internal static class Screen
 
             if (window.DataContext is ShellViewModel shell)
             {
-                await shell.ShutdownAsync();
+                await shell.CloseAsync(_ => Task.FromResult(true));
             }
 
             window.Close();

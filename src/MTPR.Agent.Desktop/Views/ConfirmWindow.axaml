@@ -2,11 +2,14 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         x:Class="MTPR.Agent.Desktop.Views.ConfirmWindow"
         Title="MTPR Agent"
-        Width="460" SizeToContent="Height"
+        Width="560" SizeToContent="Height"
         CanResize="False"
         WindowStartupLocation="CenterOwner">
   <StackPanel Margin="16" Spacing="16">
-    <TextBlock Name="Question" TextWrapping="Wrap" />
+    <!-- A question can name many runs, and the buttons stay on the display then. -->
+    <ScrollViewer MaxHeight="320">
+      <TextBlock Name="Question" TextWrapping="Wrap" />
+    </ScrollViewer>
     <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="8">
       <Button Name="Yes" Content="Yes" Click="onYes" />
       <Button Name="No" Content="No" Click="onNo" IsDefault="True" IsCancel="True" />

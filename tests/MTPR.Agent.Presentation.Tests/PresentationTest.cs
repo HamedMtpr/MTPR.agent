@@ -122,9 +122,12 @@ public abstract class PresentationTest : IntegrationTest, IAsyncLifetime
     /// <summary>
     /// Creates a client of a service, which gives up quickly when the service is gone.
     /// </summary>
-    protected AgentServiceClient ClientOf(ServiceHost host, string name = "desktop")
+    /// <param name="host">The service.</param>
+    /// <param name="name">The name of the client.</param>
+    /// <param name="line">The line to the service, when the test holds requests on it or cuts it.</param>
+    protected AgentServiceClient ClientOf(ServiceHost host, string name = "desktop", LineHandler? line = null)
     {
-        AgentServiceClient client = new(host.Handshake, name) { ReconnectAttempts = 1, ReconnectDelay = TimeSpan.FromMilliseconds(10) };
+        AgentServiceClient client = new(host.Handshake, name, line) { ReconnectAttempts = 1, ReconnectDelay = TimeSpan.FromMilliseconds(10) };
 
         clients.Add(client);
 
@@ -179,9 +182,15 @@ public abstract class PresentationTest : IntegrationTest, IAsyncLifetime
     /// <param name="started">Whether the application counts as the one that started the service.</param>
     /// <param name="ended">Completed by the test when the service ended.</param>
     /// <param name="stopped">Receives a word when the application stops the service.</param>
-    protected ServiceConnection ConnectionTo(ServiceHost host, bool started = true, TaskCompletionSource? ended = null, List<string>? stopped = null) =>
+    /// <param name="line">The line to the service, when the test holds requests on it or cuts it.</param>
+    protected ServiceConnection ConnectionTo(
+        ServiceHost host,
+        bool started = true,
+        TaskCompletionSource? ended = null,
+        List<string>? stopped = null,
+        LineHandler? line = null) =>
         new(
-            ClientOf(host),
+            ClientOf(host, line: line),
             started,
             (ended ?? new()).Task,
             () =>

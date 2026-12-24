@@ -255,7 +255,8 @@ public sealed class LiveRunTests : IntegrationTest, IDisposable
 
             var question = window.OwnedWindows.OfType<ConfirmWindow>().Single();
 
-            question.Find<TextBlock>("Question").Text.Should().StartWith("A run is still working.");
+            question.Find<TextBlock>("Question").Text.Should().StartWith("Closing the application stops its agent service")
+                .And.Contain($"- the run of desktop in {shell.Run.Workspace}");
             question.Capture("7-closing");
             question.Click(question.Find<Button>("No"));
             await Screen.UntilAsync(() => !window.OwnedWindows.OfType<ConfirmWindow>().Any(), "the answer to the question");
