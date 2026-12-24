@@ -106,11 +106,6 @@ public sealed class RunViewModel : ServiceViewModel, IAsyncDisposable
     public bool IsRunning => starting || activeRun is not null;
 
     /// <summary>
-    /// Gets a value indicating whether the start of a run is on its way to the service, which did not report the run yet.
-    /// </summary>
-    internal bool IsStarting => starting;
-
-    /// <summary>
     /// Gets what the run does at this moment, in a few words.
     /// </summary>
     public string Activity

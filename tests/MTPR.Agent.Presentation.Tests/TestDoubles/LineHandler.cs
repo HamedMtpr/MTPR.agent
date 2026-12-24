@@ -7,12 +7,17 @@ namespace MTPR.Agent.Presentation.Tests.TestDoubles;
 public sealed class LineHandler() : DelegatingHandler(new SocketsHttpHandler())
 {
     /// <summary>
-    /// Gets or sets which requests get no answer until the application gives them up.
+    /// Gets or sets which requests get no answer before <see cref="Release"/> completes, or before the application gives them up.
     /// </summary>
     public Predicate<HttpRequestMessage> Holds { get; set; } = _ => false;
 
     /// <summary>
-    /// Gets or sets which requests do not reach the service.
+    /// Gets or sets what lets the requests go that are held; nothing does unless the test says so.
+    /// </summary>
+    public Task Release { get; set; } = new TaskCompletionSource().Task;
+
+    /// <summary>
+    /// Gets or sets which requests do not reach the service. A request that was held is asked about when it goes on.
     /// </summary>
     public Predicate<HttpRequestMessage> Cuts { get; set; } = _ => false;
 
@@ -26,7 +31,7 @@ public sealed class LineHandler() : DelegatingHandler(new SocketsHttpHandler())
     {
         if (Holds(request))
         {
-            await Task.Delay(Timeout.InfiniteTimeSpan, cancellationToken);
+            await Release.WaitAsync(cancellationToken);
         }
 
         if (Cuts(request))

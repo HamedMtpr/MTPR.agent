@@ -257,15 +257,13 @@ public sealed class LiveRunTests : IntegrationTest, IDisposable
 
             // The user closes the window, is asked, and says no: the window stays, and the run goes on.
             window.Close();
-            await Screen.UntilAsync(() => window.OwnedWindows.OfType<ConfirmWindow>().Any(), "the question before closing");
 
-            var question = window.OwnedWindows.OfType<ConfirmWindow>().Single();
+            var question = await window.QuestionAsync("the question before closing");
 
             question.Find<TextBlock>("Question").Text.Should().StartWith("Closing the application stops its agent service")
-                .And.Contain($"- the run of desktop in {shell.Run.Workspace}");
+                .And.Contain($"- run-1 of desktop in {shell.Run.Workspace}");
             question.Capture("7-closing");
-            question.Click(question.Find<Button>("No"));
-            await Screen.UntilAsync(() => !window.OwnedWindows.OfType<ConfirmWindow>().Any(), "the answer to the question");
+            await question.AnswerAsync("No");
 
             window.IsVisible.Should().BeTrue();
             shell.Run.IsRunning.Should().BeTrue();
@@ -285,10 +283,10 @@ public sealed class LiveRunTests : IntegrationTest, IDisposable
             await Screen.UntilAsync(() => shell.Run.Activity == "Waiting for the model.", "the call of the model of the next run");
 
             window.Close();
-            await Screen.UntilAsync(() => window.OwnedWindows.OfType<ConfirmWindow>().Any(), "the question before closing");
+            question = await window.QuestionAsync("the question before closing");
 
-            question = window.OwnedWindows.OfType<ConfirmWindow>().Single();
-            question.Click(question.Find<Button>("Yes"));
+            question.Find<TextBlock>("Question").Text.Should().Contain($"- run-2 of desktop in {shell.Run.Workspace}");
+            await question.AnswerAsync("Yes");
             await closed.Task.WaitAsync(TimeSpan.FromMinutes(2), Token);
         });
 

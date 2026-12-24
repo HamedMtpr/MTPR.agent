@@ -9,12 +9,16 @@ namespace MTPR.Agent.Presentation;
 /// The shell of the application: it connects to the agent service, opens the folder of a repository as a workspace of the service,
 /// and holds the view of the run in that workspace and the settings. The application contains no agent; what it shows is what the service
 /// reports, and what it does are requests to the service. The service that the application started can serve other clients as well, so
-/// the shell asks the service what works there before it stops it.
+/// the shell asks the user before a run is lost with it: when the application closes, and when it connects again because its service does
+/// not answer.
 /// </summary>
 public sealed class ShellViewModel : ObservableObject
 {
+    private const string connecting = "Connecting to the agent service...";
+
     private readonly IServiceConnector connector;
     private readonly IFolderPicker folders;
+    private readonly IConfirmation confirmation;
     private ServiceConnection? connection;
     private ConnectionState state = ConnectionState.Connecting;
     private string status = "Not connected to the agent service yet.";
@@ -30,18 +34,25 @@ public sealed class ShellViewModel : ObservableObject
     // The workspace of the connection before, which is opened again after the application connected again.
     private string? lastWorkspace;
 
+    // Whether the application decides with the user if it stops its service. It asks one question at a time, and what else would ask
+    // meanwhile gives way. When the user agreed to close the application, the decision is final.
+    private bool deciding;
+
     /// <summary>
     /// Initializes the shell.
     /// </summary>
     /// <param name="connector">Finds the agent service.</param>
     /// <param name="folders">Lets the user choose a folder.</param>
-    public ShellViewModel(IServiceConnector connector, IFolderPicker folders)
+    /// <param name="confirmation">Asks the user before the application stops a service in which a run can be lost.</param>
+    public ShellViewModel(IServiceConnector connector, IFolderPicker folders, IConfirmation confirmation)
     {
         ArgumentNullException.ThrowIfNull(connector);
         ArgumentNullException.ThrowIfNull(folders);
+        ArgumentNullException.ThrowIfNull(confirmation);
 
         this.connector = connector;
         this.folders = folders;
+        this.confirmation = confirmation;
         ConnectCommand = new AsyncRelayCommand(ConnectAsync, () => state == ConnectionState.Failed);
         BrowseCommand = new AsyncRelayCommand(browseAsync, canOpen);
         OpenCommand = new AsyncRelayCommand(openAsync, () => canOpen() && !string.IsNullOrWhiteSpace(workspacePath));
@@ -169,29 +180,17 @@ public sealed class ShellViewModel : ObservableObject
 
     /// <summary>
     /// Connects to the agent service: to one that runs already, or to one that the application starts. When the application connects again
-    /// and its service still answers, it stays with that service, so that nothing that works there is lost.
+    /// and its service still answers, it stays with that service, so that nothing that works there is lost. When a service that the
+    /// application started does not answer, the user is asked before it is stopped for another one.
     /// </summary>
-    /// <returns>A task that completes when the application is connected, or when it could not connect.</returns>
+    /// <returns>A task that completes when the application is connected, or when it is not: it could not connect, or the user said no.</returns>
     public async Task ConnectAsync()
     {
-        State = ConnectionState.Connecting;
-        Status = "Connecting to the agent service...";
+        show(ConnectionState.Connecting, connecting);
 
-        if (connection is not { Ended.IsCompleted: false } before || await askAsync(before.Client.GetServiceAsync) is null)
+        if (!await answersAsync() && !await connectAnewAsync())
         {
-            await leaveAsync();
-
-            try
-            {
-                enter(await connector.ConnectAsync(CancellationToken.None));
-            }
-            catch (AgentServiceException exception)
-            {
-                Status = exception.Message;
-                State = ConnectionState.Failed;
-
-                return;
-            }
+            return;
         }
 
         // The user can close the application while it looks for a service. What it found then is left again.
@@ -202,10 +201,9 @@ public sealed class ShellViewModel : ObservableObject
             return;
         }
 
-        Status = connection!.Started
-            ? "Connected to the agent service that the application started."
-            : "Connected to an agent service that was running already.";
-        State = ConnectionState.Connected;
+        show(
+            ConnectionState.Connected,
+            connection!.Started ? "Connected to the agent service that the application started." : "Connected to an agent service that was running already.");
 
         // A service that does not answer now is reported as lost by the settings, which the state then shows.
         await settings!.LoadAsync();
@@ -225,62 +223,150 @@ public sealed class ShellViewModel : ObservableObject
     /// Leaves the service when the application closes: a service that the application started is stopped, and one that ran already goes on.
     /// A service that stops ends the runs of all its sessions, also those of other clients, so the user is asked before a run is lost.
     /// </summary>
-    /// <param name="confirm">Asks the user a question, and gives whether the user said yes.</param>
-    /// <returns>Whether the application left the service and can close; <see langword="false"/> when the user said no.</returns>
-    public async Task<bool> CloseAsync(Func<string, Task<bool>> confirm)
+    /// <returns>
+    /// Whether the application left the service and can close. It is <see langword="false"/> when the user said no, and for a request that
+    /// comes while the user is asked already, or while the application leaves the service.
+    /// </returns>
+    public async Task<bool> CloseAsync()
     {
-        ArgumentNullException.ThrowIfNull(confirm);
-
-        HashSet<string> accepted = [];
-
-        // Another client can start a run while the user reads the question, so the service is asked again after the answer,
-        // and the user is asked again about what the question before did not name.
-        for (var lost = await lostAsync(); !accepted.IsSupersetOf(lost); lost = await lostAsync())
+        if (deciding)
         {
-            if (!await confirm(questionAbout(lost)))
+            return false;
+        }
+
+        deciding = true;
+
+        HashSet<LostRun> accepted = [];
+
+        // A service that ran before the application goes on without it, and in a service that ended nothing works any more.
+        while (connection is { Started: true, Ended.IsCompleted: false } leaving)
+        {
+            var lost = await lostAsync(leaving);
+
+            // The service can end, and the application can leave it for another one, while it is asked.
+            if (!ReferenceEquals(connection, leaving) || leaving.Ended.IsCompleted)
             {
+                continue;
+            }
+
+            if (accepted.IsSupersetOf(lost))
+            {
+                break;
+            }
+
+            if (!await confirmation.ConfirmAsync(questionAbout("Closing the application", lost, accepted.Count > 0, "Close the application?")))
+            {
+                deciding = false;
+
                 return false;
             }
 
+            // Runs end and others start while the user reads the question, so the service is asked again after the answer, and the user
+            // is asked again about every run that no question named, also when it replaced one that a question named.
             accepted.UnionWith(lost);
         }
 
-        Status = "Leaving the agent service...";
-        State = ConnectionState.Closing;
+        show(ConnectionState.Closing, "Leaving the agent service...");
         await leaveAsync();
 
         return true;
     }
 
-    private static string questionAbout(IEnumerable<string> lost) =>
-        "Closing the application stops its agent service, and what still works there ends as cancelled:\n\n"
-        + string.Join('\n', lost.Select(line => "- " + line))
-        + "\n\nClose the application?";
-
-    private static string lineOf(string client, string workspace) => $"the run of {client} in {workspace}";
-
-    /// <returns>What ends as cancelled when the application leaves the service now, in words for the user.</returns>
-    private async Task<IReadOnlyList<string>> lostAsync()
+    private static string questionAbout(string action, IEnumerable<LostRun> lost, bool again, string question)
     {
-        // A service that ran before the application goes on without it, and in a service that ended nothing works any more.
-        if (connection is not { Started: true, Ended.IsCompleted: false } current)
+        var change = again ? ". The list changed since the last question" : string.Empty;
+
+        return $"{action} stops its agent service, and what still works there ends as cancelled{change}:\n\n"
+            + string.Join('\n', lost.Select(ending => "- " + ending.Description))
+            + $"\n\n{question}";
+    }
+
+    private static LostRun unnamed(ServiceConnection service) =>
+        new(service, null, null, "any run that works there now; the service does not answer, so the application cannot name it");
+
+    /// <returns>What ends as cancelled when the application stops a service now.</returns>
+    private async Task<IReadOnlyList<LostRun>> lostAsync(ServiceConnection service)
+    {
+        var sessions = await askAsync(async cancellationToken =>
         {
-            return [];
+            // The service does not know a run yet whose start is still on its way, so the answer to the start is waited for first.
+            await (run!.StartCommand.ExecutionTask ?? Task.CompletedTask).WaitAsync(cancellationToken);
+
+            return await service.Client.GetSessionsAsync(cancellationToken);
+        });
+
+        return sessions is null
+            ? [unnamed(service)]
+            :
+            [
+                .. sessions.SelectMany(
+                    session => session.Runs.Where(candidate => candidate.Id == session.ActiveRun),
+                    (session, active) => new LostRun(service, session.Id, active.Id, $"{active.Id} of {active.Client} in {session.Workspace}")),
+            ];
+    }
+
+    /// <returns>Whether the application is connected to a service that still answers.</returns>
+    private async Task<bool> answersAsync() =>
+        connection is { Ended.IsCompleted: false } current && await askAsync(current.Client.GetServiceAsync) is not null;
+
+    /// <summary>
+    /// Leaves the service that the application was connected to before, and connects to another one.
+    /// </summary>
+    /// <returns>Whether the application has a service now.</returns>
+    private async Task<bool> connectAnewAsync()
+    {
+        // Leaving a service stops it when the application started it, and a run can still work there although it does not answer.
+        if (connection is { Started: true, Ended.IsCompleted: false } silent)
+        {
+            lose(silent, "The agent service does not answer.");
+
+            // A user who closes the application at this moment decides about the service with that.
+            if (deciding)
+            {
+                return false;
+            }
+
+            deciding = true;
+
+            var agreed = await confirmation.ConfirmAsync(
+                questionAbout("Connecting the application again", [unnamed(silent)], again: false, "Stop the service and connect again?"));
+
+            deciding = false;
+
+            if (!agreed)
+            {
+                return false;
+            }
+
+            show(ConnectionState.Connecting, connecting);
+
+            // The service can answer again by now, and then nothing has to be lost.
+            if (await answersAsync())
+            {
+                return true;
+            }
         }
 
-        if (await askAsync(current.Client.GetSessionsAsync) is not { } sessions)
+        await leaveAsync();
+
+        // An application that was closed meanwhile needs no other service.
+        if (state == ConnectionState.Closing)
         {
-            return ["any run that works there now; the service does not answer, so the application cannot name it"];
+            return false;
         }
 
-        var working = sessions.SelectMany(
-            session => session.Runs.Where(candidate => candidate.Id == session.ActiveRun),
-            (session, active) => lineOf(active.Client, session.Workspace));
+        try
+        {
+            enter(await connector.ConnectAsync(CancellationToken.None));
 
-        // The service may not know a run yet whose start is still on its way.
-        return run!.IsStarting
-            ? [.. working.Append(lineOf(current.Client.Name, run.Workspace!)).Distinct()]
-            : [.. working];
+            return true;
+        }
+        catch (AgentServiceException exception)
+        {
+            show(ConnectionState.Failed, exception.Message);
+
+            return false;
+        }
     }
 
     /// <returns>The answer of the service, or <see langword="null"/> when it gives none in time.</returns>
@@ -412,8 +498,19 @@ public sealed class ShellViewModel : ObservableObject
             return;
         }
 
-        Status = $"The connection to the agent service is lost. {message}";
-        State = ConnectionState.Failed;
+        show(ConnectionState.Failed, $"The connection to the agent service is lost. {message}");
+    }
+
+    private void show(ConnectionState next, string words)
+    {
+        // An application that closes does nothing else any more, whatever the service or the search for one still brings.
+        if (state == ConnectionState.Closing)
+        {
+            return;
+        }
+
+        Status = words;
+        State = next;
     }
 
     private async Task leaveAsync()
@@ -441,4 +538,11 @@ public sealed class ShellViewModel : ObservableObject
         OpenCommand.NotifyCanExecuteChanged();
         ToggleSettingsCommand.NotifyCanExecuteChanged();
     }
+
+    /// <summary>
+    /// A run that ends as cancelled when the application stops a service. The numbers of the sessions and of their runs start again in every
+    /// service, so all three tell which run it is: another run that the same client starts in the same workspace is another one. What works
+    /// in a service that does not answer has no name, and is one entry without a session and a run.
+    /// </summary>
+    private sealed record LostRun(ServiceConnection Service, string? Session, string? Run, string Description);
 }

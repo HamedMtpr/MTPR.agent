@@ -41,7 +41,7 @@ public sealed class App : Application
     internal static MainWindow CreateWindow(IServiceConnector connector)
     {
         MainWindow window = new();
-        ShellViewModel shell = new(connector, new StorageFolderPicker(window));
+        ShellViewModel shell = new(connector, new StorageFolderPicker(window), new DialogConfirmation(window));
 
         window.DataContext = shell;
         window.Opened += async (_, _) => await shell.ConnectAsync();

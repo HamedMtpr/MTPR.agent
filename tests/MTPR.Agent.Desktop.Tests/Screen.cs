@@ -6,7 +6,7 @@ using Avalonia.Input;
 using Avalonia.Media.Imaging;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
-using MTPR.Agent.Presentation;
+using MTPR.Agent.Desktop.Views;
 
 namespace MTPR.Agent.Desktop.Tests;
 
@@ -104,6 +104,28 @@ internal static class Screen
     }
 
     /// <summary>
+    /// Waits until a window asks the user a question.
+    /// </summary>
+    /// <param name="window">The window.</param>
+    /// <param name="what">What the question is about.</param>
+    /// <returns>The window of the question.</returns>
+    public static async Task<ConfirmWindow> QuestionAsync(this Window window, string what)
+    {
+        await UntilAsync(() => questionsOf(window).Count > 0, what);
+
+        return questionsOf(window).Single();
+    }
+
+    /// <summary>
+    /// Answers a question of a window with one of its buttons, and waits until the question is gone.
+    /// </summary>
+    public static async Task AnswerAsync(this ConfirmWindow question, string button)
+    {
+        question.Click(question.Find<Button>(button));
+        await UntilAsync(() => !question.IsVisible, $"the answer '{button}'");
+    }
+
+    /// <summary>
     /// Takes a picture of the window, when the tests are asked for pictures.
     /// </summary>
     public static void Capture(this Window window, string name)
@@ -120,8 +142,8 @@ internal static class Screen
 
     /// <summary>
     /// Shows a window while a test works with it, and closes it afterwards as a user closes it. The test waits until the window is gone,
-    /// which is after the application left the agent service. When the test fails, a picture shows what the window showed then, and the
-    /// application leaves the service without asking, so that no service outlives a failed test.
+    /// which is after the application left the agent service. When the test fails, a picture shows what the window showed then, and every
+    /// question is answered with yes, so that no service outlives a failed test.
     /// </summary>
     /// <param name="window">The window.</param>
     /// <param name="name">The name of the picture of a failure.</param>
@@ -140,13 +162,7 @@ internal static class Screen
         catch
         {
             window.Capture("failed-" + name);
-
-            if (window.DataContext is ShellViewModel shell)
-            {
-                await shell.CloseAsync(_ => Task.FromResult(true));
-            }
-
-            window.Close();
+            await closeAnywayAsync(window, closed.Task);
 
             throw;
         }
@@ -156,6 +172,21 @@ internal static class Screen
         {
             window.Close();
             await closed.Task.WaitAsync(longestWait, CancellationToken.None);
+        }
+    }
+
+    private static List<ConfirmWindow> questionsOf(Window window) => [.. window.OwnedWindows.OfType<ConfirmWindow>()];
+
+    private static async Task closeAnywayAsync(Window window, Task closed)
+    {
+        var waited = Stopwatch.StartNew();
+
+        // A question can be open already, and the application can ask more than one, so the window is asked to close again after each of them.
+        while (!closed.IsCompleted && waited.Elapsed < longestWait)
+        {
+            questionsOf(window).ForEach(question => question.Close(true));
+            window.Close();
+            await Task.Delay(TimeSpan.FromMilliseconds(20), CancellationToken.None);
         }
     }
 }

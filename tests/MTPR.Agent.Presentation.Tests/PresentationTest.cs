@@ -183,21 +183,22 @@ public abstract class PresentationTest : IntegrationTest, IAsyncLifetime
     /// <param name="ended">Completed by the test when the service ended.</param>
     /// <param name="stopped">Receives a word when the application stops the service.</param>
     /// <param name="line">The line to the service, when the test holds requests on it or cuts it.</param>
+    /// <param name="stopping">Completed by the test when the service that the application stops has stopped; it stops at once when omitted.</param>
     protected ServiceConnection ConnectionTo(
         ServiceHost host,
         bool started = true,
         TaskCompletionSource? ended = null,
         List<string>? stopped = null,
-        LineHandler? line = null) =>
+        LineHandler? line = null,
+        TaskCompletionSource? stopping = null) =>
         new(
             ClientOf(host, line: line),
             started,
             (ended ?? new()).Task,
-            () =>
+            async () =>
             {
                 stopped?.Add("stopped");
-
-                return ValueTask.CompletedTask;
+                await (stopping?.Task ?? Task.CompletedTask);
             });
 
     /// <summary>
