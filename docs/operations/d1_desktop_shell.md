@@ -25,7 +25,7 @@ The line at the bottom of the window says what the application knows about its s
 | Connecting to the agent service... | The application looks for a service, or starts one |
 | Connected to the agent service that the application started. | No service ran, so the application started its own. It stops that service when it closes |
 | Connected to an agent service that was running already. | A service of the user ran, and the application uses it. It leaves that service running when it closes |
-| The connection to the agent service is lost. ... | The service ended or cannot be reached. **Connect again** stays with a service that still answers, so its runs go on, and otherwise looks for a service again. It opens the folder again that was open |
+| The connection to the agent service is lost. ... | The service ended or cannot be reached. **Connect again** stays with a service that still answers, so its runs go on, and otherwise looks for a service again. It asks before it stops a service of the application that does not answer. It opens the folder again that was open |
 | Leaving the agent service... | The window closes. The application stops the service that it started, or leaves the one that ran already |
 | Another sentence, in red | Why no service could be found or started; see [Troubleshooting](#troubleshooting) |
 
@@ -34,7 +34,8 @@ The line at the bottom of the window says what the application knows about its s
 - **A running service is used.** A service leaves its handshake in its endpoint file, `endpoint.json` in `MTPR.Agent/Service` of the application data of the user, and the application looks there first. The console client finds the same service, so `MTPR.Agent.Cli status` and `MTPR.Agent.Cli attach` work with the service of an open application, and a second window of the application works with the service of the first. Windows that are started at the same moment take turns: the first one starts the service, and the others wait for it and use it.
 - **Otherwise the application starts one**, from the directory `service` next to itself. The service keeps its data where a service of the user keeps it, so the settings, the chosen provider and the audit logs are the same whether the application or the user started the service.
 - **The service stops with the application.** When the window closes, the application asks the service that it started to stop. The service closes all its sessions, also those of a second window or of the console client, and a run that works ends as cancelled. An application that is ended from outside leaves no service behind either: the service watches the process of the application.
-- **Runs that would be lost are asked for.** Before the application stops its service, it asks the service what works there. When runs work, it names each of them with its client and its folder, whoever started them, and closes only after a yes. A run that starts while the question is open is asked about as well. When the service does not answer within five seconds, the application asks too, because it cannot know what works there. A run in a service that ran already goes on without the application, and nothing is asked.
+- **Runs that would be lost are asked for.** Before the application stops its service, it asks the service what works there. When runs work, it names each of them with its number, its client and its folder, whoever started them, and closes only after a yes. After the yes it asks the service once more. When a run works by then that no question named, the user is asked again, also when that run took the place of one that ended meanwhile. When the service does not answer within five seconds, the application asks too, because it cannot know what works there. A run in a service that ran already goes on without the application, and nothing is asked.
+- **Connecting again asks as well.** A service that does not answer can still work, for instance on a machine that was busy or asleep, and **Connect again** has to stop the service of the application before it starts another one. So it asks first. A no stops nothing, and **Connect again** can be pressed later, when the service may answer again. After a yes the application stays with a service that answers by then. A service that ran already is left without a question, because it is not stopped.
 - **A service that outlives the window** is one that the user starts himself, as the [operations guide of the service](m15_agent_service.md#starting-the-service) describes. Every window and the console client use it, and no window stops it. It is the better choice when several clients work at the same time.
 - **One service works with a data directory at a time.** A second service that is started with the same directory waits up to 20 seconds, in case the first one is just stopping, and then does not start.
 
@@ -63,7 +64,7 @@ A variable that holds a key must be set where the application is started, becaus
 Write the full path of the folder into the field **Repository** and press **Open**, or press **Browse...** and choose the folder. The service opens the folder as a workspace, and the runs work in it.
 
 - A workspace has one session in a service. A folder that another client has open already, such as the console client, is followed and not opened again, with what its last run did.
-- Opening another folder closes the session of the folder before, when the application opened that session. No other folder is opened while a run works.
+- Opening another folder closes the session of the folder before, when the application opened that session and no run works in it. No other folder is opened while the window shows a run that works.
 - A session in a service that goes on after the application stays open. `MTPR.Agent.Cli close <session>` closes it.
 
 ## The settings
@@ -153,7 +154,7 @@ A recording answers a run again as a model answered it once, so the application 
 - The application starts coding tasks. Engineering tasks, follow-up messages, the history of the sessions, and the display of changes and of the output of builds and tests belong to D2.
 - A key that is entered in the application is held in the memory of the service and is entered again after a restart. The secure store of the operating system is a later step.
 - The permissions and the limits are set in a configuration file or with the console client, not in the window.
-- An application that is ended from outside asks nobody. The service that it started stops, and the runs in it end as cancelled, also those of other clients. So does a run that another client starts in the moment between the answer of the user and the stop.
+- An application that is ended from outside asks nobody. The service that it started stops, and the runs in it end as cancelled, also those of other clients. So does a run that another client starts in the moment between the last answer of the service and its stop.
 - There is no installer. The application runs from the output of a build or of `dotnet publish`.
 - The window was tested on the headless platform on Windows, macOS and Linux, and opened on a real display on Windows only.
 
@@ -170,4 +171,5 @@ A recording answers a run again as a model answered it once, so the application 
 | The configuration of the agent is not valid. ... The setting 'model' is missing. | Name the model in the settings and save |
 | The service of the provider refused the key. / asks for a key | Enter the key, or the name of the variable that holds it, and save |
 | The connection to the agent service is lost. | Press **Connect again**. A run of a service that ended is lost; a run of a service that goes on is shown again |
+| Connecting the application again stops its agent service, ... | The service of the application does not answer. Say no, wait a moment and press **Connect again** to keep the runs in it, or say yes to stop it and to start another one |
 | '...' is no full path of a folder. | Write the whole path of the folder, from its root |
