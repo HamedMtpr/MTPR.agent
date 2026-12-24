@@ -38,6 +38,8 @@ The line at the bottom of the window says what the application knows about its s
 - **A service that outlives the window** is one that the user starts himself, as the [operations guide of the service](m15_agent_service.md#starting-the-service) describes. Every window and the console client use it, and no window stops it. It is the better choice when several clients work at the same time.
 - **One service works with a data directory at a time.** A second service that is started with the same directory waits up to 20 seconds, in case the first one is just stopping, and then does not start.
 
+![The question before the application stops a service in which a run works](.media/d1_closing.png)
+
 ### The options of the application
 
 The options of the application are the options of the service that it starts; they are described in the [operations guide of the service](m15_agent_service.md#starting-the-service). An application that attaches to a running service starts none, and its options are not used.
