@@ -42,16 +42,38 @@ public static class EndpointFile
     /// <param name="path">The file.</param>
     /// <returns>The handshake, or <see langword="null"/> when there is no file.</returns>
     /// <exception cref="FormatException">The file holds no handshake of this version of the protocol.</exception>
+    /// <exception cref="IOException">Another program does not let the file be read.</exception>
+    /// <exception cref="UnauthorizedAccessException">The user may not read the file.</exception>
     public static ServiceHandshake? Read(string path)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(path);
 
-        return File.Exists(path) ? ServiceHandshake.Parse(File.ReadAllText(path)) : null;
+        string text;
+
+        try
+        {
+            // A service can write or remove the file at the same moment, and a client that reads it does not keep the service from doing so.
+            using FileStream file = new(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+            using StreamReader reader = new(file);
+
+            text = reader.ReadToEnd();
+        }
+        catch (FileNotFoundException)
+        {
+            return null;
+        }
+        catch (DirectoryNotFoundException)
+        {
+            return null;
+        }
+
+        return ServiceHandshake.Parse(text);
     }
 
     /// <summary>
     /// Removes the file of a service that stops, when it still holds the handshake of that service. A service that started later
-    /// may have written its own handshake into the file, and that one stays. A file that is not there is no failure.
+    /// may have written its own handshake into the file, and that one stays. A file that is not there is no failure, and neither is a file
+    /// that cannot be removed now: nobody answers at its address any more, so whoever reads it finds no service.
     /// </summary>
     /// <param name="path">The file.</param>
     /// <param name="handshake">The handshake of the service that stops.</param>
@@ -60,21 +82,36 @@ public static class EndpointFile
         ArgumentException.ThrowIfNullOrWhiteSpace(path);
         ArgumentNullException.ThrowIfNull(handshake);
 
-        ServiceHandshake? found;
-
         try
         {
-            found = Read(path);
+            if (Read(path) == handshake)
+            {
+                File.Delete(path);
+            }
         }
-        catch (FormatException)
+        catch (Exception exception) when (exception is FormatException or IOException or UnauthorizedAccessException)
         {
-            return;
+            // The file holds no handshake, or it cannot be read or removed. A service that stops does not fail for it.
         }
+    }
 
-        if (found == handshake)
-        {
-            File.Delete(path);
-        }
+    /// <summary>
+    /// Takes the turn of a client that uses a running service and starts one when none runs. The client takes it before it reads the file,
+    /// and gives it back when the service that it started has left its handshake. Without turns, two clients that look at the same moment
+    /// would both find no service and both start one. The turn is a file next to the endpoint file, with <c>.lock</c> after its name.
+    /// </summary>
+    /// <param name="path">The endpoint file.</param>
+    /// <param name="patience">How long to wait for another client, which can be starting a service.</param>
+    /// <param name="cancellationToken">Cancels the wait.</param>
+    /// <returns>The turn, which the client disposes to give it back.</returns>
+    /// <exception cref="TimeoutException">Another client still had the turn after that time.</exception>
+    /// <exception cref="IOException">The file of the turn cannot be created.</exception>
+    /// <exception cref="UnauthorizedAccessException">The user may not write the file of the turn.</exception>
+    public static Task<FileLock> TakeTurnAsync(string path, TimeSpan patience, CancellationToken cancellationToken)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(path);
+
+        return FileLock.TakeAsync(path + ".lock", patience, cancellationToken);
     }
 
     // One branch runs on Windows and the other on Linux and macOS, so no single system runs both; the tests of each system check its own.
