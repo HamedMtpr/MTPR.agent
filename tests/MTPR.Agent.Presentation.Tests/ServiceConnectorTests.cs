@@ -70,6 +70,61 @@ public sealed class ServiceConnectorTests : PresentationTest
     }
 
     [Fact]
+    public async Task Connect_Should_StartOneService_WhenTwoApplicationsLookForItAtTheSameMoment()
+    {
+        string[] arguments = ["--data", Path.Combine(Root, "shared"), "--endpoint-file", EndpointFile, "--address", "http://127.0.0.1:9/"];
+        var options = ServiceConnector.Locate(Root, new Dictionary<string, string> { [ServiceConnector.ProgramVariable] = library }, arguments);
+
+        var connections = await Task.WhenAll(
+            new ServiceConnector(options).ConnectAsync(Token),
+            new ServiceConnector(options with { ClientName = "second-window" }).ConnectAsync(Token));
+
+        var started = connections.Should().ContainSingle(connection => connection.Started).Which;
+        var used = connections.Should().ContainSingle(connection => !connection.Started).Which;
+
+        // Both applications work with the one service, so each of them sees what the other one does there.
+        var session = await started.Client.OpenSessionAsync(new(Workspace), Token);
+
+        (await used.Client.GetSessionsAsync(Token)).Should().ContainSingle(known => known.Id == session.Id);
+
+        await used.DisposeAsync();
+        await started.DisposeAsync();
+    }
+
+    [Fact]
+    public async Task Connect_Should_NotWaitWithoutEnd_ForAnotherApplicationThatLooksForTheService()
+    {
+        var turn = await Client.EndpointFile.TakeTurnAsync(EndpointFile, LongestWait, Token);
+        var impatient = () => new ServiceConnector(new() { EndpointFile = EndpointFile, TurnTimeout = TimeSpan.Zero }).ConnectAsync(Token);
+
+        (await impatient.Should().ThrowAsync<AgentServiceException>())
+            .WithMessage("Another application still looks for the agent service, or starts it. Connect again when it is done.");
+
+        // The other application is done, and the service that it started is found.
+        await StartAsync(OptionsOf("running") with { EndpointFile = EndpointFile });
+        turn.Dispose();
+
+        await using var connection = await new ServiceConnector(new() { EndpointFile = EndpointFile }).ConnectAsync(Token);
+
+        connection.Started.Should().BeFalse();
+    }
+
+    [Fact]
+    public async Task Connect_Should_SayWhyItCannotLookForAService()
+    {
+        // A file has the name of the directory of the endpoint file, or a directory has the name of the endpoint file.
+        var belowAFile = () => new ServiceConnector(new() { EndpointFile = Path.Combine(SettingsFile, "endpoint.json") }).ConnectAsync(Token);
+        var overADirectory = () => new ServiceConnector(new() { EndpointFile = Workspace }).ConnectAsync(Token);
+
+        (await belowAFile.Should().ThrowAsync<AgentServiceException>())
+            .WithMessage("The application cannot look for a running agent service. *")
+            .WithInnerException<IOException>();
+        (await overADirectory.Should().ThrowAsync<AgentServiceException>())
+            .WithMessage("The application cannot look for a running agent service. *")
+            .WithInnerException<UnauthorizedAccessException>();
+    }
+
+    [Fact]
     public async Task Connect_Should_SayWhereItLookedForTheService_WhenNoneRunsAndNoneIsFound()
     {
         var options = ServiceConnector.Locate(Root, noVariables, []);

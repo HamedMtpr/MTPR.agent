@@ -4,8 +4,9 @@ using MTPR.Agent.Client;
 namespace MTPR.Agent.Presentation.Services;
 
 /// <summary>
-/// Finds the agent service for the application. A service that runs for the user already is used as it is, so that two applications
-/// never work on the settings and the sessions of the user with two services. Without one the application starts a service of its own.
+/// Finds the agent service for the application. A service that runs for the user already is used as it is, and without one the application
+/// starts a service of its own. Applications that look for the service at the same moment take turns: the first one starts the service,
+/// and the next one finds it running. So two applications never work on the settings and the sessions of the user with two services.
 /// </summary>
 /// <param name="options">Where a running service left its handshake, and how the application starts its own.</param>
 public sealed class ServiceConnector(ServiceConnectorOptions options) : IServiceConnector
@@ -71,11 +72,34 @@ public sealed class ServiceConnector(ServiceConnectorOptions options) : IService
 
     private async Task<ServiceConnection> connectAsync(CancellationToken cancellationToken)
     {
-        if (await attachAsync(cancellationToken) is { } running)
+        // An application that looks for no running service works with its own service alone, so nobody has to wait for it.
+        if (options.EndpointFile is not { } file)
         {
-            return ServiceConnection.ToRunning(running);
+            return await startAsync(cancellationToken);
         }
 
+        try
+        {
+            // The turn lasts until the service that the application started has left its handshake in the endpoint file,
+            // which the service does before its start counts as done.
+            using var turn = await EndpointFile.TakeTurnAsync(file, options.TurnTimeout, cancellationToken);
+
+            return await attachAsync(file, cancellationToken) is { } running
+                ? ServiceConnection.ToRunning(running)
+                : await startAsync(cancellationToken);
+        }
+        catch (TimeoutException exception)
+        {
+            throw new AgentServiceException("Another application still looks for the agent service, or starts it. Connect again when it is done.", exception);
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            throw new AgentServiceException($"The application cannot look for a running agent service. {exception.Message}", exception);
+        }
+    }
+
+    private async Task<ServiceConnection> startAsync(CancellationToken cancellationToken)
+    {
         if (options.Process is not { } start)
         {
             throw new AgentServiceException(
@@ -87,13 +111,8 @@ public sealed class ServiceConnector(ServiceConnectorOptions options) : IService
     }
 
     /// <returns>The client of a service that runs already and answers, or <see langword="null"/> when there is none.</returns>
-    private async Task<AgentServiceClient?> attachAsync(CancellationToken cancellationToken)
+    private async Task<AgentServiceClient?> attachAsync(string file, CancellationToken cancellationToken)
     {
-        if (options.EndpointFile is not { } file)
-        {
-            return null;
-        }
-
         ServiceHandshake? handshake;
 
         try

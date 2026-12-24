@@ -24,6 +24,11 @@ public sealed record ServiceConnectorOptions
     public TimeSpan AttachTimeout { get; init; } = TimeSpan.FromSeconds(5);
 
     /// <summary>
+    /// Gets how long the application waits for another application that looks for the service at the same moment, which can be starting it.
+    /// </summary>
+    public TimeSpan TurnTimeout { get; init; } = TimeSpan.FromSeconds(60);
+
+    /// <summary>
     /// Gets how the application starts a service of its own; <see langword="null"/> when the program of the service was not found.
     /// </summary>
     public ServiceProcessOptions? Process { get; init; }
