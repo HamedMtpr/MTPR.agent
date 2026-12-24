@@ -138,11 +138,98 @@ public sealed class ServiceHostTests : ServiceTest
     }
 
     [Fact]
-    public async Task Start_Should_Fail_WhenTheOptionsNameAProviderThatTheAgentDoesNotHave()
+    public async Task Start_Should_Fail_WhenAFileOfTheDataDirectoryCannotBeUsed()
     {
-        var act = () => StartAsync(OptionsOf("unknown") with { Provider = "mistral" });
+        var data = Directory.CreateDirectory(Path.Combine(Root, "occupied")).FullName;
+        var act = () => StartAsync(OptionsOf("occupied"));
 
-        (await act.Should().ThrowAsync<HostingException>()).WithMessage("The provider 'mistral' is not known. *");
+        // Another program holds a file of the service.
+        using (FileStream held = new(Path.Combine(data, "defaults.json"), FileMode.Create, FileAccess.ReadWrite, FileShare.None))
+        {
+            (await act.Should().ThrowAsync<ServiceException>())
+                .WithMessage($"The data directory '{data}' of the agent service cannot be used. *")
+                .WithInnerException<IOException>();
+        }
+
+        // Something that is no file has the name of one.
+        File.Delete(Path.Combine(data, "defaults.json"));
+        Directory.CreateDirectory(Path.Combine(data, "defaults.json"));
+
+        (await act.Should().ThrowAsync<ServiceException>()).WithInnerException<UnauthorizedAccessException>();
+
+        Directory.Delete(Path.Combine(data, "defaults.json"));
+        File.Delete(Path.Combine(data, "service.lock"));
+        Directory.CreateDirectory(Path.Combine(data, "service.lock"));
+
+        (await act.Should().ThrowAsync<ServiceException>()).WithInnerException<UnauthorizedAccessException>();
+    }
+
+    [Fact]
+    public async Task Start_Should_Fail_WhenAnotherServiceWorksWithTheDataDirectory()
+    {
+        var act = () => StartAsync(OptionsOf() with { DirectoryTimeout = TimeSpan.Zero });
+
+        // Two services with one directory would each write the settings and the provider that the clients of the other one chose.
+        (await act.Should().ThrowAsync<ServiceException>())
+            .WithMessage($"Another agent service works with the data directory '{DataDirectory}'. Use that service, stop it, or name another data directory.");
+        (await Client.GetServiceAsync(Token)).Sessions.Should().Be(0);
+    }
+
+    [Fact]
+    public async Task Start_Should_WaitForAServiceThatStillStops_AndTakeItsDataDirectoryAfterIt()
+    {
+        Models.Enqueue(new ScriptedModel(ScriptedModel.Forever));
+
+        var session = await OpenAsync();
+
+        await Client.StartRunAsync(session.Id, TaskRequest.Coding("What does the sample do?"), Token);
+        await FirstAsync(session.Id, happened => happened.Kind == "modelRequested");
+
+        // The first look at the directory is made before the method returns, so the service waits from here on.
+        var starting = StartAsync(OptionsOf());
+
+        starting.IsCompleted.Should().BeFalse();
+
+        await Host.DisposeAsync();
+
+        var next = await starting.WaitAsync(LongestRun, Token);
+
+        // The run of the service before ended with its audit log, and the next service writes its own after it.
+        (await ClientOf(next).GetServiceAsync(Token)).Sessions.Should().Be(0);
+        AuditEntries().Should().NotBeEmpty();
+    }
+
+    [Fact]
+    public async Task Start_Should_LeaveTheDataDirectoryToTheNextService_WhenItFails()
+    {
+        var options = OptionsOf("shared");
+        var onAPortInUse = () => StartAsync(options with { Port = Host.Handshake.Address.Port });
+        var withAnUnknownProvider = () => StartAsync(options with { Provider = "mistral" });
+        var withoutPatience = () => ServiceHost.StartAsync(options, new CancellationToken(canceled: true));
+
+        await onAPortInUse.Should().ThrowAsync<ServiceException>();
+        (await withAnUnknownProvider.Should().ThrowAsync<HostingException>()).WithMessage("The provider 'mistral' is not known. *");
+        await withoutPatience.Should().ThrowAsync<OperationCanceledException>();
+
+        (await ClientOf(await StartAsync(options)).GetServiceAsync(Token)).Sessions.Should().Be(0);
+    }
+
+    [Fact]
+    public async Task Start_Should_Fail_WhenTheEndpointFileCannotBeWritten()
+    {
+        var options = OptionsOf("unwritable");
+
+        // A directory has the name of the file, or a file has the name of its directory.
+        var overADirectory = () => StartAsync(options with { EndpointFile = Workspace });
+        var belowAFile = () => StartAsync(options with { EndpointFile = Path.Combine(SettingsFile, "endpoint.json") });
+
+        (await overADirectory.Should().ThrowAsync<ServiceException>())
+            .WithMessage($"The endpoint file '{Workspace}' of the agent service cannot be written. *")
+            .WithInnerException<UnauthorizedAccessException>();
+        (await belowAFile.Should().ThrowAsync<ServiceException>()).WithInnerException<IOException>();
+
+        // A service that cannot be found is stopped again, so the next one gets the data directory.
+        (await ClientOf(await StartAsync(options)).GetServiceAsync(Token)).Sessions.Should().Be(0);
     }
 
     [Fact]

@@ -15,12 +15,17 @@ namespace MTPR.Agent.Service;
 /// The agent service: the session host behind the protocol, on the loopback address and a port that is chosen at its start,
 /// with a secret that is created at its start. The sessions live in the service, so a client that was closed finds its run again.
 /// The service runs in a process of its own, and an application can run it inside its own process as well, as the evaluation runner does.
+/// One service works with a data directory at a time: it holds a file in the directory from its start until it stopped.
 /// </summary>
 public sealed class ServiceHost : IAsyncDisposable
 {
+    // The file in the data directory that a service holds while it works with the directory.
+    private const string lockName = "service.lock";
+
     // A client that reads no more events when the service stops is cut off after this time.
     private static readonly TimeSpan patience = TimeSpan.FromSeconds(5);
 
+    private readonly FileLock directory;
     private readonly WebApplication application;
     private readonly SessionHost sessions;
     private readonly ProviderStore providers;
@@ -29,6 +34,7 @@ public sealed class ServiceHost : IAsyncDisposable
     private int disposed;
 
     private ServiceHost(
+        FileLock directory,
         WebApplication application,
         SessionHost sessions,
         ProviderStore providers,
@@ -36,6 +42,7 @@ public sealed class ServiceHost : IAsyncDisposable
         SettingsStore settings,
         string secret)
     {
+        this.directory = directory;
         this.application = application;
         this.sessions = sessions;
         this.providers = providers;
@@ -61,29 +68,96 @@ public sealed class ServiceHost : IAsyncDisposable
     public Task StopRequested => stopRequested.Task;
 
     /// <summary>
-    /// Starts a service.
+    /// Starts a service. A service that still works with the data directory, for instance one that is stopping, is waited for.
     /// </summary>
     /// <param name="options">How the service runs.</param>
     /// <param name="cancellationToken">Cancels the start.</param>
     /// <returns>The service, which the caller disposes to stop it.</returns>
-    /// <exception cref="ServiceException">The service cannot use its data directory, or it cannot listen on its port.</exception>
+    /// <exception cref="ServiceException">
+    /// Another service works with the data directory, or the service cannot use the directory, cannot listen on its port or cannot leave
+    /// its handshake in the endpoint file.
+    /// </exception>
     /// <exception cref="HostingException">The options name a provider that the agent does not have.</exception>
     public static async Task<ServiceHost> StartAsync(ServiceOptions options, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(options);
 
+        var directory = await takeDirectoryAsync(options, cancellationToken);
+
+        try
+        {
+            return await startAsync(options, directory, cancellationToken);
+        }
+        catch
+        {
+            // A service that did not start leaves the directory to the next one.
+            directory.Dispose();
+
+            throw;
+        }
+    }
+
+    /// <summary>
+    /// Stops the service: its endpoint file is removed, so that no client finds it any more, every session is closed and its run ends
+    /// as cancelled, the clients that follow the events get that end, and then the connections end. The next service that waits for
+    /// the data directory can start after that.
+    /// </summary>
+    /// <returns>A task that completes when the service stopped.</returns>
+    public async ValueTask DisposeAsync()
+    {
+        if (Interlocked.Exchange(ref disposed, 1) == 1)
+        {
+            return;
+        }
+
+        if (endpointFile is { } file)
+        {
+            EndpointFile.Delete(file, Handshake);
+        }
+
+        await sessions.DisposeAsync();
+
+        using (CancellationTokenSource waiting = new(patience))
+        {
+            await application.StopAsync(waiting.Token);
+        }
+
+        await application.DisposeAsync();
+        providers.Dispose();
+        directory.Dispose();
+    }
+
+    private static async Task<FileLock> takeDirectoryAsync(ServiceOptions options, CancellationToken cancellationToken)
+    {
+        try
+        {
+            return await FileLock.TakeAsync(Path.Combine(options.DataDirectory, lockName), options.DirectoryTimeout, cancellationToken);
+        }
+        catch (TimeoutException exception)
+        {
+            throw new ServiceException(
+                $"Another agent service works with the data directory '{options.DataDirectory}'. Use that service, stop it, or name another data directory.",
+                exception);
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            throw unusableDirectory(options, exception);
+        }
+    }
+
+    private static async Task<ServiceHost> startAsync(ServiceOptions options, FileLock directory, CancellationToken cancellationToken)
+    {
         ProviderStore providers;
         SettingsStore settings;
 
         try
         {
-            Directory.CreateDirectory(options.DataDirectory);
             providers = new(options);
             settings = new(options.SettingsFiles, options.DataDirectory, () => providers.Environment);
         }
-        catch (IOException exception)
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
         {
-            throw new ServiceException($"The data directory '{options.DataDirectory}' of the agent service cannot be used. {exception.Message}", exception);
+            throw unusableDirectory(options, exception);
         }
 
         var secret = Base64Url.EncodeToString(RandomNumberGenerator.GetBytes(32));
@@ -98,6 +172,7 @@ public sealed class ServiceHost : IAsyncDisposable
         });
 
         ServiceHost host = new(
+            directory,
             builder.Build(),
             new(new() { ApprovalTimeout = options.ApprovalTimeout, TimeProvider = options.TimeProvider }),
             providers,
@@ -122,40 +197,24 @@ public sealed class ServiceHost : IAsyncDisposable
 
         if (options.EndpointFile is { } file)
         {
+            try
+            {
+                EndpointFile.Write(file, host.Handshake);
+            }
+            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+            {
+                await host.DisposeAsync();
+
+                throw new ServiceException($"The endpoint file '{file}' of the agent service cannot be written. {exception.Message}", exception);
+            }
+
             // The service removes the file when it stops, as long as no other service wrote its own handshake into it in the meantime.
-            EndpointFile.Write(file, host.Handshake);
             host.endpointFile = file;
         }
 
         return host;
     }
 
-    /// <summary>
-    /// Stops the service: every session is closed and its run ends as cancelled, the clients that follow the events get that end,
-    /// and then the connections end.
-    /// </summary>
-    /// <returns>A task that completes when the service stopped.</returns>
-    public async ValueTask DisposeAsync()
-    {
-        if (Interlocked.Exchange(ref disposed, 1) == 1)
-        {
-            return;
-        }
-
-        await sessions.DisposeAsync();
-
-        using (CancellationTokenSource waiting = new(patience))
-        {
-            await application.StopAsync(waiting.Token);
-        }
-
-        await application.DisposeAsync();
-
-        if (endpointFile is { } file)
-        {
-            EndpointFile.Delete(file, Handshake);
-        }
-
-        providers.Dispose();
-    }
+    private static ServiceException unusableDirectory(ServiceOptions options, Exception reason) =>
+        new($"The data directory '{options.DataDirectory}' of the agent service cannot be used. {reason.Message}", reason);
 }

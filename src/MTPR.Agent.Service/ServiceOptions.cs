@@ -24,6 +24,12 @@ public sealed record ServiceOptions
     public required string DataDirectory { get; init; }
 
     /// <summary>
+    /// Gets how long the start waits for another service that works with the data directory. A service that is asked to stop closes its sessions
+    /// first, and the next one waits for it; a service that goes on working keeps the directory, and the start fails.
+    /// </summary>
+    public TimeSpan DirectoryTimeout { get; init; } = TimeSpan.FromSeconds(20);
+
+    /// <summary>
     /// Gets the provider of the agent whose service the runs call. A service that is started without a provider, an address and a key
     /// calls the provider that a client chose before, and <see cref="ProviderCatalog.Default"/> when no client chose one.
     /// </summary>

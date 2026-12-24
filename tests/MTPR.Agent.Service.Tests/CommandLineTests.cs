@@ -251,6 +251,25 @@ public sealed class CommandLineTests : IntegrationTest, IDisposable
     }
 
     [Fact]
+    public async Task Service_Should_StopWaiting_WhenTheProcessIsAskedToStopBeforeAnotherServiceIsDoneWithTheDataDirectory()
+    {
+        using LineWriter output = new();
+        using CancellationTokenSource stop = CancellationTokenSource.CreateLinkedTokenSource(Token);
+
+        await using var other = await ServiceHost.StartAsync(new() { DataDirectory = Path.Combine(root, "data") }, Token);
+
+        var waiting = ServiceCommandLine.RunAsync([], output, error, environment(), stop.Token);
+
+        waiting.IsCompleted.Should().BeFalse();
+
+        await stop.CancelAsync();
+
+        (await waiting.WaitAsync(longestStart, Token)).Should().Be(ServiceCommandLine.Succeeded);
+        output.ToString().Should().BeEmpty();
+        error.ToString().Should().BeEmpty();
+    }
+
+    [Fact]
     public async Task Program_Should_ShowTheOptions()
     {
         (await Program.Main(["--help"])).Should().Be(ServiceCommandLine.Succeeded);

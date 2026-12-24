@@ -104,6 +104,11 @@ internal static class ServiceCommandLine
 
             return Failed;
         }
+        catch (OperationCanceledException)
+        {
+            // The process was asked to stop while the service still waited for another one that works with its data directory.
+            return Succeeded;
+        }
 
         await using (host)
         {
