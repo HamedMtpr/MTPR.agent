@@ -1,3 +1,4 @@
+using System.Text.Json.Nodes;
 using MTPR.Agent.Client;
 using MTPR.Agent.Presentation.Tests.TestDoubles;
 
@@ -91,9 +92,10 @@ public sealed class RunViewModelTests : PresentationTest
         view.IsRunning.Should().BeTrue();
         view.StartCommand.CanExecute(null).Should().BeFalse();
 
-        await UntilAsync(() => view.ModelCalls == 1, "the call of the model");
+        await UntilAsync(() => view.Activity == "Waiting for the model.", "the call of the model");
 
-        view.Activity.Should().Be("Waiting for the model.");
+        // The call was made and not answered, so it is not counted yet.
+        view.ModelCalls.Should().Be(0);
         view.StopCommand.CanExecute(null).Should().BeTrue();
 
         await view.StopCommand.ExecuteAsync(null);
@@ -199,6 +201,58 @@ public sealed class RunViewModelTests : PresentationTest
     });
 
     [Fact]
+    public Task Denials_Should_CountACallThatTheUserDenied_WhenTheToolItselfAsked() => Ui(async () =>
+    {
+        await Other.ChangeSettingsAsync(
+            JsonNode.Parse("""{ "maxIterations": 1, "permissions": { "mode": "default", "rules": [] } }""")!.AsObject(),
+            Token);
+        Models.Enqueue(new ScriptedModel(ScriptedModel.ToolCall("write_file", """{"path":"NOTES.md","content":"A note."}""")));
+
+        var session = await Other.OpenSessionAsync(new(Workspace), Token);
+
+        await using var view = RunOf(ClientOf(Host));
+
+        await view.AttachAsync(session);
+        view.TaskText = "Write a note.";
+        await view.StartCommand.ExecuteAsync(null);
+        await UntilAsync(() => view.Approvals.Count == 1, "the request for approval");
+        await view.Approvals[0].DenyCommand.ExecuteAsync(null);
+        await UntilAsync(() => view.Outcome is not null, "the end of the run");
+
+        // The permissions leave the question to the tool, so no event says that they denied the call. The agent counts it as denied all the same.
+        view.Events.Should().NotContain(line => line.Kind == "Permission denied");
+        view.Denials.Should().Be(1);
+        view.ToolCalls.Should().Be(1);
+        File.Exists(Path.Combine(Workspace, "NOTES.md")).Should().BeFalse();
+    });
+
+    [Fact]
+    public Task ToolCalls_Should_BeTheOnesThatTheUsageCounts_WhenACallRunsStepsOfItsOwn() => Ui(async () =>
+    {
+        await Other.ChangeSettingsAsync(
+            JsonNode.Parse("""{ "verifyChange": true, "maxIterations": 1, "permissions": { "mode": "autonomous", "rules": [] } }""")!.AsObject(),
+            Token);
+
+        // The target is no project, so the verification ends at its first step: the build, which fails before it starts a command.
+        Models.Enqueue(new ScriptedModel($"{ScriptedModel.ToolCall("verify_change", """{"target":"README.md"}""")}\n{ReadReadme}"));
+
+        var session = await Other.OpenSessionAsync(new(Workspace), Token);
+
+        await using var view = RunOf(ClientOf(Host));
+
+        await view.AttachAsync(session);
+        view.TaskText = "Verify the change.";
+        await view.StartCommand.ExecuteAsync(null);
+        await UntilAsync(() => view.Outcome is not null, "the end of the run");
+
+        // Three calls have the events of a call. The agent counts two of them, because the steps of verify_change count and its own call does not.
+        view.Events.Where(line => line.Kind == "Tool started").Select(line => line.Text).Should().Equal(
+            "verify_change (call-1-1)", "build_project (call-1-1.1)", "read_file (call-1-2)");
+        view.ToolCalls.Should().Be(2);
+        view.Outcome!.Usage.Should().Contain("2 tool calls, 0 commands");
+    });
+
+    [Fact]
     public Task Approval_Should_TakeTheAnswerOfAnotherClient_WhenThatOneCameFirst() => Ui(async () =>
     {
         await AskBeforeReadingAsync();
@@ -245,7 +299,7 @@ public sealed class RunViewModelTests : PresentationTest
 
         // What happened in the session before the application followed it is shown as well, and the last run is the one on the screen.
         await view.AttachAsync(await Other.GetSessionAsync(session.Id, Token));
-        await UntilAsync(() => view.ModelCalls == 1 && view.Events[0].Text.StartsWith("run-2", StringComparison.Ordinal), "the run of the other client");
+        await UntilAsync(() => view.Activity == "Waiting for the model." && view.Events[0].Text.StartsWith("run-2", StringComparison.Ordinal), "the run of the other client");
 
         view.Events[0].Text.Should().Be("run-2 by console: Greet Ada.");
         view.IsRunning.Should().BeTrue();
@@ -401,7 +455,7 @@ public sealed class RunViewModelTests : PresentationTest
     });
 
     [Fact]
-    public void Apply_Should_CountWhatTheRunDoes_AndMarkWhatDidNotGoAsTheAgentWanted()
+    public void Apply_Should_ShowWhatTheAgentCounted_AndMarkWhatDidNotGoAsTheAgentWanted()
     {
         var view = RunOf(UnreachableClient());
 
@@ -410,25 +464,31 @@ public sealed class RunViewModelTests : PresentationTest
         view.IsRunning.Should().BeTrue();
         view.Activity.Should().Be("The agent started.");
 
-        view.Apply(agent("runStarted", task, 0));
-        view.Apply(agent("modelRequested", "2 messages", 1));
-        view.Apply(agent("modelRetried", "The call failed with the status 503 and is tried again.", 1));
-        view.Apply(agent("modelResponded", "Finish reason: Stop", 1));
-        view.Apply(agent("toolStarted", "write_file (call-1)", 1));
+        view.Apply(agent("runStarted", task, 0, new(0, 0, 0, 0)));
+        view.Apply(agent("modelRequested", "2 messages", 1, new(0, 0, 0, 0)));
+        view.Apply(agent("modelRetried", "The call failed with the status 503 and is tried again.", 1, new(0, 1, 0, 0)));
+        view.Apply(agent("modelResponded", "Finish reason: Stop", 1, new(1, 1, 0, 0)));
+        view.Apply(agent("toolStarted", "write_file (call-1)", 1, new(1, 1, 0, 0)));
 
         view.Activity.Should().Be("Running the tool write_file (call-1).");
+        (view.ModelCalls, view.Retries, view.ToolCalls, view.Denials).Should().Be((1, 1, 0, 0));
 
-        view.Apply(agent("permissionDenied", "write_file (call-1): The mode readOnly changes no file.", 1));
-        view.Apply(agent("warning", "The answer names no tool.", 2));
+        view.Apply(agent("permissionDenied", "write_file (call-1): The mode readOnly changes no file.", 1, new(1, 1, 0, 0)));
+        view.Apply(agent("warning", "The answer names no tool.", 2, new(2, 1, 1, 1)));
+
+        (view.ModelCalls, view.Retries, view.ToolCalls, view.Denials).Should().Be((2, 1, 1, 1));
+
+        // An event of a part of the agent that nobody counts carries no counts, and changes none on the screen.
         view.Apply(agent("knowledgeContextProvided", "2 sections", 2));
-        view.Apply(agent("modelRequested", "4 messages", 3));
-        view.Apply(agent("runCompleted", "Succeeded: Done.", 3));
-        view.Apply(agent("usageReported", "2 model calls", 3));
 
-        view.ModelCalls.Should().Be(2);
-        view.ToolCalls.Should().Be(1);
-        view.Denials.Should().Be(1);
-        view.Retries.Should().Be(1);
+        (view.ModelCalls, view.Retries, view.ToolCalls, view.Denials).Should().Be((2, 1, 1, 1));
+
+        view.Apply(agent("modelRequested", "4 messages", 3, new(2, 1, 1, 1)));
+        view.Apply(agent("usageReported", "4 model calls", 3, new(4, 1, 1, 1)));
+        view.Apply(agent("runCompleted", "Succeeded: Done.", 3, new(4, 1, 1, 1)));
+
+        // Two calls of a review came with the last events, which nothing else told.
+        (view.ModelCalls, view.Retries, view.ToolCalls, view.Denials).Should().Be((4, 1, 1, 1));
         view.Iteration.Should().Be(3);
         view.Activity.Should().Be("Waiting for the model.");
         view.Events.Select(line => (line.Step, line.Kind, line.IsProblem)).Should().Equal(
@@ -514,8 +574,8 @@ public sealed class RunViewModelTests : PresentationTest
     private static ServiceEvent started(string run, TaskInfo? work = null) =>
         new() { Sequence = 1, Type = ServiceEventTypes.RunStarted, Time = moment, Run = run, Client = "console", Task = work ?? new("coding", task, "general", "", "") };
 
-    private static ServiceEvent agent(string kind, string message, int iteration) =>
-        new() { Sequence = 2, Type = ServiceEventTypes.Agent, Time = moment, Run = "run-1", Kind = kind, Iteration = iteration, Message = message };
+    private static ServiceEvent agent(string kind, string message, int iteration, CountsInfo? counts = null) =>
+        new() { Sequence = 2, Type = ServiceEventTypes.Agent, Time = moment, Run = "run-1", Kind = kind, Iteration = iteration, Message = message, Counts = counts };
 
     private static ServiceEvent requested(string id, DateTimeOffset? expires) =>
         new()

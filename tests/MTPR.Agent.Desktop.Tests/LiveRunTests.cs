@@ -242,7 +242,7 @@ public sealed class LiveRunTests : IntegrationTest, IDisposable
             window.Capture("6-write-approval");
 
             window.Click(runView.Find<ItemsControl>("Approvals").Buttons("Approve").Single());
-            await Screen.UntilAsync(() => shell.Run.ModelCalls == 2 || shell.Run.Outcome is not null, "the next call of the model");
+            await Screen.UntilAsync(() => shell.Run.Activity == "Waiting for the model." || shell.Run.Outcome is not null, "the next call of the model");
 
             // The agent wrote the file once the user approved it, and waits for its model now.
             (await File.ReadAllTextAsync(written, Token)).Should().Be(note);
@@ -275,7 +275,7 @@ public sealed class LiveRunTests : IntegrationTest, IDisposable
             // The next run waits for its model as well. The user closes the window and says yes: the application stops its service,
             // which ends the run, and closes.
             window.Click(runView.Find<Button>("Start"));
-            await Screen.UntilAsync(() => shell.Run.ModelCalls == 1 && shell.Run.Outcome is null, "the call of the model of the next run");
+            await Screen.UntilAsync(() => shell.Run.Activity == "Waiting for the model.", "the call of the model of the next run");
 
             window.Close();
             await Screen.UntilAsync(() => window.OwnedWindows.OfType<ConfirmWindow>().Any(), "the question before closing");

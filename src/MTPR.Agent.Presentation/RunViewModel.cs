@@ -10,6 +10,7 @@ namespace MTPR.Agent.Presentation;
 /// The run of a task in the session of a workspace. The user enters a task, starts it and stops it. While the run works, the view shows
 /// what it does as the service reports it: its calls of the model and of tools, what the permissions denied, what was tried again, and
 /// the requests for approval, which the user answers here. When the run ended, the view shows how it ended, what it used and what it cost.
+/// The view counts nothing by itself: it shows the counts of the agent, which are the ones that the run reports at its end.
 /// The view follows the session and not only its own runs, so a run that another client started in the session is shown as well.
 /// </summary>
 public sealed class RunViewModel : ServiceViewModel, IAsyncDisposable
@@ -123,7 +124,7 @@ public sealed class RunViewModel : ServiceViewModel, IAsyncDisposable
     }
 
     /// <summary>
-    /// Gets the calls of the model that the run made so far.
+    /// Gets the calls of the model that were answered so far, as the agent counts them: the calls that a review of the change made are among them.
     /// </summary>
     public int ModelCalls
     {
@@ -132,7 +133,7 @@ public sealed class RunViewModel : ServiceViewModel, IAsyncDisposable
     }
 
     /// <summary>
-    /// Gets the calls of tools that the run made so far.
+    /// Gets the calls of tools that ended so far, as the agent counts them: the steps of <c>verify_change</c> count, and its own call does not.
     /// </summary>
     public int ToolCalls
     {
@@ -141,7 +142,8 @@ public sealed class RunViewModel : ServiceViewModel, IAsyncDisposable
     }
 
     /// <summary>
-    /// Gets the calls of tools that the permissions or the user did not let through so far.
+    /// Gets how many of the calls of tools were denied: by the permissions, by the user, or by a policy that holds whatever the permissions
+    /// say, such as the one that keeps the agent inside its workspace.
     /// </summary>
     public int Denials
     {
@@ -296,23 +298,21 @@ public sealed class RunViewModel : ServiceViewModel, IAsyncDisposable
         var message = happened.Message!;
 
         Iteration = happened.Iteration!.Value;
-
-        switch (kind)
+        Activity = kind switch
         {
-            case "modelRequested":
-                ModelCalls++;
-                Activity = "Waiting for the model.";
-                break;
-            case "toolStarted":
-                ToolCalls++;
-                Activity = $"Running the tool {message}.";
-                break;
-            case "permissionDenied":
-                Denials++;
-                break;
-            case "modelRetried":
-                Retries++;
-                break;
+            "modelRequested" => "Waiting for the model.",
+            "toolStarted" => $"Running the tool {message}.",
+            _ => Activity,
+        };
+
+        // The agent counts, and the view shows its counts, so that they are the ones that the run reports at its end. The events do not tell
+        // which calls count: a call of verify_change has the events of a call beside those of its steps, and the calls of a review have none.
+        if (happened.Counts is { } counts)
+        {
+            ModelCalls = counts.ModelCalls;
+            Retries = counts.ModelRetries;
+            ToolCalls = counts.ToolCalls;
+            Denials = counts.DeniedCalls;
         }
 
         if (!quiet.Contains(kind))
