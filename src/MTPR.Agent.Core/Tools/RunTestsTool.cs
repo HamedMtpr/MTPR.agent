@@ -54,9 +54,23 @@ public sealed partial class RunTestsTool(
     private string filter = string.Empty;
 
     /// <inheritdoc />
+    protected override string? FindProblem(ToolCall call)
+    {
+        var requested = filterOf(call);
+
+        // The command line of .NET passes a filter on to the build as a property in quotes. A double quote ends it, and what follows sets
+        // other properties, which can run any command. A value with '@' in front is the name of a file with options, and one with a hyphen
+        // in front is an option.
+        return requested.Contains('"') || requested.StartsWith('@') || requested.StartsWith('-')
+            ? "A test filter holds no double quote and does not start with '@' or '-'."
+                + " Name the tests by a part of their name, such as 'FullyQualifiedName~OrderTests'."
+            : null;
+    }
+
+    /// <inheritdoc />
     protected override void Configure(ToolCall call, List<string> arguments)
     {
-        filter = ToolJson.GetOptionalString(call.Arguments, "filter", string.Empty).Trim();
+        filter = filterOf(call);
 
         if (filter.Length > 0)
         {
@@ -237,6 +251,8 @@ public sealed partial class RunTestsTool(
         Diagnostics = List(buildParser.Parse(output)),
         Tests = summarize(output)
     };
+
+    private static string filterOf(ToolCall call) => ToolJson.GetOptionalString(call.Arguments, "filter", string.Empty).Trim();
 
     private TestSummary? summarize(string output)
     {

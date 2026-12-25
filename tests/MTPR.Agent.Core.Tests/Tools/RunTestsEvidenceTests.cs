@@ -1,3 +1,4 @@
+using System.Text.Json;
 using MTPR.Agent.Core.Abstractions;
 using MTPR.Agent.Core.Abstractions.Coding;
 using MTPR.Agent.Core.Models;
@@ -125,6 +126,35 @@ public sealed class RunTestsEvidenceTests : WorkspaceTestBase, IDisposable
             "--filter",
             "FullyQualifiedName~Refunds");
         approval.Requests.Should().ContainSingle().Which.Details.Should().EndWith("--filter FullyQualifiedName~Refunds'.");
+    }
+
+    [Theory]
+    [InlineData("""x";PreBuildEvent=echo started;Rest="y""")]
+    [InlineData("""FullyQualifiedName=Shop.OrderTests.Refunds(reason: "late")""")]
+    [InlineData("@options.rsp")]
+    [InlineData(" @options.rsp")]
+    [InlineData("-p:PreBuildEvent=calc")]
+    public async Task ExecuteAsync_Should_RefuseAFilter_ThatDotnetWouldReadAsMoreThanAFilter(string filter)
+    {
+        // The command line of .NET passes the filter on to the build in quotes, so the first of these sets a property that runs a command.
+        // It reads a value with '@' in front as the name of a file with options, and one with a hyphen as an option.
+        var actual = await execute(JsonSerializer.Serialize(new { filter }), new CommandResult(0, passedOutput));
+
+        actual.Status.Should().Be(ToolStatus.Failed);
+        actual.Content.Should().Contain("'FullyQualifiedName~OrderTests'");
+        commands.Should().BeEmpty();
+        approval.Requests.Should().BeEmpty();
+        session.TestRuns.Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task ExecuteAsync_Should_AcceptAFilter_WithTheOtherCharactersOfItsLanguage()
+    {
+        const string filter = @"(FullyQualifiedName~Refunds|Category!=Slow)&Name!~Refunds\(amount: 5\)-@";
+
+        await execute(JsonSerializer.Serialize(new { filter }), new CommandResult(0, passedOutput));
+
+        commands.Should().ContainSingle().Which.Should().Equal("test", "--nologo", "--filter", filter);
     }
 
     [Fact]

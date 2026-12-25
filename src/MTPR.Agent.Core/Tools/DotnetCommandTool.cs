@@ -52,6 +52,11 @@ public abstract class DotnetCommandTool(
                 $"The target '{target}' must be a solution or project file (.sln, .slnx, .csproj, .fsproj, .vbproj).");
         }
 
+        if (FindProblem(call) is { } problem)
+        {
+            return new(call.Id, ToolStatus.Failed, problem);
+        }
+
         List<string> arguments = [verb, "--nologo"];
 
         if (target.Length > 0)
@@ -82,6 +87,10 @@ public abstract class DotnetCommandTool(
                 $"Exit code: {result.ExitCode}{Environment.NewLine}{Diagnose(result.Output)}"),
             result.Output);
     }
+
+    /// <summary>Checks the arguments that only this command has, before the user is asked.</summary>
+    /// <returns>What is wrong with them, or <see langword="null"/> when they can be passed to <c>dotnet</c>.</returns>
+    protected virtual string? FindProblem(ToolCall call) => null;
 
     /// <summary>Adds the arguments of the call that the user sees before approving.</summary>
     protected virtual void Configure(ToolCall call, List<string> arguments)
