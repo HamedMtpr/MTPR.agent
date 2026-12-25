@@ -16,6 +16,7 @@
 
   <ItemGroup>
     <InternalsVisibleTo Include="MTPR.Agent.Presentation.Tests" />
+    <InternalsVisibleTo Include="MTPR.Agent.Desktop.Tests" />
   </ItemGroup>
 
 </Project>

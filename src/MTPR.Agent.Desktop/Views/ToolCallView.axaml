@@ -1,0 +1,72 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:chat="using:MTPR.Agent.Presentation.Chat"
+             xmlns:views="using:MTPR.Agent.Desktop.Views"
+             x:Class="MTPR.Agent.Desktop.Views.ToolCallView"
+             x:DataType="chat:ToolCallViewModel">
+  <UserControl.DataTemplates>
+    <DataTemplate DataType="chat:ToolCallDetails">
+      <views:ToolCallDetailsView />
+    </DataTemplate>
+  </UserControl.DataTemplates>
+
+  <UserControl.Styles>
+    <!-- The parts of the line. One without a text takes no room, so that the last one always ends at the edge. -->
+    <Style Selector="TextBlock.part">
+      <Setter Property="Margin" Value="8,0,0,0" />
+    </Style>
+    <Style Selector="TextBlock.part[Text=]">
+      <Setter Property="IsVisible" Value="False" />
+    </Style>
+    <!-- What does not fit is left out where it matters least: the beginning of a path, and the end of everything else. -->
+    <Style Selector="TextBlock.subject">
+      <Setter Property="TextTrimming" Value="CharacterEllipsis" />
+    </Style>
+    <Style Selector="TextBlock.subject.path">
+      <Setter Property="TextTrimming" Value="PathSegmentEllipsis" />
+    </Style>
+    <!-- The note takes the room of the subject when there is none. -->
+    <Style Selector="TextBlock.note">
+      <Setter Property="Grid.Column" Value="3" />
+    </Style>
+    <Style Selector="TextBlock.note.alone">
+      <Setter Property="Grid.Column" Value="2" />
+      <Setter Property="Grid.ColumnSpan" Value="2" />
+    </Style>
+  </UserControl.Styles>
+
+  <StackPanel>
+    <ToggleButton Name="Opener" Theme="{StaticResource Opener}" IsChecked="{Binding IsExpanded}">
+      <AutomationProperties.Name>
+        <MultiBinding StringFormat="{}{0} {1}: {2}">
+          <Binding Path="Title" />
+          <Binding Path="Subject" />
+          <Binding Path="State" />
+        </MultiBinding>
+      </AutomationProperties.Name>
+      <Grid ColumnDefinitions="Auto,Auto,3*,2*,Auto,Auto">
+        <Border Grid.Column="0" Background="Transparent" ToolTip.Tip="{Binding State}" VerticalAlignment="Center">
+          <Path Name="State" Classes="state" Classes.working="{Binding IsRunning}" Classes.done="{Binding HasSucceeded}" Classes.failed="{Binding HasFailed}" />
+        </Border>
+        <TextBlock Grid.Column="1" Name="Title" Text="{Binding Title}" Classes="part" FontWeight="SemiBold" ToolTip.Tip="{Binding Time, StringFormat='Started at {0}'}" />
+        <TextBlock Grid.Column="2" Name="Subject" Text="{Binding Subject}" Classes="part subject code" Classes.path="{Binding IsAboutPath}" VerticalAlignment="Center"
+                   ToolTip.Tip="{Binding Subject}" />
+        <TextBlock Name="Note" Text="{Binding Note}" Classes="part note muted" Classes.problem="{Binding HasFailed}" TextAlignment="Right"
+                   Classes.alone="{Binding Subject, Converter={x:Static StringConverters.IsNullOrEmpty}}" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Note}" />
+        <TextBlock Grid.Column="4" Name="Approval" Text="{Binding Approval}" Classes="part muted" />
+        <TextBlock Grid.Column="5" Name="Duration" Text="{Binding Duration}" Classes="part muted" />
+      </Grid>
+    </ToggleButton>
+
+    <!-- The calls that this one makes as its steps are always shown, because they are what happens. -->
+    <ItemsControl Name="Steps" ItemsSource="{Binding Steps}" Margin="24,0,0,0">
+      <ItemsControl.ItemTemplate>
+        <DataTemplate x:DataType="chat:ToolCallViewModel">
+          <views:ToolCallView />
+        </DataTemplate>
+      </ItemsControl.ItemTemplate>
+    </ItemsControl>
+
+    <ContentControl Name="Details" Content="{Binding Details}" Margin="24,2,0,6" IsVisible="{Binding IsExpanded}" />
+  </StackPanel>
+</UserControl>

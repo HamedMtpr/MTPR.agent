@@ -2,6 +2,7 @@ using System.Diagnostics;
 using System.Text.Json.Nodes;
 using MTPR.Agent.Client;
 using MTPR.Agent.Core.Abstractions;
+using MTPR.Agent.Presentation.Chat;
 using MTPR.Agent.Presentation.Services;
 using MTPR.Agent.Presentation.Tests.TestDoubles;
 using MTPR.Agent.Service;
@@ -210,7 +211,7 @@ public abstract class PresentationTest : IntegrationTest, IAsyncLifetime
             Token);
 
     /// <summary>
-    /// Creates the view of a run for a client, which keeps the messages of the requests that did not reach the service.
+    /// Creates the chat of a client, which keeps the messages of the requests that did not reach the service.
     /// </summary>
-    protected RunViewModel RunOf(AgentServiceClient client) => new(client, Unreachable.Add);
+    protected ChatViewModel ChatOf(AgentServiceClient client) => new(client, Unreachable.Add);
 }

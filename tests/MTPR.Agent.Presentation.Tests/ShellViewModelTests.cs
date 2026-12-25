@@ -1,3 +1,4 @@
+using System.Text.Json.Nodes;
 using MTPR.Agent.Client;
 using MTPR.Agent.Presentation.Services;
 using MTPR.Agent.Presentation.Tests.TestDoubles;
@@ -31,7 +32,7 @@ public sealed class ShellViewModelTests : PresentationTest
         shell.State.Should().Be(ConnectionState.Connecting);
         shell.IsConnecting.Should().BeTrue();
         shell.Status.Should().Be("Not connected to the agent service yet.");
-        shell.Run.Should().BeNull();
+        shell.Chat.Should().BeNull();
         shell.Settings.Should().BeNull();
         commandsOf(shell).Should().Equal(false, false, false, false);
 
@@ -42,7 +43,7 @@ public sealed class ShellViewModelTests : PresentationTest
         shell.IsConnecting.Should().BeFalse();
         shell.HasFailed.Should().BeFalse();
         shell.Status.Should().Be("Connected to the agent service that the application started.");
-        shell.Run.Should().NotBeNull();
+        shell.Chat.Should().NotBeNull();
         shell.Settings!.Model.Should().Be("scripted");
 
         // The settings can be used, so they stay closed until the user opens them. A folder can be chosen, and a path is not written yet.
@@ -72,11 +73,11 @@ public sealed class ShellViewModelTests : PresentationTest
 
         shell.WorkspacePath = Workspace;
         await shell.OpenCommand.ExecuteAsync(null);
-        shell.Run!.TaskText = task;
-        await shell.Run.StartCommand.ExecuteAsync(null);
+        shell.Chat!.MessageText = task;
+        await shell.Chat.SendCommand.ExecuteAsync(null);
 
         // The run goes on in the service without the application, so the user is asked nothing when the application closes.
-        shell.Run.IsRunning.Should().BeTrue();
+        shell.Chat.IsRunning.Should().BeTrue();
 
         (await closeAsync(shell)).Should().BeTrue();
 
@@ -96,7 +97,7 @@ public sealed class ShellViewModelTests : PresentationTest
         shell.State.Should().Be(ConnectionState.Failed);
         shell.HasFailed.Should().BeTrue();
         shell.Status.Should().Be("The agent service 'missing' cannot be started.");
-        shell.Run.Should().BeNull();
+        shell.Chat.Should().BeNull();
         commandsOf(shell).Should().Equal(true, false, false, false);
 
         await shell.ConnectCommand.ExecuteAsync(null);
@@ -154,14 +155,14 @@ public sealed class ShellViewModelTests : PresentationTest
 
         shell.Problem.Should().BeNull();
         shell.WorkspacePath.Should().Be(Workspace);
-        shell.Run!.Workspace.Should().Be(Workspace);
+        shell.Chat!.Workspace.Should().Be(Workspace);
         (await Other.GetSessionsAsync(Token)).Should().ContainSingle().Which.Workspace.Should().Be(Workspace);
 
-        shell.Run.TaskText = task;
-        await shell.Run.StartCommand.ExecuteAsync(null);
-        await UntilAsync(() => shell.Run.Outcome is not null, "the end of the run");
+        shell.Chat.MessageText = task;
+        await shell.Chat.SendCommand.ExecuteAsync(null);
+        await UntilAsync(() => shell.Chat.Turns is [{ Outcome: not null }], "the end of the run");
 
-        shell.Run.Outcome!.Summary.Should().Be(Answer);
+        shell.Chat.Turns[0].Outcome!.Summary.Should().Be(Answer);
 
         // The run ended, so nothing is lost.
         (await closeAsync(shell)).Should().BeTrue();
@@ -180,13 +181,13 @@ public sealed class ShellViewModelTests : PresentationTest
         await shell.OpenCommand.ExecuteAsync(null);
 
         shell.Problem.Should().Be("'relative' is no full path of a folder.");
-        shell.Run!.Workspace.Should().BeNull();
+        shell.Chat!.Workspace.Should().BeNull();
 
         shell.WorkspacePath = Path.Combine(Root, "missing");
         await shell.OpenCommand.ExecuteAsync(null);
 
         shell.Problem.Should().Contain("missing");
-        shell.Run.Workspace.Should().BeNull();
+        shell.Chat.Workspace.Should().BeNull();
         shell.State.Should().Be(ConnectionState.Connected);
         (await Other.GetSessionsAsync(Token)).Should().BeEmpty();
 
@@ -210,13 +211,13 @@ public sealed class ShellViewModelTests : PresentationTest
         // A user who closes the dialog chose nothing.
         await shell.BrowseCommand.ExecuteAsync(null);
 
-        shell.Run!.Workspace.Should().BeNull();
+        shell.Chat!.Workspace.Should().BeNull();
         shell.WorkspacePath.Should().BeEmpty();
 
         folders.Folder = Workspace;
         await shell.BrowseCommand.ExecuteAsync(null);
 
-        shell.Run.Workspace.Should().Be(Workspace);
+        shell.Chat.Workspace.Should().Be(Workspace);
         shell.WorkspacePath.Should().Be(Workspace);
         folders.Titles.Should().Equal("Open the folder of a repository", "Open the folder of a repository");
 
@@ -247,7 +248,7 @@ public sealed class ShellViewModelTests : PresentationTest
         await openAsync(shell, second);
 
         (await Other.GetSessionsAsync(Token)).Should().ContainSingle().Which.Workspace.Should().Be(second);
-        shell.Run!.Workspace.Should().Be(second);
+        shell.Chat!.Workspace.Should().Be(second);
 
         // A session that another client opened is followed and not closed, and the one of the application is closed for it.
         var other = await Other.OpenSessionAsync(new(third), Token);
@@ -262,11 +263,74 @@ public sealed class ShellViewModelTests : PresentationTest
 
         // A session of the application that another client closed needs no closing.
         await Other.CloseSessionAsync((await Other.GetSessionsAsync(Token)).Single(session => session.Workspace == Workspace).Id, Token);
-        await UntilAsync(() => shell.Run.Workspace is null, "the end of the session");
+        await UntilAsync(() => shell.Chat.Workspace is null, "the end of the session");
         await openAsync(shell, second);
 
         shell.Problem.Should().BeNull();
-        shell.Run.Workspace.Should().Be(second);
+        shell.Chat.Workspace.Should().Be(second);
+
+        await closeAsync(shell);
+    });
+
+    [Fact]
+    public Task Open_Should_KeepTheSessionBefore_WhenSomethingWasSaidInIt_AndShowItAgain() => Ui(async () =>
+    {
+        var second = folder("second");
+
+        connector.Connections.Enqueue(() => ConnectionTo(Host));
+        Models.Enqueue(new ScriptedModel(Answer));
+
+        ShellViewModel shell = new(connector, folders, confirmation);
+
+        await shell.ConnectAsync();
+        await openAsync(shell, Workspace);
+        shell.Chat!.MessageText = task;
+        await shell.Chat.SendCommand.ExecuteAsync(null);
+        await UntilAsync(() => shell.Chat.Turns is [{ Outcome: not null }], "the answer");
+
+        // The conversation would end with its session, so the session stays open.
+        await openAsync(shell, second);
+
+        shell.Chat.Workspace.Should().Be(second);
+        shell.Chat.Turns.Should().BeEmpty();
+        (await Other.GetSessionsAsync(Token)).Select(session => session.Workspace).Should().BeEquivalentTo([Workspace, second]);
+
+        await openAsync(shell, Workspace);
+        await UntilAsync(() => shell.Chat.Turns is [{ Outcome: not null }], "the conversation of the first folder");
+
+        shell.Chat.Turns[0].Text.Should().Be(task);
+        shell.Chat.HasConversation.Should().BeTrue();
+
+        // Nothing was said in the second folder, so its session is closed.
+        (await Other.GetSessionsAsync(Token)).Should().ContainSingle().Which.Workspace.Should().Be(Workspace);
+
+        await closeAsync(shell);
+    });
+
+    [Fact]
+    public Task Settings_Should_BeReadAgainForTheSession_WhenThoseOfTheServiceAreSaved() => Ui(async () =>
+    {
+        connector.Connections.Enqueue(() => ConnectionTo(Host));
+
+        ShellViewModel shell = new(connector, folders, confirmation);
+
+        await shell.ConnectAsync();
+
+        // Without an open folder there is no session whose settings could be read again.
+        await shell.Settings!.SaveCommand.ExecuteAsync(null);
+
+        shell.Settings.Problem.Should().BeNull();
+
+        await openAsync(shell, Workspace);
+
+        shell.Chat!.Settings!.Summary.Should().Be("No limits");
+
+        // Another client sets a limit for all sessions, and the user of the application saves the model.
+        await Other.ChangeSettingsAsync(JsonNode.Parse("""{ "limits": { "maxModelCalls": 12 } }""")!.AsObject(), Token);
+        await shell.Settings.SaveCommand.ExecuteAsync(null);
+
+        shell.Settings.Problem.Should().BeNull();
+        shell.Chat.Settings.Summary.Should().Be("12 model calls");
 
         await closeAsync(shell);
     });
@@ -289,12 +353,12 @@ public sealed class ShellViewModelTests : PresentationTest
 
         await Other.StartRunAsync(session.Id, TaskRequest.Coding(task), Token);
 
-        shell.Run!.IsRunning.Should().BeFalse();
+        shell.Chat!.IsRunning.Should().BeFalse();
 
         await openAsync(shell, folder("second"));
 
         shell.Problem.Should().BeNull();
-        shell.Run.Workspace.Should().Be(folder("second"));
+        shell.Chat.Workspace.Should().Be(folder("second"));
         (await Other.GetSessionAsync(session.Id, Token)).ActiveRun.Should().Be("run-1");
 
         (await closeAsync(shell, true)).Should().BeTrue();
@@ -323,7 +387,7 @@ public sealed class ShellViewModelTests : PresentationTest
 
         // The path stays, so that the user can open the folder after the application connected again.
         shell.WorkspacePath.Should().Be(Workspace);
-        shell.Run!.Workspace.Should().BeNull();
+        shell.Chat!.Workspace.Should().BeNull();
         shell.Problem.Should().BeNull();
         (await Other.GetSessionsAsync(Token)).Should().BeEmpty();
 
@@ -341,8 +405,8 @@ public sealed class ShellViewModelTests : PresentationTest
 
         await shell.ConnectAsync();
         await openAsync(shell, Workspace);
-        shell.Run!.TaskText = task;
-        await shell.Run.StartCommand.ExecuteAsync(null);
+        shell.Chat!.MessageText = task;
+        await shell.Chat.SendCommand.ExecuteAsync(null);
 
         // No other folder is opened while a run works.
         commandsOf(shell).Should().Equal(false, false, false, true);
@@ -353,7 +417,7 @@ public sealed class ShellViewModelTests : PresentationTest
         confirmation.Questions.Should().Equal(closingQuestion($"run-1 of desktop in {Workspace}"));
         stopped.Should().BeEmpty();
         shell.State.Should().Be(ConnectionState.Connected);
-        shell.Run.IsRunning.Should().BeTrue();
+        shell.Chat.IsRunning.Should().BeTrue();
 
         (await closeAsync(shell, true)).Should().BeTrue();
 
@@ -376,7 +440,7 @@ public sealed class ShellViewModelTests : PresentationTest
         // The other client works in a session that the application does not show, in the service that the application stops.
         var started = await startAsync(Other, folder("elsewhere"));
 
-        shell.Run!.IsRunning.Should().BeFalse();
+        shell.Chat!.IsRunning.Should().BeFalse();
 
         (await closeAsync(shell, false)).Should().BeFalse();
 
@@ -581,8 +645,8 @@ public sealed class ShellViewModelTests : PresentationTest
 
         await shell.ConnectAsync();
         await openAsync(shell, Workspace);
-        shell.Run!.TaskText = task;
-        shell.Run.StartCommand.Execute(null);
+        shell.Chat!.MessageText = task;
+        shell.Chat.SendCommand.Execute(null);
 
         // The service cannot name a run that it does not know yet.
         (await Other.GetSessionsAsync(Token)).Single().Runs.Should().BeEmpty();
@@ -609,15 +673,15 @@ public sealed class ShellViewModelTests : PresentationTest
 
         await shell.ConnectAsync();
         await openAsync(shell, Workspace);
-        shell.Run!.TaskText = task;
-        shell.Run.StartCommand.Execute(null);
+        shell.Chat!.MessageText = task;
+        shell.Chat.SendCommand.Execute(null);
 
         (await closeAsync(shell, true)).Should().BeTrue();
 
         confirmation.Questions.Should().Equal(closingQuestion(unnamed));
         stopped.Should().Equal("stopped");
 
-        await UntilAsync(() => !shell.Run.StartCommand.IsRunning, "the end of the request");
+        await UntilAsync(() => !shell.Chat.SendCommand.IsRunning, "the end of the request");
     });
 
     [Fact]
@@ -632,13 +696,13 @@ public sealed class ShellViewModelTests : PresentationTest
 
         await shell.ConnectAsync();
         await openAsync(shell, Workspace);
-        shell.Run!.TaskText = task;
+        shell.Chat!.MessageText = task;
 
         // The run works already, and the event of its start is still on its way.
-        await shell.Run.StartCommand.ExecuteAsync(null);
+        await shell.Chat.SendCommand.ExecuteAsync(null);
 
-        shell.Run.IsRunning.Should().BeTrue();
-        shell.Run.Events.Should().BeEmpty();
+        shell.Chat.IsRunning.Should().BeTrue();
+        shell.Chat.Turns.Should().BeEmpty();
 
         (await closeAsync(shell, true)).Should().BeTrue();
 
@@ -858,11 +922,11 @@ public sealed class ShellViewModelTests : PresentationTest
 
         await shell.ConnectAsync();
         await openAsync(shell, Workspace);
-        shell.Run!.TaskText = task;
-        await shell.Run.StartCommand.ExecuteAsync(null);
-        await UntilAsync(() => shell.Run.Events.Count > 0, "the start of the run");
+        shell.Chat!.MessageText = task;
+        await shell.Chat.SendCommand.ExecuteAsync(null);
+        await UntilAsync(() => shell.Chat.Turns.Count > 0, "the start of the run");
 
-        var run = shell.Run;
+        var chat = shell.Chat;
         var settings = shell.Settings;
 
         // One request gets lost, and the service and its run go on.
@@ -877,10 +941,10 @@ public sealed class ShellViewModelTests : PresentationTest
 
         shell.State.Should().Be(ConnectionState.Connected);
         shell.Status.Should().Be("Connected to the agent service that the application started.");
-        shell.Run.Should().BeSameAs(run);
+        shell.Chat.Should().BeSameAs(chat);
         shell.Settings.Should().BeSameAs(settings);
-        run.IsRunning.Should().BeTrue();
-        run.Workspace.Should().Be(Workspace);
+        chat.IsRunning.Should().BeTrue();
+        chat.Workspace.Should().Be(Workspace);
         stopped.Should().BeEmpty();
 
         (await closeAsync(shell, true)).Should().BeTrue();
@@ -900,7 +964,7 @@ public sealed class ShellViewModelTests : PresentationTest
         await openAsync(shell, Workspace);
         await UntilAsync(() => shell.HasFailed, "the loss of the events");
 
-        shell.Run!.Workspace.Should().BeNull();
+        shell.Chat!.Workspace.Should().BeNull();
 
         // What another client does in the session meanwhile is shown afterwards.
         var session = (await Other.GetSessionsAsync(Token)).Single();
@@ -908,10 +972,10 @@ public sealed class ShellViewModelTests : PresentationTest
         await Other.StartRunAsync(session.Id, TaskRequest.Coding(task), Token);
         line.Cuts = _ => false;
         await shell.ConnectCommand.ExecuteAsync(null);
-        await UntilAsync(() => shell.Run.IsRunning, "the run of the other client");
+        await UntilAsync(() => shell.Chat.IsRunning, "the run of the other client");
 
         shell.State.Should().Be(ConnectionState.Connected);
-        shell.Run.Workspace.Should().Be(Workspace);
+        shell.Chat.Workspace.Should().Be(Workspace);
         (await Other.GetSessionsAsync(Token)).Should().ContainSingle().Which.Id.Should().Be(session.Id);
         stopped.Should().BeEmpty();
 
@@ -1114,7 +1178,7 @@ public sealed class ShellViewModelTests : PresentationTest
     });
 
     [Fact]
-    public Task Shell_Should_SayThatTheServiceEnded_AndOpenTheFolderAgainAfterItConnectedAgain() => Ui(async () =>
+    public Task Shell_Should_SayThatTheServiceEnded_AndGoOnWithTheFolderAfterItConnectedAgain() => Ui(async () =>
     {
         TaskCompletionSource ended = new();
         var next = await StartAsync(OptionsOf("next"));
@@ -1126,6 +1190,7 @@ public sealed class ShellViewModelTests : PresentationTest
 
         await shell.ConnectAsync();
         await openAsync(shell, Workspace);
+        shell.Chat!.MessageText = task;
 
         ended.SetResult();
         await UntilAsync(() => shell.HasFailed, "the end of the service");
@@ -1139,7 +1204,10 @@ public sealed class ShellViewModelTests : PresentationTest
         stopped.Should().Equal("stopped");
         shell.State.Should().Be(ConnectionState.Connected);
         shell.Problem.Should().BeNull();
-        shell.Run!.Workspace.Should().Be(Workspace);
+        shell.Chat.Workspace.Should().Be(Workspace);
+
+        // What the user was writing is still there.
+        shell.Chat.MessageText.Should().Be(task);
         (await ClientOf(next, "console").GetSessionsAsync(Token)).Should().ContainSingle().Which.Workspace.Should().Be(Workspace);
 
         await closeAsync(shell);

@@ -1,3 +1,4 @@
+using System.Text.Json.Nodes;
 using MTPR.Agent.Client;
 using MTPR.Agent.Core.Exceptions;
 using MTPR.Agent.Core.Models;
@@ -11,6 +12,9 @@ public sealed class SettingsViewModelTests : PresentationTest
     private const string unknownKey = "The service says whether it has a key for this provider after the settings are saved.";
 
     private static readonly Dictionary<string, string> variables = new() { ["PROVIDER_API_KEY"] = "sk-the-key-in-a-variable" };
+
+    // How often the settings were saved.
+    private int saved;
 
     [Fact]
     public Task Load_Should_ShowTheProviderTheAddressTheModelAndWhetherAKeyIsSet() => Ui(async () =>
@@ -432,6 +436,94 @@ public sealed class SettingsViewModelTests : PresentationTest
     });
 
     [Fact]
+    public Task Prices_Should_BelongToTheModel_AndBeSavedWithIt() => Ui(async () =>
+    {
+        var view = settingsOf(ClientOf(Host));
+
+        await Other.ChangeSettingsAsync(
+            JsonNode.Parse("""{ "pricing": { "currency": "EUR", "models": { "known-*": { "inputPerMillionTokens": 0.10, "outputPerMillionTokens": 0.4 } } } }""")!.AsObject(),
+            Token);
+        await view.LoadAsync();
+
+        (view.InputPrice, view.OutputPrice, view.Currency).Should().Be(("", "", "EUR"));
+
+        // Another model has another price, as long as the user wrote none.
+        view.Model = "known-small";
+
+        (view.InputPrice, view.OutputPrice).Should().Be(("0.1", "0.4"));
+
+        view.Model = "other";
+
+        (view.InputPrice, view.OutputPrice).Should().Be(("", ""));
+
+        view.InputPrice = "0.14";
+        view.OutputPrice = "\u06F0\u066B\u06F5\u06F5";
+        view.Model = "deepseek";
+
+        (view.InputPrice, view.OutputPrice).Should().Be(("0.14", "\u06F0\u066B\u06F5\u06F5"));
+        saved.Should().Be(0);
+
+        await view.SaveCommand.ExecuteAsync(null);
+
+        view.Problem.Should().BeNull();
+        saved.Should().Be(1);
+        (view.InputPrice, view.OutputPrice, view.Currency).Should().Be(("0.14", "0.55", "EUR"));
+
+        var changes = (await Other.GetSettingsAsync(Token)).Changes;
+
+        changes["pricing"]!["currency"]!.GetValue<string>().Should().Be("EUR");
+        changes["pricing"]!["models"]!["deepseek"]!.ToJsonString().Should().Be("""{"inputPerMillionTokens":0.14,"outputPerMillionTokens":0.55}""");
+        changes["pricing"]!["models"]!["known-*"].Should().NotBeNull();
+
+        // Two empty fields say that the price is not known.
+        view.InputPrice = "";
+        view.OutputPrice = " ";
+        await view.SaveCommand.ExecuteAsync(null);
+
+        view.Problem.Should().BeNull();
+        (await Other.GetSettingsAsync(Token)).Changes["pricing"]!["models"]!.AsObject().Select(price => price.Key).Should().Equal("known-*");
+    });
+
+    [Theory]
+    [InlineData("0.14", "", "scripted", "The price of a model is two numbers with a decimal point, such as 0.14 and 0.55. Both fields are empty when the price is not known.")]
+    [InlineData("0,14", "0.55", "scripted", "The price of a model is two numbers with a decimal point, such as 0.14 and 0.55. Both fields are empty when the price is not known.")]
+    [InlineData("0.14", "0.55", " ", "Name the model that the prices are for.")]
+    public Task Prices_Should_BeRefused_BeforeAnythingIsSaved(string input, string output, string model, string expected) => Ui(async () =>
+    {
+        var view = settingsOf(ClientOf(Host));
+
+        await view.LoadAsync();
+        view.Address = "http://127.0.0.1:8113/gapgpt/v1/";
+        view.InputPrice = input;
+        view.OutputPrice = output;
+        view.Model = model;
+        await view.SaveCommand.ExecuteAsync(null);
+
+        view.Problem.Should().Be(expected);
+        view.Notice.Should().BeNull();
+        saved.Should().Be(0);
+        (await Other.GetServiceAsync(Token)).Address.Should().Be("http://127.0.0.1:9/gapgpt/v1/");
+    });
+
+    [Fact]
+    public Task Finding_Should_Stay_WhenOnlyThePriceChanges() => Ui(async () =>
+    {
+        var view = settingsOf(ClientOf(Host));
+
+        await view.LoadAsync();
+        Models.Enqueue(new ScriptedModel("ok"));
+        await view.TestCommand.ExecuteAsync(null);
+
+        view.InputPrice = "0.14";
+        view.InputPrice = "0.14";
+
+        // A price is no part of the connection. That the settings are saved is not true any more.
+        view.Reached.Should().BeTrue();
+        view.Finding.Should().StartWith("The model 'scripted' answered.");
+        view.Notice.Should().BeNull();
+    });
+
+    [Fact]
     public Task Settings_Should_SayThatTheServiceCannotBeReached() => Ui(async () =>
     {
         var view = settingsOf(UnreachableClient());
@@ -446,11 +538,13 @@ public sealed class SettingsViewModelTests : PresentationTest
     });
 
     [Fact]
-    public void Settings_Should_NeedAClient()
+    public void Settings_Should_NeedAClient_AndAnybodyWhoWantsToKnowThatTheyWereSaved()
     {
-        var act = () => new SettingsViewModel(null!, Unreachable.Add);
+        var withoutClient = () => new SettingsViewModel(null!, Unreachable.Add, () => Task.CompletedTask);
+        var withoutListener = () => new SettingsViewModel(UnreachableClient(), Unreachable.Add, null!);
 
-        act.Should().Throw<ArgumentNullException>();
+        withoutClient.Should().Throw<ArgumentNullException>();
+        withoutListener.Should().Throw<ArgumentNullException>();
     }
 
     /// <summary>
@@ -478,5 +572,11 @@ public sealed class SettingsViewModelTests : PresentationTest
         }
     }
 
-    private SettingsViewModel settingsOf(AgentServiceClient client) => new(client, Unreachable.Add);
+    private SettingsViewModel settingsOf(AgentServiceClient client) =>
+        new(client, Unreachable.Add, () =>
+        {
+            saved++;
+
+            return Task.CompletedTask;
+        });
 }

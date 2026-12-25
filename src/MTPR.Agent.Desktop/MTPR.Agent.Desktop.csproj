@@ -4,7 +4,7 @@
     <OutputType>WinExe</OutputType>
     <RootNamespace>MTPR.Agent.Desktop</RootNamespace>
     <AssemblyName>MTPR.Agent.Desktop</AssemblyName>
-    <Description>Desktop application of the MTPR agent: a client of the agent service that starts the service, runs a task in a repository and shows the run live.</Description>
+    <Description>Desktop application of the MTPR agent: a client of the agent service that starts the service, and a chat with the agent about a repository, which shows every step of the agent live.</Description>
     <BuiltInComInteropSupport>true</BuiltInComInteropSupport>
     <AvaloniaUseCompiledBindingsByDefault>true</AvaloniaUseCompiledBindingsByDefault>
   </PropertyGroup>

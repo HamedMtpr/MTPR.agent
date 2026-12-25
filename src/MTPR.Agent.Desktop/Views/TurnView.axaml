@@ -1,0 +1,86 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:chat="using:MTPR.Agent.Presentation.Chat"
+             xmlns:views="using:MTPR.Agent.Desktop.Views"
+             x:Class="MTPR.Agent.Desktop.Views.TurnView"
+             x:DataType="chat:TurnViewModel">
+  <StackPanel Spacing="8" Margin="0,0,0,20">
+    <!-- What separates the message from the one before it, such as that a new conversation begins. -->
+    <Grid ColumnDefinitions="*,Auto,*" ColumnSpacing="12" Margin="0,4,0,8" IsVisible="{Binding Divider, Converter={x:Static StringConverters.IsNotNullOrEmpty}}">
+      <Border Grid.Column="0" Classes="separator" />
+      <TextBlock Grid.Column="1" Name="Divider" Text="{Binding Divider}" Classes="muted" TextWrapping="Wrap" MaxWidth="560" TextAlignment="Center" />
+      <Border Grid.Column="2" Classes="separator" />
+    </Grid>
+
+    <!-- The message of the user. -->
+    <Border Name="Bubble" Classes="message" HorizontalAlignment="Right" MaxWidth="760" Margin="60,0,0,0">
+      <StackPanel Spacing="4">
+        <StackPanel Orientation="Horizontal" Spacing="8">
+          <TextBlock Name="Author" Text="{Binding Author}" FontWeight="SemiBold" />
+          <TextBlock Name="Time" Text="{Binding Time}" Classes="muted" />
+        </StackPanel>
+        <TextBlock Name="Remark" Text="{Binding Remark}" Classes="muted" TextWrapping="Wrap"
+                   IsVisible="{Binding Remark, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+        <SelectableTextBlock Name="Message" Text="{Binding Text}" Classes.rtl="{Binding IsRightToLeft}" TextWrapping="Wrap" />
+      </StackPanel>
+    </Border>
+
+    <!-- What the agent did for its answer. -->
+    <StackPanel Spacing="2" IsVisible="{Binding HasSteps}">
+      <ToggleButton Name="StepsOpener" Theme="{StaticResource Opener}" IsChecked="{Binding AreStepsShown}">
+        <TextBlock Name="StepsTitle" Text="{Binding StepsTitle}" Classes="muted" />
+      </ToggleButton>
+      <TextBlock Name="DroppedSteps" Text="{Binding DroppedSteps}" Classes="muted" Margin="19,0,0,0"
+                 IsVisible="{Binding DroppedSteps, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+      <ItemsControl Name="Steps" ItemsSource="{Binding Steps}" Margin="12,0,0,0">
+        <ItemsControl.DataTemplates>
+          <DataTemplate DataType="chat:ToolCallViewModel">
+            <views:ToolCallView />
+          </DataTemplate>
+          <DataTemplate DataType="chat:CommentStep">
+            <views:FormattedTextView Blocks="{Binding Blocks}" Margin="6,6" />
+          </DataTemplate>
+          <DataTemplate DataType="chat:NoticeStep">
+            <Grid ColumnDefinitions="Auto,*" ColumnSpacing="8" Margin="6,4">
+              <TextBlock Grid.Column="0" Text="{Binding Title}" FontWeight="SemiBold" Classes.problem="{Binding IsProblem}" ToolTip.Tip="{Binding Time}" />
+              <SelectableTextBlock Grid.Column="1" Text="{Binding Text}" Classes="muted" TextWrapping="Wrap" />
+            </Grid>
+          </DataTemplate>
+        </ItemsControl.DataTemplates>
+      </ItemsControl>
+    </StackPanel>
+
+    <!-- The answer, or why there is none. -->
+    <views:FormattedTextView x:Name="Answer" Blocks="{Binding Answer}" Margin="6,4,6,0" />
+
+    <!-- How the run ended, which files it changed, what it used and what it cost. -->
+    <StackPanel Spacing="2" IsVisible="{Binding Outcome, Converter={x:Static ObjectConverters.IsNotNull}}">
+      <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+        <ToggleButton Grid.Column="0" Name="OutcomeOpener" Theme="{StaticResource Opener}">
+          <WrapPanel ItemSpacing="16">
+            <TextBlock Name="OutcomeTitle" Text="{Binding Outcome.Title}" Classes="problem" Classes.good="{Binding Outcome.Succeeded}" FontWeight="SemiBold" />
+            <TextBlock Name="OutcomeChanges" Text="{Binding Outcome.Changes}" IsVisible="{Binding Outcome.Changes, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+            <TextBlock Name="OutcomeCost" Text="{Binding Outcome.Cost, StringFormat='Cost: {0}'}" Classes="muted" />
+          </WrapPanel>
+        </ToggleButton>
+        <Button Grid.Column="1" Name="Copy" Content="Copy" Click="onCopy" ToolTip.Tip="Copies the answer, as the model wrote it" />
+      </Grid>
+      <StackPanel Name="OutcomeDetails" Margin="19,2,0,0" Spacing="8" IsVisible="{Binding #OutcomeOpener.IsChecked}">
+        <ItemsControl Name="ChangedFiles" ItemsSource="{Binding Outcome.ChangedFiles}" IsVisible="{Binding Outcome.ChangedFiles.Count}">
+          <ItemsControl.ItemTemplate>
+            <DataTemplate x:DataType="x:String">
+              <SelectableTextBlock Text="{Binding}" Classes="code" TextWrapping="Wrap" />
+            </DataTemplate>
+          </ItemsControl.ItemTemplate>
+        </ItemsControl>
+        <ItemsControl Name="Usage" ItemsSource="{Binding Outcome.Usage}">
+          <ItemsControl.ItemTemplate>
+            <DataTemplate x:DataType="x:String">
+              <SelectableTextBlock Text="{Binding}" Classes="muted" TextWrapping="Wrap" />
+            </DataTemplate>
+          </ItemsControl.ItemTemplate>
+        </ItemsControl>
+      </StackPanel>
+    </StackPanel>
+  </StackPanel>
+</UserControl>

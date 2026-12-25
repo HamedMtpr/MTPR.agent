@@ -28,4 +28,9 @@
         <ProjectReference Include="..\Mtpr.TestUtilities\Mtpr.TestUtilities.csproj" />
     </ItemGroup>
 
+    <!-- The tests of the views show them the same events of a session as the tests of the view models do. -->
+    <ItemGroup>
+        <Compile Include="..\MTPR.Agent.Presentation.Tests\TestDoubles\Events.cs" Link="TestDoubles\Events.cs" />
+    </ItemGroup>
+
 </Project>

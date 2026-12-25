@@ -42,6 +42,53 @@ internal static class Screen
     }
 
     /// <summary>
+    /// Finds the controls of a type among everything that a part of the window shows, the first one first.
+    /// </summary>
+    /// <param name="root">The part of the window.</param>
+    /// <param name="name">The name of the controls; <see langword="null"/> for every name.</param>
+    public static List<T> All<T>(this Visual root, string? name = null)
+        where T : Control
+    {
+        Dispatcher.UIThread.RunJobs();
+
+        return [.. root.GetVisualDescendants().OfType<T>().Where(control => control.IsEffectivelyVisible && (name is null || control.Name == name))];
+    }
+
+    /// <summary>
+    /// Reads what a part of the window shows. Each text stands on a line of its own.
+    /// </summary>
+    public static string TextOf(this Visual root)
+    {
+        Dispatcher.UIThread.RunJobs();
+
+        var texts = from block in root.GetSelfAndVisualDescendants().OfType<TextBlock>()
+                    where block.IsEffectivelyVisible
+                    select block.Inlines is { Count: > 0 } inlines ? inlines.Text : block.Text;
+
+        return string.Join('\n', texts.Where(text => !string.IsNullOrEmpty(text)));
+    }
+
+    /// <summary>
+    /// Gets where a control lies in the window.
+    /// </summary>
+    public static Rect AreaOf(this Window window, Visual control)
+    {
+        Dispatcher.UIThread.RunJobs();
+
+        return new Rect(control.Bounds.Size).TransformToAABB(control.TransformToVisual(window)!.Value);
+    }
+
+    /// <summary>
+    /// Presses a key. The control that has the focus gets it.
+    /// </summary>
+    public static void Press(this Window window, PhysicalKey key, RawInputModifiers modifiers = RawInputModifiers.None)
+    {
+        window.KeyPressQwerty(key, modifiers);
+        window.KeyReleaseQwerty(key, modifiers);
+        Dispatcher.UIThread.RunJobs();
+    }
+
+    /// <summary>
     /// Clicks a control in its middle, with the mouse, as a user does who first scrolls it into sight.
     /// </summary>
     public static void Click(this Window window, Control control)

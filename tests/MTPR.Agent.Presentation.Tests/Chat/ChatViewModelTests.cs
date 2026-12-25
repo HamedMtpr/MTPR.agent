@@ -1,0 +1,700 @@
+using System.Text.Json.Nodes;
+using MTPR.Agent.Client;
+using MTPR.Agent.Presentation.Chat;
+using MTPR.Agent.Presentation.Tests.TestDoubles;
+
+namespace MTPR.Agent.Presentation.Tests.Chat;
+
+public sealed class ChatViewModelTests : PresentationTest
+{
+    private const string question = Events.Question;
+
+    [Fact]
+    public Task Chat_Should_ShowLiveWhatTheAgentDoes_AndItsAnswer() => Ui(async () =>
+    {
+        Models.Enqueue(new ScriptedModel(ReadReadme, Answer));
+
+        var session = await Other.OpenSessionAsync(new(Workspace), Token);
+
+        await using var chat = ChatOf(ClientOf(Host));
+
+        // Without a session and without a message nothing can be sent.
+        chat.Hint.Should().StartWith("Open the folder of a repository");
+        chat.SendCommand.CanExecute(null).Should().BeFalse();
+        chat.Settings.Should().BeNull();
+
+        await chat.AttachAsync(session);
+
+        chat.Workspace.Should().Be(session.Workspace);
+        chat.Hint.Should().StartWith("Ask the agent something about the code");
+        chat.HasConversation.Should().BeFalse();
+        chat.Total.Should().BeEmpty();
+        chat.Settings!.Permission!.Name.Should().Be("readOnly");
+        chat.SendCommand.CanExecute(null).Should().BeFalse();
+
+        chat.MessageText = question;
+
+        chat.MessageText.Should().Be(question);
+        chat.SendCommand.CanExecute(null).Should().BeTrue();
+        chat.StopCommand.CanExecute(null).Should().BeFalse();
+
+        await chat.SendCommand.ExecuteAsync(null);
+
+        chat.MessageText.Should().BeEmpty();
+
+        await UntilAsync(() => outcomeOf(chat) is not null, "the answer");
+
+        chat.Problem.Should().BeNull();
+        chat.IsRunning.Should().BeFalse();
+        chat.Activity.Should().BeEmpty();
+        chat.Hint.Should().BeEmpty();
+        (chat.ModelCalls, chat.ToolCalls, chat.Denials, chat.Retries, chat.Iteration).Should().Be((2, 1, 0, 0, 2));
+        chat.Approvals.Should().BeEmpty();
+        chat.HasConversation.Should().BeTrue();
+        chat.Total.Should().Be("1 message, unknown cost");
+
+        var turn = chat.Turns.Should().ContainSingle().Which;
+
+        turn.Author.Should().Be("You");
+        turn.Text.Should().Be(question);
+        turn.Steps.Should().ContainSingle().Which.Should().BeOfType<ToolCallViewModel>()
+            .Which.Should().BeEquivalentTo(new { Title = "Read file", Subject = "README.md", HasSucceeded = true });
+        turn.Answer.Should().ContainSingle().Which.Text.Should().Be(Answer);
+        turn.Outcome!.Title.Should().Be("Succeeded after 2 iterations");
+        turn.Outcome.Succeeded.Should().BeTrue();
+        turn.Outcome.Summary.Should().Be(Answer);
+        turn.Outcome.Changes.Should().Be("No file changed");
+        turn.Outcome.Cost.Should().Be("Unknown: the settings give no price for the model");
+        turn.Outcome.Usage.Should().StartWith(["2 model calls, 0 retried", "20 prompt tokens and 10 completion tokens"]);
+        turn.Outcome.Usage[2].Should().StartWith("1 tool call, ");
+    });
+
+    [Fact]
+    public Task Chat_Should_GoOnWithTheConversation_UntilTheUserStartsANewOne() => Ui(async () =>
+    {
+        var session = await Other.OpenSessionAsync(new(Workspace), Token);
+
+        await using var chat = ChatOf(ClientOf(Host));
+
+        await chat.AttachAsync(session);
+
+        foreach (var (message, isNew) in new[] { (question, true), ("And in Persian?", false), ("Is there a license?", true) })
+        {
+            var expected = chat.Turns.Count + 1;
+
+            Models.Enqueue(new ScriptedModel(ReadReadme, Answer));
+            chat.MessageText = $"  {message}\n";
+            chat.StartsConversation = isNew;
+
+            await chat.SendCommand.ExecuteAsync(null);
+
+            chat.StartsConversation.Should().BeFalse();
+
+            await UntilAsync(() => chat.Turns.Count == expected && outcomeOf(chat) is not null, $"the answer to '{message}'");
+        }
+
+        chat.Turns.Select(turn => turn.Text).Should().Equal(question, "And in Persian?", "Is there a license?");
+        chat.Turns.Select(turn => turn.Divider.Length > 0).Should().Equal(false, false, true);
+        chat.Turns[2].Divider.Should().Be("A new conversation begins here. The agent knows nothing of the messages above.");
+
+        // The steps make room for what comes next, and the answers stay.
+        chat.Turns.Select(turn => turn.AreStepsShown).Should().Equal(false, false, true);
+        chat.Turns.Should().OnlyContain(turn => turn.HasSteps && turn.Answer.Count == 1);
+
+        // The total is the one of the conversation that goes on.
+        chat.Total.Should().Be("1 message, unknown cost");
+        (chat.ModelCalls, chat.ToolCalls).Should().Be((2, 1));
+
+        (await Other.GetSessionAsync(session.Id, Token)).Runs.Select(run => (run.Task.Conversation, run.Task.Message)).Should().Equal((1, 1), (1, 2), (2, 1));
+    });
+
+    [Fact]
+    public Task Send_Should_KeepWhatTheUserWritesMeanwhile() => Ui(async () =>
+    {
+        TaskCompletionSource release = new();
+        LineHandler line = new() { Holds = LineHandler.To("/runs"), Release = release.Task };
+
+        Models.Enqueue(new ScriptedModel(Answer));
+
+        await using var chat = ChatOf(ClientOf(Host, line: line));
+
+        await chat.AttachAsync(await Other.OpenSessionAsync(new(Workspace), Token));
+        chat.MessageText = question;
+
+        var sending = chat.SendCommand.ExecuteAsync(null);
+
+        chat.MessageText = "And in Persian?";
+        release.SetResult();
+        await sending;
+
+        chat.MessageText.Should().Be("And in Persian?");
+
+        await UntilAsync(() => outcomeOf(chat) is not null, "the answer");
+
+        chat.Turns.Should().ContainSingle().Which.Text.Should().Be(question);
+    });
+
+    [Fact]
+    public Task Stop_Should_EndTheRunAsCancelled() => Ui(async () =>
+    {
+        Models.Enqueue(new ScriptedModel(ScriptedModel.Forever));
+
+        await using var chat = ChatOf(ClientOf(Host));
+
+        await chat.AttachAsync(await Other.OpenSessionAsync(new(Workspace), Token));
+        chat.MessageText = question;
+        await chat.SendCommand.ExecuteAsync(null);
+
+        // The run counts as working from the moment the user sent the message, so no second one can be sent.
+        chat.MessageText = "And in Persian?";
+        chat.IsRunning.Should().BeTrue();
+        chat.SendCommand.CanExecute(null).Should().BeFalse();
+
+        await UntilAsync(() => chat.Activity == "Waiting for the model.", "the call of the model");
+
+        // The call was made and not answered, so it is not counted yet.
+        chat.ModelCalls.Should().Be(0);
+        chat.StopCommand.CanExecute(null).Should().BeTrue();
+
+        await chat.StopCommand.ExecuteAsync(null);
+
+        chat.StopCommand.CanExecute(null).Should().BeFalse();
+
+        await UntilAsync(() => outcomeOf(chat) is not null, "the end of the run");
+
+        outcomeOf(chat)!.Title.Should().StartWith("Cancelled after");
+        outcomeOf(chat)!.Succeeded.Should().BeFalse();
+        chat.IsRunning.Should().BeFalse();
+        chat.Activity.Should().BeEmpty();
+        chat.SendCommand.CanExecute(null).Should().BeTrue();
+    });
+
+    [Fact]
+    public Task Send_Should_ShowWhatTheServiceRefused_AndKeepTheMessage() => Ui(async () =>
+    {
+        var invalid = Path.Combine(Root, "invalid.json");
+
+        await File.WriteAllTextAsync(invalid, """{ "maxIterations": 0 }""", Token);
+
+        var host = await StartAsync(OptionsOf("invalid") with { SettingsFiles = [SettingsFile, invalid] });
+        var client = ClientOf(host);
+
+        await using var chat = ChatOf(client);
+
+        Models.Enqueue(new ScriptedModel(Answer));
+        await chat.AttachAsync(await client.OpenSessionAsync(new(Workspace), Token));
+
+        // The user can see that no run can start before a message is sent.
+        chat.Settings!.SettingsProblem.Should().StartWith("The configuration of the agent is not valid.");
+
+        chat.MessageText = question;
+        chat.StartsConversation = true;
+        await chat.SendCommand.ExecuteAsync(null);
+
+        chat.Problem.Should().StartWith("The configuration of the agent is not valid.");
+        chat.IsRunning.Should().BeFalse();
+        chat.MessageText.Should().Be(question);
+        chat.StartsConversation.Should().BeTrue();
+        chat.SendCommand.CanExecute(null).Should().BeTrue();
+        chat.Turns.Should().BeEmpty();
+
+        // The service answered, so the connection is not lost.
+        Unreachable.Should().BeEmpty();
+    });
+
+    [Fact]
+    public Task Approval_Should_ShowTheChange_AndTheRunShouldGoOnWhenItIsApproved() => Ui(async () =>
+    {
+        await askBeforeWritingAsync();
+        Models.Enqueue(new ScriptedModel(ScriptedModel.ToolCall("write_file", """{"path":"README.md","content":"# Sample\nThe sample greets everybody.\n"}"""), Answer));
+
+        await using var chat = ChatOf(ClientOf(Host));
+
+        await chat.AttachAsync(await Other.OpenSessionAsync(new(Workspace), Token));
+        chat.MessageText = "Greet everybody.";
+        await chat.SendCommand.ExecuteAsync(null);
+        await UntilAsync(() => chat.Approvals.Count == 1, "the request for approval");
+
+        var approval = chat.Approvals[0];
+
+        approval.Id.Should().Be("run-1-approval-1");
+        approval.Run.Should().Be("run-1");
+        approval.Title.Should().Be("The agent asks for your approval: Write file");
+        approval.Waits.Should().MatchRegex("^Without an answer it counts as denied at [0-9]{2}:[0-9]{2}:[0-9]{2}\\.$");
+        approval.Changes.Should().ContainSingle().Which.Lines.Where(line => line.IsAdded || line.IsDeleted).Select(line => line.Sign + line.Text).Should()
+            .Equal("-The sample greets people.", "+The sample greets everybody.");
+        chat.Activity.Should().Be("Waiting for your approval.");
+        chat.IsRunning.Should().BeTrue();
+
+        await approval.ApproveCommand.ExecuteAsync(null);
+
+        chat.Approvals.Should().BeEmpty();
+
+        await UntilAsync(() => outcomeOf(chat) is not null, "the end of the run");
+
+        chat.Denials.Should().Be(0);
+        chat.Turns[0].Steps.OfType<ToolCallViewModel>().First().Should().BeEquivalentTo(
+            new { Title = "Write file", Approval = "Approved by you", HasSucceeded = true, IsExpanded = true, Note = "+1 -1" });
+        outcomeOf(chat)!.ChangedFiles.Should().Equal("README.md");
+        (await File.ReadAllTextAsync(Path.Combine(Workspace, "README.md"), Token)).Should().Contain("everybody");
+    });
+
+    [Fact]
+    public Task Approval_Should_StopTheCall_WhenTheUserDeniesIt() => Ui(async () =>
+    {
+        await askBeforeWritingAsync();
+        Models.Enqueue(new ScriptedModel(ScriptedModel.ToolCall("write_file", """{"path":"NOTES.md","content":"A note."}"""), Answer));
+
+        await using var chat = ChatOf(ClientOf(Host));
+
+        await chat.AttachAsync(await Other.OpenSessionAsync(new(Workspace), Token));
+        chat.MessageText = "Write a note.";
+        await chat.SendCommand.ExecuteAsync(null);
+        await UntilAsync(() => chat.Approvals.Count == 1, "the request for approval");
+        await chat.Approvals[0].DenyCommand.ExecuteAsync(null);
+        await UntilAsync(() => outcomeOf(chat) is not null, "the end of the run");
+
+        (chat.Denials, chat.ToolCalls).Should().Be((1, 1));
+        chat.Turns[0].Steps.Should().ContainSingle().Which.Should().BeEquivalentTo(new { Approval = "Denied by you", HasFailed = true, State = ToolCallState.Denied });
+        outcomeOf(chat)!.Changes.Should().Be("No file changed");
+        File.Exists(Path.Combine(Workspace, "NOTES.md")).Should().BeFalse();
+    });
+
+    [Fact]
+    public Task ToolCalls_Should_BeTheOnesThatTheUsageCounts_WhenACallRunsStepsOfItsOwn() => Ui(async () =>
+    {
+        await Other.ChangeSettingsAsync(
+            JsonNode.Parse("""{ "verifyChange": true, "maxIterations": 1, "permissions": { "mode": "autonomous", "rules": [] } }""")!.AsObject(),
+            Token);
+
+        // The target is no project, so the verification ends at its first step: the build, which fails before it starts a command.
+        Models.Enqueue(new ScriptedModel($"{ScriptedModel.ToolCall("verify_change", """{"target":"README.md"}""")}\n{ReadReadme}"));
+
+        await using var chat = ChatOf(ClientOf(Host));
+
+        await chat.AttachAsync(await Other.OpenSessionAsync(new(Workspace), Token));
+        chat.MessageText = "Verify the change.";
+        await chat.SendCommand.ExecuteAsync(null);
+        await UntilAsync(() => outcomeOf(chat) is not null, "the end of the run");
+
+        // Three calls are shown. The agent counts two of them, because the steps of verify_change count and its own call does not.
+        var calls = chat.Turns[0].Steps.OfType<ToolCallViewModel>().ToList();
+
+        calls.Select(call => call.Title).Should().Equal("Verify change", "Read file");
+        calls[0].Steps.Select(call => call.Title).Should().Equal("Build project");
+        chat.ToolCalls.Should().Be(2);
+        outcomeOf(chat)!.Usage.Should().ContainSingle(line => line.StartsWith("2 tool calls, ", StringComparison.Ordinal));
+    });
+
+    [Fact]
+    public Task Approval_Should_TakeTheAnswerOfAnotherClient_WhenThatOneCameFirst() => Ui(async () =>
+    {
+        await AskBeforeReadingAsync();
+        Models.Enqueue(new ScriptedModel(ReadReadme, Answer));
+
+        var session = await Other.OpenSessionAsync(new(Workspace), Token);
+
+        await using var chat = ChatOf(ClientOf(Host));
+
+        await chat.AttachAsync(session);
+        chat.MessageText = question;
+        await chat.SendCommand.ExecuteAsync(null);
+        await UntilAsync(() => chat.Approvals.Count == 1, "the request for approval");
+
+        var approval = chat.Approvals[0];
+
+        await Other.AnswerAsync(session.Id, approval.Run, approval.Id, approved: true, Token);
+
+        // The user answers a request that the console client decided a moment ago. The answer changes nothing, and is no failure.
+        await approval.DenyCommand.ExecuteAsync(null);
+
+        chat.Problem.Should().BeNull();
+        chat.Approvals.Should().BeEmpty();
+
+        await UntilAsync(() => outcomeOf(chat) is not null, "the end of the run");
+
+        outcomeOf(chat)!.Succeeded.Should().BeTrue();
+        chat.Turns[0].Steps.Should().ContainSingle().Which.Should().BeOfType<ToolCallViewModel>().Which.Approval.Should().Be("Approved by console");
+    });
+
+    [Fact]
+    public Task Chat_Should_ShowTheRunsThatAnotherClientStarted_AndStopTheOneThatWorks() => Ui(async () =>
+    {
+        Models.Enqueue(new ScriptedModel(Answer));
+        Models.Enqueue(new ScriptedModel(ScriptedModel.Forever));
+
+        var session = await Other.OpenSessionAsync(new(Workspace), Token);
+
+        await Other.StartRunAsync(session.Id, TaskRequest.Coding(question), Token);
+        await EndOfRunAsync(session.Id);
+        await Other.StartRunAsync(session.Id, TaskRequest.Message("Greet Ada."), Token);
+
+        await using var chat = ChatOf(ClientOf(Host));
+
+        // What happened in the session before the application followed it is shown as well.
+        await chat.AttachAsync(await Other.GetSessionAsync(session.Id, Token));
+        await UntilAsync(() => chat.Activity == "Waiting for the model." && chat.Turns.Count == 2, "the runs of the other client");
+
+        chat.Turns.Select(turn => (turn.Author, turn.Text, turn.Remark)).Should().Equal(
+            ("console", question, "Coding task, which is no part of the conversation."), ("console", "Greet Ada.", ""));
+        chat.IsRunning.Should().BeTrue();
+        chat.SendCommand.CanExecute(null).Should().BeFalse();
+
+        // The coding task is no message, so it counts neither as one nor for its cost.
+        chat.Total.Should().Be("1 message");
+
+        await chat.StopCommand.ExecuteAsync(null);
+        await UntilAsync(() => outcomeOf(chat) is not null, "the end of the run");
+
+        outcomeOf(chat)!.Title.Should().StartWith("Cancelled after");
+    });
+
+    [Fact]
+    public Task Chat_Should_LeaveTheSession_WhenAnotherClientClosesIt() => Ui(async () =>
+    {
+        var session = await Other.OpenSessionAsync(new(Workspace), Token);
+
+        await using var chat = ChatOf(ClientOf(Host));
+
+        await chat.AttachAsync(session);
+        chat.MessageText = question;
+        await Other.CloseSessionAsync(session.Id, Token);
+        await UntilAsync(() => chat.Workspace is null, "the end of the session");
+
+        chat.Activity.Should().Be("The session was closed in the agent service.");
+        chat.SendCommand.CanExecute(null).Should().BeFalse();
+        chat.Settings.Should().BeNull();
+        chat.Problem.Should().BeNull();
+        Unreachable.Should().BeEmpty();
+    });
+
+    [Fact]
+    public Task Chat_Should_SayThatTheConnectionIsLost_WhenTheEventsCannotBeFollowed() => Ui(async () =>
+    {
+        await using var chat = ChatOf(UnreachableClient());
+
+        await chat.AttachAsync(new("session-1", Workspace, null, 0, []));
+        await UntilAsync(() => chat.Workspace is null, "the loss of the connection");
+
+        chat.Activity.Should().Be("The connection to the agent service is lost.");
+        chat.Problem.Should().Be("The agent service cannot be reached.");
+
+        // The settings of the session could not be read either.
+        Unreachable.Should().Equal("The agent service cannot be reached.", "The agent service cannot be reached.");
+    });
+
+    [Fact]
+    public Task Detach_Should_StopFollowingTheSession_AndKeepWhatWasSaid() => Ui(async () =>
+    {
+        Models.Enqueue(new ScriptedModel(Answer));
+
+        var session = await Other.OpenSessionAsync(new(Workspace), Token);
+        var chat = ChatOf(ClientOf(Host));
+
+        await chat.AttachAsync(session);
+        chat.MessageText = question;
+        await chat.SendCommand.ExecuteAsync(null);
+        await UntilAsync(() => outcomeOf(chat) is not null, "the end of the run");
+        chat.StartsConversation = true;
+        await chat.DetachAsync();
+
+        chat.Workspace.Should().BeNull();
+        chat.Activity.Should().BeEmpty();
+        outcomeOf(chat).Should().NotBeNull();
+        chat.SendCommand.CanExecute(null).Should().BeFalse();
+
+        // A chat that follows nothing has nothing to leave, and a chat that follows another session starts with an empty display.
+        var elsewhere = Directory.CreateDirectory(Path.Combine(Root, "elsewhere")).FullName;
+
+        await chat.DetachAsync();
+        await chat.AttachAsync(await Other.OpenSessionAsync(new(elsewhere), Token));
+
+        chat.Workspace.Should().Be(elsewhere);
+        chat.Turns.Should().BeEmpty();
+        chat.HasConversation.Should().BeFalse();
+        chat.StartsConversation.Should().BeFalse();
+        (chat.ModelCalls, chat.Iteration).Should().Be((0, 0));
+
+        await chat.DisposeAsync();
+
+        chat.Workspace.Should().BeNull();
+    });
+
+    [Fact]
+    public Task Detach_Should_ShowThatNothingWorksAnyMore() => Ui(async () =>
+    {
+        await using var chat = ChatOf(UnreachableClient(patient: true));
+
+        await chat.AttachAsync(new("session-1", Workspace, null, 0, []));
+        chat.Apply(Events.Started("run-1"));
+        chat.Apply(Events.CallStarted(Events.Call("read_file")));
+        chat.Apply(Events.Requested("run-1-approval-1"));
+        await chat.DetachAsync();
+
+        chat.IsRunning.Should().BeFalse();
+        chat.Approvals.Should().BeEmpty();
+        chat.Turns[0].Steps.Should().ContainSingle().Which.Should().BeOfType<ToolCallViewModel>().Which.State.Should().Be(ToolCallState.Stopped);
+    });
+
+    [Fact]
+    public Task Commands_Should_SayThatTheServiceCannotBeReached() => Ui(async () =>
+    {
+        await using var chat = ChatOf(UnreachableClient(patient: true));
+
+        await chat.AttachAsync(new("session-1", Workspace, null, 0, []));
+        Unreachable.Clear();
+        chat.MessageText = question;
+        await chat.SendCommand.ExecuteAsync(null);
+
+        chat.Problem.Should().Be("The agent service cannot be reached.");
+        chat.IsRunning.Should().BeFalse();
+        chat.MessageText.Should().Be(question);
+        Unreachable.Should().Equal("The agent service cannot be reached.");
+
+        chat.Apply(Events.Started("run-1"));
+        chat.Apply(Events.Requested("run-1-approval-1"));
+        await chat.Approvals[0].ApproveCommand.ExecuteAsync(null);
+
+        // An answer that did not arrive decided nothing, so the request still waits.
+        chat.Approvals.Should().ContainSingle();
+        Unreachable.Should().HaveCount(2);
+
+        await chat.StopCommand.ExecuteAsync(null);
+
+        chat.StopCommand.CanExecute(null).Should().BeTrue();
+        chat.Activity.Should().Be("The run could not be stopped.");
+        Unreachable.Should().HaveCount(3);
+    });
+
+    [Fact]
+    public Task Commands_Should_CountARunAsWorkingOrAsStopping_WhileTheirRequestIsOnItsWay() => Ui(async () =>
+    {
+        GatedHandler handler = new();
+
+        await using var chat = ChatOf(UnreachableClient(patient: true, handler));
+
+        await chat.AttachAsync(new("session-1", Workspace, null, 0, []));
+        chat.MessageText = question;
+
+        var sending = chat.SendCommand.ExecuteAsync(null);
+
+        // The message is on its way. Until the service reports the run or refuses it, the run counts as working, and no second one is started.
+        chat.IsRunning.Should().BeTrue();
+        chat.SendCommand.CanExecute(null).Should().BeFalse();
+
+        handler.Release();
+        await sending;
+
+        chat.IsRunning.Should().BeFalse();
+        chat.SendCommand.CanExecute(null).Should().BeTrue();
+
+        chat.Apply(Events.Started("run-1"));
+
+        var stopping = chat.StopCommand.ExecuteAsync(null);
+
+        // A run that was asked to stop is not asked a second time, and what it still does does not hide that it stops.
+        chat.StopCommand.CanExecute(null).Should().BeFalse();
+        chat.Activity.Should().Be("Stopping. The run ends at the next step of the agent.");
+        chat.Apply(Events.CallStarted(Events.Call("read_file")));
+        chat.Activity.Should().Be("Stopping. The run ends at the next step of the agent.");
+
+        // It ended before the service could be asked, so there is nothing left that could not be stopped.
+        chat.Apply(Events.Ended("run-1", new("succeeded", Answer, 1, null)));
+        handler.Release();
+        await stopping;
+
+        chat.Activity.Should().BeEmpty();
+        chat.StopCommand.CanExecute(null).Should().BeFalse();
+    });
+
+    [Fact]
+    public Task Approval_Should_ShowWhatTheServiceRefused_WhenItKnowsNoSuchRequest() => Ui(async () =>
+    {
+        var session = await Other.OpenSessionAsync(new(Workspace), Token);
+
+        await using var chat = ChatOf(ClientOf(Host));
+
+        await chat.AttachAsync(session);
+        chat.Apply(Events.Started("run-1"));
+        chat.Apply(Events.Requested("run-1-approval-1"));
+        await chat.Approvals[0].ApproveCommand.ExecuteAsync(null);
+
+        chat.Problem.Should().Be($"The session '{session.Id}' has no run 'run-1'.");
+        chat.Approvals.Should().ContainSingle();
+        Unreachable.Should().BeEmpty();
+    });
+
+    [Fact]
+    public void Apply_Should_ShowWhatTheAgentCounted_AndWhatItDoes()
+    {
+        var chat = ChatOf(UnreachableClient());
+
+        chat.Apply(Events.Started("run-1"));
+
+        chat.IsRunning.Should().BeTrue();
+        chat.Activity.Should().Be("The agent started.");
+
+        chat.Apply(Events.Reported("runStarted", question, 0, new(0, 0, 0, 0)));
+        chat.Apply(Events.Reported("modelRequested", "2 messages", 1, new(0, 0, 0, 0)));
+
+        chat.Activity.Should().Be("Waiting for the model.");
+
+        chat.Apply(Events.Reported("modelRetried", "The call failed with the status 503 and is tried again.", 1, new(0, 1, 0, 0)));
+        chat.Apply(Events.Reported("modelResponded", "Finish reason: Stop", 1, new(1, 1, 0, 0)));
+        chat.Apply(Events.CallStarted(Events.Call("write_file", """{"path":"NOTES.md"}""")));
+
+        chat.Activity.Should().Be("Write file: NOTES.md");
+        (chat.ModelCalls, chat.Retries, chat.ToolCalls, chat.Denials).Should().Be((1, 1, 0, 0));
+
+        chat.Apply(Events.CallStarted(Events.Call("git", "{}", "call-1-2")));
+
+        chat.Activity.Should().Be("Git");
+
+        chat.Apply(Events.Reported("warning", "The answer names no tool.", 2, new(2, 1, 1, 1)));
+
+        (chat.ModelCalls, chat.Retries, chat.ToolCalls, chat.Denials).Should().Be((2, 1, 1, 1));
+
+        // An event of a part of the agent that nobody counts carries no counts, and changes none on the screen.
+        chat.Apply(Events.Reported("knowledgeContextProvided", "2 sections", 2));
+
+        (chat.ModelCalls, chat.Retries, chat.ToolCalls, chat.Denials).Should().Be((2, 1, 1, 1));
+
+        // Two calls of a review came with the last events, which nothing else told.
+        chat.Apply(Events.Reported("usageReported", "4 model calls", 3, new(4, 1, 1, 1)));
+
+        chat.ModelCalls.Should().Be(4);
+        chat.Iteration.Should().Be(3);
+
+        // The next run counts from the beginning.
+        chat.Apply(Events.Ended("run-1", new("succeeded", Answer, 3, null)));
+        chat.Apply(Events.Started("run-2"));
+
+        (chat.ModelCalls, chat.Retries, chat.ToolCalls, chat.Denials, chat.Iteration).Should().Be((0, 0, 0, 0, 0));
+    }
+
+    [Fact]
+    public void Apply_Should_ShowTheRequestsForApproval_UntilTheyAreDecided_OrTheirRunEnded()
+    {
+        var chat = ChatOf(UnreachableClient());
+
+        chat.Apply(Events.Started("run-1"));
+        chat.Apply(Events.CallStarted(Events.Call("read_file")));
+
+        foreach (var number in Enumerable.Range(1, 4))
+        {
+            chat.Apply(Events.Requested($"run-1-approval-{number}", number == 1 ? "read_file" : "write_file", number == 1 ? Events.Moment.AddMinutes(10) : null));
+        }
+
+        chat.Approvals.Select(approval => approval.Waits).Should().StartWith(
+            [$"Without an answer it counts as denied at {Wording.TimeOf(Events.Moment.AddMinutes(10))}.", "It waits for an answer until the run stops."]);
+        chat.Activity.Should().Be("Waiting for your approval.");
+
+        chat.Apply(Events.Answered("run-1-approval-1", approved: true, "console"));
+        chat.Apply(Events.Answered("run-1-approval-2", approved: false));
+        chat.Apply(Events.Expired("run-1-approval-3"));
+
+        // A request that is not on the screen any more is decided without a change of the list.
+        chat.Apply(Events.Answered("run-1-approval-9", approved: true, "console"));
+
+        chat.Approvals.Select(approval => approval.Id).Should().Equal("run-1-approval-4");
+        chat.Activity.Should().Be("Waiting for your approval.");
+        chat.Turns[0].Steps[0].Should().BeOfType<ToolCallViewModel>().Which.Approval.Should().Be("Approved by console");
+        chat.Turns[0].Steps.OfType<NoticeStep>().Select(notice => (notice.Title, notice.Text)).Should().Equal(
+            ("Denied by you", "Write file"), ("Not answered in time", "Write file"));
+
+        chat.Apply(Events.Ended("run-1", new("failed", "The model gave no answer.", 2, null)));
+
+        chat.Approvals.Should().BeEmpty();
+        chat.IsRunning.Should().BeFalse();
+        outcomeOf(chat)!.Title.Should().Be("Failed after 2 iterations");
+    }
+
+    [Fact]
+    public void Apply_Should_SayThatTheAgentGoesOn_WhenTheLastRequestIsDecided()
+    {
+        var chat = ChatOf(UnreachableClient());
+
+        chat.Apply(Events.Started("run-1"));
+        chat.Apply(Events.Requested("run-1-approval-1"));
+        chat.Apply(Events.Answered("run-1-approval-1", approved: true));
+
+        chat.Activity.Should().Be("The agent goes on.");
+    }
+
+    [Fact]
+    public void Apply_Should_AddUpWhatTheConversationCosts()
+    {
+        var chat = ChatOf(UnreachableClient());
+
+        run("run-1", conversation: 1, 0.01m);
+        run("run-2", conversation: 1, 0.0023m);
+
+        chat.Total.Should().Be("2 messages, 0.0123 USD");
+
+        // A task that is no message changes nothing.
+        chat.Apply(Events.Started("run-3", new TaskInfo("coding", question, "general", "", "")));
+        chat.Apply(Events.Ended("run-3", new("succeeded", Answer, 1, Events.UsageOf(0.5m))));
+
+        chat.Total.Should().Be("2 messages, 0.0123 USD");
+
+        run("run-4", conversation: 2, 0.25m);
+
+        chat.Total.Should().Be("1 message, 0.25 USD");
+
+        void run(string id, int conversation, decimal cost)
+        {
+            chat.Apply(Events.Started(id, conversation));
+            chat.Apply(Events.Ended(id, new("succeeded", Answer, 1, Events.UsageOf(cost))));
+        }
+    }
+
+    [Fact]
+    public void Apply_Should_LeaveOutTheOldestMessagesOfALongSession()
+    {
+        ChatViewModel chat = new(UnreachableClient(), Unreachable.Add) { MaxTurns = 2 };
+
+        chat.DroppedTurns.Should().BeEmpty();
+
+        foreach (var number in Enumerable.Range(1, 3))
+        {
+            chat.Apply(Events.Started($"run-{number}"));
+            chat.Apply(Events.Ended($"run-{number}", new("succeeded", Answer, 1, null)));
+        }
+
+        // An event of a type that a later version of the protocol added is left out.
+        chat.Apply(new() { Sequence = 9, Type = "session.renamed", Time = Events.Moment, Run = "run-3" });
+
+        chat.Turns.Select(turn => turn.Run).Should().Equal("run-2", "run-3");
+        chat.DroppedTurns.Should().Be("1 earlier message left out.");
+        chat.Total.Should().StartWith("3 messages");
+    }
+
+    [Fact]
+    public void Message_Should_BeReadInTheDirectionOfItsScript()
+    {
+        var chat = ChatOf(UnreachableClient());
+        List<string?> raised = [];
+
+        chat.PropertyChanged += (_, changed) => raised.Add(changed.PropertyName);
+        chat.IsMessageRightToLeft.Should().BeFalse();
+        chat.MessageText = "\u0633\u0644\u0627\u0645";
+
+        chat.IsMessageRightToLeft.Should().BeTrue();
+        raised.Should().Contain(nameof(ChatViewModel.IsMessageRightToLeft));
+    }
+
+    [Fact]
+    public async Task Chat_Should_NeedAClient_AndASessionToFollow()
+    {
+        var withoutClient = () => new ChatViewModel(null!, Unreachable.Add);
+        var withoutSession = () => ChatOf(UnreachableClient()).AttachAsync(null!);
+
+        withoutClient.Should().Throw<ArgumentNullException>();
+        await withoutSession.Should().ThrowAsync<ArgumentNullException>();
+    }
+
+    private static RunOutcome? outcomeOf(ChatViewModel chat) => chat.Turns.LastOrDefault()?.Outcome;
+
+    private Task<SettingsInfo> askBeforeWritingAsync() =>
+        Other.ChangeSettingsAsync(JsonNode.Parse("""{ "maxIterations": 2, "permissions": { "mode": "default", "rules": [] } }""")!.AsObject(), Token);
+}

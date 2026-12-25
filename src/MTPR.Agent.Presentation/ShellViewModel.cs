@@ -1,13 +1,14 @@
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using MTPR.Agent.Client;
+using MTPR.Agent.Presentation.Chat;
 using MTPR.Agent.Presentation.Services;
 
 namespace MTPR.Agent.Presentation;
 
 /// <summary>
 /// The shell of the application: it connects to the agent service, opens the folder of a repository as a workspace of the service,
-/// and holds the view of the run in that workspace and the settings. The application contains no agent; what it shows is what the service
+/// and holds the chat about that workspace and the settings. The application contains no agent; what it shows is what the service
 /// reports, and what it does are requests to the service. The service that the application started can serve other clients as well, so
 /// the shell asks the user before a run is lost with it: when the application closes, and when it connects again because its service does
 /// not answer.
@@ -22,7 +23,7 @@ public sealed class ShellViewModel : ObservableObject
     private ServiceConnection? connection;
     private ConnectionState state = ConnectionState.Connecting;
     private string status = "Not connected to the agent service yet.";
-    private RunViewModel? run;
+    private ChatViewModel? chat;
     private SettingsViewModel? settings;
     private bool isSettingsOpen;
     private string workspacePath = string.Empty;
@@ -125,12 +126,12 @@ public sealed class ShellViewModel : ObservableObject
     }
 
     /// <summary>
-    /// Gets the view of the run in the open workspace; <see langword="null"/> before the application connected.
+    /// Gets the chat about the open workspace; <see langword="null"/> before the application connected.
     /// </summary>
-    public RunViewModel? Run
+    public ChatViewModel? Chat
     {
-        get => run;
-        private set => SetProperty(ref run, value);
+        get => chat;
+        private set => SetProperty(ref chat, value);
     }
 
     /// <summary>
@@ -289,8 +290,8 @@ public sealed class ShellViewModel : ObservableObject
     {
         var sessions = await askAsync(async cancellationToken =>
         {
-            // The service does not know a run yet whose start is still on its way, so the answer to the start is waited for first.
-            await (run!.StartCommand.ExecutionTask ?? Task.CompletedTask).WaitAsync(cancellationToken);
+            // The service does not know the run of a message yet that is still on its way, so the answer to it is waited for first.
+            await (chat!.SendCommand.ExecutionTask ?? Task.CompletedTask).WaitAsync(cancellationToken);
 
             return await service.Client.GetSessionsAsync(cancellationToken);
         });
@@ -385,7 +386,7 @@ public sealed class ShellViewModel : ObservableObject
         }
     }
 
-    private bool canOpen() => state == ConnectionState.Connected && !run!.IsRunning;
+    private bool canOpen() => state == ConnectionState.Connected && !chat!.IsRunning;
 
     private async Task browseAsync()
     {
@@ -408,7 +409,7 @@ public sealed class ShellViewModel : ObservableObject
         var path = Path.TrimEndingDirectorySeparator(workspacePath.Trim());
         var current = connection!;
         var client = current.Client;
-        var view = run!;
+        var view = chat!;
 
         Problem = null;
 
@@ -454,8 +455,9 @@ public sealed class ShellViewModel : ObservableObject
     {
         try
         {
-            // Closing a session ends its run, and another client can have started one there that the application was not told of yet.
-            if ((await client.GetSessionAsync(session, CancellationToken.None)).ActiveRun is null)
+            // Closing a session ends its conversation, which the user finds again when the folder is opened another time. So only a session
+            // is closed in which nothing was said, and nothing is said in it at this moment by another client either.
+            if ((await client.GetSessionAsync(session, CancellationToken.None)).Runs.Count == 0)
             {
                 await client.CloseSessionAsync(session, CancellationToken.None);
             }
@@ -479,11 +481,14 @@ public sealed class ShellViewModel : ObservableObject
 
     private void enter(ServiceConnection found)
     {
-        RunViewModel followed = new(found.Client, message => lose(found, message));
+        // What the user was writing when the connection was lost is not lost with it.
+        ChatViewModel followed = new(found.Client, message => lose(found, message)) { MessageText = chat?.MessageText ?? string.Empty };
 
         followed.PropertyChanged += (_, _) => notifyCommands();
-        Run = followed;
-        Settings = new(found.Client, message => lose(found, message));
+        Chat = followed;
+
+        // The price of the model decides whether the cost of a run can be limited, so the settings of the session are read again as well.
+        Settings = new(found.Client, message => lose(found, message), () => followed.Settings?.LoadAsync() ?? Task.CompletedTask);
         connection = found;
         _ = watchAsync(found);
     }
@@ -524,7 +529,7 @@ public sealed class ShellViewModel : ObservableObject
         connection = null;
         ownSession = null;
 
-        if (run is { } view)
+        if (chat is { } view)
         {
             await view.DisposeAsync();
         }

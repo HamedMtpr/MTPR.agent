@@ -1,0 +1,80 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:chat="using:MTPR.Agent.Presentation.Chat"
+             xmlns:client="using:MTPR.Agent.Client"
+             xmlns:views="using:MTPR.Agent.Desktop.Views"
+             x:Class="MTPR.Agent.Desktop.Views.ToolCallDetailsView"
+             x:DataType="chat:ToolCallDetails">
+  <StackPanel Spacing="4">
+    <!-- A plan. -->
+    <ItemsControl Name="Plan" ItemsSource="{Binding Plan}" IsVisible="{Binding Plan.Count}" Margin="6,2,0,4">
+      <ItemsControl.ItemTemplate>
+        <DataTemplate x:DataType="chat:PlanStep">
+          <Grid ColumnDefinitions="Auto,*" ColumnSpacing="8" Margin="0,2">
+            <Path Grid.Column="0" Classes="state open" Classes.working="{Binding IsInProgress}" Classes.done="{Binding IsDone}" VerticalAlignment="Top" Margin="0,4,0,0" />
+            <TextBlock Grid.Column="1" Text="{Binding Description}" Classes.muted="{Binding IsDone}" TextWrapping="Wrap" />
+          </Grid>
+        </DataTemplate>
+      </ItemsControl.ItemTemplate>
+    </ItemsControl>
+
+    <!-- The files that the call changed. -->
+    <ItemsControl Name="Changes" ItemsSource="{Binding Changes}" IsVisible="{Binding Changes.Count}">
+      <ItemsControl.ItemTemplate>
+        <DataTemplate x:DataType="chat:ChangeViewModel">
+          <views:ChangeView />
+        </DataTemplate>
+      </ItemsControl.ItemTemplate>
+    </ItemsControl>
+    <TextBlock Name="FurtherChanges" Text="{Binding FurtherChanges}" Classes="muted" Margin="19,0,0,0"
+               IsVisible="{Binding FurtherChanges, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+
+    <!-- What the compiler says. -->
+    <ItemsControl Name="Diagnostics" ItemsSource="{Binding Diagnostics}" IsVisible="{Binding Diagnostics.Count}" Margin="6,2,0,4">
+      <ItemsControl.ItemTemplate>
+        <DataTemplate x:DataType="chat:DiagnosticLine">
+          <StackPanel Margin="0,2">
+            <WrapPanel ItemSpacing="8">
+              <TextBlock Text="{Binding Code}" Classes="code" Classes.problem="{Binding IsError}" FontWeight="SemiBold" />
+              <TextBlock Text="{Binding Place}" Classes="code muted" TextWrapping="Wrap" />
+            </WrapPanel>
+            <SelectableTextBlock Text="{Binding Message}" TextWrapping="Wrap" />
+          </StackPanel>
+        </DataTemplate>
+      </ItemsControl.ItemTemplate>
+    </ItemsControl>
+
+    <!-- The tests that failed. -->
+    <ItemsControl Name="Failures" ItemsSource="{Binding Failures}" IsVisible="{Binding Failures.Count}" Margin="6,2,0,4">
+      <ItemsControl.ItemTemplate>
+        <DataTemplate x:DataType="client:FailedTestInfo">
+          <StackPanel Margin="0,2">
+            <SelectableTextBlock Text="{Binding Name}" Classes="code problem" TextWrapping="Wrap" />
+            <SelectableTextBlock Text="{Binding Message}" Classes="code" TextWrapping="Wrap" />
+          </StackPanel>
+        </DataTemplate>
+      </ItemsControl.ItemTemplate>
+    </ItemsControl>
+
+    <!-- A difference that the call read. -->
+    <views:DifferenceView Name="Difference" Lines="{Binding Difference}" IsVisible="{Binding Difference.Count}" />
+
+    <!-- What the model got, and what it asked for. -->
+    <StackPanel Spacing="2" IsVisible="{Binding Output, Converter={x:Static StringConverters.IsNotNullOrEmpty}}">
+      <ToggleButton Name="OutputOpener" Theme="{StaticResource Opener}" Content="Output" />
+      <Border Classes="lines" IsVisible="{Binding #OutputOpener.IsChecked}">
+        <ScrollViewer MaxHeight="240">
+          <SelectableTextBlock Name="Output" Text="{Binding Output}" Classes="code" TextWrapping="Wrap" Margin="10,8" />
+        </ScrollViewer>
+      </Border>
+    </StackPanel>
+    <StackPanel Spacing="2">
+      <ToggleButton Name="ArgumentsOpener" Theme="{StaticResource Opener}" Content="Arguments" />
+      <Border Classes="lines" IsVisible="{Binding #ArgumentsOpener.IsChecked}">
+        <ScrollViewer MaxHeight="240">
+          <SelectableTextBlock Name="Arguments" Text="{Binding Arguments}" Classes="code" TextWrapping="Wrap" Margin="10,8" />
+        </ScrollViewer>
+      </Border>
+    </StackPanel>
+  </StackPanel>
+</UserControl>

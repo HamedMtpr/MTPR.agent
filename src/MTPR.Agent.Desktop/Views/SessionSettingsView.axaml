@@ -1,0 +1,67 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:chat="using:MTPR.Agent.Presentation.Chat"
+             x:Class="MTPR.Agent.Desktop.Views.SessionSettingsView"
+             x:DataType="chat:SessionSettingsViewModel">
+  <StackPanel Spacing="6">
+    <WrapPanel ItemSpacing="8" LineSpacing="4">
+      <!-- How the agent asks. The list says what each of the ways means. -->
+      <ComboBox Name="Permission" ItemsSource="{Binding Permissions}" SelectedItem="{Binding Permission}" ToolTip.Tip="{Binding Permission.Description}"
+                AutomationProperties.Name="How the agent asks for your approval">
+        <ComboBox.SelectionBoxItemTemplate>
+          <DataTemplate x:DataType="chat:PermissionChoice">
+            <TextBlock Text="{Binding Title, StringFormat='Approval: {0}'}" />
+          </DataTemplate>
+        </ComboBox.SelectionBoxItemTemplate>
+        <ComboBox.ItemTemplate>
+          <DataTemplate x:DataType="chat:PermissionChoice">
+            <StackPanel MaxWidth="420" Spacing="2" Margin="0,4">
+              <TextBlock Text="{Binding Title}" FontWeight="SemiBold" />
+              <TextBlock Text="{Binding Description}" Classes="muted" TextWrapping="Wrap" />
+            </StackPanel>
+          </DataTemplate>
+        </ComboBox.ItemTemplate>
+      </ComboBox>
+      <Button Name="LimitsOpener" Command="{Binding ToggleCommand}" ToolTip.Tip="What the answer to one message may use">
+        <TextBlock Name="Summary" Text="{Binding Summary, StringFormat='Limits: {0}'}" />
+      </Button>
+    </WrapPanel>
+
+    <TextBlock Name="SettingsProblem" Text="{Binding SettingsProblem}" Classes="problem" TextWrapping="Wrap"
+               IsVisible="{Binding SettingsProblem, Converter={x:Static ObjectConverters.IsNotNull}}" />
+
+    <!-- The limits of the session. -->
+    <Border Name="LimitsPane" Classes="card" IsVisible="{Binding IsOpen}">
+      <StackPanel Spacing="8">
+        <TextBlock Classes="muted" TextWrapping="Wrap"
+                   Text="What the answer to one message may use, in this session. An empty field leaves it to the settings of the service, which it shows." />
+        <ItemsControl Name="Limits" ItemsSource="{Binding Limits}">
+          <ItemsControl.ItemsPanel>
+            <ItemsPanelTemplate>
+              <WrapPanel ItemSpacing="12" LineSpacing="6" />
+            </ItemsPanelTemplate>
+          </ItemsControl.ItemsPanel>
+          <ItemsControl.ItemTemplate>
+            <DataTemplate x:DataType="chat:LimitViewModel">
+              <StackPanel Spacing="2" Width="140">
+                <StackPanel Orientation="Horizontal" Spacing="4">
+                  <TextBlock Text="{Binding Title}" FontWeight="SemiBold" />
+                  <TextBlock Text="{Binding Unit}" Classes="muted" />
+                </StackPanel>
+                <TextBox Text="{Binding Text}" PlaceholderText="{Binding Hint}" AutomationProperties.Name="{Binding Title}" />
+              </StackPanel>
+            </DataTemplate>
+          </ItemsControl.ItemTemplate>
+        </ItemsControl>
+        <WrapPanel ItemSpacing="8">
+          <Button Name="Apply" Content="Apply" Command="{Binding ApplyCommand}" />
+          <TextBlock Name="Notice" Text="{Binding Notice}" TextWrapping="Wrap" VerticalAlignment="Center"
+                     IsVisible="{Binding Notice, Converter={x:Static ObjectConverters.IsNotNull}}" />
+        </WrapPanel>
+      </StackPanel>
+    </Border>
+
+    <TextBlock Name="Problem" Text="{Binding Problem}" Classes="problem" TextWrapping="Wrap"
+               IsVisible="{Binding Problem, Converter={x:Static ObjectConverters.IsNotNull}}" />
+  </StackPanel>
+</UserControl>

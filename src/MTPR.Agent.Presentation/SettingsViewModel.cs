@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Runtime.CompilerServices;
+using System.Text.Json.Nodes;
 using CommunityToolkit.Mvvm.Input;
 using MTPR.Agent.Client;
 
@@ -7,13 +8,15 @@ namespace MTPR.Agent.Presentation;
 
 /// <summary>
 /// The settings that a user needs before the first run: the provider that the runs call, the address of its service or of a local server,
-/// its key, and the model. The service keeps them, so the application holds no setting and no key of its own. The key is sent to the service
-/// once and never comes back; the service says only whether it has one. A test sends one short request to the model and says what came back.
-/// What it found counts for the settings that it tested and for no others, so it goes as soon as one of them changes.
+/// its key, the model, and the price of its tokens, without which the cost of a run is not known. The service keeps them, so the application
+/// holds no setting and no key of its own. The key is sent to the service once and never comes back; the service says only whether it has one.
+/// A test sends one short request to the model and says what came back. What it found counts for the settings that it tested and for no
+/// others, so it goes as soon as one of them changes.
 /// </summary>
 public sealed class SettingsViewModel : ServiceViewModel
 {
     private readonly AgentServiceClient client;
+    private readonly Func<Task> saved;
     private IReadOnlyList<ProviderInfo> providers = [];
     private ProviderInfo? provider;
     private string address = string.Empty;
@@ -21,6 +24,9 @@ public sealed class SettingsViewModel : ServiceViewModel
     private string key = string.Empty;
     private string keyVariable = string.Empty;
     private string keyState = string.Empty;
+    private string inputPrice = string.Empty;
+    private string outputPrice = string.Empty;
+    private string currency = string.Empty;
     private string? settingsProblem;
     private string? notice;
     private string? finding;
@@ -28,6 +34,10 @@ public sealed class SettingsViewModel : ServiceViewModel
 
     // What the service said about itself last: the provider that its runs call, and whether it has a key for that provider.
     private ServiceInfo? service;
+
+    // The settings that the runs read, and the texts of the prices that come from them. Other texts are what the user wrote.
+    private JsonObject effective = [];
+    private (string Input, string Output) knownPrice = (string.Empty, string.Empty);
 
     // Counts the changes of the settings that are shown, and holds the count at which they were the ones of the service.
     private int revision;
@@ -38,12 +48,15 @@ public sealed class SettingsViewModel : ServiceViewModel
     /// </summary>
     /// <param name="client">The client of the service.</param>
     /// <param name="unreachable">Receives the message of a request that did not reach the service.</param>
-    public SettingsViewModel(AgentServiceClient client, Action<string> unreachable)
+    /// <param name="saved">Is called after the settings were saved, because other settings can depend on them.</param>
+    public SettingsViewModel(AgentServiceClient client, Action<string> unreachable, Func<Task> saved)
         : base(unreachable)
     {
         ArgumentNullException.ThrowIfNull(client);
+        ArgumentNullException.ThrowIfNull(saved);
 
         this.client = client;
+        this.saved = saved;
         SaveCommand = new AsyncRelayCommand(saveAsync, () => provider is not null);
         TestCommand = new AsyncRelayCommand(testAsync, () => provider is not null);
         RemoveKeyCommand = new AsyncRelayCommand(removeKeyAsync, () => provider is not null);
@@ -113,7 +126,42 @@ public sealed class SettingsViewModel : ServiceViewModel
     public string Model
     {
         get => model;
-        set => change(ref model, value);
+        set
+        {
+            // The prices belong to the model, so another model has others, unless the user wrote them already.
+            if (change(ref model, value) && !arePricesEdited())
+            {
+                showPrice();
+            }
+        }
+    }
+
+    /// <summary>
+    /// Gets or sets the price of a million tokens of the requests, as the user writes it; empty when no price is known. A price is no part
+    /// of the connection, so a test counts also after the price changed.
+    /// </summary>
+    public string InputPrice
+    {
+        get => inputPrice;
+        set => changePrice(ref inputPrice, value);
+    }
+
+    /// <summary>
+    /// Gets or sets the price of a million tokens of the answers, as the user writes it; empty when no price is known.
+    /// </summary>
+    public string OutputPrice
+    {
+        get => outputPrice;
+        set => changePrice(ref outputPrice, value);
+    }
+
+    /// <summary>
+    /// Gets the currency of the prices.
+    /// </summary>
+    public string Currency
+    {
+        get => currency;
+        private set => SetProperty(ref currency, value);
     }
 
     /// <summary>
@@ -206,14 +254,60 @@ public sealed class SettingsViewModel : ServiceViewModel
         var called = Providers.First(known => known.Name == found.Provider);
 
         service = found;
+        effective = settings.Effective ?? settings.Changes;
         Provider = called;
         Address = found.Address;
         Model = found.Model ?? string.Empty;
         Key = string.Empty;
         KeyVariable = found.KeyVariable ?? string.Empty;
         KeyState = stateOfKey(called);
+        Currency = SettingsJson.CurrencyOf(effective);
+        showPrice();
         SettingsProblem = settings.Problem;
         savedRevision = revision;
+    }
+
+    private void showPrice()
+    {
+        knownPrice = SettingsJson.PriceOf(effective, Model.Trim()) is { } price
+            ? (NumberText.Of(price.Input), NumberText.Of(price.Output))
+            : (string.Empty, string.Empty);
+        (InputPrice, OutputPrice) = knownPrice;
+    }
+
+    private bool arePricesEdited() => (inputPrice, outputPrice) != knownPrice;
+
+    private void changePrice(ref string field, string value, [CallerMemberName] string property = "")
+    {
+        if (SetProperty(ref field, value, property))
+        {
+            Notice = null;
+        }
+    }
+
+    /// <returns>What is wrong with the prices that the user wrote; <see langword="null"/> when nothing is.</returns>
+    private string? readPrice(out (decimal Input, decimal Output)? price)
+    {
+        price = null;
+
+        if (Model.Trim().Length == 0)
+        {
+            return "Name the model that the prices are for.";
+        }
+
+        if (string.IsNullOrWhiteSpace(inputPrice) && string.IsNullOrWhiteSpace(outputPrice))
+        {
+            return null;
+        }
+
+        if (!NumberText.TryRead(inputPrice, out var input) || !NumberText.TryRead(outputPrice, out var output))
+        {
+            return "The price of a model is two numbers with a decimal point, such as 0.14 and 0.55. Both fields are empty when the price is not known.";
+        }
+
+        price = (input, output);
+
+        return null;
     }
 
     /// <summary>
@@ -248,11 +342,22 @@ public sealed class SettingsViewModel : ServiceViewModel
             + (service.KeyVariable is { } variable ? $" The service reads it from its environment variable {variable}." : string.Empty);
     }
 
-    private Task<bool> saveAsync()
+    private async Task<bool> saveAsync()
     {
+        var edited = arePricesEdited();
+        (decimal Input, decimal Output)? price = null;
+
         Notice = null;
 
-        return SendAsync(async () =>
+        // What the service cannot take is said before anything is sent, so that no half of the settings is saved.
+        if (edited && readPrice(out price) is { } wrong)
+        {
+            Problem = wrong;
+
+            return false;
+        }
+
+        var done = await SendAsync(async () =>
         {
             // A key that the user entered counts before a variable. Without either, the service keeps the key that it has.
             var entered = Key.Trim();
@@ -272,12 +377,25 @@ public sealed class SettingsViewModel : ServiceViewModel
                 var changes = (await client.GetSettingsAsync(CancellationToken.None)).Changes;
 
                 changes["model"] = named;
+
+                if (edited)
+                {
+                    SettingsJson.ChangePrice(changes, named, price);
+                }
+
                 await client.ChangeSettingsAsync(changes, CancellationToken.None);
             }
 
             await showAsync();
             Notice = "The settings are saved. The runs that start from now on use them.";
         });
+
+        if (done)
+        {
+            await saved();
+        }
+
+        return done;
     }
 
     private async Task testAsync()

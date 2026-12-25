@@ -1,14 +1,16 @@
 using CommunityToolkit.Mvvm.Input;
 using MTPR.Agent.Client;
 
-namespace MTPR.Agent.Presentation;
+namespace MTPR.Agent.Presentation.Chat;
 
 /// <summary>
-/// A request of a run for the approval of the user, which waits for an answer. The user approves or denies it; another client of the service
-/// can answer it first, and without an answer in time it counts as denied.
+/// A request of a run for the approval of the user, which waits for an answer, with the changes that the user approves. The user approves
+/// or denies it; another client of the service can answer it first, and without an answer in time it counts as denied.
 /// </summary>
 public sealed class ApprovalViewModel
 {
+    private const int mostExpandedChanges = 5;
+
     /// <summary>
     /// Initializes the request.
     /// </summary>
@@ -18,8 +20,9 @@ public sealed class ApprovalViewModel
     {
         Id = approval.Id;
         Run = approval.Run;
-        Action = approval.Action;
+        Title = $"The agent asks for your approval: {Wording.NameOf(approval.Action)}";
         Details = approval.Details;
+        Changes = ChangeViewModel.Of(approval.Changes, mostExpandedChanges);
         Waits = approval.ExpiresAt is { } expires
             ? $"Without an answer it counts as denied at {Wording.TimeOf(expires)}."
             : "It waits for an answer until the run stops.";
@@ -38,14 +41,20 @@ public sealed class ApprovalViewModel
     public string Run { get; }
 
     /// <summary>
-    /// Gets what the run wants to do, such as the name of a tool.
+    /// Gets what the run wants to do, in a few words.
     /// </summary>
-    public string Action { get; }
+    public string Title { get; }
 
     /// <summary>
     /// Gets what exactly the run wants to do, in words for the user.
     /// </summary>
     public string Details { get; }
+
+    /// <summary>
+    /// Gets the changes of files that the run makes once the request is approved, and no others; empty when it changes none, or when they
+    /// are not known before.
+    /// </summary>
+    public IReadOnlyList<ChangeViewModel> Changes { get; }
 
     /// <summary>
     /// Gets how long the request waits for an answer.

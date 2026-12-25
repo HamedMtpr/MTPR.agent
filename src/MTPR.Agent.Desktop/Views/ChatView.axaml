@@ -1,0 +1,97 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:chat="using:MTPR.Agent.Presentation.Chat"
+             xmlns:views="using:MTPR.Agent.Desktop.Views"
+             x:Class="MTPR.Agent.Desktop.Views.ChatView"
+             x:DataType="chat:ChatViewModel">
+  <UserControl.DataTemplates>
+    <DataTemplate DataType="chat:SessionSettingsViewModel">
+      <views:SessionSettingsView />
+    </DataTemplate>
+  </UserControl.DataTemplates>
+
+  <UserControl.Styles>
+    <!-- A click into a long text gives it the focus, and must not move it. The view brings into sight what the keyboard reaches. -->
+    <Style Selector="ScrollViewer">
+      <Setter Property="BringIntoViewOnFocusChange" Value="False" />
+    </Style>
+  </UserControl.Styles>
+
+  <DockPanel Margin="12,0,12,12">
+    <!-- What the user writes, and what the agent does at this moment. -->
+    <StackPanel DockPanel.Dock="Bottom" Spacing="8" Margin="0,8,0,0">
+      <WrapPanel Name="Progress" ItemSpacing="16" LineSpacing="2" IsVisible="{Binding IsRunning}">
+        <ProgressBar Name="Working" IsIndeterminate="True" MinWidth="60" Width="60" VerticalAlignment="Center" />
+        <TextBlock Name="Activity" Text="{Binding Activity}" FontStyle="Italic" TextTrimming="CharacterEllipsis" MaxWidth="560" ToolTip.Tip="{Binding Activity}" />
+        <TextBlock Name="Iteration" Text="{Binding Iteration, StringFormat='Iteration {0}'}" Classes="muted" />
+        <TextBlock Name="ModelCalls" Text="{Binding ModelCalls, StringFormat='Model calls {0}'}" Classes="muted" />
+        <TextBlock Name="ToolCalls" Text="{Binding ToolCalls, StringFormat='Tool calls {0}'}" Classes="muted" />
+        <TextBlock Name="Denials" Text="{Binding Denials, StringFormat='Denied {0}'}" Classes="muted" IsVisible="{Binding Denials}" />
+        <TextBlock Name="Retries" Text="{Binding Retries, StringFormat='Retries {0}'}" Classes="muted" IsVisible="{Binding Retries}" />
+      </WrapPanel>
+      <!-- Without a run it says why the application does not follow the session any more. -->
+      <TextBlock Name="Parting" Text="{Binding Activity}" Classes="muted" TextWrapping="Wrap">
+        <TextBlock.IsVisible>
+          <MultiBinding Converter="{x:Static BoolConverters.And}">
+            <Binding Path="!IsRunning" />
+            <Binding Path="Activity" Converter="{x:Static StringConverters.IsNotNullOrEmpty}" />
+          </MultiBinding>
+        </TextBlock.IsVisible>
+      </TextBlock>
+
+      <TextBlock Name="Problem" Text="{Binding Problem}" Classes="problem" TextWrapping="Wrap"
+                 IsVisible="{Binding Problem, Converter={x:Static ObjectConverters.IsNotNull}}" />
+
+      <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+        <TextBox Grid.Column="0" Name="Message" Text="{Binding MessageText}" Classes.rtl="{Binding IsMessageRightToLeft}" AcceptsReturn="True" TextWrapping="Wrap"
+                 MinHeight="68" MaxHeight="180" PlaceholderText="Write a message. Enter sends it, and Shift+Enter begins a new line." />
+        <StackPanel Grid.Column="1" Spacing="4">
+          <Button Name="Send" Content="Send" Command="{Binding SendCommand}" Classes="accent" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" Click="onSend" />
+          <Button Name="Stop" Content="Stop" Command="{Binding StopCommand}" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" />
+        </StackPanel>
+      </Grid>
+
+      <!-- The settings of the session on the one side, and its conversation on the other. -->
+      <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+        <ContentControl Grid.Column="0" Name="Settings" Content="{Binding Settings}" />
+        <WrapPanel Grid.Column="1" ItemSpacing="8" VerticalAlignment="Top">
+          <TextBlock Name="Total" Text="{Binding Total}" Classes="muted" VerticalAlignment="Center" />
+          <ToggleButton Name="NewConversation" Content="New conversation" IsChecked="{Binding StartsConversation}" IsVisible="{Binding HasConversation}"
+                        ToolTip.Tip="The next message starts a new conversation, in which the agent knows nothing of the messages before it" />
+        </WrapPanel>
+      </Grid>
+    </StackPanel>
+
+    <!-- The requests for the approval of the user stay in sight, wherever the user reads in the chat. A run waits for one at a time. -->
+    <ItemsControl DockPanel.Dock="Bottom" Name="Approvals" ItemsSource="{Binding Approvals}">
+      <ItemsControl.ItemsPanel>
+        <ItemsPanelTemplate>
+          <UniformGrid Columns="1" />
+        </ItemsPanelTemplate>
+      </ItemsControl.ItemsPanel>
+      <ItemsControl.ItemTemplate>
+        <DataTemplate x:DataType="chat:ApprovalViewModel">
+          <views:ApprovalView Margin="0,8,0,0" />
+        </DataTemplate>
+      </ItemsControl.ItemTemplate>
+    </ItemsControl>
+
+    <!-- The conversation. -->
+    <Panel>
+      <ScrollViewer Name="Conversation" ScrollChanged="onScrolled">
+        <StackPanel MaxWidth="1100" Margin="0,12,12,0" Spacing="12">
+          <TextBlock Name="Hint" Text="{Binding Hint}" Classes="muted" TextWrapping="Wrap" IsVisible="{Binding Hint, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+          <TextBlock Name="DroppedTurns" Text="{Binding DroppedTurns}" Classes="muted" IsVisible="{Binding DroppedTurns, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+          <ItemsControl Name="Turns" ItemsSource="{Binding Turns}">
+            <ItemsControl.ItemTemplate>
+              <DataTemplate x:DataType="chat:TurnViewModel">
+                <views:TurnView />
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+        </StackPanel>
+      </ScrollViewer>
+      <Button Name="ToEnd" Content="To the end" Click="onToEnd" IsVisible="False" HorizontalAlignment="Center" VerticalAlignment="Bottom" />
+    </Panel>
+  </DockPanel>
+</UserControl>

@@ -1,6 +1,7 @@
 <Window xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:presentation="using:MTPR.Agent.Presentation"
+        xmlns:chat="using:MTPR.Agent.Presentation.Chat"
         xmlns:views="using:MTPR.Agent.Desktop.Views"
         x:Class="MTPR.Agent.Desktop.Views.MainWindow"
         x:DataType="presentation:ShellViewModel"
@@ -8,8 +9,8 @@
         Width="1180" Height="760"
         MinWidth="820" MinHeight="520">
   <Window.DataTemplates>
-    <DataTemplate DataType="presentation:RunViewModel">
-      <views:RunView />
+    <DataTemplate DataType="chat:ChatViewModel">
+      <views:ChatView />
     </DataTemplate>
     <DataTemplate DataType="presentation:SettingsViewModel">
       <views:SettingsView />
@@ -31,7 +32,7 @@
     <!-- What the application knows about its connection to the agent service. -->
     <Border DockPanel.Dock="Bottom" Classes="bar">
       <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="8">
-        <ProgressBar Grid.Column="0" Name="Connecting" IsIndeterminate="True" Width="80" IsVisible="{Binding IsConnecting}" VerticalAlignment="Center" />
+        <ProgressBar Grid.Column="0" Name="Connecting" IsIndeterminate="True" MinWidth="80" Width="80" IsVisible="{Binding IsConnecting}" VerticalAlignment="Center" />
         <TextBlock Grid.Column="1" Name="Status" Text="{Binding Status}" Classes.problem="{Binding HasFailed}" TextTrimming="CharacterEllipsis"
                    ToolTip.Tip="{Binding Status}" VerticalAlignment="Center" />
         <Button Grid.Column="2" Name="Connect" Content="Connect again" Command="{Binding ConnectCommand}" IsVisible="{Binding HasFailed}" />
@@ -42,7 +43,7 @@
                IsVisible="{Binding Problem, Converter={x:Static ObjectConverters.IsNotNull}}" />
 
     <Grid ColumnDefinitions="*,Auto">
-      <ContentControl Grid.Column="0" Name="Run" Content="{Binding Run}" />
+      <ContentControl Grid.Column="0" Name="Chat" Content="{Binding Chat}" />
       <Border Grid.Column="1" Name="SettingsPane" Classes="side" Width="400" IsVisible="{Binding IsSettingsOpen}">
         <ContentControl Content="{Binding Settings}" />
       </Border>

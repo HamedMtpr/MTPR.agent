@@ -1,39 +1,91 @@
 <Application xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:views="using:MTPR.Agent.Desktop.Views"
              x:Class="MTPR.Agent.Desktop.App"
              RequestedThemeVariant="Default">
+  <Application.Resources>
+    <!-- Every system has at least one of these fonts, in which all characters have the same width. -->
+    <FontFamily x:Key="CodeFont">Cascadia Mono, Consolas, Menlo, DejaVu Sans Mono, Liberation Mono, monospace</FontFamily>
+
+    <!-- The font of the application has no Arabic letters. Without a font of its own, a Persian text would take the one of the code beside it. -->
+    <FontFamily x:Key="RightToLeftFont">Segoe UI, DejaVu Sans, Noto Sans Arabic, Arial</FontFamily>
+
+    <!-- A line that opens and closes what is below it. It looks like text until the pointer is over it, so that many of them stay calm. -->
+    <ControlTheme x:Key="Opener" TargetType="ToggleButton">
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="HorizontalAlignment" Value="Stretch" />
+      <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+      <Setter Property="VerticalContentAlignment" Value="Center" />
+      <Setter Property="CornerRadius" Value="4" />
+      <Setter Property="Padding" Value="6,4" />
+      <Setter Property="Template">
+        <ControlTemplate>
+          <Border Name="Frame" Background="{TemplateBinding Background}" CornerRadius="{TemplateBinding CornerRadius}" Padding="{TemplateBinding Padding}">
+            <Grid ColumnDefinitions="Auto,*" ColumnSpacing="8">
+              <Path Grid.Column="0" Name="Chevron" Data="M 0,0 L 4,4 L 0,8" Width="5" Height="8" Stretch="Uniform" VerticalAlignment="Center"
+                    Stroke="{TemplateBinding Foreground}" StrokeThickness="1.4" Opacity="0.65" />
+              <ContentPresenter Grid.Column="1" Name="PART_ContentPresenter" Content="{TemplateBinding Content}" ContentTemplate="{TemplateBinding ContentTemplate}"
+                                HorizontalContentAlignment="{TemplateBinding HorizontalContentAlignment}"
+                                VerticalContentAlignment="{TemplateBinding VerticalContentAlignment}" />
+            </Grid>
+          </Border>
+        </ControlTemplate>
+      </Setter>
+      <Style Selector="^:pointerover /template/ Border#Frame">
+        <Setter Property="Background" Value="{DynamicResource SystemControlHighlightListLowBrush}" />
+      </Style>
+      <Style Selector="^:checked /template/ Path#Chevron">
+        <Setter Property="RenderTransform" Value="rotate(90deg)" />
+      </Style>
+    </ControlTheme>
+  </Application.Resources>
+
   <Application.Styles>
     <FluentTheme />
 
     <!-- What is said beside the point: a hint, a time, a note. -->
-    <Style Selector="TextBlock.muted">
+    <Style Selector=":is(TextBlock).muted">
       <Setter Property="Opacity" Value="0.65" />
     </Style>
 
     <!-- What did not go as it should: a refusal of the service, a denial, a retry, a failure. -->
-    <Style Selector="TextBlock.problem">
+    <Style Selector=":is(TextBlock).problem">
       <Setter Property="Foreground" Value="#D13438" />
-    </Style>
-    <Style Selector="SelectableTextBlock.problem">
-      <Setter Property="Foreground" Value="#D13438" />
+      <Setter Property="Opacity" Value="1" />
     </Style>
 
     <!-- What went well: a run that succeeded, a model that answered. It is named after the problem, so that it counts when both apply. -->
-    <Style Selector="TextBlock.good">
-      <Setter Property="Foreground" Value="#2EA043" />
-    </Style>
-    <Style Selector="SelectableTextBlock.good">
+    <Style Selector=":is(TextBlock).good">
       <Setter Property="Foreground" Value="#2EA043" />
     </Style>
 
-    <Style Selector="TextBlock.heading">
+    <Style Selector=":is(TextBlock).heading">
       <Setter Property="FontSize" Value="16" />
       <Setter Property="FontWeight" Value="SemiBold" />
     </Style>
 
-    <Style Selector="TextBlock.label">
+    <Style Selector=":is(TextBlock).label">
       <Setter Property="FontWeight" Value="SemiBold" />
       <Setter Property="Margin" Value="0,6,0,0" />
+    </Style>
+
+    <!-- Code, paths and commands, and what a tool wrote. -->
+    <Style Selector=":is(TextBlock).code">
+      <Setter Property="FontFamily" Value="{StaticResource CodeFont}" />
+      <Setter Property="FontSize" Value="12.5" />
+    </Style>
+    <Style Selector="Run.code">
+      <Setter Property="FontFamily" Value="{StaticResource CodeFont}" />
+      <Setter Property="Background" Value="{DynamicResource SystemControlBackgroundListLowBrush}" />
+    </Style>
+
+    <!-- A text that is read from right to left, such as Persian or Arabic, and one that is not, which may stand in the other. -->
+    <Style Selector=":is(Control).rtl">
+      <Setter Property="FlowDirection" Value="RightToLeft" />
+      <Setter Property="TextElement.FontFamily" Value="{StaticResource RightToLeftFont}" />
+    </Style>
+    <Style Selector=":is(Control).ltr">
+      <Setter Property="FlowDirection" Value="LeftToRight" />
     </Style>
 
     <Style Selector="Border.bar">
@@ -51,6 +103,81 @@
     <Style Selector="Border.side">
       <Setter Property="BorderThickness" Value="1,0,0,0" />
       <Setter Property="BorderBrush" Value="{DynamicResource SystemControlForegroundBaseLowBrush}" />
+    </Style>
+
+    <!-- A line between two parts of a text or of the chat. -->
+    <Style Selector="Border.separator">
+      <Setter Property="Height" Value="1" />
+      <Setter Property="VerticalAlignment" Value="Center" />
+      <Setter Property="Background" Value="{DynamicResource SystemControlForegroundBaseLowBrush}" />
+    </Style>
+
+    <!-- A message of the chat, which stands on the side of its writer. -->
+    <Style Selector="Border.message">
+      <Setter Property="Padding" Value="12,8" />
+      <Setter Property="CornerRadius" Value="10" />
+      <Setter Property="Background" Value="{DynamicResource SystemControlBackgroundChromeMediumLowBrush}" />
+    </Style>
+
+    <!-- A question to the user, on which a run waits. -->
+    <Style Selector="Border.question">
+      <Setter Property="BorderBrush" Value="{DynamicResource SystemControlHighlightAccentBrush}" />
+    </Style>
+
+    <!-- Lines of code, of a file, or of what a tool wrote. -->
+    <Style Selector="Border.lines">
+      <Setter Property="CornerRadius" Value="4" />
+      <Setter Property="BorderThickness" Value="1" />
+      <Setter Property="BorderBrush" Value="{DynamicResource SystemControlForegroundBaseLowBrush}" />
+      <Setter Property="ClipToBounds" Value="True" />
+    </Style>
+
+    <!-- The lines of a difference. The colours are half transparent, so that they suit a light and a dark window. -->
+    <Style Selector="Border.added">
+      <Setter Property="Background" Value="#332EA043" />
+    </Style>
+    <Style Selector="Border.deleted">
+      <Setter Property="Background" Value="#33D13438" />
+    </Style>
+    <Style Selector="views|DifferenceView">
+      <Setter Property="MaxHeight" Value="320" />
+    </Style>
+
+    <Style Selector="Border.quote">
+      <Setter Property="Padding" Value="10,0,0,0" />
+      <Setter Property="BorderThickness" Value="3,0,0,0" />
+      <Setter Property="BorderBrush" Value="{DynamicResource SystemControlForegroundBaseLowBrush}" />
+    </Style>
+
+    <Style Selector="Border.cell">
+      <Setter Property="Padding" Value="8,4" />
+      <Setter Property="BorderThickness" Value="0,0,0,1" />
+      <Setter Property="BorderBrush" Value="{DynamicResource SystemControlForegroundBaseLowBrush}" />
+    </Style>
+
+    <!-- How far a step is. Without another word it is one that nobody finished: a square. -->
+    <Style Selector="Path.state">
+      <Setter Property="Width" Value="11" />
+      <Setter Property="Height" Value="11" />
+      <Setter Property="Stretch" Value="Uniform" />
+      <Setter Property="StrokeThickness" Value="1.8" />
+      <Setter Property="Stroke" Value="{DynamicResource SystemControlForegroundBaseMediumBrush}" />
+      <Setter Property="Data" Value="M 1,1 H 9 V 9 H 1 Z" />
+    </Style>
+    <Style Selector="Path.state.open">
+      <Setter Property="Data" Value="M 1,5 A 4,4 0 1 1 9,5 A 4,4 0 1 1 1,5 Z" />
+    </Style>
+    <Style Selector="Path.state.working">
+      <Setter Property="Stroke" Value="{DynamicResource SystemControlHighlightAccentBrush}" />
+      <Setter Property="Data" Value="M 1,5 A 4,4 0 1 1 9,5 A 4,4 0 1 1 1,5 Z M 5,2.8 V 5 H 7" />
+    </Style>
+    <Style Selector="Path.state.done">
+      <Setter Property="Stroke" Value="#2EA043" />
+      <Setter Property="Data" Value="M 0,5 L 3.5,8.5 L 10,1.5" />
+    </Style>
+    <Style Selector="Path.state.failed">
+      <Setter Property="Stroke" Value="#D13438" />
+      <Setter Property="Data" Value="M 1,1 L 9,9 M 9,1 L 1,9" />
     </Style>
   </Application.Styles>
 </Application>

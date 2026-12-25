@@ -1,0 +1,19 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:chat="using:MTPR.Agent.Presentation.Chat"
+             xmlns:views="using:MTPR.Agent.Desktop.Views"
+             x:Class="MTPR.Agent.Desktop.Views.ChangeView"
+             x:DataType="chat:ChangeViewModel">
+  <StackPanel Spacing="2">
+    <ToggleButton Name="Opener" Theme="{StaticResource Opener}" IsChecked="{Binding IsExpanded}" AutomationProperties.Name="{Binding Path}">
+      <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="8">
+        <TextBlock Grid.Column="0" Name="Verb" Text="{Binding Verb}" Classes="muted" />
+        <TextBlock Grid.Column="1" Name="Path" Text="{Binding Path}" Classes="code" TextWrapping="Wrap" VerticalAlignment="Center" />
+        <TextBlock Grid.Column="2" Name="Size" Text="{Binding Size}" Classes="code muted" VerticalAlignment="Center" />
+      </Grid>
+    </ToggleButton>
+    <TextBlock Name="Remark" Text="{Binding Remark}" Classes="muted" Margin="19,0,0,0" TextWrapping="Wrap"
+               IsVisible="{Binding Remark, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+    <views:DifferenceView Name="Difference" Lines="{Binding Lines}" IsVisible="{Binding Lines.Count}" />
+  </StackPanel>
+</UserControl>

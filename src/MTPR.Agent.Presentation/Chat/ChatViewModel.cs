@@ -1,31 +1,22 @@
 using System.Collections.ObjectModel;
-using System.Globalization;
 using System.Net;
 using CommunityToolkit.Mvvm.Input;
 using MTPR.Agent.Client;
+using MTPR.Agent.Presentation.Formatting;
 
-namespace MTPR.Agent.Presentation;
+namespace MTPR.Agent.Presentation.Chat;
 
 /// <summary>
-/// The run of a task in the session of a workspace. The user enters a task, starts it and stops it. While the run works, the view shows
-/// what it does as the service reports it: its calls of the model and of tools, what the permissions denied, what was tried again, and
-/// the requests for approval, which the user answers here. When the run ended, the view shows how it ended, what it used and what it cost.
-/// The view counts nothing by itself: it shows the counts of the agent, which are the ones that the run reports at its end.
-/// The view follows the session and not only its own runs, so a run that another client started in the session is shown as well.
+/// The chat with the agent about the workspace of a session. The user sends a message, and the agent answers it with a run that knows the
+/// messages before it. While the run works, the chat shows every step of it as the service reports it: the calls of its tools with their
+/// results, the changes of files as differences, and the requests for approval, which the user answers here. When the run ended, its answer
+/// stands below its steps, with the files that it changed and what it cost. The chat counts nothing by itself: it shows the counts of the
+/// agent, which are the ones that the run reports at its end.
+/// The service keeps the conversation and not the chat, so a chat that follows the session again shows all of it again, and what another
+/// client started in the session is shown as well.
 /// </summary>
-public sealed class RunViewModel : ServiceViewModel, IAsyncDisposable
+public sealed class ChatViewModel : ServiceViewModel, IAsyncDisposable
 {
-    private const int longestText = 500;
-
-    // The service reports the start and the end of a run itself, with more than these steps of the agent say.
-    private static readonly HashSet<string> quiet = ["runStarted", "runCompleted", "usageReported"];
-
-    private static readonly HashSet<string> problems =
-    [
-        "permissionDenied", "modelRetried", "warning", "limitReached", "nativeToolsRefused",
-        "checkpointFailed", "extensionFailed", "extensionWarning", "knowledgeFailed", "knowledgeWarning",
-    ];
-
     private readonly AgentServiceClient client;
     private CancellationTokenSource? following;
     private Task followed = Task.CompletedTask;
@@ -33,35 +24,39 @@ public sealed class RunViewModel : ServiceViewModel, IAsyncDisposable
     private string? activeRun;
     private bool starting;
     private bool stopping;
+    private int? conversation;
+    private ConversationTotal total = new();
+    private int droppedTurns;
     private string? workspace;
-    private string taskText = string.Empty;
+    private string messageText = string.Empty;
+    private bool startsConversation;
     private string activity = string.Empty;
     private int iteration;
     private int modelCalls;
     private int toolCalls;
     private int denials;
     private int retries;
-    private RunOutcome? outcome;
+    private SessionSettingsViewModel? settings;
 
     /// <summary>
-    /// Initializes the view of a run.
+    /// Initializes the chat.
     /// </summary>
     /// <param name="client">The client of the service.</param>
     /// <param name="unreachable">Receives the message of a request that did not reach the service.</param>
-    public RunViewModel(AgentServiceClient client, Action<string> unreachable)
+    public ChatViewModel(AgentServiceClient client, Action<string> unreachable)
         : base(unreachable)
     {
         ArgumentNullException.ThrowIfNull(client);
 
         this.client = client;
-        StartCommand = new AsyncRelayCommand(startAsync, () => session is not null && !IsRunning && !string.IsNullOrWhiteSpace(taskText));
+        SendCommand = new AsyncRelayCommand(sendAsync, () => session is not null && !IsRunning && !string.IsNullOrWhiteSpace(messageText));
         StopCommand = new AsyncRelayCommand(stopAsync, () => activeRun is not null && !stopping);
     }
 
     /// <summary>
-    /// Gets what the last run of the session did, the first thing first.
+    /// Gets the messages of the session with their answers, the first one first.
     /// </summary>
-    public ObservableCollection<EventLine> Events { get; } = [];
+    public ObservableCollection<TurnViewModel> Turns { get; } = [];
 
     /// <summary>
     /// Gets the requests for approval that wait for an answer.
@@ -69,9 +64,9 @@ public sealed class RunViewModel : ServiceViewModel, IAsyncDisposable
     public ObservableCollection<ApprovalViewModel> Approvals { get; } = [];
 
     /// <summary>
-    /// Gets the command that starts a run with the task.
+    /// Gets the command that sends the message.
     /// </summary>
-    public IAsyncRelayCommand StartCommand { get; }
+    public IAsyncRelayCommand SendCommand { get; }
 
     /// <summary>
     /// Gets the command that stops the run that works. The run ends as cancelled at the next step of the agent.
@@ -88,17 +83,58 @@ public sealed class RunViewModel : ServiceViewModel, IAsyncDisposable
     }
 
     /// <summary>
-    /// Gets or sets the task, as the user writes it.
+    /// Gets what the user can do when there is no message to show yet; empty when there is one.
     /// </summary>
-    public string TaskText
+    public string Hint =>
+        (workspace, Turns.Count) switch
+        {
+            (_, > 0) => string.Empty,
+            (null, _) => "Open the folder of a repository to talk with the agent about its code.",
+            _ => "Ask the agent something about the code, or tell it what to change. It keeps what was said before in mind until you start a new conversation.",
+        };
+
+    /// <summary>
+    /// Gets how many messages at the beginning of the chat are left out, because there are too many to show them all; empty when none are.
+    /// </summary>
+    public string DroppedTurns => droppedTurns == 0 ? string.Empty : $"{Wording.Count(droppedTurns, "earlier message")} left out.";
+
+    /// <summary>
+    /// Gets or sets the message, as the user writes it.
+    /// </summary>
+    public string MessageText
     {
-        get => taskText;
+        get => messageText;
         set
         {
-            SetProperty(ref taskText, value);
-            StartCommand.NotifyCanExecuteChanged();
+            SetProperty(ref messageText, value);
+            OnPropertyChanged(nameof(IsMessageRightToLeft));
+            SendCommand.NotifyCanExecuteChanged();
         }
     }
+
+    /// <summary>
+    /// Gets a value indicating whether the message is written from right to left.
+    /// </summary>
+    public bool IsMessageRightToLeft => ReadingDirection.IsRightToLeft(messageText);
+
+    /// <summary>
+    /// Gets or sets a value indicating whether the next message starts a new conversation, whose runs know nothing of the messages before it.
+    /// </summary>
+    public bool StartsConversation
+    {
+        get => startsConversation;
+        set => SetProperty(ref startsConversation, value);
+    }
+
+    /// <summary>
+    /// Gets a value indicating whether there is a conversation that the next message would go on with.
+    /// </summary>
+    public bool HasConversation => conversation is not null;
+
+    /// <summary>
+    /// Gets how many messages the conversation has and what they cost, such as <c>3 messages, 0.0123 USD</c>; empty before the first one.
+    /// </summary>
+    public string Total => total.ToString();
 
     /// <summary>
     /// Gets a value indicating whether a run works in the session, or is about to.
@@ -161,24 +197,25 @@ public sealed class RunViewModel : ServiceViewModel, IAsyncDisposable
     }
 
     /// <summary>
-    /// Gets how the last run ended; <see langword="null"/> while it works, and before the first run.
+    /// Gets the settings of the session: what its runs may do without asking, and what they may use; <see langword="null"/> while no session
+    /// is followed.
     /// </summary>
-    public RunOutcome? Outcome
+    public SessionSettingsViewModel? Settings
     {
-        get => outcome;
-        private set => SetProperty(ref outcome, value);
+        get => settings;
+        private set => SetProperty(ref settings, value);
     }
 
     /// <summary>
-    /// Gets the most lines that the live display keeps; the oldest lines of a longer run are dropped.
+    /// Gets the most messages that the chat shows; the oldest ones of a longer session are left out.
     /// </summary>
-    internal int MaxLines { get; init; } = 2000;
+    internal int MaxTurns { get; init; } = 100;
 
     /// <summary>
     /// Follows a session: what happened in it so far is shown, and then everything as it happens.
     /// </summary>
     /// <param name="session">The session.</param>
-    /// <returns>A task that completes when the session before it is left; the events of the session come afterwards.</returns>
+    /// <returns>A task that completes when the settings of the session are read; its events come meanwhile and afterwards.</returns>
     public async Task AttachAsync(SessionInfo session)
     {
         ArgumentNullException.ThrowIfNull(session);
@@ -187,9 +224,11 @@ public sealed class RunViewModel : ServiceViewModel, IAsyncDisposable
         reset();
         this.session = session.Id;
         Workspace = session.Workspace;
+        Settings = new(client, session.Id, ReportUnreachable);
         following = new();
         followed = followAsync(session.Id, following.Token);
         refresh();
+        await Settings.LoadAsync();
     }
 
     /// <summary>
@@ -225,45 +264,29 @@ public sealed class RunViewModel : ServiceViewModel, IAsyncDisposable
         switch (happened.Type)
         {
             case ServiceEventTypes.RunStarted:
-                reset();
-                activeRun = happened.Run;
-                starting = false;
-                Activity = "The agent started.";
-                add(happened, string.Empty, "Run started", $"{happened.Run} by {happened.Client}: {describe(happened.Task!)}", isProblem: false);
+                begin(happened);
                 break;
             case ServiceEventTypes.Agent:
                 report(happened);
                 break;
             case ServiceEventTypes.ApprovalRequested:
+                Turns[^1].Ask(happened.Approval!);
                 Approvals.Add(new(happened.Approval!, answerAsync));
-                Activity = "Waiting for your approval.";
-                add(happened, string.Empty, "Approval requested", $"{happened.Approval!.Action}: {happened.Approval.Details}", isProblem: false);
+                show("Waiting for your approval.");
                 break;
             case ServiceEventTypes.ApprovalAnswered:
-                var approved = happened.Approved == true;
-
-                decide(happened, $"{(approved ? "Approved" : "Denied")} by {happened.Client}.", !approved);
+                decide(happened, $"{(happened.Approved == true ? "Approved" : "Denied")} by {(happened.Client == client.Name ? "you" : happened.Client)}");
                 break;
             case ServiceEventTypes.ApprovalExpired:
-                decide(happened, "Nobody answered in time, so the request counts as denied.", isProblem: true);
+                decide(happened, "Not answered in time");
                 break;
             case ServiceEventTypes.RunEnded:
-                var ended = RunOutcome.Of(happened.Result!);
-
-                activeRun = null;
-                starting = false;
-                stopping = false;
-                Approvals.Clear();
-                Outcome = ended;
-                Activity = string.Empty;
-                add(happened, string.Empty, "Run ended", ended.Title, !ended.Succeeded);
+                end(happened);
                 break;
         }
 
         refresh();
     }
-
-    private static string describe(TaskInfo task) => task.Text.Length > 0 ? task.Text : $"continuation of the task '{task.Identifier}'";
 
     private async Task followAsync(string followedSession, CancellationToken cancellationToken)
     {
@@ -292,36 +315,65 @@ public sealed class RunViewModel : ServiceViewModel, IAsyncDisposable
         leave("The session was closed in the agent service.");
     }
 
+    private void begin(ServiceEvent happened)
+    {
+        var divider = string.Empty;
+
+        if (happened.Task!.Conversation is { } number)
+        {
+            if (conversation is not null && conversation != number)
+            {
+                divider = "A new conversation begins here. The agent knows nothing of the messages above.";
+                total = new();
+            }
+
+            conversation = number;
+            total.Start();
+        }
+
+        // What the user reads next is the new message, so the steps of the one before it make room. Its answer stays.
+        if (Turns.LastOrDefault() is { } previous)
+        {
+            previous.AreStepsShown = false;
+        }
+
+        Turns.Add(new(happened, client.Name, divider));
+
+        while (Turns.Count > MaxTurns)
+        {
+            Turns.RemoveAt(0);
+            droppedTurns++;
+        }
+
+        activeRun = happened.Run;
+        starting = false;
+        show("The agent started.");
+        Iteration = 0;
+        count(new(0, 0, 0, 0));
+    }
+
     private void report(ServiceEvent happened)
     {
-        var kind = happened.Kind!;
-        var message = happened.Message!;
-
         Iteration = happened.Iteration!.Value;
-        Activity = kind switch
-        {
-            "modelRequested" => "Waiting for the model.",
-            "toolStarted" => $"Running the tool {message}.",
-            _ => Activity,
-        };
 
-        // The agent counts, and the view shows its counts, so that they are the ones that the run reports at its end. The events do not tell
+        // The agent counts, and the chat shows its counts, so that they are the ones that the run reports at its end. The events do not tell
         // which calls count: a call of verify_change has the events of a call beside those of its steps, and the calls of a review have none.
         if (happened.Counts is { } counts)
         {
-            ModelCalls = counts.ModelCalls;
-            Retries = counts.ModelRetries;
-            ToolCalls = counts.ToolCalls;
-            Denials = counts.DeniedCalls;
+            count(counts);
         }
 
-        if (!quiet.Contains(kind))
+        if (Turns[^1].Report(happened) is { } call)
         {
-            add(happened, Iteration.ToString(CultureInfo.InvariantCulture), Wording.Words(kind), message, problems.Contains(kind));
+            show(call.Subject.Length > 0 ? $"{call.Title}: {call.Subject}" : call.Title);
+        }
+        else if (happened.Kind == "modelRequested")
+        {
+            show("Waiting for the model.");
         }
     }
 
-    private void decide(ServiceEvent happened, string decision, bool isProblem)
+    private void decide(ServiceEvent happened, string decision)
     {
         // The request that the user answered here is gone from the list already.
         if (Approvals.FirstOrDefault(approval => approval.Id == happened.ApprovalId) is { } waiting)
@@ -329,43 +381,73 @@ public sealed class RunViewModel : ServiceViewModel, IAsyncDisposable
             Approvals.Remove(waiting);
         }
 
-        add(happened, string.Empty, "Approval decided", $"{happened.ApprovalId}: {decision}", isProblem);
-    }
+        Turns[^1].Decide(happened, decision);
 
-    private void add(ServiceEvent happened, string step, string kind, string text, bool isProblem)
-    {
-        var line = text.ReplaceLineEndings(" ");
-
-        Events.Add(new(Wording.TimeOf(happened.Time), step, kind, line.Length <= longestText ? line : line[..longestText] + "...", isProblem));
-
-        while (Events.Count > MaxLines)
+        if (Approvals.Count == 0)
         {
-            Events.RemoveAt(0);
+            show("The agent goes on.");
         }
     }
 
-    private async Task startAsync()
+    private void end(ServiceEvent happened)
     {
-        // The run counts as working from here on, so that no second one is started before the service reports the start of this one.
+        var turn = Turns[^1];
+
+        turn.End(RunOutcome.Of(happened.Result!));
+
+        if (turn.IsMessage)
+        {
+            total.Add(happened.Result!.Usage);
+        }
+
+        activeRun = null;
+        starting = false;
+        stopping = false;
+        Approvals.Clear();
+        Activity = string.Empty;
+    }
+
+    private async Task sendAsync()
+    {
+        var sent = messageText;
+
+        // The run counts as working from here on, so that no second message is sent before the service reports the start of this one.
         starting = true;
         refresh();
 
-        if (!await SendAsync(() => client.StartRunAsync(session!, TaskRequest.Coding(taskText.Trim()), CancellationToken.None)))
+        if (!await SendAsync(() => client.StartRunAsync(session!, TaskRequest.Message(sent.Trim(), startsConversation), CancellationToken.None)))
         {
             starting = false;
             refresh();
+
+            return;
+        }
+
+        StartsConversation = false;
+
+        // The user can write on while the message is on its way.
+        if (messageText == sent)
+        {
+            MessageText = string.Empty;
         }
     }
 
     private async Task stopAsync()
     {
+        show("Stopping. The run ends at the next step of the agent.");
         stopping = true;
-        Activity = "Stopping. The run ends at the next step of the agent.";
         refresh();
 
         if (!await SendAsync(() => client.StopRunAsync(session!, activeRun!, CancellationToken.None)))
         {
             stopping = false;
+
+            // The run can have ended meanwhile, and the connection to it can be lost.
+            if (activeRun is not null)
+            {
+                show("The run could not be stopped.");
+            }
+
             refresh();
         }
     }
@@ -385,26 +467,45 @@ public sealed class RunViewModel : ServiceViewModel, IAsyncDisposable
             Approvals.Remove(approval);
         });
 
-    private void reset()
+    // What the agent still does until its run ends says less than that the run stops.
+    private void show(string words)
     {
-        Events.Clear();
-        Approvals.Clear();
-        Outcome = null;
-        Iteration = 0;
-        ModelCalls = 0;
-        ToolCalls = 0;
-        Denials = 0;
-        Retries = 0;
+        if (!stopping)
+        {
+            Activity = words;
+        }
     }
 
-    // What the last run did stays on the screen, so that the user can still read it.
+    private void count(CountsInfo counts)
+    {
+        ModelCalls = counts.ModelCalls;
+        Retries = counts.ModelRetries;
+        ToolCalls = counts.ToolCalls;
+        Denials = counts.DeniedCalls;
+    }
+
+    private void reset()
+    {
+        Turns.Clear();
+        Approvals.Clear();
+        droppedTurns = 0;
+        conversation = null;
+        total = new();
+        StartsConversation = false;
+        Iteration = 0;
+        count(new(0, 0, 0, 0));
+    }
+
+    // What the agent did stays on the screen, so that the user can still read it.
     private void leave(string reason)
     {
+        Turns.LastOrDefault()?.Stop();
         session = null;
         activeRun = null;
         starting = false;
         stopping = false;
         Workspace = null;
+        Settings = null;
         Approvals.Clear();
         Activity = reason;
         refresh();
@@ -413,7 +514,11 @@ public sealed class RunViewModel : ServiceViewModel, IAsyncDisposable
     private void refresh()
     {
         OnPropertyChanged(nameof(IsRunning));
-        StartCommand.NotifyCanExecuteChanged();
+        OnPropertyChanged(nameof(Hint));
+        OnPropertyChanged(nameof(HasConversation));
+        OnPropertyChanged(nameof(Total));
+        OnPropertyChanged(nameof(DroppedTurns));
+        SendCommand.NotifyCanExecuteChanged();
         StopCommand.NotifyCanExecuteChanged();
     }
 }

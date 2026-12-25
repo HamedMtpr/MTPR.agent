@@ -48,6 +48,48 @@ public sealed class RunOutcomeTests : UnitTest
     }
 
     [Fact]
+    public void Outcome_Should_SayNothingAboutFiles_When_TheServiceDoesNot()
+    {
+        var actual = RunOutcome.Of(new("succeeded", "Done.", 1, Usage: null));
+
+        actual.Changes.Should().BeEmpty();
+        actual.ChangedFiles.Should().BeEmpty();
+    }
+
+    [Fact]
+    public void Outcome_Should_SayThatTheAnswerToAMessageChangedNoFile()
+    {
+        var actual = RunOutcome.Of(new("succeeded", "It greets people.", 1, Usage: null) { ChangedFiles = [] });
+
+        actual.Changes.Should().Be("No file changed");
+        actual.ChangedFiles.Should().BeEmpty();
+    }
+
+    [Fact]
+    public void Outcome_Should_NameTheFilesThatTheAnswerToAMessageChanged()
+    {
+        var actual = RunOutcome.Of(new("succeeded", "Done.", 1, Usage: null) { ChangedFiles = ["src/Greeter.cs", ""] });
+
+        actual.Changes.Should().Be("2 files changed");
+        actual.ChangedFiles.Should().Equal("src/Greeter.cs", "a file whose path is not known");
+    }
+
+    [Theory]
+    [InlineData(50, 50, "src/File50.cs")]
+    [InlineData(51, 51, "and 1 more changed file")]
+    [InlineData(62, 51, "and 12 more changed files")]
+    public void Outcome_Should_CutALongListOfFiles(int files, int lines, string last)
+    {
+        List<string> changed = [.. Enumerable.Range(1, files).Select(number => $"src/File{number}.cs")];
+
+        var actual = RunOutcome.Of(new("succeeded", "Done.", 1, Usage: null) { ChangedFiles = changed });
+
+        actual.Changes.Should().Be($"{files} files changed");
+        actual.ChangedFiles.Should().HaveCount(lines);
+        actual.ChangedFiles[^1].Should().Be(last);
+    }
+
+    [Fact]
     public void Outcome_Should_NeedTheEndOfARun()
     {
         var act = () => RunOutcome.Of(null!);
