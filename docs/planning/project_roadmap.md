@@ -942,7 +942,8 @@ Starts after D2 is merged.
 
 Made on 2026-12-25, together with those of D2.
 
-- **The history is kept on disk** by the service, without keys, for 30 days and up to 200 MB by default. A project has its own limits, and its history can be deleted and switched off.
+- **The history is kept on disk** by the service, without keys, for 30 days and up to 200 MB by default. Every project can change both, and its history can be deleted and switched off.
+- **Every project has its own permission mode and its own limits**, with which its chats start. In D2 they are set for one session at a time.
 - **A chat that goes on after the service was started again** starts with the digest of D2.
 - **The check without a model** is the workflow `dotnet.verify-module` of M17, as a kind of task in the protocol of the service.
 - **Syntax highlighting comes last**, because it needs new packages.
