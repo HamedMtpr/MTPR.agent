@@ -576,6 +576,29 @@ public sealed class AgentRunnerTests : UnitTest
     }
 
     [Fact]
+    public async Task RunAsync_Should_TellTheModelWhichCallDidNotRun_When_ItWritesOneInAnotherFormBesideItsCalls()
+    {
+        // A conversation with a real model showed it: the model wrote two edits as tool calls and the third one in the markup of its own protocol.
+        // The two edits ran, nobody told the model that the third one did not, and the user saw its markup as the words of the model.
+        const string reply = "I read both files.\n\n" + callBlock + "\n\n<\uff5c\uff5cDSML\uff5c\uff5c calls>\n"
+            + "<\uff5c\uff5cDSML\uff5c\uff5c invoke name=\"read_file\">\n</\uff5c\uff5cDSML\uff5c\uff5c invoke>\n</\uff5c\uff5cDSML\uff5c\uff5c calls>";
+        var tool = new StubTool("read_file");
+        var model = new StubLanguageModel(respond(reply), respond("Done."));
+        var runner = createRunner(tool, model);
+
+        var actual = await runner.RunAsync(new AgentTask("task"), CancellationToken.None);
+
+        const string expected = "The reply also holds the tool 'read_file' in another form than a tool call, which cannot be read as a tool call, so that call was not executed. "
+            + "To call a tool, write a fenced block named tool_call that contains a JSON object with the tool \"name\" and its \"arguments\".";
+
+        actual.Should().Be(new AgentResult(AgentStatus.Succeeded, "Done.", 2));
+        tool.ExecutionCount.Should().Be(1);
+        model.Conversations[1][^1].Content.Should().StartWith("<tool_result id=\"call-1-1\" status=\"Succeeded\">").And.EndWith($"<tool_error>{expected}</tool_error>");
+        logger.Events.Should().Contain(new AgentEvent(AgentEventKind.Warning, 1, expected));
+        logger.Events.Should().Contain(new AgentEvent(AgentEventKind.ModelCommented, 1, "I read both files."));
+    }
+
+    [Fact]
     public async Task RunAsync_Should_EndTheRun_When_TheModelKeepsCallingToolsInAnotherForm()
     {
         const string foreign = "```json\n{ \"name\": \"read_file\", \"arguments\": { \"path\": \"README.md\" } }\n```";

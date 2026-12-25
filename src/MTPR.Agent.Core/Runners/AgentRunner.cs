@@ -240,33 +240,44 @@ public sealed class AgentRunner(
         // In the native form the text of a reply is never read for calls: a call in the text is a call in a form that the agent does not read.
         var parsed = native ? new ToolCallParseResult(response.Content.Trim(), [], []) : parser.Parse(response.Content, $"call-{state.Iteration}");
 
+        // A model that knows another tool protocol sometimes writes its calls in that form, alone or beside calls that can be read.
+        var attempt = ToolCallAttempt.Find(parsed.Text, registry.Definitions.Select(definition => definition.Name));
+
+        // The markup of such a call is nothing that the model has to say.
+        var text = attempt?.Text ?? parsed.Text;
+
         if (!parsed.IsFinalAnswer)
         {
-            comment(state, parsed.Text);
+            comment(state, text);
 
-            return await observeAsync(state, parsed, cancellationToken);
+            // The other calls run. The model has to know that this one did not, or it counts on what the call was to do.
+            return await observeAsync(
+                state,
+                attempt is null ? parsed : parsed with { Errors = [.. parsed.Errors, attempt.DescribeBesideCalls()] },
+                cancellationToken);
         }
 
         if (response.FinishReason == FinishReason.Length)
         {
-            comment(state, parsed.Text);
+            comment(state, text);
 
             return finish(state, AgentStatus.Failed, "The response was cut off by the token limit.");
         }
 
-        // A model that knows another tool protocol sometimes writes its calls in that form. Such a reply is no final answer:
-        // taken for one, it would be refused for what the task still lacks, or accepted with markup as its answer.
-        // The model is told that nothing was executed, as it is for a tool call that cannot be read.
-        var unreadable = ToolCallAttempt.Describe(parsed.Text, registry.Definitions.Select(definition => definition.Name), native);
-
-        if (unreadable is null)
+        if (attempt is null)
         {
             return await acceptFinalAnswerAsync(state, parsed.Text, cancellationToken);
         }
 
+        // Such a reply is no final answer: taken for one, it would be refused for what the task still lacks, or accepted with markup as its answer.
+        // The model is told that nothing was executed, as it is for a tool call that cannot be read.
+        comment(state, text);
+
+        var problem = attempt.DescribeAlone(native);
+
         return native
-            ? refuseUnreadableReply(state, unreadable)
-            : await observeAsync(state, new(parsed.Text, [], [unreadable]), cancellationToken);
+            ? refuseUnreadableReply(state, problem)
+            : await observeAsync(state, new(parsed.Text, [], [problem]), cancellationToken);
     }
 
     // The request of the native form carries the tools. A service that cannot take them refuses the first request, and the run then goes on

@@ -17,11 +17,11 @@ public sealed class ToolCallAttemptTests : UnitTest
     [InlineData("{\"type\": \"function\", \"function\": {\"name\": \"list_directory\"}}", "list_directory")]
     [InlineData("I will read it.\n\n{\"action\": \"read_file\", \"action_input\": \"README.md\"}", "read_file")]
     [InlineData("{\"tool_name\": \"run_tests\"}", "run_tests")]
-    public void Describe_Should_NameTheTool_ThatAReplyCallsInTheFormOfAnotherProtocol(string reply, string expected)
+    public void Find_Should_NameTheTool_ThatAReplyCallsInTheFormOfAnotherProtocol(string reply, string expected)
     {
-        var actual = ToolCallAttempt.Describe(reply, tools);
+        var actual = ToolCallAttempt.Find(reply, tools);
 
-        actual.Should().Be(
+        actual!.DescribeAlone(native: false).Should().Be(
             $"The reply holds the tool '{expected}' in another form than a tool call, which cannot be read as a tool call, so nothing was executed. "
             + "To call a tool, write a fenced block named tool_call that contains a JSON object with the tool \"name\" and its \"arguments\". "
             + "A final answer holds no call of a tool.");
@@ -34,24 +34,46 @@ public sealed class ToolCallAttemptTests : UnitTest
     [InlineData("```function_call\n{}\n```", "function_call")]
     [InlineData("```tool_call {\"name\":\"read_file\"}```", "tool_call")]
     [InlineData("```tool_call\n{\"name\":\"read_file\"}", "tool_call")]
-    public void Describe_Should_NameTheBlock_ThatIsNoToolCallBlock(string reply, string expected)
+    public void Find_Should_NameTheBlock_ThatIsNoToolCallBlock(string reply, string expected)
     {
-        var actual = ToolCallAttempt.Describe(reply, tools);
+        var actual = ToolCallAttempt.Find(reply, tools);
 
-        actual.Should().StartWith($"The reply holds a block named '{expected}', which cannot be read as a tool call, so nothing was executed. ");
+        actual!.DescribeAlone(native: false).Should()
+            .StartWith($"The reply holds a block named '{expected}', which cannot be read as a tool call, so nothing was executed. ");
     }
 
     [Theory]
     [InlineData("```tool_call\n{\"name\":\"read_file\"}\n```", "a block named 'tool_call'")]
     [InlineData("{\"name\": \"read_file\"}", "the tool 'read_file' in another form than a tool call")]
-    public void Describe_Should_TellAModelThatWritesItsCallsAsText_ToUseTheToolCallingOfTheConversation(string reply, string found)
+    public void DescribeAlone_Should_TellAModelThatWritesItsCallsAsText_ToUseTheToolCallingOfTheConversation(string reply, string found)
     {
-        var actual = ToolCallAttempt.Describe(reply, tools, native: true);
+        var actual = ToolCallAttempt.Find(reply, tools);
 
         // In the native form the block of the text protocol is a form that the agent does not read, as any other.
-        actual.Should().Be(
+        actual!.DescribeAlone(native: true).Should().Be(
             $"The reply holds {found}, which cannot be read as a tool call, so nothing was executed. "
             + "To call a tool, call it through the tool calling of the conversation, not in the text of the reply. A final answer holds no call of a tool.");
+    }
+
+    [Fact]
+    public void DescribeBesideCalls_Should_SayThatOnlyThisCallWasNotExecuted()
+    {
+        var actual = ToolCallAttempt.Find("<invoke name=\"run_tests\"></invoke>", tools);
+
+        actual!.DescribeBesideCalls().Should().Be(
+            "The reply also holds the tool 'run_tests' in another form than a tool call, which cannot be read as a tool call, so that call was not executed. "
+            + "To call a tool, write a fenced block named tool_call that contains a JSON object with the tool \"name\" and its \"arguments\".");
+    }
+
+    [Theory]
+    [InlineData("I read the rest.\n\n\n\n<\uff5cDSML\uff5c calls>\n<\uff5cDSML\uff5c invoke name=\"read_file\">\n</\uff5cDSML\uff5c invoke>", "I read the rest.")]
+    [InlineData("First the tests.\n\n`Charge` has two:\r\n```json\r\n{\r\n  \"tool\": \"run_tests\"\r\n}\r\n```", "First the tests.\n\n`Charge` has two:")]
+    [InlineData("I call it.\n  ```tool_code\nread_file()\n```\nThen I go on.", "I call it.")]
+    [InlineData("[\n  {\n    \"type\": \"function\",\n    \"function\": {\n      \"name\": \"read_file\"\n    }\n  }\n]", "")]
+    [InlineData("Now <invoke name=\"read_file\"></invoke>", "")]
+    public void Find_Should_KeepWhatTheReplySays_BeforeTheCallBegins(string reply, string expected)
+    {
+        ToolCallAttempt.Find(reply, tools)!.Text.Should().Be(expected);
     }
 
     [Theory]
@@ -61,8 +83,8 @@ public sealed class ToolCallAttemptTests : UnitTest
     [InlineData("<invoke name=\"delete_everything\"></invoke>")]
     [InlineData("The function of the tool is described in the README. See ```inline``` code.")]
     [InlineData("")]
-    public void Describe_Should_ReturnNull_ForAReplyThatCallsNoTool(string reply)
+    public void Find_Should_ReturnNull_ForAReplyThatCallsNoTool(string reply)
     {
-        ToolCallAttempt.Describe(reply, tools).Should().BeNull();
+        ToolCallAttempt.Find(reply, tools).Should().BeNull();
     }
 }

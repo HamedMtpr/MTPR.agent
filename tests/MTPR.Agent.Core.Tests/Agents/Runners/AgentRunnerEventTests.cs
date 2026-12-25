@@ -140,6 +140,20 @@ public sealed class AgentRunnerEventTests : UnitTest
         logger.Events.Should().NotContain(e => e.Kind == AgentEventKind.ModelCommented);
     }
 
+    [Theory]
+    [InlineData(ToolCallForm.Text, FinishReason.Stop)]
+    [InlineData(ToolCallForm.Native, FinishReason.Stop)]
+    [InlineData(ToolCallForm.Text, FinishReason.Length)]
+    public async Task RunAsync_Should_LogWhatTheModelSays_WithoutTheCallThatCannotBeRead(ToolCallForm form, FinishReason finish)
+    {
+        var reply = new LanguageModelResponse("I read the file first.\n\n<invoke name=\"read_file\">\n</invoke>", finish, null);
+        var runner = createRunner([new StubTool("read_file")], new SequencedLanguageModel(reply, answer("Done.")), form);
+
+        await runner.RunAsync(new AgentTask("task"), CancellationToken.None);
+
+        logger.Events.Single(e => e.Kind == AgentEventKind.ModelCommented).Message.Should().Be("I read the file first.");
+    }
+
     private static LanguageModelResponse answer(string content) => new(content, FinishReason.Stop, null);
 
     private static LanguageModelResponse calling(ToolCallForm form, string content, string tool, string arguments) =>
