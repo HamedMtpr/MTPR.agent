@@ -99,6 +99,31 @@ public sealed class SessionSettingsTests : ServiceTest
         actual.Changes.ToJsonString().Should().Be("""{"limits":{"maxToolCalls":3}}""");
     }
 
+    [Fact]
+    public async Task Settings_Should_BeReadWhole_WhileAClientChangesThoseOfTheService()
+    {
+        var session = await OpenAsync();
+
+        // Every reader holds the file of the changes open for a moment, and Windows lets no other file take its place meanwhile.
+        await Task.WhenAll(readAsync(), readAsync(), readAsync(), changeAsync());
+
+        async Task readAsync()
+        {
+            for (var reading = 0; reading < 100; reading++)
+            {
+                (await Client.GetSessionSettingsAsync(session.Id, Token)).Problem.Should().BeNull();
+            }
+        }
+
+        async Task changeAsync()
+        {
+            for (var change = 1; change <= 50; change++)
+            {
+                (await Client.ChangeSettingsAsync(new JsonObject { ["maxIterations"] = change }, Token)).Problem.Should().BeNull();
+            }
+        }
+    }
+
     private static JsonObject objectOf(string json) => JsonNode.Parse(json)!.AsObject();
 
     private static string modeOf(SettingsInfo settings) => settings.Effective!["permissions"]!["mode"]!.GetValue<string>();

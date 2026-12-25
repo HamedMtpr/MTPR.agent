@@ -1,3 +1,6 @@
+using System.Text.Json.Nodes;
+using MTPR.Agent.Core.Configuration;
+
 namespace MTPR.Agent.Hosting;
 
 /// <summary>
@@ -24,4 +27,7 @@ public sealed class SessionSettings : ISessionSettings
 
     /// <inheritdoc />
     public IReadOnlyDictionary<string, string> Environment { get; }
+
+    /// <inheritdoc />
+    public AgentConfiguration Read(JsonObject? own) => AgentConfigurationLoader.Load(Files, Environment, own);
 }

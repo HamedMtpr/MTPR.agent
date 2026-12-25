@@ -283,7 +283,7 @@ public sealed class Session
     {
         try
         {
-            return AgentConfigurationLoader.Load(options.Settings.Files, options.Settings.Environment, settings.Count == 0 ? null : settings);
+            return options.Settings.Read(settings.Count == 0 ? null : settings);
         }
         catch (ConfigurationException exception)
         {

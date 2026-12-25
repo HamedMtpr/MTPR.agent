@@ -50,6 +50,16 @@ internal sealed class SettingsStore : ISessionSettings
     /// <inheritdoc />
     public IReadOnlyDictionary<string, string> Environment => environment();
 
+    /// <inheritdoc />
+    public AgentConfiguration Read(JsonObject? own)
+    {
+        // A change puts a new file in the place of the changes. Windows refuses that while somebody reads them, so the reading and the change take turns.
+        lock (gate)
+        {
+            return AgentConfigurationLoader.Load(Files, Environment, own);
+        }
+    }
+
     /// <summary>
     /// Describes the settings: the files, the changes and the settings in effect.
     /// </summary>
@@ -58,7 +68,7 @@ internal sealed class SettingsStore : ISessionSettings
     {
         lock (gate)
         {
-            var (configuration, problem) = read();
+            var (configuration, problem) = Load();
 
             return new(started, JsonNode.Parse(File.ReadAllText(changes))!.AsObject(), effectOf(configuration), problem);
         }
@@ -87,9 +97,13 @@ internal sealed class SettingsStore : ISessionSettings
     /// <returns>The settings, or why they cannot be used.</returns>
     public (AgentConfiguration? Configuration, string? Problem) Load()
     {
-        lock (gate)
+        try
         {
-            return read();
+            return (Read(own: null), null);
+        }
+        catch (ConfigurationException exception)
+        {
+            return (null, exception.Message);
         }
     }
 
@@ -132,16 +146,4 @@ internal sealed class SettingsStore : ISessionSettings
 
     private static JsonObject? effectOf(AgentConfiguration? configuration) =>
         configuration is null ? null : JsonNode.Parse(configuration.Describe())!.AsObject();
-
-    private (AgentConfiguration? Configuration, string? Problem) read()
-    {
-        try
-        {
-            return (AgentConfigurationLoader.Load(Files, Environment), null);
-        }
-        catch (ConfigurationException exception)
-        {
-            return (null, exception.Message);
-        }
-    }
 }
