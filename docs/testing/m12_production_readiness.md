@@ -24,6 +24,7 @@ How to run the tests and measure coverage is described in the [testing index](in
 - The search for text does not follow a link to a directory, neither one that leads out of the workspace nor one that stays inside, and it does not read a link to a file. What a link names inside the workspace is found once, at its own place. A search that is told to start at a link names the files behind it by their own place, and asks for them by this name whether it may read them.
 - The walk over the files of the repository lists neither a linked directory nor a linked file.
 - The search skips the files that it is told not to read, and it asks for every file once.
+- Files in the root of a workspace that look like the inside of a repository are not used as one, and the program that their configuration names is not started; a command that names the directory as its repository starts it. `git status` and `git diff` run no hook that lies in the working tree, and a command that changes the repository runs it.
 
 ## Access and subjects
 

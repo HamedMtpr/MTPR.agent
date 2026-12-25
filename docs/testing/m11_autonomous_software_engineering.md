@@ -44,6 +44,7 @@ How to run the tests and measure coverage is described in the [testing index](in
 - A filtered run is kept as evidence and changes neither the test result nor the number of tests of the task. A filtered run that passes does not verify a change.
 - A filter that matches no test fails the run.
 - A filtered run collects the names of its tests and no coverage. A blank filter runs every test.
+- A filter in which the command line of .NET would read more than a filter is refused before the user is asked, and nothing is started. The other characters of a filter are passed on as they are.
 - The task keeps every run, and it knows which runs of every test happened since the last change. A later test run replaces the verification result but not those runs; a change empties them.
 
 ## History and branches

@@ -227,6 +227,8 @@ With a launcher the environment that the sandbox prepares belongs to the launche
 | A build fails only when the agent runs it | The build needs an environment variable that is not inherited | Add the variable to `additionalInheritedVariables` |
 | `Path '…' leads outside the workspace through a link.` | A link in the repository names a place outside of it | Give the agent a workspace that contains what it needs |
 | `Path '…' holds a character that the name of a file cannot have.` | The model named a path with a null character, or on Windows with a colon after the drive, which names a stream of a file and not the file | Nothing. The model reads the message and names the file |
+| `A test filter holds no double quote and does not start with '@' or '-'.` | The model wrote a filter in which the command line of .NET would read more than a filter | Nothing. The model reads the message and names the tests by a part of their name |
+| `fatal: cannot use bare repository '…' (safe.bareRepository is 'explicit')` | The workspace has no repository of its own, and the files in its root look like the inside of one | Open the working tree of the repository. When nobody put these files there on purpose, remove them |
 | `The permissions do not allow this call.` | A rule or the mode denies the call | Nothing, when that is intended. Otherwise change the rule that the message names |
 | `A cost limit needs the price of the model '…'` | `limits.maxCost` is set without a price | Add the model to `pricing.models` |
 | `The audit log must lie outside the workspace` or `The configuration file '…' lies inside the workspace` | A file of the host lies where the agent could change it | Move it out of the workspace |
