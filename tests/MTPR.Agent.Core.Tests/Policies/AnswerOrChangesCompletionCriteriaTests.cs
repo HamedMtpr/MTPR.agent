@@ -5,20 +5,20 @@ using Mtpr.TestUtilities;
 
 namespace MTPR.Agent.Core.Tests.Policies;
 
-public sealed class ReadOnlyCompletionCriteriaTests : UnitTest
+public sealed class AnswerOrChangesCompletionCriteriaTests : UnitTest
 {
     private const string unverified = "The build must pass after the last change (current state: NotRun).";
 
     private readonly ICompletionCriteria changes = Substitute.For<ICompletionCriteria>();
     private readonly CodingSession session = new();
 
-    public ReadOnlyCompletionCriteriaTests() =>
+    public AnswerOrChangesCompletionCriteriaTests() =>
         changes.GetUnmetAsync(session, Arg.Any<CancellationToken>()).Returns([unverified]);
 
     [Fact]
     public async Task GetUnmetAsync_Should_ReturnNothing_When_TheRunChangedNothing()
     {
-        var criteria = new ReadOnlyCompletionCriteria(changes);
+        var criteria = new AnswerOrChangesCompletionCriteria(changes);
 
         var actual = await criteria.GetUnmetAsync(session, TestContext.Current.CancellationToken);
 
@@ -33,7 +33,7 @@ public sealed class ReadOnlyCompletionCriteriaTests : UnitTest
     {
         // An empty path is a change whose location is not known.
         session.RecordChange(changedPath);
-        var criteria = new ReadOnlyCompletionCriteria(changes);
+        var criteria = new AnswerOrChangesCompletionCriteria(changes);
 
         var actual = await criteria.GetUnmetAsync(session, TestContext.Current.CancellationToken);
 
@@ -43,7 +43,7 @@ public sealed class ReadOnlyCompletionCriteriaTests : UnitTest
     [Fact]
     public async Task GetUnmetAsync_Should_Throw_When_TheSessionIsMissing()
     {
-        var act = () => new ReadOnlyCompletionCriteria(changes).GetUnmetAsync(null!, TestContext.Current.CancellationToken);
+        var act = () => new AnswerOrChangesCompletionCriteria(changes).GetUnmetAsync(null!, TestContext.Current.CancellationToken);
 
         await act.Should().ThrowAsync<ArgumentNullException>();
     }

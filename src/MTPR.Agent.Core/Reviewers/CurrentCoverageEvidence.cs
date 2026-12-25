@@ -11,7 +11,8 @@ internal static partial class CurrentCoverageEvidence
 {
     private static readonly System.Text.Json.JsonSerializerOptions jsonOptions = new()
     {
-        Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping
+        Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping,
+        DefaultIgnoreCondition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull
     };
 
     [GeneratedRegex(@"^diff --git (?:""a/((?:[^""\\]|\\.)+)""|a/(.+?)) (?:""b/((?:[^""\\]|\\.)+)""|b/(.+))$", RegexOptions.Multiline)]
@@ -105,8 +106,16 @@ internal static partial class CurrentCoverageEvidence
             reports.Add(new { summary = coverage.Attributes().ToDictionary(attribute => attribute.Name.LocalName, attribute => attribute.Value), classes });
         }
 
+        // A file that an earlier message of the same conversation changed and verified stays among the changes until the user commits it.
+        // The tests of this run can be those of another project, so they need not execute it again as long as it has the content that was verified.
+        var verifiedEarlier = changedSources
+            .Where(path => executed.All(candidate => Path.GetRelativePath(path, candidate) != ".") && isVerifiedEarlier(session, root, path))
+            .ToHashSet(StringComparer.Ordinal);
+
         // A C# file that declares no executable code cannot have an entry in a coverage report, so it needs none.
-        var uncovered = changedSources.Where(path => matched.All(candidate => Path.GetRelativePath(path, candidate) != ".")).ToList();
+        var uncovered = changedSources
+            .Where(path => !verifiedEarlier.Contains(path) && matched.All(candidate => Path.GetRelativePath(path, candidate) != "."))
+            .ToList();
         var declarations = uncovered
             .Where(path => Path.GetExtension(path) == ".cs" && !ExecutableCode.IsDeclaredIn(File.ReadAllText(path)))
             .ToList();
@@ -117,7 +126,7 @@ internal static partial class CurrentCoverageEvidence
 
         // A changed file is covered only when the current test run executed at least one of its coverable lines.
         var unexecuted = coverable
-            .Where(candidate => executed.All(other => Path.GetRelativePath(candidate, other) != "."))
+            .Where(candidate => executed.Concat(verifiedEarlier).All(other => Path.GetRelativePath(candidate, other) != "."))
             .Select(candidate => RepositoryPath.ToRelative(root, candidate))
             .Distinct(StringComparer.Ordinal)
             .Order(StringComparer.Ordinal)
@@ -132,7 +141,10 @@ internal static partial class CurrentCoverageEvidence
             new
             {
                 reports,
-                changedFilesWithoutExecutableCode = declarations.Select(path => RepositoryPath.ToRelative(root, path)).Order(StringComparer.Ordinal)
+                changedFilesWithoutExecutableCode = declarations.Select(path => RepositoryPath.ToRelative(root, path)).Order(StringComparer.Ordinal),
+                changedFilesVerifiedForEarlierMessages = verifiedEarlier.Count == 0
+                    ? null
+                    : verifiedEarlier.Select(path => RepositoryPath.ToRelative(root, path)).Order(StringComparer.Ordinal)
             },
             jsonOptions);
         if (result.Length > 1024 * 1024)
@@ -142,6 +154,9 @@ internal static partial class CurrentCoverageEvidence
 
         return result;
     }
+
+    private static bool isVerifiedEarlier(CodingSession session, string root, string path) =>
+        session.VerifiedEarlier.TryGetValue(RepositoryPath.ToRelative(root, path), out var verified) && verified == ContentIdentity.Of(path);
 
     private static bool isExecuted(string? hits) =>
         long.TryParse(hits, NumberStyles.None, CultureInfo.InvariantCulture, out var count) && count > 0;

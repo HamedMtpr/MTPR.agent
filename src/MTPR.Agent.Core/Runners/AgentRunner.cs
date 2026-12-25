@@ -19,6 +19,7 @@ namespace MTPR.Agent.Core.Runners;
 /// When a run journal is given, it receives the outcome of every run.
 /// When a checkpointer is given, it saves the state of the task after every iteration and at the end of the run.
 /// When a monitor is given, the outcome of a run carries the report of what the runner used.
+/// When a conversation is given, every run answers one message of it: it starts with what the messages before it left.
 /// A run always ends with an outcome: a failure inside the loop ends it as failed, and a limit that is used up ends it as stopped by the limit.
 /// The model calls the tools in the text protocol of the agent or in the native form of its provider, as the options say. In the native form
 /// the tools go with every request, and the result of every call goes back bound to it; a call whose arguments cannot be read is answered
@@ -38,7 +39,8 @@ public sealed class AgentRunner(
     IContextBuilder? contextBuilder = null,
     IRunJournal? runJournal = null,
     IRunCheckpointer? checkpointer = null,
-    IRunMonitor? monitor = null) : IAgentRunner
+    IRunMonitor? monitor = null,
+    IRunConversation? conversation = null) : IAgentRunner
 {
     private const int maxRefusedCallCharacters = 300;
 
@@ -60,18 +62,38 @@ public sealed class AgentRunner(
         session.SetTaskRequirements(task.Description);
         logger.Log(new(AgentEventKind.RunStarted, 0, task.Description));
 
-        var context = await buildContextAsync(task, cancellationToken);
-        var state = new AgentExecutionState(new Conversation(instructionsOf(options.ToolCalls, context)), options.ToolCalls);
+        var state = await startAsync(task, cancellationToken);
+        var outcome = await runLoopAsync(state, task, cancellationToken);
 
-        state.Conversation.AddUserMessage(task.Description);
+        if (conversation is not null)
+        {
+            // The user goes on with a message that was cancelled as well, so the token of the run is not used here.
+            await conversation.KeepAsync(task, state, outcome, CancellationToken.None);
+        }
 
-        var result = report(state, await runLoopAsync(state, task, context, cancellationToken));
+        var result = report(state, outcome);
 
         log(state, AgentEventKind.RunCompleted, $"{result.Status}: {result.Summary}");
         await checkpointAsync(state, task, result);
         await recordAsync(state, task, result);
 
         return result;
+    }
+
+    // A message of a conversation goes on where the messages before it ended. Every other run, and the first message, starts with the task alone.
+    private async Task<AgentExecutionState> startAsync(IAgentTask task, CancellationToken cancellationToken)
+    {
+        if (conversation is not null && await conversation.ContinueAsync(task, instructionsOf, cancellationToken) is { } continued)
+        {
+            return continued;
+        }
+
+        var context = await buildContextAsync(task, cancellationToken);
+        var state = new AgentExecutionState(new Conversation(instructionsOf(options.ToolCalls, context)), options.ToolCalls, context);
+
+        state.Conversation.AddUserMessage(task.Description);
+
+        return state;
     }
 
     private AgentResult report(AgentExecutionState state, AgentResult result)
@@ -140,7 +162,7 @@ public sealed class AgentRunner(
             : $"{instructions}{Environment.NewLine}{Environment.NewLine}{context}";
     }
 
-    private async Task<AgentResult> runLoopAsync(AgentExecutionState state, IAgentTask task, string context, CancellationToken cancellationToken)
+    private async Task<AgentResult> runLoopAsync(AgentExecutionState state, IAgentTask task, CancellationToken cancellationToken)
     {
         try
         {
@@ -149,7 +171,7 @@ public sealed class AgentRunner(
                 cancellationToken.ThrowIfCancellationRequested();
                 state.BeginIteration();
 
-                var result = await runIterationAsync(state, context, cancellationToken);
+                var result = await runIterationAsync(state, cancellationToken);
 
                 if (result is not null)
                 {
@@ -181,18 +203,18 @@ public sealed class AgentRunner(
         }
     }
 
-    private async Task<AgentResult?> runIterationAsync(AgentExecutionState state, string context, CancellationToken cancellationToken)
+    private async Task<AgentResult?> runIterationAsync(AgentExecutionState state, CancellationToken cancellationToken)
     {
         compact(state);
 
-        var (response, failure) = await completeAsync(state, context, cancellationToken);
+        var (response, failure) = await completeAsync(state, cancellationToken);
 
         if (response is null)
         {
             return failure;
         }
 
-        state.RecordUsage(response.Usage);
+        state.RecordAnswer(response.Usage);
         log(state, AgentEventKind.ModelResponded, $"Finish reason: {response.FinishReason}");
 
         // What the content filter withheld is not used in any way: neither its text nor its calls, which can be cut off or be what was withheld.
@@ -247,7 +269,6 @@ public sealed class AgentRunner(
     // with the text protocol when its options allow it: the conversation starts again with the instructions that describe that protocol.
     private async Task<(LanguageModelResponse? Response, AgentResult? Failure)> completeAsync(
         AgentExecutionState state,
-        string context,
         CancellationToken cancellationToken)
     {
         while (true)
@@ -271,14 +292,7 @@ public sealed class AgentRunner(
                     AgentEventKind.NativeToolsRefused,
                     $"The service refused the tools of the request: {exception.Message} The run goes on with the text protocol.");
 
-                var restarted = new Conversation(instructionsOf(ToolCallForm.Text, context));
-
-                foreach (var message in state.Conversation.Messages)
-                {
-                    restarted.AddUserMessage(message.Content);
-                }
-
-                state.FallBackToText(restarted);
+                state.FallBackToText(state.Conversation.WithInstructions(instructionsOf(ToolCallForm.Text, state.Context)));
             }
             catch (Exception exception) when (exception is not ResourceLimitException && !cancellationToken.IsCancellationRequested)
             {
@@ -290,12 +304,12 @@ public sealed class AgentRunner(
         }
     }
 
-    // Only the first request of a run is sent before the model answered, so a refusal is a refusal of the tools and not of what the model wrote.
+    // Before the model answered for the first time, a refusal is a refusal of the tools and not of what the model wrote.
     private static bool refusesTools(AgentExecutionState state, LanguageModelException exception) =>
         state.ToolCalls == ToolCallForm.Auto
         && exception.StatusCode is { } status
         && refusedRequestStatuses.Contains(status)
-        && state.Conversation.Messages.All(message => message.Role == ChatRole.User);
+        && !state.ModelAnswered;
 
     private async Task<AgentResult?> observeNativeAsync(
         AgentExecutionState state,

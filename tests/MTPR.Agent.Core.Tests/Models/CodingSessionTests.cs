@@ -50,6 +50,15 @@ public sealed class CodingSessionTests : UnitTest
         session.ChangedPaths.Should().Equal("a.cs", string.Empty);
     }
     [Fact]
+    public void SetVerifiedEarlier_Should_KeepWhatAnEarlierMessageVerified_AlsoAfterAChange()
+    {
+        var verified = new Dictionary<string, string> { ["src/A.cs"] = "ABC" };
+        session.VerifiedEarlier.Should().BeEmpty();
+        session.SetVerifiedEarlier(verified);
+        session.RecordChange("src/B.cs");
+        session.VerifiedEarlier.Should().BeSameAs(verified);
+    }
+    [Fact]
     public void SetPlan_Should_ReplacePlan()
     {
         session.SetPlan([new PlanStep("Write code", PlanStepStatus.Done)]);

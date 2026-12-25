@@ -8,6 +8,7 @@ namespace MTPR.Agent.Core.Models;
 public sealed class Conversation(string? systemInstruction = null)
 {
     private readonly List<ChatMessage> chatMessages = [];
+    private readonly HashSet<int> keptMessages = [];
 
     /// <summary>
     /// Gets the system instructions sent before every request.
@@ -99,6 +100,40 @@ public sealed class Conversation(string? systemInstruction = null)
         }
 
         chatMessages[index] = chatMessages[index] with { ToolCalls = [.. calls] };
+    }
+
+    /// <summary>
+    /// Keeps a message in full: a conversation that becomes too long is shortened in its other messages.
+    /// </summary>
+    /// <param name="index">The position of the message in <see cref="Messages"/>.</param>
+    public void Keep(int index)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(index);
+        ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(index, chatMessages.Count);
+
+        keptMessages.Add(index);
+    }
+
+    /// <summary>
+    /// Determines whether a message stays in full when the conversation is shortened.
+    /// </summary>
+    /// <param name="index">The position of the message in <see cref="Messages"/>.</param>
+    /// <returns><see langword="true"/> when <see cref="Keep"/> was called for the message.</returns>
+    public bool IsKept(int index) => keptMessages.Contains(index);
+
+    /// <summary>
+    /// Creates a conversation with other system instructions that has the same messages, and that keeps the same of them in full.
+    /// </summary>
+    /// <param name="instructions">The system instructions of the new conversation.</param>
+    /// <returns>The new conversation. This one stays as it is.</returns>
+    public Conversation WithInstructions(string? instructions)
+    {
+        var copy = new Conversation(instructions);
+
+        copy.chatMessages.AddRange(chatMessages);
+        copy.keptMessages.UnionWith(keptMessages);
+
+        return copy;
     }
 
     /// <summary>

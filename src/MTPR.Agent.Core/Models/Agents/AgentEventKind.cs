@@ -88,4 +88,10 @@ public enum AgentEventKind
 
     /// <summary>The service refused the tools of the first request in the native form, so the run went on with the text protocol.</summary>
     NativeToolsRefused,
+
+    /// <summary>Files of the workspace changed between two messages of a conversation, and not through the agent.</summary>
+    WorkspaceChanged,
+
+    /// <summary>A conversation went on with a digest of its earlier messages, because they could not be sent as they were.</summary>
+    ConversationDigested,
 }

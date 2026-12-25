@@ -71,6 +71,47 @@ public sealed class CurrentCoverageExecutionTests : WorkspaceTestBase
         evidence.Should().Contain("src/A.cs");
     }
 
+    [Theory]
+    [InlineData("")]
+    [InlineData("<line number=\"1\" hits=\"0\" />")]
+    public void Format_NamesTheFilesOfAnEarlierMessage_ThatStillHaveTheContentThatWasVerified(string lines)
+    {
+        // The tests of this message are those of B. What an earlier message verified is not executed by them, and its report can leave it out.
+        var classes = classOf("src/B.cs", "<line number=\"1\" hits=\"3\" />") + (lines.Length == 0 ? string.Empty : classOf("src/A.cs", lines));
+        var (session, changes) = arrange([report(classes)], "src/A.cs", "src/B.cs");
+        session.SetVerifiedEarlier(new Dictionary<string, string>
+        {
+            ["src/A.cs"] = ContentIdentity.Of(PathOf("src/A.cs")),
+            ["src/B.cs"] = ContentIdentity.Of(PathOf("src/B.cs")),
+        });
+
+        var evidence = CurrentCoverageEvidence.Format(session, changes, Root);
+
+        // A file that the tests of this message execute needs no word about an earlier one.
+        evidence.Should().Contain("\"changedFilesVerifiedForEarlierMessages\":[\"src/A.cs\"]");
+    }
+
+    [Fact]
+    public void Format_ThrowsWhen_AFileOfAnEarlierMessageChangedSinceItWasVerified()
+    {
+        var (session, changes) = arrange([report(classOf("src/B.cs", "<line number=\"1\" hits=\"3\" />"))], "src/A.cs", "src/B.cs");
+        session.SetVerifiedEarlier(new Dictionary<string, string> { ["src/A.cs"] = ContentIdentity.Of(PathOf("src/A.cs")) });
+        File.WriteAllText(PathOf("src/A.cs"), "class Changed { int F() => 2; }");
+
+        var act = () => CurrentCoverageEvidence.Format(session, changes, Root);
+
+        act.Should().Throw<InvalidOperationException>().WithMessage("Coverage is missing for one or more changed production files.");
+    }
+
+    [Fact]
+    public void Format_SaysNothingOfEarlierMessages_When_TheTestsExecuteEveryChangedFile()
+    {
+        var (session, changes) = arrange([report(classOf("src/A.cs", "<line number=\"1\" hits=\"3\" />"))], "src/A.cs");
+        session.SetVerifiedEarlier(new Dictionary<string, string> { ["src/A.cs"] = ContentIdentity.Of(PathOf("src/A.cs")) });
+
+        CurrentCoverageEvidence.Format(session, changes, Root).Should().NotContain("changedFilesVerifiedForEarlierMessages");
+    }
+
     [Fact]
     public async Task Format_ReturnsEvidenceWhen_CoverageUsesPhysicalPathOfLinkedWorkspace()
     {

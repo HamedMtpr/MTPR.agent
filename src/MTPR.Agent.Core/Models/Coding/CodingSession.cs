@@ -1,3 +1,4 @@
+using System.Collections.Immutable;
 using MTPR.Agent.Core.Models.Engineering;
 
 namespace MTPR.Agent.Core.Models.Coding;
@@ -115,6 +116,13 @@ public sealed class CodingSession
     /// </summary>
     public string? EarlierOutcome { get; private set; }
 
+    /// <summary>
+    /// Gets what identifies the content of the files that an earlier message of the same conversation changed and verified, by their paths
+    /// relative to the workspace. A file that still has this content needs no verification again. It is empty for a task that is no message
+    /// of a conversation.
+    /// </summary>
+    internal IReadOnlyDictionary<string, string> VerifiedEarlier { get; private set; } = ImmutableDictionary<string, string>.Empty;
+
     /// <summary>Gets the original task requirements for independent review.</summary>
     public string TaskRequirements { get; private set; } = string.Empty;
 
@@ -125,6 +133,12 @@ public sealed class CodingSession
         TaskRequirements = requirements;
         Review = null;
     }
+
+    /// <summary>
+    /// Sets the files that an earlier message of the same conversation verified.
+    /// </summary>
+    /// <param name="files">What identifies the content that was verified, by the path of the file relative to the workspace.</param>
+    internal void SetVerifiedEarlier(IReadOnlyDictionary<string, string> files) => VerifiedEarlier = files;
 
     /// <summary>
     /// Sets the kind of engineering work that the task asks for.

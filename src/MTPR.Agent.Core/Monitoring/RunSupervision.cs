@@ -1,13 +1,11 @@
 using MTPR.Agent.Core.Abstractions;
 using MTPR.Agent.Core.Abstractions.Agents;
-using MTPR.Agent.Core.Abstractions.Coding;
 using MTPR.Agent.Core.Abstractions.Extensions;
 using MTPR.Agent.Core.Auditing;
 using MTPR.Agent.Core.Executors;
 using MTPR.Agent.Core.Models.Security;
 using MTPR.Agent.Core.Options;
 using MTPR.Agent.Core.Paths;
-using MTPR.Agent.Core.Policies;
 using MTPR.Agent.Core.Resilience;
 using MTPR.Agent.Core.Runners;
 using MTPR.Agent.Core.Security;
@@ -91,13 +89,6 @@ internal sealed class RunSupervision
 
     public IToolExecutor Supervise(IToolExecutor executor, IToolRegistry registry) =>
         new GovernedToolExecutor(executor, registry, evaluator, scope, user, Monitor, options.Secrets, options.Limits.MaxToolOutputCharacters);
-
-    /// <returns>
-    /// The criteria for the completion of a coding run. An agent in the read-only mode cannot build, test or review,
-    /// so a run of it that changed nothing completes with its answer.
-    /// </returns>
-    public ICompletionCriteria Supervise(ICompletionCriteria criteria) =>
-        ReadsOnly ? new ReadOnlyCompletionCriteria(criteria) : criteria;
 
     /// <summary>
     /// Determines whether the permissions let the file tools read a file.

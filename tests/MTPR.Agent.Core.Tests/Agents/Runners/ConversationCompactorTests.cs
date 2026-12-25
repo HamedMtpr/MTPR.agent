@@ -158,6 +158,55 @@ public sealed class ConversationCompactorTests : UnitTest
         conversation.Messages[1].Content.Should().Be("short");
     }
 
+    [Fact]
+    public void Compact_Should_LeaveWhatTheConversationKeeps()
+    {
+        var conversation = createConversation("instructions", "task", text('a', 1_000), text('b', 1_000), "c", "d", "e", "f");
+
+        conversation.Keep(1);
+
+        var actual = ConversationCompactor.Compact(conversation, 100);
+
+        actual.Should().Be(1);
+        conversation.Messages[1].Content.Should().Be(text('a', 1_000));
+        conversation.Messages[2].Content.Should().Be($"{text('b', 300)}\n[700{notice}");
+    }
+
+    [Fact]
+    public void Condense_Should_ShortenEveryLongMessageInFrontOfTheEnd_ThatTheConversationDoesNotKeep()
+    {
+        var conversation = createConversation("instructions", text('t', 1_000), text('a', 1_000), "short", text('b', 1_000), text('c', 1_000));
+
+        conversation.Keep(0);
+
+        var actual = ConversationCompactor.Condense(conversation, 4);
+
+        // The first message is the task of a run only when nothing else is kept. The end is the first message that stays as it is.
+        actual.Should().Be(2);
+        conversation.Messages.Select(message => message.Content).Should().Equal(
+            text('t', 1_000),
+            $"{text('a', 300)}\n[700{notice}",
+            "short",
+            $"{text('b', 300)}\n[700{notice}",
+            text('c', 1_000));
+    }
+
+    [Fact]
+    public void KeptLengthOf_Should_CountTheInstructions_AndTheTextAndTheCallsOfTheKeptMessages()
+    {
+        var conversation = createConversation("1234567", "12345", text('a', 1_000));
+
+        conversation.AddAssistantMessage("123", [new NativeToolCall("call_1", "read_file", "{}")]);
+
+        ConversationCompactor.KeptLengthOf(conversation).Should().Be(7);
+        ConversationCompactor.KeptLengthOf(createConversation(null, "12345")).Should().Be(0);
+
+        conversation.Keep(0);
+        conversation.Keep(2);
+
+        ConversationCompactor.KeptLengthOf(conversation).Should().Be(17);
+    }
+
     private static Conversation createConversation(string? instructions, params string[] messages)
     {
         var conversation = new Conversation(instructions);

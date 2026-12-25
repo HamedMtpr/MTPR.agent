@@ -16,6 +16,12 @@ public sealed class AgentOptions
     public const int DefaultMaxConsecutiveFailures = 3;
 
     /// <summary>
+    /// The upper bound on the characters of a conversation of several messages whose options name none. Every call of the model sends
+    /// the whole conversation, so one without a limit would cost more with every message.
+    /// </summary>
+    public const int DefaultMaxConversationCharacters = 100_000;
+
+    /// <summary>
     /// The form of the tool calls of a run whose options name none.
     /// </summary>
     public const ToolCallForm DefaultToolCalls = ToolCallForm.Text;
@@ -48,6 +54,7 @@ public sealed class AgentOptions
     /// <summary>
     /// Gets the optional upper bound on the characters of the instructions and the conversation that are sent to the model.
     /// When a long run exceeds it, the oldest long messages are shortened; <see langword="null"/> keeps every message in full.
+    /// A conversation of several messages has the limit <see cref="DefaultMaxConversationCharacters"/> in that case.
     /// </summary>
     public int? MaxConversationCharacters { get; }
 
@@ -109,4 +116,10 @@ public sealed class AgentOptions
         ToolCalls = toolCalls;
         VerifyChange = verifyChange;
     }
+
+    /// <returns>These options for a conversation of several messages, which is never without a limit.</returns>
+    internal AgentOptions ForConversation() =>
+        MaxConversationCharacters is not null
+            ? this
+            : new(Model, MaxIterations, MaxConsecutiveFailures, Temperature, MaxOutputTokens, DefaultMaxConversationCharacters, ToolCalls, VerifyChange);
 }

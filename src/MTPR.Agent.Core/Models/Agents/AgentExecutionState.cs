@@ -7,7 +7,8 @@ namespace MTPR.Agent.Core.Models.Agents;
 /// </summary>
 /// <param name="conversation">Conversation shared with the language model.</param>
 /// <param name="toolCalls">How the model calls the tools at the start of the run.</param>
-public sealed class AgentExecutionState(Conversation conversation, ToolCallForm toolCalls = ToolCallForm.Text)
+/// <param name="context">The context of the task that the instructions of the conversation carry; empty when they carry none.</param>
+public sealed class AgentExecutionState(Conversation conversation, ToolCallForm toolCalls = ToolCallForm.Text, string context = "")
 {
     /// <summary>
     /// Gets the conversation shared with the language model.
@@ -19,6 +20,16 @@ public sealed class AgentExecutionState(Conversation conversation, ToolCallForm 
     /// refuses the tools of the first request.
     /// </summary>
     public ToolCallForm ToolCalls { get; private set; } = toolCalls;
+
+    /// <summary>
+    /// Gets the context of the task that the instructions of the conversation carry, so that instructions that replace them can carry it as well.
+    /// </summary>
+    public string Context { get; } = context;
+
+    /// <summary>
+    /// Gets whether the model answered in this conversation, in this run or in an earlier one. A service that answered took the tools.
+    /// </summary>
+    public bool ModelAnswered { get; private set; }
 
     /// <summary>
     /// Gets the number of loop iterations started so far.
@@ -41,6 +52,19 @@ public sealed class AgentExecutionState(Conversation conversation, ToolCallForm 
     public TokenUsage Usage { get; private set; } = new(0, 0);
 
     /// <summary>
+    /// Creates the state of the next run of the same conversation: how the model calls the tools, the context of the instructions
+    /// and whether the model answered stay, and everything that a run counts starts again.
+    /// </summary>
+    /// <param name="continued">The conversation with which the next run starts.</param>
+    /// <returns>The state of the next run.</returns>
+    public AgentExecutionState Next(Conversation continued)
+    {
+        ArgumentNullException.ThrowIfNull(continued);
+
+        return new(continued, ToolCalls, Context) { ModelAnswered = ModelAnswered };
+    }
+
+    /// <summary>
     /// Starts the next loop iteration.
     /// </summary>
     public void BeginIteration()
@@ -61,11 +85,13 @@ public sealed class AgentExecutionState(Conversation conversation, ToolCallForm 
     }
 
     /// <summary>
-    /// Adds the tokens of a model call to the total.
+    /// Records that the model answered, and adds the tokens of the call to the total.
     /// </summary>
     /// <param name="usage">Usage reported by the provider, or <c>null</c> when it reports none.</param>
-    public void RecordUsage(TokenUsage? usage)
+    public void RecordAnswer(TokenUsage? usage)
     {
+        ModelAnswered = true;
+
         if (usage is null)
         {
             return;

@@ -104,4 +104,24 @@ public sealed class CodingSystemPromptBuilderTests : UnitTest
 
         actual.Should().Contain("Read-only workflow.").And.NotContain("verify_change");
     }
+
+    [Theory]
+    [InlineData(false, false, "Coding workflow.")]
+    [InlineData(false, true, "4. Verify the change with verify_change.")]
+    [InlineData(true, false, "Read-only workflow.")]
+    public void Build_Should_SayWhichMessageNeedsTheWorkflow_When_TheRunAnswersAConversation(bool readOnly, bool verifyChange, string workflow)
+    {
+        var inner = Substitute.For<ISystemPromptBuilder>();
+        inner.Build(Arg.Any<IReadOnlyList<ToolDefinition>>(), ToolCallForm.Native).Returns("BASE");
+
+        var actual = new CodingSystemPromptBuilder(inner, readOnly, verifyChange, conversation: true).Build([], ToolCallForm.Native);
+        var task = new CodingSystemPromptBuilder(inner, readOnly, verifyChange).Build([], ToolCallForm.Native);
+
+        // The rules of a conversation follow the workflow that they speak of, which stays as it is for a task of its own.
+        actual.Should().StartWith(task).And.Contain(workflow);
+        actual[task.Length..].Trim().Should().StartWith("Conversation. The user sends one message after the other");
+        actual.Should().Contain("As long as you change nothing, it needs no plan, no build, no test run and no review.");
+        actual.Should().Contain("Write the final answer in the language of the user.");
+        task.Should().NotContain("Conversation.");
+    }
 }

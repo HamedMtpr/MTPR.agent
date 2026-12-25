@@ -55,6 +55,24 @@ public sealed class AgentOptionsTests : UnitTest
     }
 
     [Fact]
+    public void ForConversation_Should_LimitTheConversation_AndKeepEverythingElse_When_TheOptionsNameNoLimit()
+    {
+        var options = new AgentOptions("m", 7, 2, 0.3, 500, toolCalls: ToolCallForm.Text, verifyChange: true);
+
+        var actual = options.ForConversation();
+
+        actual.Should().BeEquivalentTo(new AgentOptions("m", 7, 2, 0.3, 500, AgentOptions.DefaultMaxConversationCharacters, ToolCallForm.Text, verifyChange: true));
+    }
+
+    [Fact]
+    public void ForConversation_Should_KeepTheLimitOfTheOptions()
+    {
+        var options = new AgentOptions("m", maxConversationCharacters: 5_000);
+
+        options.ForConversation().Should().BeSameAs(options);
+    }
+
+    [Fact]
     public void Constructor_Should_Throw_When_ModelIsBlank()
     {
         var act = () => new AgentOptions(" ");

@@ -224,6 +224,54 @@ public sealed class ConversationTests : UnitTest
     }
 
     [Fact]
+    public void Keep_Should_MarkOnlyTheMessageThatStaysInFull()
+    {
+        var conversation = new Conversation();
+
+        conversation.AddUserMessage("Question");
+        conversation.AddAssistantMessage("Answer");
+        conversation.Keep(1);
+
+        conversation.IsKept(0).Should().BeFalse();
+        conversation.IsKept(1).Should().BeTrue();
+    }
+
+    [Theory]
+    [InlineData(-1)]
+    [InlineData(1)]
+    public void Keep_Should_Throw_When_ThereIsNoMessageAtTheIndex(int index)
+    {
+        var conversation = new Conversation();
+
+        conversation.AddUserMessage("Question");
+
+        var act = () => conversation.Keep(index);
+
+        act.Should().Throw<ArgumentOutOfRangeException>();
+    }
+
+    [Fact]
+    public void WithInstructions_Should_CopyTheMessages_AndLeaveThisConversationAsItIs()
+    {
+        var conversation = new Conversation("old");
+
+        conversation.AddUserMessage("Question");
+        conversation.Keep(0);
+
+        var copy = conversation.WithInstructions("new");
+
+        copy.AddAssistantMessage("Answer");
+        copy.Keep(1);
+
+        copy.SystemInstruction.Should().Be("new");
+        copy.Messages.Select(message => message.Content).Should().Equal("Question", "Answer");
+        copy.IsKept(0).Should().BeTrue();
+        conversation.SystemInstruction.Should().Be("old");
+        conversation.Messages.Should().ContainSingle();
+        conversation.IsKept(1).Should().BeFalse();
+    }
+
+    [Fact]
     public void CreateRequest_Should_Throw_When_ModelIsBlank()
     {
         var conversation = new Conversation();

@@ -7,6 +7,7 @@ namespace MTPR.Agent.Core.Builders;
 /// <summary>
 /// Adds the workflow of a coding run to another system prompt: the coding workflow, or, for an agent that only reads,
 /// the workflow of a run that ends with an answer. When the agent is offered <c>verify_change</c>, the coding workflow verifies a change with it.
+/// For the messages of a conversation, it adds which of them need the workflow and which need only an answer.
 /// </summary>
 /// <param name="inner">Builds the prompt that the workflow follows.</param>
 /// <param name="readOnly">
@@ -14,7 +15,12 @@ namespace MTPR.Agent.Core.Builders;
 /// that the permissions refuse.
 /// </param>
 /// <param name="verifyChange">Whether the agent is offered <c>verify_change</c>, which builds, tests and reviews a change in one call.</param>
-public sealed class CodingSystemPromptBuilder(ISystemPromptBuilder inner, bool readOnly = false, bool verifyChange = false) : ISystemPromptBuilder
+/// <param name="conversation">Whether the run answers a message of a conversation, which can ask for a change or only for an answer.</param>
+public sealed class CodingSystemPromptBuilder(
+    ISystemPromptBuilder inner,
+    bool readOnly = false,
+    bool verifyChange = false,
+    bool conversation = false) : ISystemPromptBuilder
 {
     private const string workflow =
         """
@@ -60,7 +66,28 @@ public sealed class CodingSystemPromptBuilder(ISystemPromptBuilder inner, bool r
         A change that a rule allowed must be built, tested, reviewed with review_code and checked with complete_task before the final answer.
         """;
 
+    private const string conversationRules =
+        """
+        Conversation. The user sends one message after the other, and your final answer to a message ends the work on it:
+        - A question, or any other message that asks for no change, is answered from what you find in the repository.
+          As long as you change nothing, it needs no plan, no build, no test run and no review.
+        - A message that asks for a change follows the workflow above. Do what this message asks for, and do not do again what an earlier one asked for.
+        - When a message can mean different things and neither the conversation nor the repository says which, change nothing
+          and ask the user in your final answer.
+        - Write the final answer in the language of the user. Name the files that you changed and what the user has to know or to do.
+        - Notes in square brackets at the end of a message come from the agent program and not from the user.
+        """;
+
     /// <inheritdoc />
-    public string Build(IReadOnlyList<ToolDefinition> tools, ToolCallForm form) =>
-        $"{inner.Build(tools, form)}{Environment.NewLine}{Environment.NewLine}{(readOnly ? readOnlyWorkflow : verifyChange ? verifyingWorkflow : workflow)}";
+    public string Build(IReadOnlyList<ToolDefinition> tools, ToolCallForm form)
+    {
+        List<string> parts = [inner.Build(tools, form), readOnly ? readOnlyWorkflow : verifyChange ? verifyingWorkflow : workflow];
+
+        if (conversation)
+        {
+            parts.Add(conversationRules);
+        }
+
+        return string.Join($"{Environment.NewLine}{Environment.NewLine}", parts);
+    }
 }
