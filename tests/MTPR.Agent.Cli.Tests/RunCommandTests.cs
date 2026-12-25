@@ -114,7 +114,7 @@ public sealed class RunCommandTests : CliTest
         var actual = await CliAsync(["run", "--kind", "general", "Explain the sample."]);
 
         actual.ExitCode.Should().Be(CliCommandLine.Failed);
-        actual.Error.Should().Be("The session 'session-1' keeps no checkpoints, so it runs coding tasks only." + Environment.NewLine);
+        actual.Error.Should().Be("The session 'session-1' keeps no checkpoints, so it cannot run an engineering task." + Environment.NewLine);
     }
 
     [Fact]

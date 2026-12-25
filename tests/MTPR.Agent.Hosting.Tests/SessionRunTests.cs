@@ -199,7 +199,7 @@ public sealed class SessionRunTests : HostingTest
         var engineering = () => session.Start(SessionTask.Engineering("Explain the sample."), new ScriptedModel(answer), client);
         var continuation = () => session.Start(SessionTask.Continue("explain"), new ScriptedModel(answer), client);
 
-        engineering.Should().Throw<HostingException>().WithMessage("The session 'session-1' keeps no checkpoints, so it runs coding tasks only.");
+        engineering.Should().Throw<HostingException>().WithMessage("The session 'session-1' keeps no checkpoints, so it cannot run an engineering task.");
         continuation.Should().Throw<HostingException>().Which.Problem.Should().Be(HostingProblem.Invalid);
     }
 

@@ -1,4 +1,5 @@
 using System.Text.Json.Nodes;
+using MTPR.Agent.Core.Models.Repositories;
 using MTPR.Agent.Hosting.Tests.TestDoubles;
 using Mtpr.TestUtilities;
 
@@ -33,6 +34,20 @@ public sealed class ApprovalDeskTests : UnitTest
         audit.Should().ContainSingle();
         audit[0].Kind.Should().Be("session.approval.answered");
         audit[0].Data.ToJsonString().Should().Be("""{"approval":"run-1-approval-1","action":"write_file","approved":true,"client":"console"}""");
+    }
+
+    [Fact]
+    public async Task Request_Should_ShowTheChangesThatItIsAbout()
+    {
+        var desk = deskWaiting(TimeSpan.FromMinutes(10));
+        FileChange change = new("a.txt", FileChangeType.Modified, 1, 1, "@@ -1 +1 @@\n-old\n+new\n");
+
+        var asking = desk.RequestApprovalAsync("write_file", "Write 'a.txt'.", [change], Token);
+
+        desk.Pending.Single().Changes.Should().Equal(change);
+        log.After(0).OfType<ApprovalRequestedEvent>().Single().Request.Changes.Should().Equal(change);
+        desk.Answer("run-1-approval-1", approved: true, "desktop").Should().Be(ApprovalAnswerOutcome.Accepted);
+        (await asking).Should().BeTrue();
     }
 
     [Fact]

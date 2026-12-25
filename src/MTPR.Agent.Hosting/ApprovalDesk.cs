@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Text.Json.Nodes;
 using MTPR.Agent.Core.Abstractions;
+using MTPR.Agent.Core.Models.Repositories;
 
 namespace MTPR.Agent.Hosting;
 
@@ -45,9 +46,13 @@ internal sealed class ApprovalDesk(
     }
 
     /// <inheritdoc />
-    public async Task<bool> RequestApprovalAsync(string action, string details, CancellationToken cancellationToken)
+    public Task<bool> RequestApprovalAsync(string action, string details, CancellationToken cancellationToken) =>
+        RequestApprovalAsync(action, details, [], cancellationToken);
+
+    /// <inheritdoc />
+    public async Task<bool> RequestApprovalAsync(string action, string details, IReadOnlyList<FileChange> changes, CancellationToken cancellationToken)
     {
-        var entry = open(action, details);
+        var entry = open(action, details, changes);
 
         // An expiry after the answer finds the request decided, and changes nothing.
         using var expiry = entry.Request.ExpiresAt is null
@@ -98,14 +103,14 @@ internal sealed class ApprovalDesk(
         return decide(entry, new(approved, client)) ? ApprovalAnswerOutcome.Accepted : ApprovalAnswerOutcome.NotWaiting;
     }
 
-    private Entry open(string action, string details)
+    private Entry open(string action, string details, IReadOnlyList<FileChange> changes)
     {
         var now = timeProvider.GetUtcNow();
 
         lock (gate)
         {
             var id = string.Create(CultureInfo.InvariantCulture, $"{run}-approval-{entries.Count + 1}");
-            Entry entry = new(new(id, run, action, details, now, timeout == Timeout.InfiniteTimeSpan ? null : now + timeout));
+            Entry entry = new(new(id, run, action, details, now, timeout == Timeout.InfiniteTimeSpan ? null : now + timeout) { Changes = changes });
 
             entries.Add(id, entry);
             log.Append((sequence, time) => new ApprovalRequestedEvent(sequence, time, run, entry.Request));

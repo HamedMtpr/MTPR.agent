@@ -25,4 +25,10 @@ public enum SessionTaskKind
     /// The protocol of the agent service does not offer it.
     /// </summary>
     Workflow,
+
+    /// <summary>
+    /// A message of the conversation of the session: a run of the agent that knows the messages before it, and that ends with its answer
+    /// when it changed nothing.
+    /// </summary>
+    Message,
 }

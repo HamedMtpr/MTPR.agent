@@ -4,7 +4,7 @@ using MTPR.Agent.Core.Workflows;
 namespace MTPR.Agent.Hosting;
 
 /// <summary>
-/// The work of a run: a coding task, an engineering task, the continuation of an engineering task, or a workflow.
+/// The work of a run: a coding task, an engineering task, the continuation of an engineering task, a workflow, or a message of a conversation.
 /// </summary>
 public sealed record SessionTask
 {
@@ -40,9 +40,15 @@ public sealed record SessionTask
 
     /// <summary>
     /// Gets the identifier of an engineering task, given or created, and the identifier of the task that a continuation continues.
-    /// A coding task has none, and its identifier is empty. The identifier of a workflow is its name.
+    /// A coding task and a message have none, and their identifier is empty. The identifier of a workflow is its name.
     /// </summary>
     public string Identifier { get; }
+
+    /// <summary>
+    /// Gets whether a message starts a new conversation, whose runs know nothing of the messages before it.
+    /// The first message of a session starts one in any case.
+    /// </summary>
+    public bool StartsConversation { get; private init; }
 
     /// <summary>
     /// Creates a coding task.
@@ -54,6 +60,19 @@ public sealed record SessionTask
         ArgumentException.ThrowIfNullOrWhiteSpace(text);
 
         return new(SessionTaskKind.Coding, text, EngineeringTaskKind.General, string.Empty, string.Empty);
+    }
+
+    /// <summary>
+    /// Creates a message of the conversation of the session.
+    /// </summary>
+    /// <param name="text">The message as the user wrote it.</param>
+    /// <param name="startsConversation">Whether the message starts a new conversation instead of going on with the last one.</param>
+    /// <returns>The task.</returns>
+    public static SessionTask Message(string text, bool startsConversation = false)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(text);
+
+        return new(SessionTaskKind.Message, text, EngineeringTaskKind.General, string.Empty, string.Empty) { StartsConversation = startsConversation };
     }
 
     /// <summary>

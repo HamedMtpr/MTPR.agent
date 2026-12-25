@@ -9,4 +9,10 @@ namespace MTPR.Agent.Hosting;
 /// <param name="Task">What the run works on.</param>
 /// <param name="Client">The client that started the run.</param>
 public sealed record RunStartedEvent(long Sequence, DateTimeOffset Time, string Run, SessionTask Task, string Client)
-    : SessionEvent(Sequence, Time, Run);
+    : SessionEvent(Sequence, Time, Run)
+{
+    /// <summary>
+    /// Gets which message the run answers; <see langword="null"/> for a run that is not part of a conversation.
+    /// </summary>
+    public SessionMessage? Message { get; init; }
+}

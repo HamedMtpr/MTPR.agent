@@ -5,6 +5,7 @@ using MTPR.Agent.Core.Abstractions.Knowledge;
 using MTPR.Agent.Core.Auditing;
 using MTPR.Agent.Core.Configuration;
 using MTPR.Agent.Core.Factories;
+using MTPR.Agent.Core.Models.Agents;
 using MTPR.Agent.Core.Options;
 using MTPR.Agent.Core.Policies;
 using MTPR.Agent.Core.Runners;
@@ -13,8 +14,8 @@ using MTPR.Agent.Core.Workflows;
 namespace MTPR.Agent.Hosting;
 
 /// <summary>
-/// Does what a host of the agent does when a run starts: it reads the configuration, and creates the command runner in its sandbox,
-/// the audit log and the production options from it. The runners that it assembles work under them. This is the one place
+/// Does what a host of the agent does when a run starts: from the configuration it creates the command runner in its sandbox,
+/// the audit log and the production options. The runners that it assembles work under them. This is the one place
 /// where the agent is assembled: the evaluation runner and the agent service both start their runs through a session.
 /// </summary>
 internal sealed class AgentAssembly : IDisposable
@@ -45,18 +46,15 @@ internal sealed class AgentAssembly : IDisposable
     public AgentConfiguration Configuration { get; }
 
     /// <summary>
-    /// Reads the settings and opens the audit log of a run.
+    /// Prepares the sandbox and opens the audit log of a run.
     /// </summary>
-    /// <param name="settings">The configuration files and the environment variables.</param>
+    /// <param name="configuration">The settings of the run.</param>
     /// <param name="workspace">The workspace root.</param>
     /// <param name="timeProvider">The clock of the entries that the session host writes.</param>
     /// <returns>The assembly, which the caller disposes to close the audit log.</returns>
-    /// <exception cref="Core.Exceptions.ConfigurationException">The configuration cannot be used.</exception>
     /// <exception cref="ArgumentException">A configuration file lies inside the workspace.</exception>
-    public static AgentAssembly Start(ISessionSettings settings, string workspace, TimeProvider timeProvider)
+    public static AgentAssembly Start(AgentConfiguration configuration, string workspace, TimeProvider timeProvider)
     {
-        var configuration = AgentConfigurationLoader.Load(settings.Files, settings.Environment);
-
         // The sandbox refuses a configuration file inside the workspace before the audit log is opened.
         var sandbox = configuration.CreateSandboxOptions(workspace);
         var auditLog = configuration.AuditDirectory is { } directory ? new FileAuditLog(directory, key: configuration.GetAuditKey()) : null;
@@ -65,10 +63,15 @@ internal sealed class AgentAssembly : IDisposable
     }
 
     /// <summary>
-    /// Assembles the runner of a coding task.
+    /// Assembles the runner of a coding task, or, with a conversation, the runner that answers its next message.
     /// </summary>
     /// <exception cref="ArgumentException">The production options cannot be used for the model of the run.</exception>
-    public AgentRunner CreateCodingRunner(ILanguageModel model, IApprovalService approval, IAgentLogger logger, IWorkspaceKnowledge? knowledge) =>
+    public AgentRunner CreateCodingRunner(
+        ILanguageModel model,
+        IApprovalService approval,
+        IAgentLogger logger,
+        IWorkspaceKnowledge? knowledge,
+        AgentConversation? conversation) =>
         AgentRunnerFactory.CreateForCoding(
             model,
             workspace,
@@ -78,7 +81,8 @@ internal sealed class AgentAssembly : IDisposable
             logger,
             Configuration.Agent,
             knowledge: knowledge,
-            production: production);
+            production: production,
+            conversation: conversation);
 
     /// <summary>
     /// Assembles the runner of an engineering task.

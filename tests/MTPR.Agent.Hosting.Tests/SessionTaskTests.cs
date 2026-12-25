@@ -15,6 +15,21 @@ public sealed class SessionTaskTests : UnitTest
         actual.EngineeringKind.Should().Be(EngineeringTaskKind.General);
         actual.Target.Should().BeEmpty();
         actual.Identifier.Should().BeEmpty();
+        actual.StartsConversation.Should().BeFalse();
+    }
+
+    [Fact]
+    public void Message_Should_KeepItsText_AndSayWhetherItStartsAConversation()
+    {
+        var next = SessionTask.Message("Now add a test.");
+        var first = SessionTask.Message("Add a farewell.", startsConversation: true);
+
+        next.Kind.Should().Be(SessionTaskKind.Message);
+        next.Text.Should().Be("Now add a test.");
+        next.Identifier.Should().BeEmpty();
+        next.StartsConversation.Should().BeFalse();
+        first.StartsConversation.Should().BeTrue();
+        first.Should().NotBe(SessionTask.Message("Add a farewell."));
     }
 
     [Fact]
@@ -64,9 +79,11 @@ public sealed class SessionTaskTests : UnitTest
     public void Tasks_Should_NeedTheirText()
     {
         var coding = () => SessionTask.Coding(" ");
+        var message = () => SessionTask.Message(" ");
         var continuation = () => SessionTask.Continue("");
 
         coding.Should().Throw<ArgumentException>().WithParameterName("text");
+        message.Should().Throw<ArgumentException>().WithParameterName("text");
         continuation.Should().Throw<ArgumentException>().WithParameterName("identifier");
     }
 

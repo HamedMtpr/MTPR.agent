@@ -10,7 +10,12 @@ public sealed class ScriptedModel(params object[] steps) : ILanguageModel
 {
     private readonly Queue<object> queue = new(steps);
 
-    public int Calls { get; private set; }
+    public int Calls => Requests.Count;
+
+    /// <summary>
+    /// Gets what the agent asked the model, the first request first.
+    /// </summary>
+    public List<LanguageModelRequest> Requests { get; } = [];
 
     /// <summary>
     /// Gets a step that waits until the run is cancelled, so that a test finds the run working.
@@ -27,7 +32,7 @@ public sealed class ScriptedModel(params object[] steps) : ILanguageModel
 
     public Task<LanguageModelResponse> CompleteAsync(LanguageModelRequest request, CancellationToken cancellationToken)
     {
-        Calls++;
+        Requests.Add(request);
 
         return queue.Dequeue() switch
         {

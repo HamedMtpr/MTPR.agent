@@ -204,7 +204,7 @@ public sealed class RunTests : ServiceTest
         var session = await OpenAsync();
         var act = () => Client.StartRunAsync(session.Id, TaskRequest.Engineering("Explain the sample."), Token);
 
-        (await act.Should().ThrowAsync<AgentServiceException>()).WithMessage("The session 'session-1' keeps no checkpoints, so it runs coding tasks only.")
+        (await act.Should().ThrowAsync<AgentServiceException>()).WithMessage("The session 'session-1' keeps no checkpoints, so it cannot run an engineering task.")
             .Which.Status.Should().Be(HttpStatusCode.BadRequest);
     }
 

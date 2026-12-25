@@ -3,7 +3,6 @@ using MTPR.Agent.Core.Abstractions;
 using MTPR.Agent.Core.Abstractions.Agents;
 using MTPR.Agent.Core.Abstractions.Knowledge;
 using MTPR.Agent.Core.Configuration;
-using MTPR.Agent.Core.Exceptions;
 using MTPR.Agent.Core.Factories;
 using MTPR.Agent.Core.Models.Agents;
 
@@ -24,42 +23,36 @@ public sealed class SessionRun
     private readonly TaskCompletionSource<AgentResult> completion = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private readonly Session session;
     private readonly SessionEventLog log;
+    private readonly AgentConversation? conversation;
+    private readonly int answered;
     private AgentResult? result;
+    private IReadOnlyList<string>? changedPaths;
 
-    private SessionRun(
-        Session session,
-        string id,
-        SessionTask task,
-        ILanguageModel? model,
-        string client,
-        SessionOptions options,
-        SessionHostOptions hostOptions,
-        SessionEventLog log,
-        AgentAssembly assembly)
+    private SessionRun(Session session, RunStart start, SessionOptions options, SessionHostOptions hostOptions, SessionEventLog log, AgentAssembly assembly)
     {
         this.session = session;
         this.log = log;
         this.assembly = assembly;
+        conversation = start.Message?.Conversation;
+        answered = conversation?.Turns.Count ?? 0;
 
         // The source of the token holds no timer and no other token, so nothing of it needs to be released when the run ends.
         CancellationTokenSource source = new();
 
         stopping = source.Token;
         stop = source.Cancel;
-        Id = id;
-        Work = task;
-        Client = client;
-        desk = new(log, id, hostOptions.ApprovalTimeout, hostOptions.TimeProvider, (kind, data) => assembly.Audit(id, kind, data));
+        Id = start.Id;
+        Work = start.Task;
+        Client = start.Client;
+        Message = start.Message?.Position;
+        desk = new(log, Id, hostOptions.ApprovalTimeout, hostOptions.TimeProvider, (kind, data) => assembly.Audit(Id, kind, data));
 
-        RunLogger logger = new(log, id);
+        RunLogger logger = new(log, Id);
         var knowledge = options.Knowledge is { } known ? WorkspaceKnowledgeFactory.Create(session.Workspace, known, logger) : null;
 
-        work = assemble(assembly, task, model, desk, logger, knowledge, options.CheckpointDirectory);
-        assembly.Audit(
-            id,
-            "session.run.started",
-            new JsonObject { ["session"] = session.Id, ["task"] = task.Kind.ToString(), ["identifier"] = task.Identifier, ["client"] = client });
-        StartedAt = log.Append((sequence, time) => new RunStartedEvent(sequence, time, id, task, client)).Time;
+        work = assemble(assembly, start, desk, logger, knowledge, options.CheckpointDirectory);
+        assembly.Audit(Id, "session.run.started", describe(start));
+        StartedAt = log.Append((sequence, time) => new RunStartedEvent(sequence, time, Id, Work, Client) { Message = Message }).Time;
     }
 
     /// <summary>
@@ -76,6 +69,11 @@ public sealed class SessionRun
     /// Gets what the run works on.
     /// </summary>
     public SessionTask Work { get; }
+
+    /// <summary>
+    /// Gets which message the run answers; <see langword="null"/> for a run that is not part of a conversation.
+    /// </summary>
+    public SessionMessage? Message { get; }
 
     /// <summary>
     /// Gets the client that started the run.
@@ -107,6 +105,21 @@ public sealed class SessionRun
             lock (gate)
             {
                 return result;
+            }
+        }
+    }
+
+    /// <summary>
+    /// Gets the files that the answer to a message changed, relative to the workspace; an empty entry means a change whose location is unknown.
+    /// <see langword="null"/> while the run works, and for a run that is not part of a conversation.
+    /// </summary>
+    public IReadOnlyList<string>? ChangedPaths
+    {
+        get
+        {
+            lock (gate)
+            {
+                return changedPaths;
             }
         }
     }
@@ -145,26 +158,14 @@ public sealed class SessionRun
     /// <summary>
     /// Assembles a run. Nothing of it works yet.
     /// </summary>
-    /// <exception cref="HostingException">The settings of the run cannot be used, or the agent cannot be assembled with them.</exception>
-    internal static SessionRun Create(
-        Session session,
-        string id,
-        SessionTask task,
-        ILanguageModel? model,
-        string client,
-        SessionOptions options,
-        SessionHostOptions hostOptions,
-        SessionEventLog log)
+    /// <exception cref="HostingException">The agent cannot be assembled with the settings of the run.</exception>
+    internal static SessionRun Create(Session session, RunStart start, SessionOptions options, SessionHostOptions hostOptions, SessionEventLog log)
     {
         AgentAssembly assembly;
 
         try
         {
-            assembly = AgentAssembly.Start(options.Settings, session.Workspace, hostOptions.TimeProvider);
-        }
-        catch (ConfigurationException exception)
-        {
-            throw new HostingException(exception.Message, exception);
+            assembly = AgentAssembly.Start(start.Configuration, session.Workspace, hostOptions.TimeProvider);
         }
         catch (ArgumentException exception)
         {
@@ -173,7 +174,7 @@ public sealed class SessionRun
 
         try
         {
-            return new(session, id, task, model, client, options, hostOptions, log, assembly);
+            return new(session, start, options, hostOptions, log, assembly);
         }
         catch (ArgumentException exception)
         {
@@ -190,13 +191,14 @@ public sealed class SessionRun
 
     private static Func<CancellationToken, Task<AgentResult>> assemble(
         AgentAssembly assembly,
-        SessionTask task,
-        ILanguageModel? model,
+        RunStart start,
         IApprovalService approvals,
         IAgentLogger logger,
         IWorkspaceKnowledge? knowledge,
         string? checkpointDirectory)
     {
+        var task = start.Task;
+
         if (task.Kind == SessionTaskKind.Workflow)
         {
             var workflow = assembly.CreateWorkflowRunner(approvals, logger);
@@ -205,19 +207,46 @@ public sealed class SessionRun
         }
 
         // The session refuses a task of the agent without a model, so only a workflow has none.
-        if (task.Kind == SessionTaskKind.Coding)
+        var model = start.Model!;
+
+        if (task.Kind is SessionTaskKind.Coding or SessionTaskKind.Message)
         {
-            var coding = assembly.CreateCodingRunner(model!, approvals, logger, knowledge);
+            var coding = assembly.CreateCodingRunner(model, approvals, logger, knowledge, start.Message?.Conversation);
 
             return token => coding.RunAsync(new AgentTask(task.Text), token);
         }
 
         // The session refuses an engineering task when it keeps no checkpoints.
-        var engineering = assembly.CreateEngineeringRunner(model!, approvals, logger, knowledge, checkpointDirectory!);
+        var engineering = assembly.CreateEngineeringRunner(model, approvals, logger, knowledge, checkpointDirectory!);
 
         return task.Kind == SessionTaskKind.Engineering
             ? token => engineering.RunAsync(task.ToEngineeringTask(), token)
             : token => engineering.ResumeAsync(task.Identifier, token);
+    }
+
+    private JsonObject describe(RunStart start)
+    {
+        JsonObject data = new()
+        {
+            ["session"] = session.Id,
+            ["task"] = Work.Kind.ToString(),
+            ["identifier"] = Work.Identifier,
+            ["client"] = Client,
+        };
+
+        if (Message is { } message)
+        {
+            data["conversation"] = message.Conversation;
+            data["message"] = message.Number;
+        }
+
+        // They hold a permission mode and numbers, and they explain why the run was not asked, or was stopped, where another one was not.
+        if (start.OwnSettings.Count > 0)
+        {
+            data["settings"] = start.OwnSettings.DeepClone();
+        }
+
+        return data;
     }
 
     private async Task workAsync()
@@ -238,12 +267,16 @@ public sealed class SessionRun
         // The audit log is complete before the end is known, so whoever reads it after the end reads all of it.
         assembly.Dispose();
 
+        // A run that failed before its agent began did not become a part of the conversation, and changed nothing.
+        IReadOnlyList<string>? changed = conversation is null ? null : [.. conversation.Turns.Skip(answered).SelectMany(turn => turn.ChangedPaths)];
+
         lock (gate)
         {
             result = ended;
+            changedPaths = changed;
         }
 
-        session.Ended(() => log.Append((sequence, time) => new RunEndedEvent(sequence, time, Id, ended)));
+        session.Ended(() => log.Append((sequence, time) => new RunEndedEvent(sequence, time, Id, ended) { ChangedPaths = changed }));
         completion.SetResult(ended);
     }
 }

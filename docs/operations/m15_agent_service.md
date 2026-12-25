@@ -178,7 +178,7 @@ The deployment that GapGPT hosts in Iran, `gapgpt/deepseek-v4.1-flash`, answered
 | `No agent service runs: the endpoint file '...' does not exist.` | Start the service, or name its endpoint file with `--endpoint-file`. |
 | `The agent service cannot be reached.` | The service stopped without removing its endpoint file, for example when its process was killed. Start it again. |
 | `The request needs the secret of the agent service.` | The endpoint file belongs to an earlier start of the service. Start the service again; it writes a new file. |
-| `The session 'session-1' keeps no checkpoints, so it runs coding tasks only.` | The session of the workspace was opened without `--checkpoints`. Close it and run the engineering task with `--checkpoints`. |
+| `The session 'session-1' keeps no checkpoints, so it cannot run an engineering task.` | The session of the workspace was opened without `--checkpoints`. Close it and run the engineering task with `--checkpoints`. |
 | `The session 'session-1' runs 'run-1'. A session runs one task at a time.` | Wait for the run, follow it with `attach`, or stop it with Ctrl+C in `attach`. |
 | `The endpoint file '...' of the agent service cannot be read.` | Another program holds the file, or it belongs to another user. The message names the reason. |
 
