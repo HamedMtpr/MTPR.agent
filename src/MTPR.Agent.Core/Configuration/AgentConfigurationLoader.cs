@@ -9,8 +9,8 @@ namespace MTPR.Agent.Core.Configuration;
 
 /// <summary>
 /// Reads the configuration of the agent. Files are applied in their order, so that a later file replaces single settings of an earlier one,
-/// and environment variables replace single settings of the files. Nothing is read from the workspace:
-/// its content is not trusted, and it could otherwise give the agent more rights than the user did.
+/// environment variables replace single settings of the files, and what the host sets itself replaces single settings of both.
+/// Nothing is read from the workspace: its content is not trusted, and it could otherwise give the agent more rights than the user did.
 /// </summary>
 public static class AgentConfigurationLoader
 {
@@ -22,6 +22,7 @@ public static class AgentConfigurationLoader
 
     private const string sectionSeparator = "__";
     private const string environmentSource = "environment variables";
+    private const string hostSource = "settings of the host";
 
     private static readonly JsonDocumentOptions documentOptions = new() { AllowDuplicateProperties = false };
     private static readonly JsonSerializerOptions indented = new() { WriteIndented = true };
@@ -44,7 +45,20 @@ public static class AgentConfigurationLoader
     /// <param name="environment">The environment variables that set single settings and that hold the secrets.</param>
     /// <returns>The settings in effect.</returns>
     /// <exception cref="ConfigurationException">A source cannot be read or understood, or a setting has a value that cannot be used.</exception>
-    public static AgentConfiguration Load(IEnumerable<string> files, IReadOnlyDictionary<string, string> environment)
+    public static AgentConfiguration Load(IEnumerable<string> files, IReadOnlyDictionary<string, string> environment) => Load(files, environment, own: null);
+
+    /// <summary>
+    /// Reads the configuration from files, from the given environment variables, and from settings that the host sets itself.
+    /// </summary>
+    /// <param name="files">The configuration files, the most general one first. A file that does not exist is skipped.</param>
+    /// <param name="environment">The environment variables that set single settings and that hold the secrets.</param>
+    /// <param name="own">
+    /// Settings in the form of a configuration file that replace the same settings of every file and variable, such as what a user chose
+    /// for one session; <see langword="null"/> for none.
+    /// </param>
+    /// <returns>The settings in effect.</returns>
+    /// <exception cref="ConfigurationException">A source cannot be read or understood, or a setting has a value that cannot be used.</exception>
+    public static AgentConfiguration Load(IEnumerable<string> files, IReadOnlyDictionary<string, string> environment, JsonObject? own)
     {
         ArgumentNullException.ThrowIfNull(files);
         ArgumentNullException.ThrowIfNull(environment);
@@ -55,11 +69,7 @@ public static class AgentConfigurationLoader
 
         foreach (var file in files.Select(Path.GetFullPath).Where(File.Exists))
         {
-            if (read(file, problems) is { } document)
-            {
-                merge(settings, document);
-                sources.Add(file);
-            }
+            applyDocument(file, () => File.ReadAllText(file));
         }
 
         if (apply(settings, environment, problems))
@@ -67,9 +77,14 @@ public static class AgentConfigurationLoader
             sources.Add(environmentSource);
         }
 
+        if (own is not null)
+        {
+            applyDocument(hostSource, () => own.ToJsonString());
+        }
+
         var effective = JsonSerializer.SerializeToElement(settings);
 
-        // Every file was checked by itself, so what does not fit now was set by an environment variable.
+        // Every document was checked by itself, so what does not fit now was set by an environment variable.
         problems.AddRange(new JsonSchemaValidator().Validate(ConfigurationSchema.Root, effective).Errors.Select(error => $"{environmentSource}: {error}"));
 
         if (problems.Count > 0)
@@ -78,14 +93,23 @@ public static class AgentConfigurationLoader
         }
 
         return ConfigurationBinder.Bind(effective, environment, sources, settings.ToJsonString(indented));
+
+        void applyDocument(string source, Func<string> content)
+        {
+            if (read(source, content, problems) is { } document)
+            {
+                merge(settings, document);
+                sources.Add(source);
+            }
+        }
     }
 
-    /// <returns>The settings of the file, or <see langword="null"/> when a problem was added.</returns>
-    private static JsonObject? read(string file, List<string> problems)
+    /// <returns>The settings of the document, or <see langword="null"/> when a problem was added.</returns>
+    private static JsonObject? read(string source, Func<string> content, List<string> problems)
     {
         try
         {
-            var text = File.ReadAllText(file);
+            var text = content();
             var structure = new JsonSchemaValidator().Validate(ConfigurationSchema.Root, JsonElement.Parse(text, documentOptions));
 
             if (structure.IsValid)
@@ -93,11 +117,11 @@ public static class AgentConfigurationLoader
                 return JsonNode.Parse(text)!.AsObject();
             }
 
-            problems.AddRange(structure.Errors.Select(error => $"{file}: {error}"));
+            problems.AddRange(structure.Errors.Select(error => $"{source}: {error}"));
         }
         catch (Exception exception) when (exception is JsonException or IOException or UnauthorizedAccessException)
         {
-            problems.Add($"{file}: The file cannot be read as JSON: {exception.Message}");
+            problems.Add($"{source}: The settings cannot be read as JSON: {exception.Message}");
         }
 
         return null;

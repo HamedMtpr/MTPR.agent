@@ -1,4 +1,5 @@
 using System.Text;
+using System.Text.Json.Nodes;
 using MTPR.Agent.Core.Configuration;
 using MTPR.Agent.Core.Exceptions;
 using MTPR.Agent.Core.Models.Monitoring;
@@ -297,6 +298,43 @@ public sealed class AgentConfigurationLoaderTests : WorkspaceTestBase
     }
 
     [Fact]
+    public void Load_Should_LetTheSettingsOfTheHostReplaceThoseOfEveryOtherSource()
+    {
+        var file = write("agent.json", """{ "model": "m", "permissions": { "mode": "readOnly" }, "limits": { "maxCost": 1, "maxToolCalls": 100 } }""");
+        Dictionary<string, string> environment = new() { ["MTPR_AGENT_PERMISSIONS__MODE"] = "autonomous", ["MTPR_AGENT_LIMITS__MAXCOST"] = "2" };
+        var own = JsonNode.Parse("""{ "permissions": { "mode": "automatic" }, "limits": { "maxCost": 0.5 } }""")!.AsObject();
+
+        var actual = AgentConfigurationLoader.Load([file], environment, own);
+        var without = AgentConfigurationLoader.Load([file], environment, own: null);
+
+        actual.Agent.Model.Should().Be("m");
+        actual.Permissions.Mode.Should().Be(PermissionMode.Automatic);
+        actual.Limits.MaxCost.Should().Be(0.5m);
+        actual.Limits.MaxToolCalls.Should().Be(100);
+        actual.Sources.Should().Equal(file, "environment variables", "settings of the host");
+
+        // A host reads the configuration again for every run, so its settings stay as they are.
+        own.ToJsonString().Should().Be("""{"permissions":{"mode":"automatic"},"limits":{"maxCost":0.5}}""");
+
+        without.Permissions.Mode.Should().Be(PermissionMode.Autonomous);
+        without.Limits.MaxCost.Should().Be(2m);
+        without.Sources.Should().Equal(file, "environment variables");
+    }
+
+    [Theory]
+    [InlineData("""{ "limits": { "maxCost": 1, "maxCost": 2 } }""", "settings of the host: The settings cannot be read as JSON:")]
+    [InlineData("""{ "limits": { "maxCosts": 1 } }""", "settings of the host: $.limits.maxCosts: no value is allowed here.")]
+    [InlineData("""{ "limits": { "maxCost": 0 } }""", "$.limits: maxCost ('0') must be a non-negative and non-zero value.")]
+    public void Load_Should_Throw_When_TheSettingsOfTheHostCannotBeUsed(string json, string expected)
+    {
+        var file = write("agent.json", """{ "model": "m" }""");
+
+        var act = () => AgentConfigurationLoader.Load([file], noEnvironment, JsonNode.Parse(json)!.AsObject());
+
+        act.Should().Throw<ConfigurationException>().Which.Problems.Should().ContainSingle().Which.Should().StartWith(expected);
+    }
+
+    [Fact]
     public void Load_Should_WorkWithoutAnyFile_When_TheEnvironmentNamesTheModel()
     {
         var actual = AgentConfigurationLoader.Load([], new Dictionary<string, string> { ["MTPR_AGENT_MODEL"] = "gpt-4o" });
@@ -401,8 +439,8 @@ public sealed class AgentConfigurationLoaderTests : WorkspaceTestBase
     }
 
     [Theory]
-    [InlineData("""{ "model": "m", """, "The file cannot be read as JSON:")]
-    [InlineData("""{ "model": "m", "model": "n" }""", "The file cannot be read as JSON:")]
+    [InlineData("""{ "model": "m", """, "The settings cannot be read as JSON:")]
+    [InlineData("""{ "model": "m", "model": "n" }""", "The settings cannot be read as JSON:")]
     [InlineData("""{ "model": "m", "colour": "blue" }""", "$.colour: no value is allowed here.")]
     [InlineData("""{ "model": 7 }""", "$.model: expected type string.")]
     [InlineData("""{ "model": "m", "permissions": { "mode": "trusting" } }""", "$.permissions.mode: value is not one of the allowed values.")]
@@ -427,7 +465,7 @@ public sealed class AgentConfigurationLoaderTests : WorkspaceTestBase
         {
             var act = () => AgentConfigurationLoader.Load([file], noEnvironment);
 
-            act.Should().Throw<ConfigurationException>().Which.Problems.Should().ContainSingle().Which.Should().StartWith($"{file}: The file cannot be read as JSON:");
+            act.Should().Throw<ConfigurationException>().Which.Problems.Should().ContainSingle().Which.Should().StartWith($"{file}: The settings cannot be read as JSON:");
         }
     }
 
@@ -449,7 +487,7 @@ public sealed class AgentConfigurationLoaderTests : WorkspaceTestBase
         {
             var act = () => AgentConfigurationLoader.Load([file], noEnvironment);
 
-            act.Should().Throw<ConfigurationException>().Which.Problems.Should().ContainSingle().Which.Should().StartWith($"{file}: The file cannot be read as JSON:");
+            act.Should().Throw<ConfigurationException>().Which.Problems.Should().ContainSingle().Which.Should().StartWith($"{file}: The settings cannot be read as JSON:");
         }
         finally
         {
