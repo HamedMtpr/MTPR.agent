@@ -58,8 +58,11 @@ public sealed class SearchFilesTool(IPathPolicy pathPolicy, Func<string, bool>? 
             return new(call.Id, ToolStatus.Failed, $"The path '{named}' does not exist.");
         }
 
-        // A hit names its file as the other tools take it: by its path in the workspace, wherever the search started.
+        // A hit names its file as the other tools take it: by its path in the workspace, wherever the search started. A search that starts at a link
+        // goes on at the place behind it, so that the files have the names there that the rules of the permissions know them by.
         var workspace = pathPolicy.Resolve(".");
+        start = Path.GetFullPath(Path.GetRelativePath(PhysicalPath.Resolve(workspace), PhysicalPath.Resolve(start)), workspace);
+
         List<string> matches = [];
 
         foreach (var file in Directory.Exists(start) ? enumerateFiles(start) : searchable([start]))

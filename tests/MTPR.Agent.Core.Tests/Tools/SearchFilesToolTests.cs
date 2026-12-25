@@ -192,6 +192,38 @@ public sealed class SearchFilesToolTests : WorkspaceTestBase
     }
 
     [Fact]
+    public async Task ExecuteAsync_Should_NameTheFilesByTheirOwnPlace_When_TheSearchStartsAtALink()
+    {
+        // The permissions are asked about every file that a search reads, and their rules know a file by its place and not by the name of a link.
+        List<string> asked = [];
+        var link = PathOf("alias");
+        Directory.CreateDirectory(PathOf("secrets"));
+        await File.WriteAllTextAsync(PathOf("secrets/key.txt"), "a needle", TestContext.Current.CancellationToken);
+        await DirectoryLink.CreateAsync(link, PathOf("secrets"), TestContext.Current.CancellationToken);
+
+        try
+        {
+            var tool = new SearchFilesTool(PathPolicy, file =>
+            {
+                asked.Add(Path.GetRelativePath(Root, file).Replace('\\', '/'));
+
+                return true;
+            });
+
+            var actual = await tool.ExecuteAsync(
+                CreateCall("search_files", """{ "query": "needle", "path": "alias" }"""),
+                TestContext.Current.CancellationToken);
+
+            actual.Content.Should().Be("secrets/key.txt:1: a needle");
+            asked.Should().Equal("secrets/key.txt");
+        }
+        finally
+        {
+            DirectoryLink.Delete(link);
+        }
+    }
+
+    [Fact]
     public async Task ExecuteAsync_Should_NotReadALinkToAFile()
     {
         Assert.SkipWhen(OperatingSystem.IsWindows(), "Creating a link to a file needs a privilege on Windows.");
