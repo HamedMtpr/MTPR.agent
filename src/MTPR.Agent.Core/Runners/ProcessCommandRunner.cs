@@ -10,8 +10,9 @@ namespace MTPR.Agent.Core.Runners;
 
 /// <summary>
 /// Runs commands as child processes and kills them when cancelled or when they exceed the timeout.
-/// A command cannot ask for input. With sandbox options only the listed programs run, they start inside the workspace,
-/// they see only the listed environment variables, and their output is kept up to a limit.
+/// A command cannot ask for input, and Git runs no hook when it only looks at the state of the workspace.
+/// With sandbox options only the listed programs run, they start inside the workspace, they see only the listed environment
+/// variables, and their output is kept up to a limit.
 /// </summary>
 public sealed class ProcessCommandRunner : ICommandRunner
 {
@@ -157,7 +158,7 @@ public sealed class ProcessCommandRunner : ICommandRunner
             startInfo.ArgumentList.Add(fileName);
         }
 
-        foreach (var argument in arguments)
+        foreach (var argument in GitSettings.For(fileName, arguments).Concat(arguments))
         {
             startInfo.ArgumentList.Add(argument);
         }
