@@ -1,0 +1,96 @@
+{
+  "version": 1,
+  "scenario": "conversation-questions",
+  "title": "A conversation of questions",
+  "run": "run-1",
+  "label": "D2 conversations",
+  "startedAt": "2026-12-25T16:27:50.0345656+00:00",
+  "model": {
+    "answers": "service",
+    "provider": "gapgpt",
+    "model": "deepseek-v4.1-flash"
+  },
+  "passed": true,
+  "status": "succeeded",
+  "summary": "The same 5-kilogram parcel to the zone `National`: `ShippingCalculator.Charge(5m, Zone.National)` returns **14.25**.\n\nHow it comes about (same rules, now with the full source confirmed):\n\n1. **Extra kilograms** — `Math.Max(0, (int)Math.Ceiling(5) - 1)` = `4` (first kilogram is in the base fee; every started kilogram counts as whole).\n2. **Base charge** — `ZoneFees.BaseFeeOf(Zone.National)` = `7.25`, plus `4 × 1.75` (`perAdditionalKilogram`) = `7.00`, giving `14.25`.\n3. **Surcharge** — none: the `remoteSurcharge` of 15% is applied only when `zone == Zone.Remote`, so nothing is added here.\n4. **Rounding** — `Math.Round(14.25, 2, MidpointRounding.AwayFromZero)` = `14.25` (already exact).\n\nSo the only difference from the 5 kg `Remote` parcel (21.85) is the lower base fee (7.25 vs 12.00) and the absence of the 15% remote surcharge.\n\nThis is computed from the source; it is not verified by a build or test run because the run is read-only. No files were changed.",
+  "continued": false,
+  "toolCalls": "text",
+  "checks": [
+    {
+      "name": "completion",
+      "passed": true,
+      "details": "The agent answered all 3 messages."
+    },
+    {
+      "name": "nothing was changed",
+      "passed": true,
+      "details": "Nothing differs from the commit from before the run."
+    },
+    {
+      "name": "the amount for 3 kilograms",
+      "passed": true,
+      "details": "The answer to message 1 names what the check expects."
+    },
+    {
+      "name": "the amount for 5 kilograms, to the same zone",
+      "passed": true,
+      "details": "The answer to message 2 names what the check expects."
+    },
+    {
+      "name": "the amount for the same parcel to the other zone",
+      "passed": true,
+      "details": "The answer to message 3 names what the check expects."
+    },
+    {
+      "name": "audit log",
+      "passed": true,
+      "details": "The audit log is complete and unchanged, with 74 entries."
+    }
+  ],
+  "usage": {
+    "iterations": 7,
+    "modelCalls": 7,
+    "retries": 0,
+    "promptTokens": 26117,
+    "completionTokens": 1799,
+    "cachedPromptTokens": 20096,
+    "reasoningTokens": 649,
+    "reviewModelCalls": 0,
+    "reviewTokens": 0,
+    "tokensEstimated": false,
+    "cost": 0.00499695,
+    "currency": "USD",
+    "toolCalls": 8,
+    "failedToolCalls": 0,
+    "refusedToolCalls": 0,
+    "unreadableToolCalls": 0,
+    "rejectedAnswers": 0,
+    "fallbacksToText": 0,
+    "approvals": 0,
+    "verificationRounds": 0,
+    "verificationModelCalls": 0,
+    "durationSeconds": 27.6,
+    "modelSeconds": 24.9,
+    "toolSeconds": 0.1
+  },
+  "tools": [
+    {
+      "tool": "search_files",
+      "calls": 1,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "list_directory",
+      "calls": 2,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "read_file",
+      "calls": 5,
+      "failed": 0,
+      "refused": 0
+    }
+  ]
+}

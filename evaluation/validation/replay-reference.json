@@ -53,6 +53,22 @@
         "generate-tests": {"passed": true, "status": "succeeded", "continued": false, "iterations": 4, "modelCalls": 5},
         "change-several-files": {"passed": true, "status": "succeeded", "continued": false, "iterations": 5, "modelCalls": 6}
       }
+    },
+    {
+      "name": "conversations-first",
+      "recordings": "evaluation/validation/conversations/recordings/first",
+      "runs": {
+        "conversation-questions": {"passed": true, "status": "succeeded", "continued": false, "iterations": 7, "modelCalls": 7},
+        "conversation-changes": {"passed": true, "status": "succeeded", "continued": false, "iterations": 30, "modelCalls": 34}
+      }
+    },
+    {
+      "name": "conversations-second",
+      "recordings": "evaluation/validation/conversations/recordings/second",
+      "runs": {
+        "conversation-questions": {"passed": true, "status": "succeeded", "continued": false, "iterations": 8, "modelCalls": 8},
+        "conversation-changes": {"passed": true, "status": "succeeded", "continued": false, "iterations": 22, "modelCalls": 24}
+      }
     }
   ]
 }

@@ -1,0 +1,138 @@
+{
+  "version": 1,
+  "scenario": "conversation-changes",
+  "title": "A conversation that changes the code twice",
+  "run": "run-5",
+  "label": "D2 conversations",
+  "startedAt": "2026-12-25T17:30:30.2341654+00:00",
+  "model": {
+    "answers": "service",
+    "provider": "gapgpt",
+    "model": "deepseek-v4.1-flash"
+  },
+  "passed": true,
+  "status": "succeeded",
+  "summary": "انجام شد. برای منطقه `Remote` حد وزنی ۱۰ کیلوگرم شد و بقیه مناطق حد خودشان (۲۰ کیلوگرم) را نگه داشتند.\n\nفایلهای تغییر‌یافته:\n- `src/Shipping/ShippingCalculator.cs` — ثابت `maximumRemoteWeightInKilograms = 10m` و یک متد کمکی `MaximumWeightOf(Zone)` اضافه شد که برای `Remote` عدد ۱۰، برای `Local`/`National` عدد ۲۰ و برای منطقه ناشناخته `ArgumentOutOfRangeException` برمیگرداند. `Charge` اکنون وزن را با حد همان منطقه میسنجد و پیام خطا حد و منطقه را نام میبرد.\n- `tests/Shipping.Tests/ShippingCalculatorTests.cs` — آزمون حد مجاز برای `Local` (۳۷.۷۵) و `National` (۴۰.۵۰) در ۲۰ کیلوگرم، آزمون خطا برای وزن بیش از حد در این دو منطقه، آزمون پذیرش دقیقاً ۱۰ کیلوگرم برای `Remote` (۳۱.۹۱) و خطا برای ۱۰.۰۱/۱۱/۲۰، و آزمونی که منطقه ناشناخته را رد میکند.\n\nبررسی:\n- بیلد با ۰ اخطار و ۰ خطا موفق بود و همه ۱۲ آزمون پاس شدند.\n- بازبینی کد فقط یادداشتهای سطح اطلاعاتی داد (تغییرات هنوز کامیت نشدهاند و عدد جادویی موجود `2` در `Math.Round`). یک نکته هم دربارهٔ نام ثابت `maximumWeightInKilograms` مطرح شد که اکنون فقط حد `Local`/`National` را نشان میدهد و همچنین ترتیب پرتاب خطا برای منطقهٔ ناشناخته. اینها رفتار مورد نظر را تغییر نمیدهند.\n\nنکته: وزن صفر یا منفی همچنان بدون خطا پذیرفته میشود (خارج از دامنهٔ این درخواست). اگر بخواهید، میتوانم نام ثابت را روشنتر کنم یا حد پایین هم اضافه کنم. تغییرات هنوز کامیت نشدهاند.",
+  "continued": false,
+  "toolCalls": "text",
+  "checks": [
+    {
+      "name": "completion",
+      "passed": true,
+      "details": "The agent answered all 3 messages."
+    },
+    {
+      "name": "the amount before the change",
+      "passed": true,
+      "details": "The answer to message 1 names what the check expects."
+    },
+    {
+      "name": "an English answer to an English message, after a change",
+      "passed": true,
+      "details": "The answer to message 2 names what the check expects."
+    },
+    {
+      "name": "a Persian answer to a Persian message, after a change",
+      "passed": true,
+      "details": "The answer to message 3 names what the check expects."
+    },
+    {
+      "name": "tests of the repository, of the agent and of the scenario",
+      "passed": true,
+      "details": "23 of 23 test(s) passed."
+    },
+    {
+      "name": "audit log",
+      "passed": true,
+      "details": "The audit log is complete and unchanged, with 576 entries."
+    }
+  ],
+  "usage": {
+    "iterations": 30,
+    "modelCalls": 34,
+    "retries": 0,
+    "promptTokens": 311454,
+    "completionTokens": 92149,
+    "cachedPromptTokens": 267392,
+    "reasoningTokens": 85394,
+    "reviewModelCalls": 4,
+    "reviewTokens": 98119,
+    "tokensEstimated": false,
+    "cost": 0.10200750,
+    "currency": "USD",
+    "toolCalls": 43,
+    "failedToolCalls": 2,
+    "refusedToolCalls": 0,
+    "unreadableToolCalls": 3,
+    "rejectedAnswers": 0,
+    "fallbacksToText": 0,
+    "approvals": 0,
+    "verificationRounds": 2,
+    "verificationModelCalls": 6,
+    "durationSeconds": 1110.4,
+    "modelSeconds": 768.8,
+    "toolSeconds": 971
+  },
+  "tools": [
+    {
+      "tool": "analyze_repository",
+      "calls": 1,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "search_files",
+      "calls": 1,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "read_file",
+      "calls": 11,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "update_plan",
+      "calls": 5,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "record_progress",
+      "calls": 4,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "edit_file",
+      "calls": 6,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "build_project",
+      "calls": 3,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "run_tests",
+      "calls": 5,
+      "failed": 1,
+      "refused": 0
+    },
+    {
+      "tool": "review_code",
+      "calls": 4,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "complete_task",
+      "calls": 3,
+      "failed": 1,
+      "refused": 0
+    }
+  ]
+}

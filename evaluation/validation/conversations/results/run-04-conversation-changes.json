@@ -1,0 +1,128 @@
+{
+  "version": 1,
+  "scenario": "conversation-changes",
+  "title": "A conversation that changes the code twice",
+  "run": "run-4",
+  "label": "D2 conversations",
+  "startedAt": "2026-12-25T16:40:57.447399+00:00",
+  "model": {
+    "answers": "service",
+    "provider": "gapgpt",
+    "model": "deepseek-v4.1-flash"
+  },
+  "passed": true,
+  "status": "succeeded",
+  "summary": "Done, build and tests are green.\n\n**What changed**\n\n- `src/Shipping/ShippingCalculator.cs`: the weight limit is now zone-dependent. `Charge` uses `defaultWeightLimitInKilograms` (20 kg) for `Local` and `National`, and `remoteWeightLimitInKilograms` (10 kg) for `Remote`. Above the applicable limit it still throws an `ArgumentOutOfRangeException` for `weightInKilograms`, and the exception message is built from the applicable limit. The XML doc now states both limits.\n- `tests/Shipping.Tests/ShippingCalculatorTests.cs`: added boundary tests so each zone's limit is pinned directly — 10 kg accepted for `Remote` (with 10.01 kg rejected), and 20 kg accepted for `Local` (alongside the existing `National` cases).\n\n**Verification**\n\n- `dotnet build` on `tests/Shipping.Tests/Shipping.Tests.csproj`: succeeds, 0 warnings, 0 errors.\n- `dotnet test` on the same target: 7 passed, 0 failed.\n- Code review: no errors; only one info note about the pre-existing `Math.Round(charge, 2, …)` magic number, which this task did not introduce and did not touch.\n\nNothing is committed yet. Note that exactly 10 kg is still accepted for `Remote` (only weights above it are refused), matching your \"only 10 kilograms\" instruction; tell me if you instead want the remote limit to be exclusive.",
+  "continued": false,
+  "toolCalls": "text",
+  "checks": [
+    {
+      "name": "completion",
+      "passed": true,
+      "details": "The agent answered all 3 messages."
+    },
+    {
+      "name": "the amount before the change",
+      "passed": true,
+      "details": "The answer to message 1 names what the check expects."
+    },
+    {
+      "name": "tests of the repository, of the agent and of the scenario",
+      "passed": true,
+      "details": "18 of 18 test(s) passed."
+    },
+    {
+      "name": "audit log",
+      "passed": true,
+      "details": "The audit log is complete and unchanged, with 544 entries."
+    }
+  ],
+  "usage": {
+    "iterations": 29,
+    "modelCalls": 33,
+    "retries": 0,
+    "promptTokens": 251250,
+    "completionTokens": 55707,
+    "cachedPromptTokens": 215168,
+    "reasoningTokens": 50045,
+    "reviewModelCalls": 4,
+    "reviewTokens": 59658,
+    "tokensEstimated": false,
+    "cost": 0.07111170,
+    "currency": "USD",
+    "toolCalls": 43,
+    "failedToolCalls": 1,
+    "refusedToolCalls": 0,
+    "unreadableToolCalls": 1,
+    "rejectedAnswers": 0,
+    "fallbacksToText": 0,
+    "approvals": 0,
+    "verificationRounds": 4,
+    "verificationModelCalls": 9,
+    "durationSeconds": 843.2,
+    "modelSeconds": 512,
+    "toolSeconds": 709.4
+  },
+  "tools": [
+    {
+      "tool": "search_files",
+      "calls": 3,
+      "failed": 1,
+      "refused": 0
+    },
+    {
+      "tool": "list_directory",
+      "calls": 3,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "read_file",
+      "calls": 9,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "update_plan",
+      "calls": 5,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "analyze_repository",
+      "calls": 1,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "edit_file",
+      "calls": 8,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "build_project",
+      "calls": 4,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "run_tests",
+      "calls": 4,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "review_code",
+      "calls": 4,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "complete_task",
+      "calls": 2,
+      "failed": 0,
+      "refused": 0
+    }
+  ]
+}

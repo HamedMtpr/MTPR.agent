@@ -1,0 +1,132 @@
+{
+  "version": 1,
+  "scenario": "conversation-changes",
+  "title": "A conversation that changes the code twice",
+  "run": "run-6",
+  "label": "D2 conversations",
+  "startedAt": "2026-12-25T17:50:16.9299062+00:00",
+  "model": {
+    "answers": "service",
+    "provider": "gapgpt",
+    "model": "deepseek-v4.1-flash"
+  },
+  "passed": true,
+  "status": "succeeded",
+  "summary": "انجام شد. حالا سقف وزن بر اساس منطقه تعیین میشود: برای منطقه `Remote` حداکثر ۱۰ کیلوگرم و برای بقیه مناطق همان ۲۰ کیلوگرم قبلی. وزن دقیقاً روی حد مجاز است و اگر بیشتر شود، `ArgumentOutOfRangeException` برای `weightInKilograms`抛出 میشود.\n\nفایلهای تغییریافته:\n- `src/Shipping/ShippingCalculator.cs` — دو ثابت `defaultMaximumWeightInKilograms = 20m` و `remoteMaximumWeightInKilograms = 10m`، و متد کمکی `MaximumWeightOf(zone)` که حد مجاز هر منطقه را برمیگرداند. بررسی سقف با استفاده از همین مقدار انجام میشود و پیام خطا اکنون منطقه را هم نام میبرد.\n- `tests/Shipping.Tests/ShippingCalculatorTests.cs` — تست وزن دقیقاً ۱۰ کیلوگرم برای `Remote` (برمیگرداند ۳۱٫۹۱)، تست رد وزنهای ۱۰٫۵ و ۱۵ کیلوگرم برای `Remote`، و تستی که نشان میدهد یک مرسولهٔ ۱۵ کیلوگرمی به `National` (بیشتر از سقف Remote) هنوز پذیرفته میشود و ۳۱٫۷۵ برمیگرداند.\n\nبررسی: `dotnet build` و `dotnet test` روی `tests/Shipping.Tests/Shipping.Tests.csproj` موفق بودند و هر ۹ تست پاس شدند. بازبینی کد فقط موارد اطلاعاتی گزارش داد و خطایی نداشت. توجه: تغییرات هنوز commit نشدهاند و در working tree باقی ماندهاند.",
+  "continued": false,
+  "toolCalls": "text",
+  "checks": [
+    {
+      "name": "completion",
+      "passed": true,
+      "details": "The agent answered all 3 messages."
+    },
+    {
+      "name": "the amount before the change",
+      "passed": true,
+      "details": "The answer to message 1 names what the check expects."
+    },
+    {
+      "name": "an English answer to an English message, after a change",
+      "passed": true,
+      "details": "The answer to message 2 names what the check expects."
+    },
+    {
+      "name": "a Persian answer to a Persian message, after a change",
+      "passed": true,
+      "details": "The answer to message 3 names what the check expects."
+    },
+    {
+      "name": "tests of the repository, of the agent and of the scenario",
+      "passed": true,
+      "details": "20 of 20 test(s) passed."
+    },
+    {
+      "name": "audit log",
+      "passed": true,
+      "details": "The audit log is complete and unchanged, with 375 entries."
+    }
+  ],
+  "usage": {
+    "iterations": 22,
+    "modelCalls": 24,
+    "retries": 0,
+    "promptTokens": 169704,
+    "completionTokens": 23546,
+    "cachedPromptTokens": 149248,
+    "reasoningTokens": 19288,
+    "reviewModelCalls": 2,
+    "reviewTokens": 24702,
+    "tokensEstimated": false,
+    "cost": 0.03958320,
+    "currency": "USD",
+    "toolCalls": 31,
+    "failedToolCalls": 0,
+    "refusedToolCalls": 0,
+    "unreadableToolCalls": 0,
+    "rejectedAnswers": 0,
+    "fallbacksToText": 0,
+    "approvals": 0,
+    "verificationRounds": 2,
+    "verificationModelCalls": 6,
+    "durationSeconds": 457.4,
+    "modelSeconds": 247.6,
+    "toolSeconds": 350.8
+  },
+  "tools": [
+    {
+      "tool": "analyze_repository",
+      "calls": 1,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "search_files",
+      "calls": 1,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "read_file",
+      "calls": 10,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "update_plan",
+      "calls": 6,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "edit_file",
+      "calls": 5,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "build_project",
+      "calls": 2,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "run_tests",
+      "calls": 2,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "review_code",
+      "calls": 2,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "complete_task",
+      "calls": 2,
+      "failed": 0,
+      "refused": 0
+    }
+  ]
+}

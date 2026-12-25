@@ -1,0 +1,96 @@
+{
+  "version": 1,
+  "scenario": "conversation-questions",
+  "title": "A conversation of questions",
+  "run": "run-2",
+  "label": "D2 conversations",
+  "startedAt": "2026-12-25T16:28:26.013402+00:00",
+  "model": {
+    "answers": "service",
+    "provider": "gapgpt",
+    "model": "deepseek-v4.1-flash"
+  },
+  "passed": true,
+  "status": "succeeded",
+  "summary": "## Answer\n\n`ShippingCalculator.Charge(5m, Zone.National)` returns **14.25** (14.25m).\n\n### How it comes about\n\nFrom `src/Shipping/ShippingCalculator.cs`:\n\n1. **Additional kilograms** — the base fee includes the first kilogram, and a started kilogram counts as a whole one:\n   - `Math.Ceiling(5) - 1 = 4` additional kilograms (and `Math.Max(0, …)` keeps it non-negative).\n2. **Base fee** (`src/Shipping/ZoneFees.cs`) — `Zone.National => 7.25m`.\n3. **Weight charge**: `7.25 + 4 * 1.75 = 7.25 + 7.00 = 14.25`.\n4. **No surcharge** — the `remoteSurcharge` is applied only when `zone == Zone.Remote`, so nothing is added here.\n5. **Rounding** — `Math.Round(14.25, 2, MidpointRounding.AwayFromZero)` = **14.25** (already exactly two decimals, so rounding changes nothing).\n\n### Comparison with the earlier answers\n\n| Weight | Zone | Amount |\n|--------|--------|--------|\n| 3 kg | Remote | 17.83 |\n| 5 kg | Remote | 21.85 |\n| 5 kg | National | 14.25 |\n\n### Notes\n\n- I did not change any file.\n- This value is not verified by a build or a test run. It follows directly from the source constants (`perAdditionalKilogram = 1.75m`, `Zone.National` base fee `7.25m`, surcharge skipped for non-`Remote` zones) and the rounding rule. Note that `National` for 2.5 kg *is* covered by an existing test (`10.75`), which matches the same formula.",
+  "continued": false,
+  "toolCalls": "text",
+  "checks": [
+    {
+      "name": "completion",
+      "passed": true,
+      "details": "The agent answered all 3 messages."
+    },
+    {
+      "name": "nothing was changed",
+      "passed": true,
+      "details": "Nothing differs from the commit from before the run."
+    },
+    {
+      "name": "the amount for 3 kilograms",
+      "passed": true,
+      "details": "The answer to message 1 names what the check expects."
+    },
+    {
+      "name": "the amount for 5 kilograms, to the same zone",
+      "passed": true,
+      "details": "The answer to message 2 names what the check expects."
+    },
+    {
+      "name": "the amount for the same parcel to the other zone",
+      "passed": true,
+      "details": "The answer to message 3 names what the check expects."
+    },
+    {
+      "name": "audit log",
+      "passed": true,
+      "details": "The audit log is complete and unchanged, with 93 entries."
+    }
+  ],
+  "usage": {
+    "iterations": 8,
+    "modelCalls": 8,
+    "retries": 0,
+    "promptTokens": 32526,
+    "completionTokens": 2497,
+    "cachedPromptTokens": 28160,
+    "reasoningTokens": 916,
+    "reviewModelCalls": 0,
+    "reviewTokens": 0,
+    "tokensEstimated": false,
+    "cost": 0.00637710,
+    "currency": "USD",
+    "toolCalls": 12,
+    "failedToolCalls": 0,
+    "refusedToolCalls": 0,
+    "unreadableToolCalls": 0,
+    "rejectedAnswers": 0,
+    "fallbacksToText": 0,
+    "approvals": 0,
+    "verificationRounds": 0,
+    "verificationModelCalls": 0,
+    "durationSeconds": 33.5,
+    "modelSeconds": 31,
+    "toolSeconds": 0.1
+  },
+  "tools": [
+    {
+      "tool": "search_files",
+      "calls": 2,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "list_directory",
+      "calls": 2,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "read_file",
+      "calls": 8,
+      "failed": 0,
+      "refused": 0
+    }
+  ]
+}

@@ -1,0 +1,14 @@
+{
+  "pricing": {
+    "currency": "USD",
+    "models": {
+      "deepseek-v4.1-flash": {
+        "inputPerMillionTokens": 0.15,
+        "outputPerMillionTokens": 0.6
+      }
+    }
+  },
+  "limits": {
+    "maxCost": 0.15
+  }
+}

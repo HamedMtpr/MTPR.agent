@@ -1,0 +1,128 @@
+{
+  "version": 1,
+  "scenario": "conversation-changes",
+  "title": "A conversation that changes the code twice",
+  "run": "run-3",
+  "label": "D2 conversations",
+  "startedAt": "2026-12-25T16:29:24.5324735+00:00",
+  "model": {
+    "answers": "service",
+    "provider": "gapgpt",
+    "model": "deepseek-v4.1-flash"
+  },
+  "passed": true,
+  "status": "succeeded",
+  "summary": "完成。最大包裹重量现在取决于区域：`Remote` 为 **10 kg**，`Local` 和 `National` 为 **20 kg**。\n\n> **注意：** 此前你确认过 `Charge(25, Zone.National)` 会返回 `49.25`。现在这个重量会被拒绝，因为 25 kg > 20 kg；这个金额仅在 20 kg 时仍会出现。\n\n更改的文件：\n- `src/Shipping/ZoneFees.cs`：新增 `MaximumWeightOf(Zone)`（`Local`/`National` → 20，`Remote` → 10，未知区域 → `ArgumentOutOfRangeException`）。\n- `src/Shipping/ShippingCalculator.cs`：固定的 `maximumWeightInKilograms` 常量已移除；现在在检查重量前按区域读取限制。异常仍使用 `ArgumentOutOfRangeException`，且 `ParamName` 为 `weightInKilograms`，消息中会指明该区域。\n- `tests/Shipping.Tests/ShippingCalculatorTests.cs`：新增测试——`Local`/`National` 接受 20 kg，但拒绝 20.1 kg；`Remote` 接受 10 kg，但拒绝 10.1 kg；并且未知区域会被拒绝。\n\n构建（0 条警告，0 个错误）以及 `Shipping.Tests` 中的 9 个测试全部通过。\n\n来自审查的非阻塞性说明（我未作更改）：每个区域的字面量是内联硬编码值，可能抽取为常量；异常消息依赖当前区域设置对限制值进行格式化（例如 `10,0`）；且区域表被拆分到两个 switch 中，可能出现不一致。还请留意，遇到无效的*和*区域组合时（例如 `Charge(25m, (Zone)99)`），现在会先抛出区域检查异常，而不是重量检查异常——有效区域不受影响。如果你希望处理其中任何一项，请告诉我。",
+  "continued": false,
+  "toolCalls": "text",
+  "checks": [
+    {
+      "name": "completion",
+      "passed": true,
+      "details": "The agent answered all 3 messages."
+    },
+    {
+      "name": "the amount before the change",
+      "passed": true,
+      "details": "The answer to message 1 names what the check expects."
+    },
+    {
+      "name": "tests of the repository, of the agent and of the scenario",
+      "passed": true,
+      "details": "20 of 20 test(s) passed."
+    },
+    {
+      "name": "audit log",
+      "passed": true,
+      "details": "The audit log is complete and unchanged, with 458 entries."
+    }
+  ],
+  "usage": {
+    "iterations": 26,
+    "modelCalls": 29,
+    "retries": 0,
+    "promptTokens": 208124,
+    "completionTokens": 33588,
+    "cachedPromptTokens": 180608,
+    "reasoningTokens": 27915,
+    "reviewModelCalls": 3,
+    "reviewTokens": 37322,
+    "tokensEstimated": false,
+    "cost": 0.05137140,
+    "currency": "USD",
+    "toolCalls": 39,
+    "failedToolCalls": 1,
+    "refusedToolCalls": 0,
+    "unreadableToolCalls": 1,
+    "rejectedAnswers": 0,
+    "fallbacksToText": 0,
+    "approvals": 0,
+    "verificationRounds": 3,
+    "verificationModelCalls": 9,
+    "durationSeconds": 637.6,
+    "modelSeconds": 375.5,
+    "toolSeconds": 493.9
+  },
+  "tools": [
+    {
+      "tool": "search_files",
+      "calls": 2,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "list_directory",
+      "calls": 2,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "read_file",
+      "calls": 9,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "update_plan",
+      "calls": 7,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "edit_file",
+      "calls": 6,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "build_project",
+      "calls": 4,
+      "failed": 1,
+      "refused": 0
+    },
+    {
+      "tool": "run_tests",
+      "calls": 3,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "review_code",
+      "calls": 3,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "find_untested_code",
+      "calls": 1,
+      "failed": 0,
+      "refused": 0
+    },
+    {
+      "tool": "complete_task",
+      "calls": 2,
+      "failed": 0,
+      "refused": 0
+    }
+  ]
+}

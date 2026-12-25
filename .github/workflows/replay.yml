@@ -8,7 +8,7 @@ on:
   workflow_dispatch:
     inputs:
       rounds:
-        description: Rounds to replay, separated by spaces (blind-1 blind-2 blind-3-paired blind-3-reference). Empty replays every round.
+        description: Rounds to replay, separated by spaces (blind-1 blind-2 blind-3-paired blind-3-reference conversations-first conversations-second). Empty replays every round.
         required: false
         default: ""
         type: string
