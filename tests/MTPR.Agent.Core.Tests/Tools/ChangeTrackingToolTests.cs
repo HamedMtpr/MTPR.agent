@@ -447,6 +447,112 @@ public sealed class ChangeTrackingToolTests : UnitTest
         session.Build.Should().Be(VerificationState.NotRun);
     }
 
+    [Theory]
+    [InlineData("src/A.cs")]
+    [InlineData("src/Missing.cs")]
+    public async Task ExecuteAsync_Should_RecordNothing_When_AFailedCallLeftItsFileAsItWas(string path)
+    {
+        var root = createWorkspace();
+        try
+        {
+            // An edit whose text is not in the file changes nothing, and neither does an edit of a file that does not exist.
+            write(root, "src/A.cs");
+            session.RecordBuild(true);
+            var tool = new ChangeTrackingTool(ending("edit_file", ToolStatus.Failed), session, root);
+
+            var actual = await tool.ExecuteAsync(naming("edit_file", path), TestContext.Current.CancellationToken);
+
+            actual.Status.Should().Be(ToolStatus.Failed);
+            session.Build.Should().Be(VerificationState.Passed);
+            session.ChangedPaths.Should().BeEmpty();
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task ExecuteAsync_Should_RecordTheChange_When_AFailedCallChangedItsFile()
+    {
+        var root = createWorkspace();
+        try
+        {
+            write(root, "src/A.cs");
+            session.RecordBuild(true);
+            var tool = new ChangeTrackingTool(
+                ending("edit_file", ToolStatus.Failed, () => File.WriteAllText(Path.Combine(root, "src", "A.cs"), "half of the change")),
+                session,
+                root);
+
+            await tool.ExecuteAsync(naming("edit_file", "src/A.cs"), TestContext.Current.CancellationToken);
+
+            session.Build.Should().Be(VerificationState.NotRun);
+            session.ChangedPaths.Should().Equal("src/A.cs");
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Theory]
+    [InlineData("src")]
+    [InlineData("../outside.cs")]
+    public async Task ExecuteAsync_Should_RecordTheChange_When_ItIsNotKnownWhatAFailedCallLeft(string path)
+    {
+        var root = createWorkspace();
+        try
+        {
+            // What a directory contains is not compared, and a path outside the workspace is not read.
+            write(root, "src/A.cs");
+            session.RecordBuild(true);
+            var tool = new ChangeTrackingTool(ending("write_file", ToolStatus.Failed), session, root);
+
+            await tool.ExecuteAsync(naming("write_file", path), TestContext.Current.CancellationToken);
+
+            session.Build.Should().Be(VerificationState.NotRun);
+            session.ChangedPaths.Should().Equal(path);
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ExecuteAsync_Should_RecordOnlyWhatChanged_When_ACallThatNamesAFileThrows(bool changes)
+    {
+        var root = createWorkspace();
+        try
+        {
+            write(root, "src/A.cs");
+            session.RecordBuild(true);
+            var inner = new WorkspaceChangingStubTool("write_file", () =>
+            {
+                if (changes)
+                {
+                    File.WriteAllText(Path.Combine(root, "src", "A.cs"), "half of the change");
+                }
+
+                throw new IOException("The disk is full.");
+            });
+            var tool = new ChangeTrackingTool(inner, session, root);
+
+            var act = () => tool.ExecuteAsync(naming("write_file", "src/A.cs"), TestContext.Current.CancellationToken);
+
+            await act.Should().ThrowAsync<IOException>();
+            session.Build.Should().Be(changes ? VerificationState.NotRun : VerificationState.Passed);
+            session.ChangedPaths.Should().HaveCount(changes ? 1 : 0);
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
     [Fact]
     public async Task ExecuteAsync_Should_KeepResults_When_InnerToolWasDenied()
     {
@@ -580,6 +686,15 @@ public sealed class ChangeTrackingToolTests : UnitTest
     }
 
     private static WorkspaceChangingStubTool writing(string name, string root, params string[] paths) => new(name, () => write(root, paths));
+
+    private static DelegateTool ending(string name, ToolStatus status, Action? change = null) => new(name, (call, _) =>
+    {
+        change?.Invoke();
+
+        return Task.FromResult(new ToolResult(call.Id, status, "the outcome"));
+    });
+
+    private static ToolCall naming(string name, string path) => new("call-1", name, JsonTestData.Parse($$"""{ "path": "{{path}}" }"""));
 
     // Answers the baseline of the task, and every question which paths Git ignores with the given answer, or with a failure.
     private static ICommandRunner gitRunner((int exitCode, string output)? ignoreAnswer, List<IReadOnlyList<string>>? questions = null)

@@ -2,11 +2,14 @@ using MTPR.Agent.Core.Abstractions;
 using MTPR.Agent.Core.Exceptions;
 using MTPR.Agent.Core.Models;
 using MTPR.Agent.Core.Models.Coding;
+using MTPR.Agent.Core.Paths;
+using MTPR.Agent.Core.Policies;
 
 namespace MTPR.Agent.Core.Tools;
 
 /// <summary>
 /// Wraps a tool that changes files and invalidates earlier build and test results unless the user denied the call, because a failed command may still have changed files.
+/// A call that failed and left the file that it names as it was changed nothing, so the results stay.
 /// A change that is found by comparing the workspace and that Git ignores, such as the output of a build, is not recorded: it is no change of the task,
 /// and the review of the task cannot read it.
 /// </summary>
@@ -42,6 +45,7 @@ public sealed class ChangeTrackingTool(
         var snapshot = !readOnlyGit && path.Length == 0 && workspaceRoot is not null
             ? WorkspaceSnapshot.Capture(workspaceRoot)
             : null;
+        var content = contentOf(path);
 
         if (!readOnlyGit && session.ReviewBaseCommit is null && workspaceRoot is not null && commandRunner is not null)
         {
@@ -56,7 +60,7 @@ public sealed class ChangeTrackingTool(
         }
         catch (Exception exception) when (exception is not PolicyViolationException)
         {
-            if (!readOnlyGit)
+            if (!readOnlyGit && !isUnchanged(path, content))
             {
                 await recordChangeAsync(path, snapshot, cancellationToken);
             }
@@ -64,13 +68,42 @@ public sealed class ChangeTrackingTool(
             throw;
         }
 
-        if (result.Status != ToolStatus.Denied && !readOnlyGit)
+        var changedNothing = readOnlyGit
+            || result.Status == ToolStatus.Denied
+            || (result.Status == ToolStatus.Failed && isUnchanged(path, content));
+
+        if (!changedNothing)
         {
             await recordChangeAsync(path, snapshot, cancellationToken);
         }
 
         return result;
     }
+
+    /// <returns>
+    /// What identifies the content of the file that a call names; <see langword="null"/> when it is not known, because the call names no file,
+    /// a directory or a path that the workspace does not allow. The tool itself reports what is wrong with such a path.
+    /// </returns>
+    private string? contentOf(string path)
+    {
+        if (path.Length == 0 || workspaceRoot is null)
+        {
+            return null;
+        }
+
+        try
+        {
+            var file = new WorkspacePathPolicy(workspaceRoot).Resolve(path);
+
+            return Directory.Exists(file) ? null : ContentIdentity.Of(file);
+        }
+        catch (Exception)
+        {
+            return null;
+        }
+    }
+
+    private bool isUnchanged(string path, string? before) => before is not null && before == contentOf(path);
 
     private async Task captureReviewBaseAsync(CancellationToken cancellationToken)
     {
