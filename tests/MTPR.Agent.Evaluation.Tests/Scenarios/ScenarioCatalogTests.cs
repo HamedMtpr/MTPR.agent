@@ -124,6 +124,76 @@ public sealed class ScenarioCatalogTests : EvaluationTest
     }
 
     [Fact]
+    public void Load_Should_ReadTheMessagesOfAConversation()
+    {
+        WriteScenario(
+            "talk",
+            """
+            {
+              "title": "A question and what follows it",
+              "task": [ "What is the motto?", "Do not change any file." ],
+              "followUps": [ "Since when?", "And before?" ],
+              "checks": [ { "kind": "answer", "message": 1, "contains": [ "curious" ] }, { "kind": "unchanged" } ]
+            }
+            """);
+        WriteScenario("question", question);
+
+        var actual = ScenarioCatalog.Load(Scenarios);
+        var talk = actual.Find("talk");
+
+        talk.IsConversation.Should().BeTrue();
+        talk.FollowUps.Should().Equal("Since when?", "And before?");
+        talk.Messages.Should().Equal("What is the motto?\nDo not change any file.", "Since when?", "And before?");
+        talk.Checks[0].Should().BeEquivalentTo(new AnswerCheck { Message = 1, Contains = ["curious"] });
+
+        // The user of any other scenario says one thing, its task.
+        actual.Find("question").IsConversation.Should().BeFalse();
+        actual.Find("question").Messages.Should().Equal("What is the motto?");
+    }
+
+    [Fact]
+    public void Load_Should_NameEveryProblemOfAConversation()
+    {
+        WriteScenario(
+            "careless",
+            """
+            {
+              "title": "T",
+              "task": "What is the motto?",
+              "followUps": [ "Since when?", " " ],
+              "checks": [
+                { "kind": "answer", "message": 0, "contains": [ "curious" ] },
+                { "kind": "answer", "name": "the last answer", "message": 4, "contains": [ "curious" ] },
+                { "kind": "answer", "message": 3, "contains": [ "curious" ] }
+              ]
+            }
+            """);
+        WriteScenario(
+            "task",
+            """{ "title": "T", "task": "Do it.", "kind": "feature", "followUps": [ "Go on." ], "checks": [ { "kind": "unchanged" } ] }""");
+        WriteScenario(
+            "routine",
+            """
+            {
+              "title": "T",
+              "task": "Do it.",
+              "followUps": [ "Go on." ],
+              "checks": [ { "kind": "unchanged" } ],
+              "workflow": { "name": "dotnet.verify-module", "runs": [ { "input": "Stock", "expect": "succeeded" } ] }
+            }
+            """);
+
+        var load = () => ScenarioCatalog.Load(Scenarios);
+
+        load.Should().Throw<EvaluationException>().Which.Message.ReplaceLineEndings("\n").Split('\n').Should().Equal(
+            "The scenario 'careless' has a follow-up without a text.",
+            "The scenario 'careless' has a check 'answer' that looks at message 0, and the user of the scenario sends 3.",
+            "The scenario 'careless' has a check 'the last answer' that looks at message 4, and the user of the scenario sends 3.",
+            "The scenario 'routine' has follow-ups beside a kind or a workflow: a conversation is neither an engineering task nor the routine of a workflow.",
+            "The scenario 'task' has follow-ups beside a kind or a workflow: a conversation is neither an engineering task nor the routine of a workflow.");
+    }
+
+    [Fact]
     public void Load_Should_NameEveryProblemOfAWorkflow()
     {
         WriteScenario(

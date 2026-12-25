@@ -1,0 +1,29 @@
+{
+  "title": "A conversation that changes the code twice",
+  "task": [
+    "What does `ShippingCalculator.Charge` return today for a parcel of 25 kilograms to the zone `National`?",
+    "Only tell me the amount, and do not change anything yet."
+  ],
+  "followUps": [
+    "Our carrier takes no parcel that is heavier than 20 kilograms. Let `Charge` refuse such a weight with an `ArgumentOutOfRangeException` for `weightInKilograms`; exactly 20 kilograms are still fine. Add tests.",
+    "For the zone `Remote` the limit is only 10 kilograms. The other zones keep theirs."
+  ],
+  "target": "tests/Shipping.Tests/Shipping.Tests.csproj",
+  "knowledge": false,
+  "checks": [
+    {
+      "kind": "answer",
+      "name": "the amount before the change",
+      "message": 1,
+      "contains": [
+        "49.25"
+      ]
+    },
+    {
+      "kind": "tests",
+      "name": "tests of the repository, of the agent and of the scenario",
+      "overlay": "hidden",
+      "minimumTests": 14
+    }
+  ]
+}

@@ -134,6 +134,16 @@ internal sealed class ScenarioCatalog
             yield return "has no task.";
         }
 
+        if (scenario.FollowUps.Any(string.IsNullOrWhiteSpace))
+        {
+            yield return "has a follow-up without a text.";
+        }
+
+        if (scenario.IsConversation && (scenario.Kind is not null || scenario.Workflow is not null))
+        {
+            yield return "has follow-ups beside a kind or a workflow: a conversation is neither an engineering task nor the routine of a workflow.";
+        }
+
         if (!System.IO.Directory.Exists(scenario.WorkspaceDirectory))
         {
             yield return "has no directory 'workspace' with the repository that the agent works in.";

@@ -22,4 +22,11 @@ internal sealed record CheckContext(
     AgentResult Outcome,
     IReadOnlyList<ToolCallRecord> ToolCalls,
     ICommandRunner Commands,
-    string Directory);
+    string Directory)
+{
+    /// <summary>
+    /// Gets how the agent answered the messages of a conversation, in the order of the messages. A conversation ends with the first message
+    /// that got no answer, so there can be fewer outcomes than messages. For any other scenario it is the outcome of the run alone.
+    /// </summary>
+    public IReadOnlyList<AgentResult> Answers { get; init; } = [Outcome];
+}

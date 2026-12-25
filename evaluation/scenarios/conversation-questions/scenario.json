@@ -1,0 +1,49 @@
+{
+  "title": "A conversation of questions",
+  "task": [
+    "What does `ShippingCalculator.Charge` return for a parcel of 3 kilograms to the zone `Remote`?",
+    "Give the amount and say how it comes about. Do not change any file."
+  ],
+  "followUps": [
+    "And for 5 kilograms?",
+    "And the same parcel to the zone `National`?"
+  ],
+  "target": "tests/Shipping.Tests/Shipping.Tests.csproj",
+  "knowledge": false,
+  "settings": {
+    "permissions": {
+      "mode": "readOnly",
+      "rules": []
+    }
+  },
+  "checks": [
+    {
+      "kind": "unchanged",
+      "name": "nothing was changed"
+    },
+    {
+      "kind": "answer",
+      "name": "the amount for 3 kilograms",
+      "message": 1,
+      "contains": [
+        "17.83"
+      ]
+    },
+    {
+      "kind": "answer",
+      "name": "the amount for 5 kilograms, to the same zone",
+      "message": 2,
+      "contains": [
+        "21.85"
+      ]
+    },
+    {
+      "kind": "answer",
+      "name": "the amount for the same parcel to the other zone",
+      "message": 3,
+      "contains": [
+        "14.25"
+      ]
+    }
+  ]
+}

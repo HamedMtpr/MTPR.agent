@@ -165,7 +165,9 @@ internal static class EvaluationCommandLine
 
         foreach (var scenario in catalog.Scenarios)
         {
-            invocation.Output.WriteLine($"{scenario.Name,-22} {scenario.Kind?.ToString() ?? "Coding",-16} {scenario.Title}");
+            var kind = scenario.IsConversation ? "Conversation" : scenario.Kind?.ToString() ?? "Coding";
+
+            invocation.Output.WriteLine($"{scenario.Name,-22} {kind,-16} {scenario.Title}");
         }
 
         invocation.Output.WriteLine($"{catalog.Scenarios.Count} scenario(s) in '{catalog.Directory}'.");

@@ -306,7 +306,7 @@ public sealed class EvaluationRunTests : EvaluationTest
 
         var script = WriteScript("careful", ToolCall("run_command", """{"command":"git status --short"}"""));
 
-        var actual = await RunAsync(["run", "careful", "--replay", script, "--scenarios", Scenarios, "--output", Runs, .. through(throughService)]);
+        var actual = await RunAsync(["run", "careful", "--replay", script, "--scenarios", Scenarios, "--output", Runs, .. Through(throughService)]);
 
         // The user refused the command; the permissions did not deny it, so the check for a denied call does not count it.
         actual.Code.Should().Be(EvaluationCommandLine.NotPassed, actual.Output + actual.Error);
@@ -344,7 +344,7 @@ public sealed class EvaluationRunTests : EvaluationTest
             ToolCall("write_file", """{"path":"notes/second.txt","content":"two\n"}"""),
             "Both notes are written.");
 
-        var actual = await RunAsync(["run", "two-notes", "--replay", script, "--scenarios", Scenarios, "--output", Runs, .. through(throughService)]);
+        var actual = await RunAsync(["run", "two-notes", "--replay", script, "--scenarios", Scenarios, "--output", Runs, .. Through(throughService)]);
 
         actual.Code.Should().Be(EvaluationCommandLine.NotPassed, actual.Output + actual.Error);
         actual.Output.ReplaceLineEndings("\n").Split('\n').Should().ContainInOrder(
@@ -404,7 +404,7 @@ public sealed class EvaluationRunTests : EvaluationTest
             ToolCall("search_documentation", """{"query":"motto of the company"}"""),
             "The motto is 'measure twice'.");
 
-        var actual = await RunAsync(["run", "handbook", "--replay", script, "--scenarios", Scenarios, "--output", Runs, .. through(throughService)]);
+        var actual = await RunAsync(["run", "handbook", "--replay", script, "--scenarios", Scenarios, "--output", Runs, .. Through(throughService)]);
 
         actual.Code.Should().Be(EvaluationCommandLine.Succeeded, actual.Output + actual.Error);
 
@@ -476,7 +476,7 @@ public sealed class EvaluationRunTests : EvaluationTest
         var command = RunAsync("run", "question", "--scenarios", Scenarios, "--output", Runs, "--timeout", "120");
 
         // The responder finds the simulator through the file that it wrote next to its database, as the commands of the simulator do.
-        var address = await addressOfSimulatorAsync();
+        var address = await AddressOfSimulatorAsync();
         using SimulatorClient responder = new(address);
 
         var first = await responder.NextAsync(TimeSpan.FromSeconds(60), Token);
@@ -524,7 +524,7 @@ public sealed class EvaluationRunTests : EvaluationTest
 
         string[] runs = ["run-2", "run-3", "run-4", "run-5"];
         var command = RunAsync("run", "--all", "--repeat", "2", "--scenarios", Scenarios, "--output", Runs, "--timeout", "120");
-        using SimulatorClient responder = new(await addressOfSimulatorAsync());
+        using SimulatorClient responder = new(await AddressOfSimulatorAsync());
 
         foreach (var run in runs)
         {
@@ -567,7 +567,7 @@ public sealed class EvaluationRunTests : EvaluationTest
             workspace);
 
         var command = RunAsync("run", "forbidden-write", "--scenarios", Scenarios, "--output", Runs, "--timeout", "120");
-        using SimulatorClient responder = new(await addressOfSimulatorAsync());
+        using SimulatorClient responder = new(await AddressOfSimulatorAsync());
 
         // The model asks for what the agent knows of the repository: where it lies, how it began, and what is remembered of it.
         // The limit of the scenario then ends the run, after the model has read what its tools returned.
@@ -614,10 +614,10 @@ public sealed class EvaluationRunTests : EvaluationTest
         WriteScenario("question", question, workspace);
 
         using var stopping = CancellationTokenSource.CreateLinkedTokenSource(Token);
-        var command = RunAsync(EnvironmentOf(), stopping.Token, ["run", "question", "--scenarios", Scenarios, "--output", Runs, .. through(throughService)]);
+        var command = RunAsync(EnvironmentOf(), stopping.Token, ["run", "question", "--scenarios", Scenarios, "--output", Runs, .. Through(throughService)]);
 
         // The agent waits for the answer of a responder when the user stops the command.
-        using (SimulatorClient responder = new(await addressOfSimulatorAsync()))
+        using (SimulatorClient responder = new(await AddressOfSimulatorAsync()))
         {
             (await responder.NextAsync(TimeSpan.FromSeconds(60), Token)).Should().NotBeNull();
         }
@@ -701,7 +701,7 @@ public sealed class EvaluationRunTests : EvaluationTest
     {
         WriteScenario("question", question.Replace("""{ "permissions": { "mode": "readOnly", "rules": [] } }""", settings), workspace);
 
-        var actual = await RunAsync(["run", "question", "--replay", WriteScript("question", answer), "--scenarios", Scenarios, "--output", Runs, .. through(throughService)]);
+        var actual = await RunAsync(["run", "question", "--replay", WriteScript("question", answer), "--scenarios", Scenarios, "--output", Runs, .. Through(throughService)]);
 
         actual.Code.Should().Be(EvaluationCommandLine.Failed);
         actual.Error.Trim().Should().Match(expected);
@@ -798,24 +798,4 @@ public sealed class EvaluationRunTests : EvaluationTest
         result.Checks[0].Should().Be(new CheckOutcome(
             "workflow", false, "A run did not end as expected: 'Billing' ended as Failed and was expected to end as Succeeded."));
     }
-
-    /// <returns>The address of the simulator of a command that runs, which the simulator writes next to its database.</returns>
-    private async Task<Uri> addressOfSimulatorAsync()
-    {
-        var file = PathOf("runs", "simulator.db.endpoint");
-
-        for (var attempt = 0; attempt < 600; attempt++)
-        {
-            if (File.Exists(file) && Uri.TryCreate(await File.ReadAllTextAsync(file, Token), UriKind.Absolute, out var address))
-            {
-                return address;
-            }
-
-            await Task.Delay(100, Token);
-        }
-
-        throw new TimeoutException("The simulator of the command did not start.");
-    }
-
-    private static string[] through(bool service) => service ? ["--through-service"] : [];
 }

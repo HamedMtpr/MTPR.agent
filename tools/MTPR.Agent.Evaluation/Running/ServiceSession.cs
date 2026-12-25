@@ -132,6 +132,7 @@ internal sealed class ServiceSession : IScenarioSession
         {
             SessionTaskKind.Coding => TaskRequest.Coding(task.Text),
             SessionTaskKind.Engineering => TaskRequest.Engineering(task.Text, ServiceProtocol.NameOf(task.EngineeringKind), task.Target, task.Identifier),
+            SessionTaskKind.Message => TaskRequest.Message(task.Text, task.StartsConversation),
             _ => TaskRequest.Continuation(task.Identifier),
         };
 

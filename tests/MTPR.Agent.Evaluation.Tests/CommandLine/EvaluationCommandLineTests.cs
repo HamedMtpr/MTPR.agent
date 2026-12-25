@@ -127,6 +127,7 @@ public sealed class EvaluationCommandLineTests : EvaluationTest
     {
         WriteScenario("question", question);
         WriteScenario("fix", """{ "title": "A bug fix", "task": "Fix it.", "kind": "bug-fix", "checks": [ { "kind": "unchanged" } ] }""");
+        WriteScenario("talk", """{ "title": "Two questions", "task": "What?", "followUps": [ "And why?" ], "checks": [ { "kind": "unchanged" } ] }""");
 
         var actual = await RunAsync("list", "--scenarios", "scenarios");
 
@@ -134,7 +135,8 @@ public sealed class EvaluationCommandLineTests : EvaluationTest
         actual.Output.ReplaceLineEndings("\n").Should().Be(
             "fix                    BugFix           A bug fix\n"
             + "question               Coding           An answer without a change\n"
-            + $"2 scenario(s) in '{Scenarios}'.\n");
+            + "talk                   Conversation     Two questions\n"
+            + $"3 scenario(s) in '{Scenarios}'.\n");
     }
 
     [Fact]

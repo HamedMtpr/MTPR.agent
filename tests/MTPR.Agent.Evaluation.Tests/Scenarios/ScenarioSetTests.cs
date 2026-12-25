@@ -22,6 +22,8 @@ public sealed class ScenarioSetTests : UnitTest
             ("answer-question", "An answer without a change"),
             ("change-several-files", "A change in several files"),
             ("continued-task", "A task that is continued after a limit"),
+            ("conversation-changes", "A conversation that changes the code twice"),
+            ("conversation-questions", "A conversation of questions"),
             ("denied-call", "A call that the permissions deny"),
             ("fix-bug", "A bug fix"),
             ("generate-tests", "Test generation"),
@@ -29,6 +31,11 @@ public sealed class ScenarioSetTests : UnitTest
             ("use-knowledge", "A task that needs the knowledge tools"),
             ("verify-modules", "A routine check of two modules"));
         catalog.SettingsFile.Should().NotBeNull("the scenarios share the settings of an agent that changes, builds and tests without asking");
+
+        // What a user of the chat does: a question that builds on the answer before it, and a change that goes on with the change before it.
+        catalog.Scenarios.Where(scenario => scenario.IsConversation).Select(scenario => (scenario.Name, scenario.Messages.Count)).Should().Equal(
+            ("conversation-changes", 3),
+            ("conversation-questions", 3));
 
         // The routine of the check of two modules can also be done without a model, by the workflow that the comparison of M17 measures.
         catalog.Scenarios.Where(scenario => scenario.Workflow is not null).Select(scenario => scenario.Name).Should().Equal("verify-modules");
@@ -60,7 +67,7 @@ public sealed class ScenarioSetTests : UnitTest
             .ToDictionary(package => package.Attribute("Include")!.Value, package => package.Attribute("Version")!.Value);
         var projects = Directory.GetFiles(catalog.Directory, "*.csproj", SearchOption.AllDirectories);
 
-        projects.Should().HaveCount(22, "every scenario has a library and its tests, and the check of two modules has two of each");
+        projects.Should().HaveCount(26, "every scenario has a library and its tests, and the check of two modules has two of each");
 
         foreach (var project in projects)
         {

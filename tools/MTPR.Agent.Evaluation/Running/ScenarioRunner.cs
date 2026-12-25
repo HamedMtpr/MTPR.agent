@@ -13,8 +13,9 @@ namespace MTPR.Agent.Evaluation.Running;
 
 /// <summary>
 /// Runs one scenario: it prepares the workspace, opens a session on it with the settings of the scenario, lets the agent work on the task,
-/// continues the task when a limit stopped it and the scenario says so, and checks what the run left behind. The session is one of the session host
-/// in this process, or one of an agent service that the runner starts for the run and drives through the protocol.
+/// continues the task when a limit stopped it and the scenario says so, sends the messages that follow the task in a conversation, and checks
+/// what the run left behind. The session is one of the session host in this process, or one of an agent service that the runner starts for the
+/// run and drives through the protocol.
 /// In place of the agent, the workflow of the scenario can do its routine without a model, in a session of the session host in this process:
 /// the protocol of the agent service offers no workflow, so the command line runs no workflow through the service.
 /// </summary>
@@ -113,6 +114,7 @@ internal sealed class ScenarioRunner(
             request,
             baseline,
             outcome,
+            scenario.IsConversation ? runs : [outcome],
             audit,
             workflow is null ? [] : [WorkflowChecks.Expectations(workflowRuns), WorkflowChecks.NoModelCall(audit)],
             cancellationToken);
@@ -127,7 +129,7 @@ internal sealed class ScenarioRunner(
             Passed = checks.TrueForAll(check => check.Passed),
             Status = outcome.Status,
             Summary = outcome.Summary,
-            Continued = workflow is null && runs.Count > 1,
+            Continued = workflow is null && !scenario.IsConversation && runs.Count > 1,
             ToolCalls = workflow is null ? JsonNamingPolicy.CamelCase.ConvertName(configuration.Agent.ToolCalls.ToString()) : ModelDescription.None,
             Checks = checks,
             Usage = usage,
@@ -146,6 +148,12 @@ internal sealed class ScenarioRunner(
     private async Task<int> runAgentAsync(RunRequest request, IScenarioSession session, ILanguageModel? model, List<AgentResult> runs, CancellationToken cancellationToken)
     {
         var scenario = request.Scenario;
+
+        if (scenario.IsConversation)
+        {
+            return await converseAsync(request, session, model, runs, cancellationToken);
+        }
+
         var task = scenario.Kind is { } kind
             ? SessionTask.Engineering(scenario.Task, kind, scenario.Target, taskIdentifier)
             : SessionTask.Coding(scenario.Task);
@@ -163,6 +171,31 @@ internal sealed class ScenarioRunner(
 
             runs.Add(continued);
             approvals += asked;
+        }
+
+        return approvals;
+    }
+
+    // The user sends a message when the answer to the message before it has arrived, each in a run of its own. A message that got no answer
+    // ends the conversation, because the messages after it rely on its answer.
+    private async Task<int> converseAsync(RunRequest request, IScenarioSession session, ILanguageModel? model, List<AgentResult> runs, CancellationToken cancellationToken)
+    {
+        var messages = request.Scenario.Messages;
+        var approvals = 0;
+
+        foreach (var (index, message) in messages.Index())
+        {
+            output.WriteLine($"[{request.Display}] The user sends message {index + 1} of {messages.Count}.");
+
+            var (outcome, asked) = await session.RunAsync(SessionTask.Message(message), model, cancellationToken);
+
+            runs.Add(outcome);
+            approvals += asked;
+
+            if (outcome.Status != AgentStatus.Succeeded)
+            {
+                break;
+            }
         }
 
         return approvals;
@@ -221,6 +254,7 @@ internal sealed class ScenarioRunner(
         RunRequest request,
         string baseline,
         AgentResult outcome,
+        IReadOnlyList<AgentResult> answers,
         AuditFacts audit,
         IReadOnlyList<CheckOutcome> verdicts,
         CancellationToken cancellationToken)
@@ -237,7 +271,10 @@ internal sealed class ScenarioRunner(
                 outcome,
                 audit.ToolCalls,
                 commands,
-                Path.Combine(request.Layout.Checks, (index + 1).ToString(CultureInfo.InvariantCulture)));
+                Path.Combine(request.Layout.Checks, (index + 1).ToString(CultureInfo.InvariantCulture)))
+            {
+                Answers = answers,
+            };
 
             outcomes.Add(await check.RunAsync(context, cancellationToken));
         }

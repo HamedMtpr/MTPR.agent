@@ -173,6 +173,29 @@ public abstract class EvaluationTest : IntegrationTest, IDisposable
     /// <returns>The result that a run wrote.</returns>
     private protected RunResult ResultOf(string run) => RunResult.Load(Path.Combine(Runs, run, RunResult.FileName));
 
+    /// <returns>
+    /// The address of the simulator of a command that runs, which a responder finds in the file that the simulator writes next to its database.
+    /// </returns>
+    protected async Task<Uri> AddressOfSimulatorAsync()
+    {
+        var file = PathOf("runs", "simulator.db.endpoint");
+
+        for (var attempt = 0; attempt < 600; attempt++)
+        {
+            if (File.Exists(file) && Uri.TryCreate(await File.ReadAllTextAsync(file, Token), UriKind.Absolute, out var address))
+            {
+                return address;
+            }
+
+            await Task.Delay(100, Token);
+        }
+
+        throw new TimeoutException("The simulator of the command did not start.");
+    }
+
+    /// <returns>The options of the command <c>run</c> that let the runs work in a session of the agent service, or in one of this process.</returns>
+    protected static string[] Through(bool service) => service ? ["--through-service"] : [];
+
     /// <returns>The lines of a file of JSON objects.</returns>
     protected static List<JsonElement> JsonLinesOf(string path) =>
         [.. File.ReadAllLines(path).Where(line => line.Length > 0).Select(line => JsonElement.Parse(line))];

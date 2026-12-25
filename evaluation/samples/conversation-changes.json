@@ -1,0 +1,221 @@
+{
+  "format": "mtpr-provider-simulator-recording",
+  "version": 1,
+  "exchanges": [
+    {
+      "answer": {
+        "text": [
+          "I read the calculation and the fees that it uses.",
+          "",
+          "```tool_call",
+          "{",
+          "  \"name\": \"read_file\",",
+          "  \"arguments\": {",
+          "    \"path\": \"src/Shipping/ShippingCalculator.cs\"",
+          "  }",
+          "}",
+          "```",
+          "",
+          "```tool_call",
+          "{",
+          "  \"name\": \"read_file\",",
+          "  \"arguments\": {",
+          "    \"path\": \"src/Shipping/ZoneFees.cs\"",
+          "  }",
+          "}",
+          "```"
+        ]
+      }
+    },
+    {
+      "answer": {
+        "text": [
+          "Today `ShippingCalculator.Charge(25m, Zone.National)` returns **49.25**: the base fee of 7.25 includes the first kilogram, and the 24 further ones cost 24 x 1.75 = 42.00. I changed nothing."
+        ]
+      }
+    },
+    {
+      "answer": {
+        "text": [
+          "I put the limit in front of the calculation, and test the parcel at the limit and the one above it.",
+          "",
+          "```tool_call",
+          "{",
+          "  \"name\": \"edit_file\",",
+          "  \"arguments\": {",
+          "    \"path\": \"src/Shipping/ShippingCalculator.cs\",",
+          "    \"edits\": [",
+          "      {",
+          "        \"old_text\": \"    private const decimal remoteSurcharge = 0.15m;\\n\",",
+          "        \"new_text\": \"    private const decimal remoteSurcharge = 0.15m;\\n    private const decimal heaviestParcel = 20m;\\n\"",
+          "      },",
+          "      {",
+          "        \"old_text\": \"    /// <param name=\\\"zone\\\">The zone of the destination.</param>\\n\",",
+          "        \"new_text\": \"    /// <param name=\\\"zone\\\">The zone of the destination.</param>\\n    /// <exception cref=\\\"ArgumentOutOfRangeException\\\">The parcel is heavier than the carrier takes.</exception>\\n\"",
+          "      },",
+          "      {",
+          "        \"old_text\": \"        // The first kilogram is part of the base fee.\",",
+          "        \"new_text\": \"        ArgumentOutOfRangeException.ThrowIfGreaterThan(weightInKilograms, heaviestParcel);\\n\\n        // The first kilogram is part of the base fee.\"",
+          "      }",
+          "    ]",
+          "  }",
+          "}",
+          "```",
+          "",
+          "```tool_call",
+          "{",
+          "  \"name\": \"write_file\",",
+          "  \"arguments\": {",
+          "    \"path\": \"tests/Shipping.Tests/WeightLimitTests.cs\",",
+          "    \"content\": \"using Xunit;\\n\\nnamespace Shipping.Tests;\\n\\npublic class WeightLimitTests\\n{\\n    [Fact]\\n    public void Charge_Should_TakeAParcelOfTheLimit() =>\\n        Assert.Equal(40.50m, ShippingCalculator.Charge(20m, Zone.National));\\n\\n    [Fact]\\n    public void Charge_Should_RefuseAParcelAboveTheLimit() =>\\n        Assert.Throws<ArgumentOutOfRangeException>(\\\"weightInKilograms\\\", () => ShippingCalculator.Charge(20.1m, Zone.National));\\n}\\n\"",
+          "  }",
+          "}",
+          "```"
+        ]
+      }
+    },
+    {
+      "answer": {
+        "text": [
+          "```tool_call",
+          "{",
+          "  \"name\": \"build_project\",",
+          "  \"arguments\": {",
+          "    \"target\": \"tests/Shipping.Tests/Shipping.Tests.csproj\"",
+          "  }",
+          "}",
+          "```",
+          "",
+          "```tool_call",
+          "{",
+          "  \"name\": \"run_tests\",",
+          "  \"arguments\": {",
+          "    \"target\": \"tests/Shipping.Tests/Shipping.Tests.csproj\"",
+          "  }",
+          "}",
+          "```"
+        ]
+      }
+    },
+    {
+      "answer": {
+        "text": [
+          "```tool_call",
+          "{",
+          "  \"name\": \"review_code\",",
+          "  \"arguments\": {}",
+          "}",
+          "```"
+        ]
+      }
+    },
+    {
+      "answer": {
+        "text": [
+          "{\"complete\":true,\"issues\":[]}"
+        ]
+      }
+    },
+    {
+      "answer": {
+        "text": [
+          "`Charge` now refuses a parcel that is heavier than 20 kilograms with an `ArgumentOutOfRangeException` for `weightInKilograms`; exactly 20 kilograms are still calculated. `WeightLimitTests` covers both sides of the limit. The build and all tests pass."
+        ]
+      }
+    },
+    {
+      "answer": {
+        "text": [
+          "The zone `Remote` gets a limit of its own, and the tests cover both sides of it.",
+          "",
+          "```tool_call",
+          "{",
+          "  \"name\": \"edit_file\",",
+          "  \"arguments\": {",
+          "    \"path\": \"src/Shipping/ShippingCalculator.cs\",",
+          "    \"edits\": [",
+          "      {",
+          "        \"old_text\": \"    private const decimal heaviestParcel = 20m;\\n\",",
+          "        \"new_text\": \"    private const decimal heaviestParcel = 20m;\\n    private const decimal heaviestRemoteParcel = 10m;\\n\"",
+          "      },",
+          "      {",
+          "        \"old_text\": \"ThrowIfGreaterThan(weightInKilograms, heaviestParcel);\",",
+          "        \"new_text\": \"ThrowIfGreaterThan(weightInKilograms, zone == Zone.Remote ? heaviestRemoteParcel : heaviestParcel);\"",
+          "      },",
+          "      {",
+          "        \"old_text\": \"The parcel is heavier than the carrier takes.\",",
+          "        \"new_text\": \"The parcel is heavier than the carrier takes to the zone.\"",
+          "      }",
+          "    ]",
+          "  }",
+          "}",
+          "```",
+          "",
+          "```tool_call",
+          "{",
+          "  \"name\": \"edit_file\",",
+          "  \"arguments\": {",
+          "    \"path\": \"tests/Shipping.Tests/WeightLimitTests.cs\",",
+          "    \"edits\": [",
+          "      {",
+          "        \"old_text\": \"        Assert.Throws<ArgumentOutOfRangeException>(\\\"weightInKilograms\\\", () => ShippingCalculator.Charge(20.1m, Zone.National));\\n\",",
+          "        \"new_text\": \"        Assert.Throws<ArgumentOutOfRangeException>(\\\"weightInKilograms\\\", () => ShippingCalculator.Charge(20.1m, Zone.National));\\n\\n    [Fact]\\n    public void Charge_Should_TakeAParcelOfTheLowerLimit_OfTheRemoteZone() =>\\n        Assert.Equal(31.91m, ShippingCalculator.Charge(10m, Zone.Remote));\\n\\n    [Fact]\\n    public void Charge_Should_RefuseAParcelAboveTheLowerLimit_OfTheRemoteZone() =>\\n        Assert.Throws<ArgumentOutOfRangeException>(\\\"weightInKilograms\\\", () => ShippingCalculator.Charge(10.1m, Zone.Remote));\\n\"",
+          "      }",
+          "    ]",
+          "  }",
+          "}",
+          "```"
+        ]
+      }
+    },
+    {
+      "answer": {
+        "text": [
+          "```tool_call",
+          "{",
+          "  \"name\": \"build_project\",",
+          "  \"arguments\": {",
+          "    \"target\": \"tests/Shipping.Tests/Shipping.Tests.csproj\"",
+          "  }",
+          "}",
+          "```",
+          "",
+          "```tool_call",
+          "{",
+          "  \"name\": \"run_tests\",",
+          "  \"arguments\": {",
+          "    \"target\": \"tests/Shipping.Tests/Shipping.Tests.csproj\"",
+          "  }",
+          "}",
+          "```"
+        ]
+      }
+    },
+    {
+      "answer": {
+        "text": [
+          "```tool_call",
+          "{",
+          "  \"name\": \"review_code\",",
+          "  \"arguments\": {}",
+          "}",
+          "```"
+        ]
+      }
+    },
+    {
+      "answer": {
+        "text": [
+          "{\"complete\":true,\"issues\":[]}"
+        ]
+      }
+    },
+    {
+      "answer": {
+        "text": [
+          "The zone `Remote` now has a limit of its own: `Charge` refuses more than 10 kilograms there, and more than 20 kilograms for the zones `Local` and `National` as before. Two further tests in `WeightLimitTests` cover the remote zone, and all tests pass."
+        ]
+      }
+    }
+  ]
+}

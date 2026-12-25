@@ -21,6 +21,8 @@ public sealed class NativeSampleRunTests : ScenarioReplayTest
         "use-knowledge",
         "denied-call",
         "continued-task",
+        "conversation-questions",
+        "conversation-changes",
     ];
 
     [Theory]

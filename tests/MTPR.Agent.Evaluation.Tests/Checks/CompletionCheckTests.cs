@@ -28,4 +28,17 @@ public sealed class CompletionCheckTests : CheckTest
             false,
             "The run ended as IterationLimitReached: Stopped after 40 iterations without completing the task."));
     }
+
+    [Fact]
+    public async Task Check_Should_SpeakForAllMessagesOfAConversation()
+    {
+        var conversation = Scenario with { FollowUps = ["And for 5 kilograms?", "And to another zone?"] };
+        AgentResult failed = new(AgentStatus.Failed, "The model gave no answer.");
+
+        var passed = await check.RunAsync(ContextOf(scenario: conversation) with { Answers = [Succeeded, Succeeded, Succeeded] }, Token);
+        var stopped = await check.RunAsync(ContextOf(failed, scenario: conversation) with { Answers = [Succeeded, failed] }, Token);
+
+        passed.Should().Be(new CheckOutcome("completion", true, "The agent answered all 3 messages."));
+        stopped.Should().Be(new CheckOutcome("completion", false, "The run of message 2 of 3 ended as Failed: The model gave no answer."));
+    }
 }

@@ -42,9 +42,15 @@ internal sealed record Scenario
 
     /// <summary>
     /// Gets the kind of engineering work. With a kind the task runs as an engineering task with its workflow and its checkpoint;
-    /// without one it runs as a coding task.
+    /// without one it runs as a coding task, or as the first message of a conversation when messages follow it.
     /// </summary>
     public EngineeringTaskKind? Kind { get; init; }
+
+    /// <summary>
+    /// Gets the messages that the user sends after the task, each when the answer to the message before it has arrived.
+    /// With them the scenario is a conversation, whose first message is the task.
+    /// </summary>
+    public IReadOnlyList<string> FollowUps { get; init; } = [];
 
     /// <summary>
     /// Gets the solution or the project that is built and tested for the task; empty for the whole workspace.
@@ -82,6 +88,18 @@ internal sealed record Scenario
     /// <see langword="null"/> for a scenario that only the agent does.
     /// </summary>
     public ScenarioWorkflow? Workflow { get; init; }
+
+    /// <summary>
+    /// Gets a value indicating whether the scenario is a conversation: the user sends more messages than the task.
+    /// </summary>
+    [JsonIgnore]
+    public bool IsConversation => FollowUps.Count > 0;
+
+    /// <summary>
+    /// Gets what the user says in the order in which it is said: the task, and the messages that follow it in a conversation.
+    /// </summary>
+    [JsonIgnore]
+    public IReadOnlyList<string> Messages => [Task, .. FollowUps];
 
     /// <summary>
     /// Gets the directory with the repository that the agent works in. Every run works in a copy of it.
