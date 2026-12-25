@@ -1,4 +1,5 @@
 using System.Text;
+using MTPR.Agent.Core.Models;
 using MTPR.Agent.Core.Models.Repositories;
 using MTPR.Agent.Core.Tools;
 
@@ -44,15 +45,17 @@ public sealed class FileChangesTests : WorkspaceTestBase
     }
 
     [Fact]
-    public async Task ReadTextAsync_Should_GiveTheTextWithoutItsByteOrderMark()
+    public async Task ReadAsync_Should_GiveTheTextWithoutItsByteOrderMark()
     {
         await File.WriteAllTextAsync(PathOf("a.txt"), "سلام\n", new UTF8Encoding(encoderShouldEmitUTF8Identifier: true), TestContext.Current.CancellationToken);
 
-        (await FileChanges.ReadTextAsync(PathOf("a.txt"), TestContext.Current.CancellationToken)).Should().Be("سلام\n");
+        var actual = await FileChanges.ReadAsync(PathOf("a.txt"), TestContext.Current.CancellationToken);
+
+        actual!.Text.Should().Be("سلام\n");
     }
 
     [Fact]
-    public async Task ReadTextAsync_Should_GiveNothing_When_TheFileCannotBeShown()
+    public async Task ReadAsync_Should_GiveNothing_When_TheFileCannotBeShown()
     {
         await File.WriteAllBytesAsync(PathOf("a.bin"), [0xFF, 0xFE, 0x00], TestContext.Current.CancellationToken);
 
@@ -61,7 +64,19 @@ public sealed class FileChangesTests : WorkspaceTestBase
             large.SetLength((4 * 1024 * 1024) + 1);
         }
 
-        (await FileChanges.ReadTextAsync(PathOf("a.bin"), TestContext.Current.CancellationToken)).Should().BeNull();
-        (await FileChanges.ReadTextAsync(PathOf("large.txt"), TestContext.Current.CancellationToken)).Should().BeNull();
+        (await FileChanges.ReadAsync(PathOf("a.bin"), TestContext.Current.CancellationToken)).Should().BeNull();
+        (await FileChanges.ReadAsync(PathOf("large.txt"), TestContext.Current.CancellationToken)).Should().BeNull();
+    }
+
+    [Fact]
+    public void Outdated_Should_TellTheModelToReadTheFileAgain()
+    {
+        var call = CreateCall("write_file", "{}");
+
+        FileChanges.Outdated(call, "src/A.cs").Should().Be(new ToolResult(
+            "call-1",
+            ToolStatus.Failed,
+            "'src/A.cs' changed while the call waited for approval, so the call changed nothing."
+            + " Read the file again and repeat the change with its present content."));
     }
 }

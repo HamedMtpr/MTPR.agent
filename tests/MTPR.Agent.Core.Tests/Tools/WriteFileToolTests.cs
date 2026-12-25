@@ -29,6 +29,62 @@ public sealed class WriteFileToolTests : WorkspaceTestBase
     }
 
     [Fact]
+    public async Task ExecuteAsync_Should_ShowTheWholeFile_When_ItIsNew()
+    {
+        var approval = new RecordingApprovalService();
+        var tool = new WriteFileTool(PathPolicy, approval);
+
+        var actual = await tool.ExecuteAsync(CreateCall("write_file", arguments), TestContext.Current.CancellationToken);
+
+        var change = FileChanges.Added("sub/b.txt", "data");
+        approval.Requests.Should().Equal(("write_file", "Write 4 characters to 'sub/b.txt'."));
+        approval.Changes.Should().ContainSingle().Which.Should().Equal(change);
+        actual.Changes.Should().Equal(change);
+    }
+
+    [Fact]
+    public async Task ExecuteAsync_Should_ShowTheDifference_When_TheFileExists()
+    {
+        await write([.. "before"u8]);
+        var approval = new RecordingApprovalService();
+        var tool = new WriteFileTool(PathPolicy, approval);
+
+        var actual = await tool.ExecuteAsync(CreateCall("write_file", arguments), TestContext.Current.CancellationToken);
+
+        var change = FileChanges.Modified("sub/b.txt", "before", "data");
+        approval.Changes.Should().ContainSingle().Which.Should().Equal(change);
+        actual.Changes.Should().Equal(change);
+    }
+
+    [Fact]
+    public async Task ExecuteAsync_Should_KeepWhatSomebodyWrote_When_TheFileChangedWhileTheUserWasAsked()
+    {
+        await write([.. "before"u8]);
+        var approval = new RecordingApprovalService { WhileWaiting = () => File.WriteAllText(PathOf("sub/b.txt"), "mine") };
+        var tool = new WriteFileTool(PathPolicy, approval);
+        var call = CreateCall("write_file", arguments);
+
+        var actual = await tool.ExecuteAsync(call, TestContext.Current.CancellationToken);
+
+        actual.Should().BeEquivalentTo(FileChanges.Outdated(call, "sub/b.txt"));
+        (await read()).Should().Equal([.. "mine"u8]);
+    }
+
+    [Fact]
+    public async Task ExecuteAsync_Should_KeepAFile_When_SomebodyCreatedItWhileTheUserWasAsked()
+    {
+        Directory.CreateDirectory(PathOf("sub"));
+        var approval = new RecordingApprovalService { WhileWaiting = () => File.WriteAllText(PathOf("sub/b.txt"), "mine") };
+        var tool = new WriteFileTool(PathPolicy, approval);
+
+        var actual = await tool.ExecuteAsync(CreateCall("write_file", arguments), TestContext.Current.CancellationToken);
+
+        actual.Status.Should().Be(ToolStatus.Failed);
+        actual.Changes.Should().BeEmpty();
+        (await read()).Should().Equal([.. "mine"u8]);
+    }
+
+    [Fact]
     public async Task ExecuteAsync_Should_NotWrite_When_Denied()
     {
         var tool = new WriteFileTool(PathPolicy, new StubApprovalService(approved: false));
@@ -36,6 +92,7 @@ public sealed class WriteFileToolTests : WorkspaceTestBase
         var actual = await tool.ExecuteAsync(CreateCall("write_file", arguments), TestContext.Current.CancellationToken);
 
         actual.Status.Should().Be(ToolStatus.Denied);
+        actual.Changes.Should().BeEmpty();
         File.Exists(PathOf("sub/b.txt")).Should().BeFalse();
     }
 
@@ -55,7 +112,7 @@ public sealed class WriteFileToolTests : WorkspaceTestBase
     }
 
     [Fact]
-    public async Task ExecuteAsync_Should_ReplaceAFile_When_ItIsNoUtf8Text()
+    public async Task ExecuteAsync_Should_ReplaceAFile_AndSayThatTheDifferenceIsNotShown_When_ItIsNoUtf8Text()
     {
         await write([0xFF, 0xFE, 0x41, 0x00]);
         var tool = new WriteFileTool(PathPolicy, new StubApprovalService(approved: true));
@@ -63,6 +120,7 @@ public sealed class WriteFileToolTests : WorkspaceTestBase
         var actual = await tool.ExecuteAsync(CreateCall("write_file", arguments), TestContext.Current.CancellationToken);
 
         actual.Status.Should().Be(ToolStatus.Succeeded);
+        actual.Changes.Should().Equal(FileChanges.Modified("sub/b.txt", null, "data"));
         (await read()).Should().Equal([.. "data"u8]);
     }
 

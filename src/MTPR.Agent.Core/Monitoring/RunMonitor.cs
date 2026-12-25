@@ -6,6 +6,7 @@ using MTPR.Agent.Core.Exceptions;
 using MTPR.Agent.Core.Models;
 using MTPR.Agent.Core.Models.Agents;
 using MTPR.Agent.Core.Models.Monitoring;
+using MTPR.Agent.Core.Models.Repositories;
 using MTPR.Agent.Core.Models.Security;
 using MTPR.Agent.Core.Options;
 using MTPR.Agent.Core.Security;
@@ -173,6 +174,11 @@ internal sealed class RunMonitor : IAgentLogger, IRunMonitor
 
         trail.Write("tool.called", data);
     }
+
+    /// <summary>
+    /// Prepares the changes that the user is asked to approve: without secrets, and not longer than a person reads.
+    /// </summary>
+    public IReadOnlyList<FileChange> PrepareForApproval(IReadOnlyList<FileChange> changes) => details.PrepareForApproval(changes);
 
     public void ApprovalAnswered(string action, string details, PermissionDecision decision, bool approved)
     {

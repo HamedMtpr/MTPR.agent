@@ -1,4 +1,5 @@
 using MTPR.Agent.Core.Abstractions;
+using MTPR.Agent.Core.Models.Repositories;
 using MTPR.Agent.Core.Models.Security;
 using MTPR.Agent.Core.Monitoring;
 
@@ -16,7 +17,15 @@ internal sealed class PermissionApprovalService(
     RunMonitor monitor) : IApprovalService
 {
     /// <inheritdoc />
-    public async Task<bool> RequestApprovalAsync(string action, string details, CancellationToken cancellationToken)
+    public Task<bool> RequestApprovalAsync(string action, string details, CancellationToken cancellationToken) =>
+        RequestApprovalAsync(action, details, [], cancellationToken);
+
+    /// <inheritdoc />
+    public async Task<bool> RequestApprovalAsync(
+        string action,
+        string details,
+        IReadOnlyList<FileChange> changes,
+        CancellationToken cancellationToken)
     {
         var decision = scope.Current is { } call && call.Tool == action
             ? call.Decision
@@ -25,7 +34,7 @@ internal sealed class PermissionApprovalService(
         {
             PermissionDecision.Allow => true,
             PermissionDecision.Deny => false,
-            _ => await user.RequestApprovalAsync(action, details, cancellationToken)
+            _ => await user.RequestApprovalAsync(action, details, monitor.PrepareForApproval(changes), cancellationToken)
         };
 
         monitor.ApprovalAnswered(action, details, decision, approved);

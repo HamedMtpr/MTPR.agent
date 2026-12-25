@@ -70,6 +70,38 @@ public sealed class UpdatePackageToolTests : RepositoryTestBase
     }
 
     [Fact]
+    public async Task ExecuteAsync_Should_ShowTheDifferenceOfEveryFile()
+    {
+        var before = project("""<PackageReference Include="Serilog" Version="3.1.1" />""");
+        var after = project("""<PackageReference Include="Serilog" Version="4.0.0" />""");
+        WriteFile("src/App/App.csproj", before);
+        WriteFile("src/Lib/Lib.csproj", before);
+
+        var actual = await execute("""{ "name": "Serilog", "version": "4.0.0" }""");
+
+        actual.Changes.Should().Equal(
+            FileChanges.Modified("src/App/App.csproj", before, after),
+            FileChanges.Modified("src/Lib/Lib.csproj", before, after));
+        approval.Changes.Should().ContainSingle().Which.Should().Equal(actual.Changes);
+    }
+
+    [Fact]
+    public async Task ExecuteAsync_Should_ChangeNoFile_When_OneOfThemChangedWhileTheUserWasAsked()
+    {
+        var before = project("""<PackageReference Include="Serilog" Version="3.1.1" />""");
+        WriteFile("src/App/App.csproj", before);
+        WriteFile("src/Lib/Lib.csproj", before);
+        approval.WhileWaiting = () => WriteFile("src/Lib/Lib.csproj", before + "<!-- mine -->");
+
+        var actual = await execute("""{ "name": "Serilog", "version": "4.0.0" }""");
+
+        actual.Should().BeEquivalentTo(FileChanges.Outdated(CreateCall("update_package", "{}"), "src/Lib/Lib.csproj"));
+        read("src/App/App.csproj").Should().Be(before);
+        read("src/Lib/Lib.csproj").Should().Be(before + "<!-- mine -->");
+        session.PackageUpgrades.Should().BeEmpty();
+    }
+
+    [Fact]
     public async Task ExecuteAsync_Should_ChangeOnlyTheFilesBelowThePath()
     {
         WriteFile("src/App/App.csproj", project("""<PackageReference Include="Serilog" Version="3.1.1" />"""));

@@ -98,14 +98,26 @@ public sealed partial class UpdatePackageTool(
         var declared = changes[0].Places[0].Name;
         var before = changes.SelectMany(file => file.Places).Select(place => place.Version).Distinct(StringComparer.Ordinal).ToList();
         var changedFiles = string.Join(", ", changes.Select(file => file.File.Path));
+        var fileChanges = rewritten.Select(file => FileChanges.Modified(file.File.Path, file.File.Content.Text, file.Text)).ToList();
         var approved = await approvalService.RequestApprovalAsync(
             Definition.Name,
             $"Change package '{declared}' from {string.Join(", ", before)} to {version} in {changedFiles}.",
+            fileChanges,
             cancellationToken);
 
         if (!approved)
         {
             return new(call.Id, ToolStatus.Denied, $"The user denied changing the version of '{declared}'.");
+        }
+
+        // Every file is looked at before the first one is written, so that the call changes all of them or none.
+        var outdated = rewritten
+            .Select(file => file.File)
+            .FirstOrDefault(file => ContentIdentity.Of(Path.Combine(workspaceRoot, file.Path)) != file.Content.Identity);
+
+        if (outdated is not null)
+        {
+            return FileChanges.Outdated(call, outdated.Path);
         }
 
         foreach (var (file, text) in rewritten)
@@ -123,7 +135,10 @@ public sealed partial class UpdatePackageTool(
             call.Id,
             ToolStatus.Succeeded,
             $"Changed package '{declared}' from {string.Join(", ", before)} to {version} in {changedFiles}.{note}"
-            + " Build and run the tests to see whether the code works with the new version.");
+            + " Build and run the tests to see whether the code works with the new version.")
+        {
+            Changes = fileChanges
+        };
     }
 
     private static List<PackageDeclaration> places(PackageFile file, string name) =>

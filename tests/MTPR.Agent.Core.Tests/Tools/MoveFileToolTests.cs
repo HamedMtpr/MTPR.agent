@@ -18,10 +18,14 @@ public sealed class MoveFileToolTests : WorkspaceTestBase
 
         var actual = await execute(arguments);
 
-        actual.Should().Be(new ToolResult("call-1", ToolStatus.Succeeded, "Moved 'src/Old.cs' to 'src/Orders/New.cs'."));
+        var change = FileChanges.Moved("src/Old.cs", "src/Orders/New.cs");
+        actual.Status.Should().Be(ToolStatus.Succeeded);
+        actual.Content.Should().Be("Moved 'src/Old.cs' to 'src/Orders/New.cs'.");
+        actual.Changes.Should().Equal(change);
         File.Exists(PathOf("src/Old.cs")).Should().BeFalse();
         File.ReadAllText(PathOf("src/Orders/New.cs")).Should().Be("content");
         approval.Requests.Should().Equal(("move_file", "Move 'src/Old.cs' to 'src/Orders/New.cs'."));
+        approval.Changes.Should().ContainSingle().Which.Should().Equal(change);
     }
 
     [Fact]

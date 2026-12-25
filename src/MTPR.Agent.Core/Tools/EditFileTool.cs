@@ -1,6 +1,7 @@
 using System.Text.Json;
 using MTPR.Agent.Core.Abstractions;
 using MTPR.Agent.Core.Models;
+using MTPR.Agent.Core.Paths;
 
 namespace MTPR.Agent.Core.Tools;
 
@@ -85,9 +86,11 @@ public sealed class EditFileTool(IPathPolicy pathPolicy, IApprovalService approv
             content = edited;
         }
 
+        var change = FileChanges.Modified(requested, file.Text, content);
         var approved = await approvalService.RequestApprovalAsync(
             Definition.Name,
             $"Apply {edits.Count} edit(s) to '{requested}'.",
+            [change],
             cancellationToken);
 
         if (!approved)
@@ -95,9 +98,15 @@ public sealed class EditFileTool(IPathPolicy pathPolicy, IApprovalService approv
             return new(call.Id, ToolStatus.Denied, $"The user denied editing '{requested}'.");
         }
 
+        // The whole file is written, so what somebody changed in it in the meantime would be lost.
+        if (ContentIdentity.Of(path) != file.Identity)
+        {
+            return FileChanges.Outdated(call, requested);
+        }
+
         await file.WriteAsync(path, content, cancellationToken);
 
-        return new(call.Id, ToolStatus.Succeeded, $"Applied {edits.Count} edit(s) to '{requested}'.");
+        return new(call.Id, ToolStatus.Succeeded, $"Applied {edits.Count} edit(s) to '{requested}'.") { Changes = [change] };
     }
 
     /// <returns>The edited content, or the reason why the edit cannot be applied.</returns>

@@ -3,6 +3,7 @@ using MTPR.Agent.Core.Monitoring;
 using MTPR.Agent.Core.Options;
 using MTPR.Agent.Core.Security;
 using MTPR.Agent.Core.Tests.TestDoubles;
+using MTPR.Agent.Core.Tools;
 using Mtpr.TestUtilities;
 
 namespace MTPR.Agent.Core.Tests.Security;
@@ -45,6 +46,53 @@ public sealed class PermissionApprovalServiceTests : UnitTest
 
         user.Requests.Should().BeEmpty();
         audit.Only("approval.answered").Data["decidedBy"]!.GetValue<string>().Should().Be("permissions");
+    }
+
+    [Fact]
+    public async Task RequestApprovalAsync_Should_ShowTheUserTheChanges_WithoutSecrets()
+    {
+        const string secret = "sk-live-1234567890";
+        var user = new RecordingApprovalService();
+        var monitor = new RunMonitor(new SpyAgentLogger(), new ProductionOptions(auditLog: audit, secrets: new SecretRedactor([secret])));
+        var service = new PermissionApprovalService(user, evaluator(PermissionMode.Default), scope, monitor);
+
+        await service.RequestApprovalAsync(
+            "write_file",
+            "Write 25 characters to 'a.txt'.",
+            [FileChanges.Added("a.txt", $"key = {secret}\n")],
+            TestContext.Current.CancellationToken);
+
+        user.Changes.Should().ContainSingle().Which.Should().Equal(FileChanges.Added("a.txt", $"key = {SecretRedactor.Replacement}\n"));
+    }
+
+    [Fact]
+    public async Task RequestApprovalAsync_Should_ShowNoChanges_When_TheRequestNamesNone()
+    {
+        var user = new RecordingApprovalService();
+
+        await create(user, PermissionMode.Default).RequestApprovalAsync("run_command", "Run 'npm test'.", TestContext.Current.CancellationToken);
+
+        user.Changes.Should().ContainSingle().Which.Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task RequestApprovalAsync_Should_AskAHostThatShowsOnlyText_WithTheDescriptionAlone()
+    {
+        var user = new StubApprovalService(approved: true);
+        var service = new PermissionApprovalService(
+            user,
+            evaluator(PermissionMode.Default),
+            scope,
+            new RunMonitor(new SpyAgentLogger(), new ProductionOptions(auditLog: audit)));
+
+        var actual = await service.RequestApprovalAsync(
+            "write_file",
+            "Write 5 characters to 'a.txt'.",
+            [FileChanges.Added("a.txt", "hello")],
+            TestContext.Current.CancellationToken);
+
+        actual.Should().BeTrue();
+        user.RequestCount.Should().Be(1);
     }
 
     [Fact]
@@ -146,9 +194,8 @@ public sealed class PermissionApprovalServiceTests : UnitTest
     }
 
     private PermissionApprovalService create(RecordingApprovalService user, PermissionMode mode, params PermissionRule[] rules) =>
-        new(
-            user,
-            new PermissionEvaluator(new PermissionOptions(mode, rules), Path.GetTempPath(), new HashSet<string>()),
-            scope,
-            new RunMonitor(new SpyAgentLogger(), new ProductionOptions(auditLog: audit)));
+        new(user, evaluator(mode, rules), scope, new RunMonitor(new SpyAgentLogger(), new ProductionOptions(auditLog: audit)));
+
+    private static PermissionEvaluator evaluator(PermissionMode mode, params PermissionRule[] rules) =>
+        new(new PermissionOptions(mode, rules), Path.GetTempPath(), new HashSet<string>());
 }

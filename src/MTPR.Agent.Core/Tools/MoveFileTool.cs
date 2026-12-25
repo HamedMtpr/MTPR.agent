@@ -44,9 +44,11 @@ public sealed class MoveFileTool(IPathPolicy pathPolicy, IApprovalService approv
             return new(call.Id, ToolStatus.Failed, $"'{requestedDestination}' already exists. Nothing is overwritten.");
         }
 
+        var change = FileChanges.Moved(requestedSource, requestedDestination);
         var approved = await approvalService.RequestApprovalAsync(
             Definition.Name,
             $"Move '{requestedSource}' to '{requestedDestination}'.",
+            [change],
             cancellationToken);
 
         if (!approved)
@@ -57,6 +59,6 @@ public sealed class MoveFileTool(IPathPolicy pathPolicy, IApprovalService approv
         Directory.CreateDirectory(Path.GetDirectoryName(destination)!);
         File.Move(source, destination);
 
-        return new(call.Id, ToolStatus.Succeeded, $"Moved '{requestedSource}' to '{requestedDestination}'.");
+        return new(call.Id, ToolStatus.Succeeded, $"Moved '{requestedSource}' to '{requestedDestination}'.") { Changes = [change] };
     }
 }

@@ -20,9 +20,34 @@ public sealed class EditFileToolTests : WorkspaceTestBase
 
         var actual = await execute(edit("int total;", "decimal total;"));
 
-        actual.Should().Be(new ToolResult("call-1", ToolStatus.Succeeded, "Applied 1 edit(s) to 'src/Order.cs'."));
+        actual.Status.Should().Be(ToolStatus.Succeeded);
+        actual.Content.Should().Be("Applied 1 edit(s) to 'src/Order.cs'.");
         read().Should().Be("class Order\n{\n    decimal total;\n}\n");
         approval.Requests.Should().Equal(("edit_file", "Apply 1 edit(s) to 'src/Order.cs'."));
+    }
+
+    [Fact]
+    public async Task ExecuteAsync_Should_ShowTheDifferenceOfAllItsEdits()
+    {
+        write("one\ntwo\nthree\n");
+
+        var actual = await execute(edit("one", "1"), edit("three", "3"));
+
+        var change = FileChanges.Modified(file, "one\ntwo\nthree\n", "1\ntwo\n3\n");
+        approval.Changes.Should().ContainSingle().Which.Should().Equal(change);
+        actual.Changes.Should().Equal(change);
+    }
+
+    [Fact]
+    public async Task ExecuteAsync_Should_KeepWhatSomebodyWrote_When_TheFileChangedWhileTheUserWasAsked()
+    {
+        write("old");
+        approval.WhileWaiting = () => write("old and mine");
+
+        var actual = await execute(edit("old", "new"));
+
+        actual.Should().BeEquivalentTo(FileChanges.Outdated(call(), file));
+        read().Should().Be("old and mine");
     }
 
     [Fact]

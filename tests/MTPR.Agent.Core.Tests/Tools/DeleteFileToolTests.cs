@@ -18,9 +18,46 @@ public sealed class DeleteFileToolTests : WorkspaceTestBase
 
         var actual = await execute(arguments);
 
-        actual.Should().Be(new ToolResult("call-1", ToolStatus.Succeeded, "Deleted 'src/Old.cs'."));
+        actual.Status.Should().Be(ToolStatus.Succeeded);
+        actual.Content.Should().Be("Deleted 'src/Old.cs'.");
         File.Exists(PathOf("src/Old.cs")).Should().BeFalse();
         approval.Requests.Should().Equal(("delete_file", "Delete 'src/Old.cs'."));
+    }
+
+    [Fact]
+    public async Task ExecuteAsync_Should_ShowWhatIsLost()
+    {
+        write("src/Old.cs");
+
+        var actual = await execute(arguments);
+
+        var change = FileChanges.Deleted("src/Old.cs", "content");
+        approval.Changes.Should().ContainSingle().Which.Should().Equal(change);
+        actual.Changes.Should().Equal(change);
+    }
+
+    [Fact]
+    public async Task ExecuteAsync_Should_DeleteAFile_AndSayThatItsContentIsNotShown_When_ItIsNoUtf8Text()
+    {
+        write("src/Old.cs");
+        await File.WriteAllBytesAsync(PathOf("src/Old.cs"), [0xFF, 0xFE, 0x41, 0x00], TestContext.Current.CancellationToken);
+
+        var actual = await execute(arguments);
+
+        actual.Changes.Should().Equal(FileChanges.Deleted("src/Old.cs", null));
+        File.Exists(PathOf("src/Old.cs")).Should().BeFalse();
+    }
+
+    [Fact]
+    public async Task ExecuteAsync_Should_KeepTheFile_When_ItChangedWhileTheUserWasAsked()
+    {
+        write("src/Old.cs");
+        approval.WhileWaiting = () => File.WriteAllText(PathOf("src/Old.cs"), "mine");
+
+        var actual = await execute(arguments);
+
+        actual.Should().BeEquivalentTo(FileChanges.Outdated(CreateCall("delete_file", arguments), "src/Old.cs"));
+        File.ReadAllText(PathOf("src/Old.cs")).Should().Be("mine");
     }
 
     [Fact]

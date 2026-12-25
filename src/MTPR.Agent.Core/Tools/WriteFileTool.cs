@@ -1,5 +1,6 @@
 using MTPR.Agent.Core.Abstractions;
 using MTPR.Agent.Core.Models;
+using MTPR.Agent.Core.Paths;
 
 namespace MTPR.Agent.Core.Tools;
 
@@ -31,10 +32,15 @@ public sealed class WriteFileTool(IPathPolicy pathPolicy, IApprovalService appro
         var requested = ToolJson.GetString(call.Arguments, "path");
         var content = ToolJson.GetString(call.Arguments, "content");
         var path = pathPolicy.Resolve(requested);
+        var identity = ContentIdentity.Of(path);
+        var exists = File.Exists(path);
+        var existing = exists ? await FileChanges.ReadAsync(path, cancellationToken) : null;
+        var change = exists ? FileChanges.Modified(requested, existing?.Text, content) : FileChanges.Added(requested, content);
 
         var approved = await approvalService.RequestApprovalAsync(
             Definition.Name,
             $"Write {content.Length} characters to '{requested}'.",
+            [change],
             cancellationToken);
 
         if (!approved)
@@ -42,8 +48,14 @@ public sealed class WriteFileTool(IPathPolicy pathPolicy, IApprovalService appro
             return new(call.Id, ToolStatus.Denied, $"The user denied writing '{requested}'.");
         }
 
+        // The user approved the change of what the file contained, or a new file, and nothing else.
+        if (ContentIdentity.Of(path) != identity)
+        {
+            return FileChanges.Outdated(call, requested);
+        }
+
         // The call names the new text of a file and not its form, so an existing file keeps its byte order mark.
-        if (File.Exists(path) && await Utf8TextFile.ReadAsync(path, cancellationToken) is { } existing)
+        if (existing is not null)
         {
             await existing.WriteAsync(path, content, cancellationToken);
         }
@@ -53,6 +65,6 @@ public sealed class WriteFileTool(IPathPolicy pathPolicy, IApprovalService appro
             await File.WriteAllTextAsync(path, content, cancellationToken);
         }
 
-        return new(call.Id, ToolStatus.Succeeded, $"Wrote {content.Length} characters to '{requested}'.");
+        return new(call.Id, ToolStatus.Succeeded, $"Wrote {content.Length} characters to '{requested}'.") { Changes = [change] };
     }
 }

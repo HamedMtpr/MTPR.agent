@@ -1,5 +1,6 @@
 using MTPR.Agent.Core.Abstractions;
 using MTPR.Agent.Core.Models;
+using MTPR.Agent.Core.Paths;
 
 namespace MTPR.Agent.Core.Tools;
 
@@ -40,15 +41,23 @@ public sealed class DeleteFileTool(IPathPolicy pathPolicy, IApprovalService appr
                     : $"The file '{requested}' does not exist.");
         }
 
-        var approved = await approvalService.RequestApprovalAsync(Definition.Name, $"Delete '{requested}'.", cancellationToken);
+        var identity = ContentIdentity.Of(path);
+        var change = FileChanges.Deleted(requested, (await FileChanges.ReadAsync(path, cancellationToken))?.Text);
+        var approved = await approvalService.RequestApprovalAsync(Definition.Name, $"Delete '{requested}'.", [change], cancellationToken);
 
         if (!approved)
         {
             return new(call.Id, ToolStatus.Denied, $"The user denied deleting '{requested}'.");
         }
 
+        // The user agreed to lose what the file contained, and not what somebody wrote into it in the meantime.
+        if (ContentIdentity.Of(path) != identity)
+        {
+            return FileChanges.Outdated(call, requested);
+        }
+
         File.Delete(path);
 
-        return new(call.Id, ToolStatus.Succeeded, $"Deleted '{requested}'.");
+        return new(call.Id, ToolStatus.Succeeded, $"Deleted '{requested}'.") { Changes = [change] };
     }
 }

@@ -1,5 +1,6 @@
 using System.Diagnostics.CodeAnalysis;
 using MTPR.Agent.Core.Analyzers;
+using MTPR.Agent.Core.Models;
 using MTPR.Agent.Core.Models.Repositories;
 
 namespace MTPR.Agent.Core.Tools;
@@ -32,9 +33,18 @@ internal static class FileChanges
     /// </summary>
     public static FileChange Found(string path, FileChangeType type) => new(path, type, 0, 0, null);
 
-    /// <returns>The text of a file for its description, or <see langword="null"/> when the file is too large or no UTF-8 text.</returns>
-    public static async Task<string?> ReadTextAsync(string path, CancellationToken cancellationToken) =>
-        new FileInfo(path).Length > maxBytes ? null : (await Utf8TextFile.ReadAsync(path, cancellationToken))?.Text;
+    /// <returns>A file whose text is described, or <see langword="null"/> when the file is too large for that or no UTF-8 text.</returns>
+    public static async Task<Utf8TextFile?> ReadAsync(string path, CancellationToken cancellationToken) =>
+        new FileInfo(path).Length > maxBytes ? null : await Utf8TextFile.ReadAsync(path, cancellationToken);
+
+    /// <summary>
+    /// Reports that a file is no longer what the user approved the change of, so that the call leaves it as it is.
+    /// </summary>
+    public static ToolResult Outdated(ToolCall call, string path) => new(
+        call.Id,
+        ToolStatus.Failed,
+        $"'{path}' changed while the call waited for approval, so the call changed nothing."
+        + " Read the file again and repeat the change with its present content.");
 
     private static FileChange describe(string path, FileChangeType type, string? before, string? after)
     {
