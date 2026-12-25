@@ -83,6 +83,8 @@ A page in a browser cannot set the header `Authorization` with the `EventSource`
 | `POST /v1/sessions` | [open session](#open-session) | `201` with the [session](#session) and its `Location`; `400`; `409` when the workspace is open, or its session is still being closed |
 | `GET /v1/sessions/{session}` | | `200` with the [session](#session); `404` |
 | `DELETE /v1/sessions/{session}` | | `204` once the run that worked has ended as cancelled; `404` |
+| `GET /v1/sessions/{session}/settings` | | `200` with the [settings](#settings-of-a-session) of the session; `404` |
+| `PUT /v1/sessions/{session}/settings` | the changes of the session, as a configuration file | `200` with the [settings](#settings-of-a-session) of the session; `400` when the agent would refuse them, or when a session cannot have them of its own; `404` |
 | `GET /v1/sessions/{session}/events` | | `200` with the [events](#events); `404` |
 | `POST /v1/sessions/{session}/runs` | [task](#task) | `201` with the [run](#run) and its `Location`; `400`; `409` when a run works |
 | `GET /v1/sessions/{session}/runs/{run}` | | `200` with the [run](#run); `404` |
@@ -172,6 +174,26 @@ The settings of the runs are configuration files of M12. A run reads them when i
 
 `effective` is `null` and `problem` says why when the settings cannot be used; no run starts then. `PUT /v1/settings` replaces the changes as a whole: its body is an object in the form of a configuration file, and `{}` removes every change. The service keeps the changes in its data directory, so they outlive the service. Secrets are no settings: the key of the provider belongs to the [provider choice](#provider-choice), and the service never writes it to a file.
 
+### Settings of a session
+
+A session has the settings of the service. A client can give it a permission mode and limits of its own, which replace those of the service for its runs and for no other session:
+
+```json
+{ "permissions": { "mode": "automatic" }, "limits": { "maxCost": 0.5, "maxDurationSeconds": 900 } }
+```
+
+The body of the `PUT` replaces the changes of the session as a whole, and `{}` removes them. The answer has the form of the [settings](#settings): `files` are those of the service, `changes` are those of the session, and `effective` is what the next run of the session works with. Only `permissions.mode` and `limits` can be given; anything else, such as another model or a rule, belongs to the settings of the service and is answered with `400`. The changes last as long as the session and are written to no file. The audit log of a run records them with its start.
+
+| Mode | What the agent does |
+|---|---|
+| `default` | It reads, and asks before every change and every command, a build and the tests among them. A client can call this way of approving *manual* |
+| `automatic` | It does what is safe: it also creates and edits files, builds and runs tests. It asks before what is risky: to delete or move a file, to change the version of a package, to change the repository with Git, or to run a command |
+| `acceptEdits` | It changes files without asking, also when it deletes or moves them, and asks before every command, a build and the tests among them |
+| `readOnly` | It reads, and changes and runs nothing |
+| `autonomous` | It asks for nothing |
+
+The rules of the settings apply in every mode, and the [operations guide of M12](../operations/m12_production_readiness.md) describes the modes and the limits in full. A limit counts for one run, and the answer to a message is one run. A limit of the cost needs the price of the model in the settings of the service; without it such a limit is answered with `400`.
+
 ### Open session
 
 ```json
@@ -182,7 +204,7 @@ The settings of the runs are configuration files of M12. A run reads them when i
 }
 ```
 
-A workspace has one session at a time. Without `knowledge` the runs have no knowledge tools, and without `checkpoints` the session runs coding tasks only.
+A workspace has one session at a time. Without `knowledge` the runs have no knowledge tools, and without `checkpoints` the session runs no engineering tasks.
 
 ### Session
 
@@ -196,11 +218,20 @@ A workspace has one session at a time. Without `knowledge` the runs have no know
 
 | Kind | Body |
 |---|---|
+| Message | `{"kind":"message","text":"Add a test for the parser."}` |
 | Coding task | `{"kind":"coding","text":"Add a test for the parser."}` |
 | Engineering task | `{"kind":"engineering","text":"Fix the rounding.","engineeringKind":"bugFix","target":"src/Shop/Shop.csproj","identifier":"rounding"}` |
 | Continuation | `{"kind":"continuation","identifier":"rounding"}` |
 
 An engineering task without `engineeringKind` is of the kind `general`; the kinds are those of M11: `general`, `feature`, `refactoring`, `bugFix`, `regressionFix`, `testGeneration`, `migration` and `dependencyUpgrade`. Without `target` the agent finds the project, and without `identifier` the task gets a new one.
+
+The messages of a session form a conversation: the agent answers each one with what the messages before it left. The other tasks know nothing of the conversation, and it knows nothing of them.
+
+- **Its beginning.** The first message of a session starts a conversation. A later one goes on with it, unless it has `"newConversation": true`: then it starts another, and the one before is not continued any more. A conversation lasts as long as its session.
+- **What the model gets.** Every earlier message and every answer in full, also when the run of a message failed or was stopped, and the last message with all its steps. The results of tools of older messages are shortened, and so is the conversation when it grows beyond `maxConversationCharacters` of the settings, 100,000 characters unless they say otherwise.
+- **A digest.** When the provider, its address, the model or the form of its tool calls changed since the last message, the earlier steps are not sent to the new one. It gets a digest of the conversation: the messages and the answers, a long one shortened, and the names of the changed files. The same happens when what stays in full takes more than three quarters of the limit. The event `conversationDigested` says why.
+- **The end of a message.** A message that changed no file ends with the answer of the model, so a question needs no build and no tests. A message that changed files ends like a coding task: once the solution was built, its tests passed and the change was reviewed.
+- **Changes of the user.** The user can change files between two messages. The agent names these files to the model with the next message, and the event `workspaceChanged` names them to the client.
 
 ### Run
 
@@ -208,7 +239,7 @@ An engineering task without `engineeringKind` is of the kind `general`; the kind
 {
   "id": "run-2",
   "session": "session-1",
-  "task": { "kind": "coding", "text": "Add a test for the parser.", "engineeringKind": "general", "target": "", "identifier": "" },
+  "task": { "kind": "message", "text": "Add a test for the parser.", "engineeringKind": "general", "target": "", "identifier": "", "conversation": 1, "message": 2 },
   "client": "console",
   "startedAt": "2026-12-16T18:42:06.1234567+00:00",
   "state": "running",
@@ -216,6 +247,8 @@ An engineering task without `engineeringKind` is of the kind `general`; the kind
   "pendingApprovals": [ ... ]
 }
 ```
+
+`conversation` and `message` are the place of a message in its session: the conversation, from 1, and the message in it, from 1. A task that is no message has neither.
 
 `state` is `running` or `ended`. `result` holds how the run ended:
 
@@ -228,11 +261,12 @@ An engineering task without `engineeringKind` is of the kind `general`; the kind
     "durationSeconds": 42.1, "modelSeconds": 30.5, "toolSeconds": 9.8, "commandSeconds": 8.9,
     "modelCalls": 7, "modelRetries": 0, "promptTokens": 61234, "completionTokens": 1890, "tokensEstimated": false,
     "cost": 0.0123, "currency": "USD", "toolCalls": 9, "commands": 2
-  }
+  },
+  "changedFiles": ["tests/Shop.Tests/ParserTests.cs"]
 }
 ```
 
-The status is `succeeded`, `failed`, `cancelled`, `iterationLimitReached` or `resourceLimitReached`. `usage` is `null` when the run ended before the agent reported anything, and `cost` is `null` when the settings give no price for the model.
+The status is `succeeded`, `failed`, `cancelled`, `iterationLimitReached` or `resourceLimitReached`. `usage` is `null` when the run ended before the agent reported anything, and `cost` is `null` when the settings give no price for the model. `changedFiles` belongs to a message: the files that its answer changed, relative to the workspace, also when the run failed or was stopped. It is empty when the message changed nothing, and an entry without a name stands for a change whose place the agent does not know, such as one of a command. A task that is no message has no `changedFiles`.
 
 ### Answer
 
@@ -256,7 +290,7 @@ Every event has `sequence`, `type`, `time` and `run`; the other fields belong to
 | Type | Fields | Meaning |
 |---|---|---|
 | `run.started` | `task`, `client` | A client started a run |
-| `agent` | `kind`, `iteration`, `message`, `counts` | The agent reported what it does, such as `modelRequested`, `toolCompleted`, `permissionDenied` or `usageReported`, with what the run [counted](#counts) so far |
+| `agent` | `kind`, `iteration`, `message`, `counts`, `call` | The agent reported what it does, such as `modelRequested`, `toolCompleted`, `permissionDenied` or `usageReported`, with what the run [counted](#counts) so far, and with the [tool call](#tool-calls) that it is about |
 | `approval.requested` | `approval` | The run waits for the approval of the user |
 | `approval.answered` | `approvalId`, `approved`, `client` | A client answered a request |
 | `approval.expired` | `approvalId` | Nobody answered in time; the request counts as denied |
@@ -265,7 +299,57 @@ Every event has `sequence`, `type`, `time` and `run`; the other fields belong to
 The events come after a number: the query `?after=<number>`, or the header `Last-Event-ID` that the standard of the events provides. When both are given, the larger counts; without either, every event of the session comes. Then each event comes as it happens.
 
 - **Reconnection.** A client that lost its connection connects again with the number of the last event that it has, and gets every event after it. A session lives in the service, not in a client, so a client that was closed finds its run again, with what it missed.
+- **The whole session.** A client that opens a session in the middle of its work reads the events from the first one on, and has the conversation with every step of the agent.
 - **The end.** The events end when the session is closed: after the `run.ended` of the run that worked in it. A client that connects again then gets `404`, which says that the session is gone. When the service stops, it closes its sessions before it ends the connections, so the clients get the end of their runs.
+
+A client shows the message of an event of any kind. These kinds tell a client that shows a conversation more:
+
+| Kind | Meaning |
+|---|---|
+| `toolStarted`, `toolCompleted` | A tool call started, or ended. `call` describes it |
+| `permissionDenied` | A tool call was not allowed. `call` names it, and its `toolCompleted` follows |
+| `modelCommented` | The model wrote a text that is not the answer of the run: beside its tool calls, or as an answer that the agent did not accept yet. `message` is this text |
+| `workspaceChanged` | The user changed files since the last message. `message` names them |
+| `conversationDigested` | The model got a digest of the earlier messages, and `message` says why |
+| `conversationCompacted` | The results of earlier tool calls were shortened to keep the conversation within its limit |
+
+### Tool calls
+
+```json
+{
+  "id": "call-3-1",
+  "tool": "edit_file",
+  "arguments": { "path": "src/Shop/Cart.cs", "edits": [ { "old_text": "return 1;", "new_text": "return 2;" } ] },
+  "status": "succeeded",
+  "result": "Applied 1 edit(s) to 'src/Shop/Cart.cs'.",
+  "changes": [
+    {
+      "path": "src/Shop/Cart.cs", "type": "modified", "addedLines": 1, "deletedLines": 1,
+      "difference": "@@ -12,3 +12,3 @@\n     {\n-        return 1;\n+        return 2;\n     }"
+    }
+  ],
+  "furtherChanges": 0,
+  "diagnostics": []
+}
+```
+
+`call` describes a call twice: `toolStarted` says what the agent asked for, and `toolCompleted` says it again with what came of it. The two have the same `id`, which is unique in its run. The time between the two events is the time that the call took.
+
+| Field | Meaning |
+|---|---|
+| `id` | The identifier of the call in its run |
+| `parent` | The call that runs this one as one of its steps, as `verify_change` does with a build, the tests and a review. Any other call has none |
+| `tool`, `arguments` | What the agent asked for |
+| `status` | `succeeded`, `failed` or `denied`. A call that runs has none |
+| `result` | What the model was told. A call that runs has none |
+| `changes` | The changes that the call made to files, as far as they are known: `path`, `type` (`added`, `modified`, `deleted`, `renamed` or `copied`), the numbers of lines, `difference` and, for a file that moved, `oldPath` |
+| `furtherChanges` | The number of changes that `changes` leaves out |
+| `diagnostics` | The messages of the compiler, the errors first: `file`, `line` and `column` (0 when there is none), `severity` (`error` or `warning`), `code` and `message` |
+| `tests` | What the tests came to: `executed`, `failed`, `skipped` and `failures` with the `name` and the `message` of each failed test. A call that ran no tests has none |
+
+`difference` holds the hunks of the unified difference between the file before and after the change. A line that starts with `\` is a remark, such as `\ No newline at end of file`. The difference is empty when the content of the file stayed the same, and `null` when it cannot be shown: the file is no text or too large, or the agent knows only its path.
+
+Secrets are removed from a call as they are from the messages. What is too long is cut and says so: a text of the arguments after 500 characters, the result after 10,000, the differences of a call after 20,000 together, and `changes` after 200 files. A client that needs a whole file reads it in the workspace.
 
 ### Counts
 
@@ -290,10 +374,21 @@ A request for approval becomes the event `approval.requested`, and the run waits
 
 The run asks for one approval at a time, because it waits for the answer before it goes on. `pendingApprovals` of the run lists what waits.
 
+```json
+{
+  "id": "run-2-approval-1", "run": "run-2",
+  "action": "edit_file", "details": "Apply 1 edit(s) to 'src/Shop/Cart.cs'.",
+  "requestedAt": "2026-12-16T18:42:09.5+00:00", "expiresAt": "2026-12-16T18:52:09.5+00:00",
+  "changes": [ { "path": "src/Shop/Cart.cs", "type": "modified", "addedLines": 1, "deletedLines": 1, "difference": "..." } ]
+}
+```
+
+`changes` holds the changes that the run makes once the request is approved, in the form of the changes of a [tool call](#tool-calls), with up to 200,000 characters of differences. It is empty when the action changes no file, or when its changes are not known before, as for a command; `details` says what the run wants to do in every case. An approval holds for exactly these changes: when a file changed while the request waited, the agent writes nothing and tells the model to read the file again. A client shows the changes before it takes the answer of the user, and when a difference ends with a remark that lines are not shown, it shows that as well.
+
 ## Runs
 
 - A session runs one task at a time. A run that works makes another start `409`.
-- A run reads the settings when it starts, so a change of the settings takes effect with the next run.
+- A run reads the settings when it starts, those of the service and those of its session, so a change of the settings takes effect with the next run.
 - `POST .../stop` asks the run to stop; it ends as cancelled at the next step of the agent. Stopping a run that ended changes nothing.
 - Closing a session stops its run and waits for its end.
 
@@ -307,7 +402,7 @@ AUTH="Authorization: Bearer $SECRET"
 
 curl -s -H "$AUTH" "${ADDRESS}v1/service"
 curl -s -H "$AUTH" -H "Content-Type: application/json" -d '{"workspace":"/home/dev/repo"}' "${ADDRESS}v1/sessions"
-curl -s -H "$AUTH" -H "X-MTPR-Client: curl" -H "Content-Type: application/json" -d '{"kind":"coding","text":"What does the parser do?"}' "${ADDRESS}v1/sessions/session-1/runs"
+curl -s -H "$AUTH" -H "X-MTPR-Client: curl" -H "Content-Type: application/json" -d '{"kind":"message","text":"What does the parser do?"}' "${ADDRESS}v1/sessions/session-1/runs"
 curl -N -H "$AUTH" "${ADDRESS}v1/sessions/session-1/events"
 curl -s -H "$AUTH" -H "Content-Type: application/json" -d '{"approved":true}' "${ADDRESS}v1/sessions/session-1/runs/run-1/approvals/run-1-approval-1"
 ```
@@ -321,7 +416,7 @@ var handshake = EndpointFile.Read(EndpointFile.DefaultPath) ?? throw new Invalid
 using AgentServiceClient client = new(handshake, "desktop");
 
 var session = await client.OpenSessionAsync(new("/home/dev/repo"), cancellationToken);
-var run = await client.StartRunAsync(session.Id, TaskRequest.Coding("Add a test for the parser."), cancellationToken);
+var run = await client.StartRunAsync(session.Id, TaskRequest.Message("Add a test for the parser."), cancellationToken);
 
 await foreach (var happened in client.FollowAsync(session.Id, session.LastSequence, cancellationToken))
 {
