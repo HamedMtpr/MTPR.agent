@@ -42,8 +42,16 @@ public sealed class WriteFileTool(IPathPolicy pathPolicy, IApprovalService appro
             return new(call.Id, ToolStatus.Denied, $"The user denied writing '{requested}'.");
         }
 
-        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
-        await File.WriteAllTextAsync(path, content, cancellationToken);
+        // The call names the new text of a file and not its form, so an existing file keeps its byte order mark.
+        if (File.Exists(path) && await Utf8TextFile.ReadAsync(path, cancellationToken) is { } existing)
+        {
+            await existing.WriteAsync(path, content, cancellationToken);
+        }
+        else
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+            await File.WriteAllTextAsync(path, content, cancellationToken);
+        }
 
         return new(call.Id, ToolStatus.Succeeded, $"Wrote {content.Length} characters to '{requested}'.");
     }
