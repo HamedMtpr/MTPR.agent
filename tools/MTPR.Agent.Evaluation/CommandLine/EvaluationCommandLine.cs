@@ -50,7 +50,8 @@ internal static class EvaluationCommandLine
         Runs scenarios with the agent as a host assembles it, and checks what every run left behind:
           list                                      Lists the scenarios.
           run <scenario>... | --all                 Runs scenarios. A responder answers the agent through the provider simulator,
-              [--replay <file or directory>]        or a recording does: a file, or a directory with <scenario>.json for every scenario,
+              [--replay <file or directory>]        or a recording does: a file, or a directory with <scenario>.json for every scenario
+                                                    (--all then runs the scenarios that have one there),
               [--live [--address <address>]         or the service of the provider does, with its key in an environment variable.
                       [--key-variable <variable>]]  Every run leaves a recording of its model calls, one with a service as well.
               [--through-service]                   With --through-service every run works in a session of the agent service,
@@ -194,6 +195,10 @@ internal static class EvaluationCommandLine
         {
             scenarios = withWorkflows(arguments, scenarios, all: names.Count == 0);
         }
+        else if (names.Count == 0 && arguments.Value("--replay") is { } replay)
+        {
+            scenarios = withRecordings(scenarios, Path.GetFullPath(replay, environment.CurrentDirectory), output);
+        }
 
         var repeat = positive(arguments, "--repeat") ?? 1;
         var started = environment.TimeProvider.GetUtcNow().UtcDateTime.ToString("yyyyMMdd-HHmmss", CultureInfo.InvariantCulture);
@@ -242,6 +247,25 @@ internal static class EvaluationCommandLine
         return without.Count == 0
             ? scenarios
             : throw new EvaluationException($"These scenarios have no workflow: {Texts.Quote(without.Select(scenario => scenario.Name))}.");
+    }
+
+    // A round records the scenarios that it is about, and later milestones add scenarios. With --all a directory of recordings therefore
+    // stands for the scenarios that it has a recording of, and the others are named, so that a missing recording does not go unnoticed.
+    private static IReadOnlyList<Scenario> withRecordings(IReadOnlyList<Scenario> scenarios, string recordings, TextWriter output)
+    {
+        var byRecording = scenarios.ToLookup(scenario => File.Exists(SimulatorModelSource.RecordingOf(recordings, scenario.Name)));
+
+        if (!byRecording[true].Any())
+        {
+            throw new EvaluationException($"No scenario has a recording in '{recordings}'.");
+        }
+
+        if (byRecording[false].Any())
+        {
+            output.WriteLine($"Without a recording in '{recordings}', and so without a run: {Texts.Quote(byRecording[false].Select(scenario => scenario.Name))}.");
+        }
+
+        return [.. byRecording[true]];
     }
 
     private static Task<int> reportAsync(Invocation invocation, CancellationToken cancellationToken)

@@ -71,6 +71,15 @@ internal sealed class SimulatorModelSource : IModelSource
         return new(simulator, http, ProviderCatalog.Create(settings.Provider, http, "evaluation-without-a-key"), settings);
     }
 
+    /// <summary>
+    /// Names the recording that answers the runs of a scenario.
+    /// </summary>
+    /// <param name="recordings">A recording, which answers every scenario, or a directory that holds one with the name of each scenario.</param>
+    /// <param name="scenario">The name of the scenario.</param>
+    /// <returns>The path of the recording, which need not exist.</returns>
+    public static string RecordingOf(string recordings, string scenario) =>
+        File.Exists(recordings) ? recordings : Path.Combine(recordings, scenario + recordingExtension);
+
     /// <inheritdoc />
     /// <remarks>
     /// A recording keeps the form in which its run called the tools: the results of native calls are messages of their own. Its run replays
@@ -86,7 +95,7 @@ internal sealed class SimulatorModelSource : IModelSource
             return (model, null);
         }
 
-        var file = File.Exists(recordings) ? recordings : Path.Combine(recordings, scenario + recordingExtension);
+        var file = RecordingOf(recordings, scenario);
 
         if (!File.Exists(file))
         {

@@ -427,13 +427,29 @@ public sealed class EvaluationRunTests : EvaluationTest
         var actual = await RunAsync("run", "--all", "--repeat", "2", "--replay", "scripts", "--scenarios", "scenarios", "--output", "runs");
 
         actual.Code.Should().Be(EvaluationCommandLine.Succeeded, actual.Output + actual.Error);
-        actual.Output.Should().Contain("4 of 4 run(s) passed.");
+        actual.Output.Should().Contain("4 of 4 run(s) passed.").And.NotContain("Without a recording");
         Directory.GetDirectories(Runs).Select(Path.GetFileName).Should().BeEquivalentTo("question-1", "question-2", "riddle-1", "riddle-2");
         ResultOf("riddle-2").Should().BeEquivalentTo(new { Scenario = "riddle", Run = "riddle-2", Title = "Another answer", Passed = true });
         File.ReadAllText(PathOf("runs", "report.md")).Should()
             .Contain("| question | An answer without a change | 2 | 2 | 100% |")
             .And.Contain("| riddle | Another answer | 2 | 2 | 100% |")
             .And.Contain("| riddle | riddle-1, ");
+    }
+
+    [Fact]
+    public async Task Run_Should_RunTheScenariosThatTheDirectoryHasARecordingOf_AndNameTheOthers_WhenAllAreAskedFor()
+    {
+        WriteScenario("question", question, workspace);
+        WriteScenario("riddle", question, workspace);
+        WriteScript("question", answer);
+
+        var actual = await RunAsync("run", "--all", "--replay", "scripts", "--scenarios", "scenarios", "--output", "runs");
+
+        actual.Code.Should().Be(EvaluationCommandLine.Succeeded, actual.Output + actual.Error);
+        actual.Output.Should()
+            .Contain($"Without a recording in '{PathOf("scripts")}', and so without a run: 'riddle'.")
+            .And.Contain("1 of 1 run(s) passed.");
+        Directory.GetDirectories(Runs).Select(Path.GetFileName).Should().Equal("question");
     }
 
     [Fact]
@@ -715,10 +731,13 @@ public sealed class EvaluationRunTests : EvaluationTest
         WriteScenario("question", question, workspace);
         Directory.CreateDirectory(PathOf("scripts"));
 
-        var actual = await RunAsync("run", "question", "--replay", PathOf("scripts"), "--scenarios", Scenarios, "--output", Runs);
+        var named = await RunAsync("run", "question", "--replay", PathOf("scripts"), "--scenarios", Scenarios, "--output", Runs);
+        var all = await RunAsync("run", "--all", "--replay", PathOf("scripts"), "--scenarios", Scenarios, "--output", Runs);
 
-        actual.Code.Should().Be(EvaluationCommandLine.Failed);
-        actual.Error.Trim().Should().Be($"The recording '{PathOf("scripts", "question.json")}' for the scenario 'question' does not exist.");
+        named.Code.Should().Be(EvaluationCommandLine.Failed);
+        named.Error.Trim().Should().Be($"The recording '{PathOf("scripts", "question.json")}' for the scenario 'question' does not exist.");
+        all.Code.Should().Be(EvaluationCommandLine.Failed);
+        all.Error.Trim().Should().Be($"No scenario has a recording in '{PathOf("scripts")}'.");
     }
 
     [Fact]
