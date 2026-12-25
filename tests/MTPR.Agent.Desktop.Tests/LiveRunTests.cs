@@ -289,7 +289,7 @@ public sealed class LiveRunTests : IntegrationTest, IDisposable
             window.Capture("6-write-approval");
 
             await approveAsync(window);
-            await Screen.UntilAsync(() => chat.Activity == "Waiting for the model." || !chat.IsRunning, "the next call of the model");
+            await secondCallOfTheModelAsync(chat);
 
             // The agent wrote the file once the user approved it, and waits for its model now.
             (await File.ReadAllTextAsync(written, Token)).Should().Be(note);
@@ -333,7 +333,7 @@ public sealed class LiveRunTests : IntegrationTest, IDisposable
             view.Find<TextBox>("Message").Text = "Say that it is added to the whole charge.";
             window.Click(view.Find<Button>("Send"));
             await Screen.UntilAsync(() => chat.Turns.Count == 2, "the second message");
-            await Screen.UntilAsync(() => chat is { ModelCalls: 1, Activity: "Waiting for the model." } || !chat.IsRunning, "the next call of the model");
+            await secondCallOfTheModelAsync(chat);
 
             (await File.ReadAllTextAsync(written, Token)).Should().Be(longerNote);
 
@@ -392,6 +392,11 @@ public sealed class LiveRunTests : IntegrationTest, IDisposable
 
         chat.Problem.Should().BeNull();
     }
+
+    // The second iteration begins when the tool of the first one did its work. The activity alone does not tell that: it stays the same for the
+    // moment between the answer of the model and the start of the tool.
+    private static Task secondCallOfTheModelAsync(ChatViewModel chat) =>
+        Screen.UntilAsync(() => chat is { Iteration: 2, Activity: "Waiting for the model." } || !chat.IsRunning, "the second call of the model");
 
     private static async Task endOfAnswerAsync(ChatViewModel chat, Responder responder)
     {
