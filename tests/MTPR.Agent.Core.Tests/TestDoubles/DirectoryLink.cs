@@ -24,4 +24,20 @@ internal static class DirectoryLink
             Directory.CreateSymbolicLink(link, target);
         }
     }
+
+    /// <summary>
+    /// Removes a link and leaves what it names. A link that leads nowhere is removed as well.
+    /// </summary>
+    public static void Delete(string link)
+    {
+        // A junction is a directory of its own kind, and a symbolic link is an entry of its directory like a file.
+        if (OperatingSystem.IsWindows())
+        {
+            Directory.Delete(link);
+        }
+        else
+        {
+            File.Delete(link);
+        }
+    }
 }

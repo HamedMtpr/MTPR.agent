@@ -169,6 +169,8 @@ public sealed class PermissionEvaluatorTests : UnitTest
     [InlineData(".git/config")]
     [InlineData("modules/lib/.git/info/exclude")]
     [InlineData(".GIT/config")]
+    [InlineData(".g\u200Cit/config")]
+    [InlineData("\uFEFF.git/hooks/pre-commit")]
     public void Evaluate_Should_DenyAFileToolThatWritesBelowTheRepositoryData_WhateverTheRulesSay(string path)
     {
         var target = evaluator(PermissionMode.Autonomous, PermissionRule.ForAccess(ToolAccess.Write, PermissionDecision.Allow, "**"));
@@ -191,6 +193,7 @@ public sealed class PermissionEvaluatorTests : UnitTest
     [InlineData("read_file", """{"path":".git/config"}""")]
     [InlineData("write_file", """{"path":".gitignore","content":"bin/"}""")]
     [InlineData("write_file", """{"path":".github/workflows/ci.yml","content":"x"}""")]
+    [InlineData("write_file", """{"path":"docs/گزارش\u200Cها.md","content":"x"}""")]
     [InlineData("git", """{"operation":"commit","message":"m"}""")]
     public void Evaluate_Should_LeaveReadingAndTheGitToolAndOtherFilesToTheRules(string tool, string json)
     {

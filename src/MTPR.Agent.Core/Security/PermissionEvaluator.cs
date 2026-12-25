@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text.Json;
 using MTPR.Agent.Core.Models;
 using MTPR.Agent.Core.Models.Security;
@@ -103,8 +104,12 @@ internal sealed class PermissionEvaluator
 
     private static string nameOf(ToolAccess access) => access.ToString().ToLowerInvariant();
 
+    // A file system of macOS overlooks characters without a width, such as a joiner, so a name with one of them is the name without it there.
     private static bool isRepositoryData(string path) =>
-        path.Split('/').Contains(repositoryData, StringComparer.OrdinalIgnoreCase);
+        path.
+            Split('/').
+            Select(name => string.Concat(name.Where(character => char.GetUnicodeCategory(character) != UnicodeCategory.Format))).
+            Contains(repositoryData, StringComparer.OrdinalIgnoreCase);
 
     private sealed class CompiledRule(PermissionRule rule)
     {

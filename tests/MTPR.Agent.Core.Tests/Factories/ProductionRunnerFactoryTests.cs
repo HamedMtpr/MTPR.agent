@@ -126,6 +126,35 @@ public sealed class ProductionRunnerFactoryTests : WorkspaceTestBase
         File.Exists(file).Should().BeFalse();
     }
 
+    [Theory]
+    [InlineData("docs/hooks/pre-commit")]
+    [InlineData(".git::$INDEX_ALLOCATION/hooks/pre-commit")]
+    [InlineData(".git:$I30:$INDEX_ALLOCATION/hooks/pre-commit")]
+    [InlineData("GIT~1/hooks/pre-commit")]
+    [InlineData(".git./hooks/pre-commit")]
+    public async Task RunAsync_Should_NotWriteIntoTheDataOfGit_WhicheverNameTheCallHasForIt(string path)
+    {
+        // The first name leads through a link. The others are names that Windows has for the directory '.git' itself, and names of other directories elsewhere.
+        var hooks = Path.Combine(workspace, ".git", "hooks");
+        var link = Path.Combine(workspace, "docs", "hooks");
+        var model = new StubLanguageModel(respond(toolCall("write_file", $$"""{"path":"{{path}}","content":"x"}""")));
+        var runner = createRunner(model, new ProductionOptions(new PermissionOptions(PermissionMode.Automatic)), maxIterations: 1);
+        Directory.CreateDirectory(hooks);
+        Directory.CreateDirectory(Path.GetDirectoryName(link)!);
+        await DirectoryLink.CreateAsync(link, hooks, TestContext.Current.CancellationToken);
+
+        try
+        {
+            await runner.RunAsync(new AgentTask("Write a hook."), TestContext.Current.CancellationToken);
+
+            Directory.EnumerateFileSystemEntries(hooks).Should().BeEmpty();
+        }
+        finally
+        {
+            DirectoryLink.Delete(link);
+        }
+    }
+
     [Fact]
     public async Task RunAsync_Should_AcceptTheAnswerOfAnAgentThatOnlyReads_When_ItChangedNothing()
     {

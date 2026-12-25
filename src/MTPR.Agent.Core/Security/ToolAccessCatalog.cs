@@ -1,6 +1,7 @@
 using System.Collections.Frozen;
 using System.Text.Json;
 using MTPR.Agent.Core.Models.Security;
+using MTPR.Agent.Core.Paths;
 using MTPR.Agent.Core.Tools;
 
 namespace MTPR.Agent.Core.Security;
@@ -103,8 +104,8 @@ internal static class ToolAccessCatalog
     public static bool IsRoutine(string tool) => routine.Contains(tool);
 
     /// <returns>
-    /// What the pattern of a rule is compared with: the paths that a file tool names, relative to the workspace root,
-    /// the command line of a command, or the operation of the Git tool. Other calls have no subject.
+    /// What the pattern of a rule is compared with: the paths that a file tool names, relative to the workspace root, together with the places
+    /// that links on their way lead to, the command line of a command, or the operation of the Git tool. Other calls have no subject.
     /// </returns>
     public static ToolSubjects SubjectsOf(string tool, JsonElement arguments, string workspaceRoot)
     {
@@ -120,12 +121,30 @@ internal static class ToolAccessCatalog
 
         if (tool == moveTool)
         {
-            return new(true, [RelativePath(workspaceRoot, textOf(arguments, "source")), RelativePath(workspaceRoot, textOf(arguments, "destination"))]);
+            return new(true, [.. namesOf(workspaceRoot, textOf(arguments, "source")), .. namesOf(workspaceRoot, textOf(arguments, "destination"))]);
         }
 
         return pathArguments.TryGetValue(tool, out var argument)
-            ? new(true, [RelativePath(workspaceRoot, textOf(arguments, argument))])
+            ? new(true, namesOf(workspaceRoot, textOf(arguments, argument)))
             : new(false, []);
+    }
+
+    // A link gives the place behind it a second name. A rule for the one name holds for the other as well, because both reach the same file.
+    private static string[] namesOf(string workspaceRoot, string path)
+    {
+        var named = RelativePath(workspaceRoot, path);
+
+        try
+        {
+            var place = RelativePath(PhysicalPath.Resolve(workspaceRoot), PhysicalPath.Resolve(Path.GetFullPath(Path.Combine(workspaceRoot, path))));
+
+            return place == named ? [named] : [named, place];
+        }
+        catch (Exception exception) when (exception is ArgumentException or IOException or UnauthorizedAccessException)
+        {
+            // No path has this name, or its links lead nowhere. A tool reaches no file through it, so the name is all that there is to compare.
+            return [named];
+        }
     }
 
     // The arguments are read before they are validated, so nothing about them can be taken for granted.
