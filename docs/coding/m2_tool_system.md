@@ -71,7 +71,7 @@ src/MTPR.Agent.Core/
 - `IApprovalService`: asked before any state-changing action. A rejection returns `Denied`.
 - `ICommandRunner` / `ProcessCommandRunner`: starts the process without a shell, passes arguments through `ArgumentList`, and kills the process tree on cancellation.
 
-Limitation: path checks are textual. Symbolic links inside the workspace are not resolved.
+The check of a path is textual in M2. Since M12 the links of a path are resolved as well, and since D2 the name of a stream of Windows is refused: see [Workspace confinement](m12_production_readiness.md#workspace-confinement).
 
 ## Built-in tools
 
@@ -80,7 +80,7 @@ Limitation: path checks are textual. Symbolic links inside the workspace are not
 | `ReadFileTool` | `read_file` | No | Reads a text file inside the workspace. Since M14 a directory and a missing file are answered with what the path is, named as the model named it |
 | `WriteFileTool` | `write_file` | Yes | Creates parent directories as needed |
 | `ListDirectoryTool` | `list_directory` | No | Lists entries of a directory. Since M14 a file and a missing directory are answered with what the path is, named as the model named it |
-| `SearchFilesTool` | `search_files` | No | Searches a directory or, since M14, one file. Skips binary files, files over 1 MB and, since M14, the directories below the search that tools write: `.git`, `.vs`, `.idea`, `bin`, `obj` and `node_modules`; returns at most 100 matches and then `(results truncated)`. Since M14 a hit names its file by its path in the workspace, wherever the search started |
+| `SearchFilesTool` | `search_files` | No | Searches a directory or, since M14, one file. Skips binary files, files over 1 MB and, since M14, the directories below the search that tools write: `.git`, `.vs`, `.idea`, `bin`, `obj` and `node_modules`; returns at most 100 matches and then `(results truncated)`. Since M14 a hit names its file by its path in the workspace, wherever the search started, and since D2 by its own place when the search started at a link |
 | `RunCommandTool` | `run_command` | Yes | Checked by `ICommandPolicy`, run by `ICommandRunner` |
 | `GitTool` | `git` | `add`, `commit` only | Operations `status`, `diff`, `log` (`--oneline -n 20`), `add`, `commit`; paths go through `IPathPolicy` |
 

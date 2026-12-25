@@ -24,13 +24,13 @@
 - `ReadOnlyCompletionCriteria` is now `AnswerOrChangesCompletionCriteria`, because a message that changed nothing ends by the same rule as a task of the read-only mode.
 - The instructions of the agent and `complete_task` ask for the final answer in the language of the message that it answers. Until now they asked for the language of the user, which a model had to guess.
 - A question for approval shows control characters, and those that hide or turn a text, as `<U+202E>`, holds no secret of the settings, and shows up to 10,000 characters of the arguments, where 500 were shown.
-- No file tool writes below a `.git` directory, whatever the permission mode and the rules say.
 - `AgentConfigurationLoader.Load` takes the settings of a session in addition to the files and the environment, and says that the settings, and not a file, cannot be read when their JSON is not valid.
 - What the test of a connection found is brought into sight in the settings of the application, which are longer than its smallest window.
 - The simulator gives the native calls of a recording back with the identifiers that the model gave them, and with arguments that cannot be read as they were.
 
 ### Fixed
 
+- The protection of the data of Git, and the rules of the permissions, hold for every name that a call has for a place. Since M12 no file tool writes below a `.git` directory, but a link inside the workspace that leads there and, on Windows, the name of a stream such as `.git::$INDEX_ALLOCATION` got past this check, and a rule that denies `secrets/**` did not hold for a link that leads there. A rule is now compared with the path of a call and with the place behind a link on its way, every file tool refuses a path that names a stream, and a search that starts at a link names the files by their own place.
 - `write_file` keeps the byte order mark of a file that it replaces.
 - What a command changed is found also while an editor holds files of the workspace open; the directories `.vs` and `.idea` are left out.
 - A change of the settings of the service no longer fails on Windows when a run starts or another client reads the settings at that moment. `ISessionSettings.Read` reads them, and the service lets the reading and the change take turns.

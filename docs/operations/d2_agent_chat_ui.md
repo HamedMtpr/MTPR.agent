@@ -83,7 +83,7 @@ Before a change the agent asks, and the window shows the difference that it want
 
 - **Automatic trusts the code of the repository, and the code that the agent writes into it.** A build and a run of tests execute what the projects and the tests define, also what the agent wrote a moment before without a question, with the rights of your account. Use it in a repository whose code you would build yourself, and stay with **Manual** when you want to see a change before it runs.
 - **Automatic overwrites the text of a file without asking**, also of a file that was never committed. The chat shows every difference, and Git has what was committed.
-- **Rules count before the mode.** A rule of the settings, such as one that denies every write below `.github`, holds in both. In no mode does a file tool write below `.git`.
+- **Rules count before the mode.** A rule of the settings, such as one that denies every write below `.github`, holds in both. In no mode does a file tool write below `.git`, also not through a link of the workspace that leads there.
 - The settings can name the other modes of M12 as well, `acceptEdits`, `readOnly` and `autonomous`. The window offers a mode of these only when the settings name it.
 
 A default for every session is set in the settings of the service, as the [guide of M12](m12_production_readiness.md) describes, with `"permissions": { "mode": "automatic" }`.

@@ -35,7 +35,7 @@ No scenario needs a key, a model or a network beyond the local machine. How to r
 
 - **The change that is approved.** A request for a file that is written, edited, deleted or moved, or whose packages change, carries the change, and a host that shows only text still gets the text. The secrets of the settings are not in it.
 - **Exactly this content.** When the file changed, or somebody created it, while the user was asked, the call changes nothing and tells the model to read the file again. This holds for each file of a package update: when one of them changed, none is written. A byte order mark stays as it was.
-- **The automatic mode** writes and edits files, builds, tests and evaluates a project without a question, asks before a file is deleted or moved, a package is updated, Git changes something or a command runs, and follows the rules of the settings, whether they forbid more or allow more. A path below `.git` is refused in every mode.
+- **The automatic mode** writes and edits files, builds, tests and evaluates a project without a question, asks before a file is deleted or moved, a package is updated, Git changes something or a command runs, and follows the rules of the settings, whether they forbid more or allow more. A path below `.git` is refused in every mode, also when a link leads there and when the call has another name for the directory.
 
 ## The host, the service and the console
 

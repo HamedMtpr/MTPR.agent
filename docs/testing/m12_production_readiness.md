@@ -20,7 +20,8 @@ How to run the tests and measure coverage is described in the [testing index](in
 - The paths of a workspace that is itself reached through a link are accepted.
 - A link to a file outside the workspace is rejected, whether its target exists or not.
 - The links of a path are replaced by their targets one after the other, also a link to a file and a link whose target does not exist.
-- The search for text does not follow a link to a directory, neither one that leads out of the workspace nor one that stays inside, and it does not read a link to a file. What a link names inside the workspace is found once, at its own place.
+- A path that names a stream is rejected on Windows, for a file and for a directory, and names a file of its own on other systems. A path with a null character is rejected everywhere, and the message shows the character.
+- The search for text does not follow a link to a directory, neither one that leads out of the workspace nor one that stays inside, and it does not read a link to a file. What a link names inside the workspace is found once, at its own place. A search that is told to start at a link names the files behind it by their own place, and asks for them by this name whether it may read them.
 - The walk over the files of the repository lists neither a linked directory nor a linked file.
 - The search skips the files that it is told not to read, and it asks for every file once.
 
@@ -29,7 +30,7 @@ How to run the tests and measure coverage is described in the [testing index](in
 - Every built-in tool has its kind of access. A tool of an extension that says that it changes files writes; any other tool that is not built in is a tool of an extension.
 - The Git operations that only read are told from the ones that change. A Git call without a readable operation counts as a change.
 - Only the built-in calls that change or execute ask the user by themselves.
-- The subject of a file tool is its path relative to the workspace root, written in one form whatever the separators are. A move has both of its paths, and a path outside the workspace stays absolute.
+- The subject of a file tool is its path relative to the workspace root, written in one form whatever the separators are. A move has both of its paths, and a path outside the workspace stays absolute. A path with a link on its way has the place behind the link as a second subject. When the links lead in a circle, the path is compared as it is named.
 - A path that cannot be a path names no file. The subject of a command is its command line, and the subject of Git is its operation. Other calls have no subject.
 
 ## Patterns
@@ -48,7 +49,8 @@ How to run the tests and measure coverage is described in the [testing index](in
 - A rule overrides the mode in both directions: it allows in the read-only mode and denies in the autonomous mode.
 - A move is allowed only when a rule allows both of its paths, and it is restricted when a rule restricts one of them.
 - A rule without a pattern applies to every call of its tools. A rule with a pattern does not apply to a call without a subject.
-- A file tool that writes below the data of the repository is denied whatever the rules say, also as the destination of a move. Reading there, the Git tool and files with similar names are left to the rules.
+- A file tool that writes below the data of the repository is denied whatever the rules say, also as the destination of a move, through a link, and by a name with characters without a width. Reading there, the Git tool and files with similar names are left to the rules, also a Persian name with such a character.
+- A rule that restricts a directory holds for a call that reaches it through a link, and a rule that allows a directory does not allow a link in it that leads out of what the rule describes.
 - An approval request that belongs to no tool call is decided by its name. A request under a name that is not known is asked for in the default modes, denied in the read-only mode and approved in the autonomous mode, although a tool call with that name would run.
 - Arguments that are not what a tool expects do not make the decision fail.
 - Reading a file follows the rules for reading.
@@ -167,7 +169,7 @@ How to run the tests and measure coverage is described in the [testing index](in
 - **A rule that denies keeps a file from being written**, the model is told which rule, and the user is not asked.
 - **The mode decides whether a change asks the user**: once in the default mode, never in the modes that accept it, and never in the read-only mode, where nothing is written.
 - **An agent that only reads completes with its answer** when it changed nothing. A change that a rule allowed to it is verified as always.
-- **Nothing is written below the data of the repository**, also when everything is allowed.
+- **Nothing is written below the data of the repository**, also when everything is allowed, and also when the call has another name for the directory: a link that leads there and, on Windows, its short name, the name of one of its streams or its name with a dot at the end.
 - **A search returns only what may be read**, and reading the denied file is refused.
 - **A tool of an extension that changes files is asked for before it runs**, and a tool of an extension that changes nothing is not.
 - **A run ends as stopped by a limit** when its model calls or its tool calls are used up, with the report of what it used.

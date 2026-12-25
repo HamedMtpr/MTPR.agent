@@ -155,7 +155,7 @@ The prices in the example are placeholders. The agent knows no prices, so take t
 | The agent should look and explain, and change nothing | `readOnly` | None |
 | Nobody watches | `autonomous` | Deny what must never happen, and prefer a launcher that isolates the commands |
 
-- **What a rule is compared with.** For the file tools the path relative to the workspace root, with forward slashes. For `run_command` the command line. For `git` the operation: `status`, `diff`, `log`, `show`, `blame`, `branch`, `summary`, `add`, `commit` or `create_branch`.
+- **What a rule is compared with.** For the file tools the path relative to the workspace root, with forward slashes. When a link inside the workspace is on the way, the place behind the link counts as well: a rule that denies `secrets/**` also holds for a link `docs/shared` that leads there, and a rule that allows `docs/**` does not allow what the link leads to. For `run_command` the command line. For `git` the operation: `status`, `diff`, `log`, `show`, `blame`, `branch`, `summary`, `add`, `commit` or `create_branch`.
 - **Patterns for paths.** `*` stays inside one directory, `**` spans directories: `src/*.cs` is for the files directly in `src`, `src/**` for everything below it, and `**/secrets.json` for that file anywhere.
 - **Patterns for commands.** `*` stands for any characters: `dotnet test*` is for every command line that starts with these words.
 - **Deny wins.** When several rules describe a call, the most restrictive one decides, whatever file it came from. A later file can only remove a rule by replacing the whole list.
@@ -226,6 +226,7 @@ With a launcher the environment that the sandbox prepares belongs to the launche
 | `The sandbox does not allow the program '…'.` | A command needs a program that is not listed | Add it to `allowedExecutables` when it should run |
 | A build fails only when the agent runs it | The build needs an environment variable that is not inherited | Add the variable to `additionalInheritedVariables` |
 | `Path '…' leads outside the workspace through a link.` | A link in the repository names a place outside of it | Give the agent a workspace that contains what it needs |
+| `Path '…' holds a character that the name of a file cannot have.` | The model named a path with a null character, or on Windows with a colon after the drive, which names a stream of a file and not the file | Nothing. The model reads the message and names the file |
 | `The permissions do not allow this call.` | A rule or the mode denies the call | Nothing, when that is intended. Otherwise change the rule that the message names |
 | `A cost limit needs the price of the model '…'` | `limits.maxCost` is set without a price | Add the model to `pricing.models` |
 | `The audit log must lie outside the workspace` or `The configuration file '…' lies inside the workspace` | A file of the host lies where the agent could change it | Move it out of the workspace |
