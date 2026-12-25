@@ -844,7 +844,7 @@ Made on 2026-12-19, by the [comparisons](../../evaluation/validation/verify-chan
 
 Starts after M15. The desktop application is a client of the agent service: it starts the service on the machine of the user, connects to it and shows what the service reports. Each step should give the user a usable desktop capability.
 
-The first step already runs the agent. A shell that cannot run a task would leave the first use of the agent to the second step, so the connection to the agent loop, the live display and the approval prompts moved from D2 to D1, in their simplest form. D2 keeps what turns a run into a conversation.
+The first step already runs the agent. A shell that cannot run a task would leave the first use of the agent to the second step, so the connection to the agent loop, the live display and the approval prompts moved from D2 to D1, in their simplest form. D2 turns a run into a conversation, D3 keeps the conversations in projects and adds the tasks that are more than a conversation, and D4 brings the same UI into the browser.
 
 ### D1 — Desktop Shell and Live Run
 
@@ -879,7 +879,7 @@ Made on 2026-12-20, the first five before the start and the others during the im
 
 #### Scope and accepted limitations
 
-1. **What the application runs**: coding tasks. Engineering tasks, follow-up messages, the history of the sessions and the rich display of changes and of the output of builds and tests are D2.
+1. **What the application runs**: coding tasks. Follow-up messages and the rich display of changes and of the output of builds and tests are D2, engineering tasks and the history of the sessions are D3.
 2. **The key**: a key that is entered in the application is entered again after the service was started again. A variable of the service that holds the key is read at every start.
 3. **Permissions and limits** are settings of M12 that the window does not show. They are set in a configuration file or with the console client, and the window keeps them.
 4. **Sessions**: a session in a service that goes on after the application stays open until a client closes it. A service that the application started ends with the application: the runs of other clients are asked about before, and their sessions without a run are closed without a question. A run that another client starts in the moment between the last answer of the service and its stop is not asked about. An application that is ended from outside asks nobody. Whoever wants a service that outlives the window starts it himself.
@@ -891,15 +891,48 @@ Made on 2026-12-20, the first five before the start and the others during the im
 
 - [ ] Chat view: a session is a conversation, and a follow-up message continues it. The agent loop runs one task per run today, so this needs support in the loop
 - [ ] Rich display of tool calls and results: changes as differences, and the output of builds and tests
-- [ ] Session history, including the sessions that are still running in the service
-- [ ] Engineering tasks: started by their kind and continued from a checkpoint
-- [ ] Permission mode and limits of a session
+- [ ] Approvals that show the difference they approve
+- [ ] Permission mode and limits of a session, with a manual and an automatic way to approve
+- [ ] Recorded live runs, so that a conversation replays without a model
+- [ ] Documentation
 
-### D3 — WebAssembly Target *(scope to confirm)*
+#### Decisions
+
+Made on 2026-12-25, before the start.
+
+- **What the model remembers**: the messages of the user, the answers of the agent and the last message with all its steps stay in full, and the results of the tools of the messages before are shortened. A conversation has a limit of 100,000 characters unless the settings name another one. After a change of the provider, of the model or of the form of the tool calls the conversation goes on with a digest of what was said, because another model cannot be given the steps of the former one.
+- **How a message ends**: a message that changed no file ends with its answer, and the UI says that nothing was changed. A message that changed files is complete after the build, the tests and the review, as a coding task is.
+- **What an approval approves**: a request that asks for a change shows the difference, and a yes holds for exactly this content. A file that changed while the request waited is not written. The model is told which files the user changed between two messages.
+- **Two ways to approve**: *manual* asks before every change and every command, as before, and *automatic* lets the agent do what is safe and asks for what is risky, such as deleting a file or running a command of its own choice.
+- **Live runs are recorded** by the evaluation runner. One live round of conversations is recorded under a limit of 1 USD, and every later check replays it.
+- **No new packages**: the differences and the simple formatting of an answer are views of the application. Syntax highlighting follows at the end of D3.
+
+### D3 — History And Tasks
+
+Starts after D2 is merged.
+
+- [ ] Projects: the application works in projects, and a chat belongs to a project
+- [ ] Import and export of a project with all its chats
+- [ ] Session history: the chats of a project, including the sessions that are still running in the service, open again and go on
+- [ ] Engineering tasks: started by their kind and continued from a checkpoint
+- [ ] Check of a module without a model
+- [ ] Syntax highlighting of code and differences
+- [ ] Documentation
+
+#### Decisions
+
+Made on 2026-12-25, together with those of D2.
+
+- **The history is kept on disk** by the service, without keys, for 30 days and up to 200 MB by default. A project has its own limits, and its history can be deleted and switched off.
+- **A chat that goes on after the service was started again** starts with the digest of D2.
+- **The check without a model** is the workflow `dotnet.verify-module` of M17, as a kind of task in the protocol of the service.
+- **Syntax highlighting comes last**, because it needs new packages.
+
+### D4 — WebAssembly Target *(scope to confirm)*
 
 - [ ] Run the Avalonia UI in the browser via WebAssembly, as a client of the agent service
 
-The agent runs in the service, on a machine that has the repository, the .NET SDK and Git; the browser is only the screen. The service can serve the browser UI itself, which keeps both under one address. A service that is hosted for several users is another product and not part of D3.
+The agent runs in the service, on a machine that has the repository, the .NET SDK and Git; the browser is only the screen. The service can serve the browser UI itself, which keeps both under one address. A service that is hosted for several users is another product and not part of D4.
 
 ---
 

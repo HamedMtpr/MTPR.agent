@@ -151,7 +151,7 @@ A recording answers a run again as a model answered it once, so the application 
 
 ## Limitations
 
-- The application starts coding tasks. Engineering tasks, follow-up messages, the history of the sessions, and the display of changes and of the output of builds and tests belong to D2.
+- The application starts coding tasks. Follow-up messages and the display of changes and of the output of builds and tests belong to D2, engineering tasks and the history of the sessions to D3.
 - A key that is entered in the application is held in the memory of the service and is entered again after a restart. The secure store of the operating system is a later step.
 - The permissions and the limits are set in a configuration file or with the console client, not in the window.
 - An application that is ended from outside asks nobody. The service that it started stops, and the runs in it end as cancelled, also those of other clients. So does a run that another client starts in the moment between the last answer of the service and its stop.
