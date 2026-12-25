@@ -659,10 +659,11 @@ public sealed class EvaluationRunTests : EvaluationTest
         // The model of a service reads the paths of the run as a responder does, so this run is numbered as well.
         var result = ResultOf("run-1");
 
-        // The tokens are the ones that the service reported, and nothing was recorded but what the agent itself records.
+        // The tokens are the ones that the service reported. The model calls were recorded on their way, without a simulator.
         result.Should().BeEquivalentTo(new { Scenario = "question", Run = "run-1", Model = new ModelDescription(ModelDescription.Service, "openai", "gpt-test") });
         result.Usage.TokensEstimated.Should().BeFalse();
-        File.Exists(PathOf("runs", "run-1", "recording.json")).Should().BeFalse();
+        Recording.Load(PathOf("runs", "run-1", "recording.json")).Exchanges.Select(exchange => (exchange.Provider, exchange.Model, exchange.Answer!.Text)).Should().Equal(
+            ("openai", "gpt-test", ToolCall("read_file", readNotes)), ("openai", "gpt-test", answer));
         File.Exists(PathOf("runs", "simulator.db")).Should().BeFalse();
         File.ReadAllText(PathOf("runs", "report.md")).Should().Contain("| service (openai, gpt-test) | text | passed | succeeded |").And.NotContain("| ~");
 

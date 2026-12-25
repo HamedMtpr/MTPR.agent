@@ -38,9 +38,18 @@ public sealed class ProviderCatalogTests : UnitTest
 
         var create = () => ProviderCatalog.Create("mistral", http, "a key");
         var address = () => ProviderCatalog.AddressOf("mistral");
+        var profile = () => ProviderCatalog.ProfileOf("mistral");
 
         create.Should().Throw<EvaluationException>().WithMessage(expected);
         address.Should().Throw<EvaluationException>().WithMessage(expected);
+        profile.Should().Throw<EvaluationException>().WithMessage(expected);
+    }
+
+    [Fact]
+    public void Catalog_Should_KnowEveryProvider_AsTheSimulatorDoes()
+    {
+        ProviderCatalog.Names.Select(ProviderCatalog.ProfileOf).Should().BeEquivalentTo(ProviderProfile.All);
+        ProviderCatalog.ProfileOf("anthropic").Should().Be(ProviderProfile.Anthropic);
     }
 
     [Fact]

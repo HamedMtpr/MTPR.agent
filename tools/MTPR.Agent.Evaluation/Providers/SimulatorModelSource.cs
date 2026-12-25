@@ -49,8 +49,7 @@ internal sealed class SimulatorModelSource : IModelSource
     /// <exception cref="SimulatorException">The simulator cannot start.</exception>
     public static async Task<SimulatorModelSource> StartAsync(SimulatorSettings settings, TextWriter output, CancellationToken cancellationToken)
     {
-        var profile = ProviderProfile.All.FirstOrDefault(candidate => candidate.Name == settings.Provider)
-            ?? throw new EvaluationException($"The provider '{settings.Provider}' is not known. The providers are {Texts.Quote(ProviderCatalog.Names)}.");
+        var profile = ProviderCatalog.ProfileOf(settings.Provider);
 
         Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(settings.DatabasePath))!);
 

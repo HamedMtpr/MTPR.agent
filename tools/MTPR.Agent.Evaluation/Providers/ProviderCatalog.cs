@@ -1,5 +1,6 @@
 using MTPR.Agent.Core.Abstractions;
 using MTPR.Agent.Hosting;
+using MTPR.Agent.ProviderSimulator;
 
 namespace MTPR.Agent.Evaluation.Providers;
 
@@ -23,6 +24,14 @@ internal static class ProviderCatalog
     /// </summary>
     /// <exception cref="EvaluationException">No provider has the name.</exception>
     public static string AddressOf(string provider) => evaluate(() => Hosting.ProviderCatalog.AddressOf(provider));
+
+    /// <summary>
+    /// Gets a provider as the provider simulator knows it, which stands in for its service.
+    /// </summary>
+    /// <exception cref="EvaluationException">No provider has the name.</exception>
+    public static ProviderProfile ProfileOf(string provider) =>
+        ProviderProfile.All.FirstOrDefault(candidate => candidate.Name == provider)
+        ?? throw new EvaluationException($"The provider '{provider}' is not known. The providers are {Texts.Quote(Names)}.");
 
     /// <summary>
     /// Creates a provider.

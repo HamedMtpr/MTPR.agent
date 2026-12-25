@@ -52,8 +52,9 @@ internal static class EvaluationCommandLine
           run <scenario>... | --all                 Runs scenarios. A responder answers the agent through the provider simulator,
               [--replay <file or directory>]        or a recording does: a file, or a directory with <scenario>.json for every scenario,
               [--live [--address <address>]         or the service of the provider does, with its key in an environment variable.
-                      [--key-variable <variable>]]  With --through-service every run works in a session of the agent service,
-              [--through-service]                   which the runner starts for it and drives through the protocol.
+                      [--key-variable <variable>]]  Every run leaves a recording of its model calls, one with a service as well.
+              [--through-service]                   With --through-service every run works in a session of the agent service,
+                                                    which the runner starts for it and drives through the protocol.
               [--settings <file>]                   --settings adds a configuration file to every run, such as the prices and the
                                                     limits of a run against a service.
               [--provider <name>] [--model <model>] [--timeout <seconds>] [--port <port>]
