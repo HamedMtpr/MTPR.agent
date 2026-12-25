@@ -30,6 +30,7 @@ public sealed class SecretRedactor
         ["*KEY*", "*TOKEN*", "*SECRET*", "*PASSWORD*", "*PASSWD*", "*CREDENTIAL*", "*CONNECTIONSTRING*"];
 
     private readonly string[] secrets;
+    private readonly string[] secretLines;
 
     /// <summary>
     /// Creates a redactor for the given secrets.
@@ -47,6 +48,14 @@ public sealed class SecretRedactor
                 .Select(secret => secret.Trim())
                 .Distinct(StringComparer.Ordinal)
                 .OrderByDescending(secret => secret.Length)
+        ];
+        secretLines =
+        [
+            .. this.secrets
+                .SelectMany(secret => secret.Split('\n', StringSplitOptions.TrimEntries))
+                .Where(line => line.Length >= MinSecretLength)
+                .Distinct(StringComparer.Ordinal)
+                .OrderByDescending(line => line.Length)
         ];
     }
 
@@ -85,9 +94,28 @@ public sealed class SecretRedactor
     {
         ArgumentNullException.ThrowIfNull(text);
 
-        foreach (var secret in secrets)
+        return replace(text, secrets);
+    }
+
+    /// <summary>
+    /// Replaces every secret in a text in which the lines of a secret do not follow each other as they do in the secret, such as a difference,
+    /// where every line starts with a mark. Of a secret with several lines, every line is replaced that has at least <see cref="MinSecretLength"/>
+    /// characters.
+    /// </summary>
+    /// <param name="text">The text that is about to leave the agent.</param>
+    /// <returns>The text without the secrets.</returns>
+    public string RedactLines(string text)
+    {
+        ArgumentNullException.ThrowIfNull(text);
+
+        return replace(text, secretLines);
+    }
+
+    private static string replace(string text, string[] values)
+    {
+        foreach (var value in values)
         {
-            text = text.Replace(secret, Replacement, StringComparison.Ordinal);
+            text = text.Replace(value, Replacement, StringComparison.Ordinal);
         }
 
         return text;

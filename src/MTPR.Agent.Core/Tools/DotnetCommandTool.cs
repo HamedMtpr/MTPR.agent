@@ -1,5 +1,6 @@
 using MTPR.Agent.Core.Abstractions;
 using MTPR.Agent.Core.Models;
+using MTPR.Agent.Core.Models.Coding;
 
 namespace MTPR.Agent.Core.Tools;
 
@@ -27,6 +28,8 @@ public abstract class DotnetCommandTool(
           "additionalProperties": false
         }
         """;
+
+    private const int maxListedDiagnostics = 50;
 
     private static readonly string[] allowedExtensions = [".sln", ".slnx", ".csproj", ".fsproj", ".vbproj"];
 
@@ -72,10 +75,12 @@ public abstract class DotnetCommandTool(
         var result = await commandRunner.RunAsync("dotnet", arguments, workspaceRoot, cancellationToken);
         var succeeded = await RecordAsync(target, result, cancellationToken);
 
-        return new(
-            call.Id,
-            succeeded ? ToolStatus.Succeeded : ToolStatus.Failed,
-            $"Exit code: {result.ExitCode}{Environment.NewLine}{Diagnose(result.Output)}");
+        return AddDetails(
+            new(
+                call.Id,
+                succeeded ? ToolStatus.Succeeded : ToolStatus.Failed,
+                $"Exit code: {result.ExitCode}{Environment.NewLine}{Diagnose(result.Output)}"),
+            result.Output);
     }
 
     /// <summary>Adds the arguments of the call that the user sees before approving.</summary>
@@ -104,4 +109,18 @@ public abstract class DotnetCommandTool(
     /// <param name="output">The raw command output.</param>
     /// <returns>The diagnosis text.</returns>
     protected abstract string Diagnose(string output);
+
+    /// <summary>
+    /// Adds the parts of the output that whoever shows the run displays by themselves. The language model does not receive them.
+    /// </summary>
+    /// <param name="result">The result as the language model receives it.</param>
+    /// <param name="output">The raw command output.</param>
+    /// <returns>The result with the parts.</returns>
+    protected abstract ToolResult AddDetails(ToolResult result, string output);
+
+    /// <summary>
+    /// Orders the messages of a compiler for a list that is cut when it is long: the errors come before the warnings.
+    /// </summary>
+    protected static IReadOnlyList<BuildDiagnostic> List(IEnumerable<BuildDiagnostic> diagnostics) =>
+        [.. diagnostics.OrderByDescending(diagnostic => diagnostic.IsError).Take(maxListedDiagnostics)];
 }

@@ -94,4 +94,7 @@ public enum AgentEventKind
 
     /// <summary>A conversation went on with a digest of its earlier messages, because they could not be sent as they were.</summary>
     ConversationDigested,
+
+    /// <summary>The language model wrote text that is not the answer of the run: beside its tool calls, or as an answer that was not accepted.</summary>
+    ModelCommented,
 }

@@ -3,6 +3,7 @@ using MTPR.Agent.Core.Abstractions;
 using MTPR.Agent.Core.Exceptions;
 using MTPR.Agent.Core.Models;
 using MTPR.Agent.Core.Models.Coding;
+using MTPR.Agent.Core.Models.Repositories;
 using MTPR.Agent.Core.Tests.TestDoubles;
 using MTPR.Agent.Core.Tools;
 using Mtpr.TestUtilities;
@@ -110,6 +111,88 @@ public sealed class ChangeTrackingToolTests : UnitTest
             await tool.ExecuteAsync(new("call-1", "run_command", JsonTestData.Parse("{}")), TestContext.Current.CancellationToken);
 
             session.ChangedPaths.Should().BeEquivalentTo("modified.cs", "deleted.cs", "added.cs", "nested/added.cs");
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Theory]
+    [InlineData(ToolStatus.Succeeded)]
+    [InlineData(ToolStatus.Failed)]
+    public async Task ExecuteAsync_Should_TellWhatACommandChanged_WithoutTheFilesThatGitIgnores(ToolStatus status)
+    {
+        var root = createWorkspace();
+        try
+        {
+            write(root, "src/Modified.cs", "src/Deleted.cs", "src/Same.cs");
+            var runner = gitRunner((exitCode: 0, output: "obj/out.dll\n"));
+            var command = ending("run_command", status, () =>
+            {
+                File.WriteAllText(Path.Combine(root, "src", "Modified.cs"), "after");
+                File.Delete(Path.Combine(root, "src", "Deleted.cs"));
+                write(root, "src/Added.cs", "obj/out.dll");
+            });
+            var tool = new ChangeTrackingTool(command, session, root, runner);
+
+            var actual = await tool.ExecuteAsync(new("call-1", "run_command", JsonTestData.Parse("{}")), TestContext.Current.CancellationToken);
+
+            // A command that failed changed what it changed before. Only the paths are known: nobody kept the files as they were.
+            actual.Status.Should().Be(status);
+            actual.Content.Should().Be("the outcome");
+            actual.Changes.Should().BeEquivalentTo(
+            [
+                new FileChange("src/Added.cs", FileChangeType.Added, 0, 0, null),
+                new FileChange("src/Deleted.cs", FileChangeType.Deleted, 0, 0, null),
+                new FileChange("src/Modified.cs", FileChangeType.Modified, 0, 0, null)
+            ]);
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task ExecuteAsync_Should_KeepTheChangesThatTheToolDescribes()
+    {
+        var root = createWorkspace();
+        try
+        {
+            FileChange described = new("src/A.cs", FileChangeType.Added, 1, 0, "@@ -0,0 +1,1 @@\n+src/A.cs");
+            var moving = new DelegateTool("move_file", (call, _) =>
+            {
+                write(root, "src/A.cs", "src/B.cs");
+
+                return Task.FromResult(new ToolResult(call.Id, ToolStatus.Succeeded, "the outcome") { Changes = [described] });
+            });
+            var tool = new ChangeTrackingTool(moving, session, root);
+
+            var actual = await tool.ExecuteAsync(new("call-1", "move_file", JsonTestData.Parse("{}")), TestContext.Current.CancellationToken);
+
+            // The comparison of the workspace records the change for the verification, and knows less about it than the tool.
+            actual.Changes.Should().Equal(described);
+            session.ChangedPaths.Should().BeEquivalentTo("src/A.cs", "src/B.cs");
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task ExecuteAsync_Should_TellNoChange_When_ACommandChangedNothing()
+    {
+        var root = createWorkspace();
+        try
+        {
+            write(root, "src/A.cs");
+            var tool = new ChangeTrackingTool(new StubTool("run_command"), session, root);
+
+            var actual = await tool.ExecuteAsync(new("call-1", "run_command", JsonTestData.Parse("{}")), TestContext.Current.CancellationToken);
+
+            actual.Changes.Should().BeEmpty();
         }
         finally
         {

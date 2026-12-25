@@ -242,11 +242,15 @@ public sealed class AgentRunner(
 
         if (!parsed.IsFinalAnswer)
         {
+            comment(state, parsed.Text);
+
             return await observeAsync(state, parsed, cancellationToken);
         }
 
         if (response.FinishReason == FinishReason.Length)
         {
+            comment(state, parsed.Text);
+
             return finish(state, AgentStatus.Failed, "The response was cut off by the token limit.");
         }
 
@@ -317,6 +321,7 @@ public sealed class AgentRunner(
         CancellationToken cancellationToken)
     {
         state.Conversation.AddAssistantMessage(response.Content, response.ToolCalls);
+        comment(state, response.Content);
 
         var succeeded = false;
         var position = 0;
@@ -435,6 +440,7 @@ public sealed class AgentRunner(
             + Environment.NewLine
             + (state.ToolCalls == ToolCallForm.Text ? completionReminder : nativeCompletionReminder);
 
+        comment(state, answer);
         log(state, AgentEventKind.Warning, message);
         state.Conversation.AddUserMessage(message);
 
@@ -459,7 +465,9 @@ public sealed class AgentRunner(
         // neither the next call of the same answer nor the next step of a composite call.
         cancellationToken.ThrowIfCancellationRequested();
 
-        log(state, AgentEventKind.ToolStarted, $"{call.Name} ({call.Id})");
+        var described = ToolCallReport.Of(call);
+
+        log(state, AgentEventKind.ToolStarted, $"{call.Name} ({call.Id})", described);
 
         // A composite call runs its steps as this runner runs every call: each one through the executor, reported, and recorded when it is refused.
         // Its steps are counted as calls, and the composite call itself not, so that every step counts once.
@@ -473,7 +481,7 @@ public sealed class AgentRunner(
             state.RecordToolCall();
         }
 
-        log(state, AgentEventKind.ToolCompleted, $"{call.Name} ({call.Id}): {result.Status}");
+        log(state, AgentEventKind.ToolCompleted, $"{call.Name} ({call.Id}): {result.Status}", described.EndedWith(result));
 
         if (result.Status == ToolStatus.Denied)
         {
@@ -510,8 +518,17 @@ public sealed class AgentRunner(
     private static AgentResult finish(AgentExecutionState state, AgentStatus status, string summary) =>
         new(status, summary, state.Iteration);
 
-    private void log(AgentExecutionState state, AgentEventKind kind, string message) =>
-        logger.Log(new(kind, state.Iteration, message));
+    // The text beside the calls of a model says what it is doing, and an answer that ends no run is still what the model had to say.
+    private void comment(AgentExecutionState state, string text)
+    {
+        if (!string.IsNullOrWhiteSpace(text))
+        {
+            log(state, AgentEventKind.ModelCommented, text.Trim());
+        }
+    }
+
+    private void log(AgentExecutionState state, AgentEventKind kind, string message, ToolCallReport? call = null) =>
+        logger.Log(new(kind, state.Iteration, message) { Call = call });
 
     // The steps of a composite call belong to the iteration of the call, and carry the identifier of the call as their parent.
     private sealed class StepDispatcher(AgentRunner runner, AgentExecutionState state, string parent, ICompositeTool tool) : IToolCallDispatcher

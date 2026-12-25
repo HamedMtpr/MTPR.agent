@@ -14,8 +14,10 @@ internal sealed class EventRecorder : IAgentLogger, IDisposable
     private const string rejectedAnswer = "The task is not complete yet.";
     private const int longestMessage = 200;
 
-    // An event for every model call and every start of a tool says nothing that the events after them do not say.
-    private static readonly AgentEventKind[] quiet = [AgentEventKind.ModelRequested, AgentEventKind.ModelResponded, AgentEventKind.ToolStarted];
+    // An event for every model call and every start of a tool says nothing that the events after them do not say. What the model writes beside
+    // its calls is in the file.
+    private static readonly AgentEventKind[] quiet =
+        [AgentEventKind.ModelRequested, AgentEventKind.ModelResponded, AgentEventKind.ToolStarted, AgentEventKind.ModelCommented];
 
     private readonly Lock gate = new();
     private readonly StreamWriter file;
@@ -58,9 +60,9 @@ internal sealed class EventRecorder : IAgentLogger, IDisposable
 
         lock (gate)
         {
-            // The counts of an event serve who shows a run while it works. The results of a run come from its audit log,
-            // and the file stays the same whether the run works in this process or in a service.
-            file.WriteLine(JsonSerializer.Serialize(agentEvent with { Counts = null }, EvaluationJson.Compact));
+            // The counts and the call of an event serve who shows a run while it works. The results of a run come from its audit log and its
+            // recording, and the file stays the same whether the run works in this process or in a service.
+            file.WriteLine(JsonSerializer.Serialize(agentEvent with { Counts = null, Call = null }, EvaluationJson.Compact));
             file.Flush();
 
             if (agentEvent.Kind == AgentEventKind.NativeToolsRefused)

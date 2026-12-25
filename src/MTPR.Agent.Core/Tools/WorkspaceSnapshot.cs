@@ -1,3 +1,4 @@
+using MTPR.Agent.Core.Models.Repositories;
 using MTPR.Agent.Core.Paths;
 
 namespace MTPR.Agent.Core.Tools;
@@ -62,4 +63,15 @@ internal sealed class WorkspaceSnapshot(Dictionary<string, string> snapshotFiles
             Where(path => !files.TryGetValue(path, out var hash)
                 || !after.files.TryGetValue(path, out var newHash)
                 || hash != newHash);
+
+    /// <returns>What happened to a file that differs between the two moments.</returns>
+    public FileChangeType ChangeTypeOf(string path, WorkspaceSnapshot after)
+    {
+        if (!files.ContainsKey(path))
+        {
+            return FileChangeType.Added;
+        }
+
+        return after.files.ContainsKey(path) ? FileChangeType.Modified : FileChangeType.Deleted;
+    }
 }

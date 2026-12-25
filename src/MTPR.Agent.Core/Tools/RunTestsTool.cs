@@ -231,6 +231,27 @@ public sealed partial class RunTestsTool(
         return builder.Length > 0 ? builder.ToString().TrimEnd() : output;
     }
 
+    /// <inheritdoc />
+    protected override ToolResult AddDetails(ToolResult result, string output) => result with
+    {
+        Diagnostics = List(buildParser.Parse(output)),
+        Tests = summarize(output)
+    };
+
+    private TestSummary? summarize(string output)
+    {
+        if (sumMatches(totalPattern(), output) == 0)
+        {
+            return null;
+        }
+
+        return new(
+            countTests(output),
+            sumMatches(failedPattern(), output),
+            sumMatches(skippedPattern(), output),
+            [.. parser.Parse(output).Take(maxItems)]);
+    }
+
     // The result files name every test with its outcome. Without them only the failed tests are known, from the output.
     private void keepAsEvidence(string target, CommandResult result, bool succeeded, int testCount)
     {
@@ -253,6 +274,9 @@ public sealed partial class RunTestsTool(
 
     [GeneratedRegex(@"\bSkipped:\s*(?<count>\d+)", RegexOptions.IgnoreCase)]
     private static partial Regex skippedPattern();
+
+    [GeneratedRegex(@"\bFailed:\s*(?<count>\d+)", RegexOptions.IgnoreCase)]
+    private static partial Regex failedPattern();
 
     [GeneratedRegex(@"^coverage\.cobertura(?:\[\d+\])?\.xml$", RegexOptions.IgnoreCase)]
     private static partial Regex coverageFilePattern();

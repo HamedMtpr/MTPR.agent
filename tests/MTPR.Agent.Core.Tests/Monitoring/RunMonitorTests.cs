@@ -49,6 +49,21 @@ public sealed class RunMonitorTests : UnitTest, IDisposable
     }
 
     [Fact]
+    public void Log_Should_PassTheCallOfAnEventOnWithoutSecrets_AndKeepItOutOfTheAuditLog()
+    {
+        var call = new ToolCallReport("call-1-1", "run_command", JsonElement.Parse($$"""{"command":"echo {{secret}}"}""")) { Status = ToolStatus.Succeeded, Result = secret };
+
+        monitor.Log(new(AgentEventKind.ToolCompleted, 1, "run_command (call-1-1): Succeeded") { Call = call });
+
+        var logged = logger.Events.Should().ContainSingle().Which.Call!;
+        logged.Arguments.GetRawText().Should().Be("""{"command":"echo [secret removed]"}""");
+        logged.Result.Should().Be("[secret removed]");
+
+        // The audit log has an entry of its own for every call.
+        audit.Only("event.ToolCompleted").Data.ToJsonString().Should().Be("""{"iteration":1,"message":"run_command (call-1-1): Succeeded"}""");
+    }
+
+    [Fact]
     public void Log_Should_ShortenALongMessageInTheAuditLog_AndKeepItInTheExecutionLog()
     {
         var message = new string('m', 5_000);

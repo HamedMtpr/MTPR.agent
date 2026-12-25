@@ -1,3 +1,4 @@
+using System.Text.Json;
 using MTPR.Agent.Core.Models.Agents;
 using MTPR.Agent.Evaluation.Running;
 
@@ -18,8 +19,13 @@ public sealed class EventRecorderTests : EvaluationTest
             recorder.Log(new(AgentEventKind.ModelResponded, 1, "Finish reason: Stop"));
             recorder.Log(new(AgentEventKind.Warning, 1, "Tool call is not valid JSON: 'n' is an invalid start of a property name."));
             recorder.Log(new(AgentEventKind.Warning, 1, "Tool call must be a JSON object with a string 'name'."));
+            recorder.Log(new(AgentEventKind.ModelCommented, 2, "I write the file."));
             recorder.Log(new(AgentEventKind.ToolStarted, 2, "write_file (call-2-1)"));
-            recorder.Log(new(AgentEventKind.ToolCompleted, 2, "write_file (call-2-1): Succeeded") { Counts = new(2, 0, 1, 0) });
+            recorder.Log(new(AgentEventKind.ToolCompleted, 2, "write_file (call-2-1): Succeeded")
+            {
+                Counts = new(2, 0, 1, 0),
+                Call = new("call-2-1", "write_file", JsonElement.Parse("{}")),
+            });
             recorder.Log(new(AgentEventKind.Warning, 3, "The task is not complete yet. Fix the following before the final answer:\n- The build must pass after the last change (current state: NotRun)."));
             recorder.Log(new(AgentEventKind.RunCompleted, 12, new string('x', 250)));
 
@@ -32,12 +38,13 @@ public sealed class EventRecorderTests : EvaluationTest
         // The file holds every event, one on a line.
         var events = JsonLinesOf(path);
 
-        events.Should().HaveCount(9);
+        events.Should().HaveCount(10);
         events.Select(entry => entry.GetProperty("kind").GetString()).Should().StartWith(["run-started", "model-requested", "model-responded", "warning"]);
         events[0].GetRawText().Should().Be("""{"kind":"run-started","iteration":0,"message":"Add a farewell.\nAdd a test."}""");
 
-        // What the run counted so far is for who shows it while it works, and does not belong in the file.
-        events[6].GetRawText().Should().Be("""{"kind":"tool-completed","iteration":2,"message":"write_file (call-2-1): Succeeded"}""");
+        // What the run counted so far, and what a call is about, is for who shows the run while it works, and does not belong in the file.
+        events[5].GetRawText().Should().Be("""{"kind":"model-commented","iteration":2,"message":"I write the file."}""");
+        events[7].GetRawText().Should().Be("""{"kind":"tool-completed","iteration":2,"message":"write_file (call-2-1): Succeeded"}""");
 
         // The output shows one line for every event that says something, with the name of the run in front.
         output.ToString().ReplaceLineEndings("\n").Should().Be(

@@ -58,4 +58,7 @@ public sealed class BuildProjectTool(
 
         return builder.ToString().TrimEnd();
     }
+
+    /// <inheritdoc />
+    protected override ToolResult AddDetails(ToolResult result, string output) => result with { Diagnostics = List(parser.Parse(output)) };
 }

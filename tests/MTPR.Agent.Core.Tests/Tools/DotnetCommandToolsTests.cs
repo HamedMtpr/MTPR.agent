@@ -47,6 +47,69 @@ public sealed class DotnetCommandToolsTests : WorkspaceTestBase
     }
 
     [Fact]
+    public async Task Build_Should_GiveTheMessagesOfTheCompiler_TheErrorsFirst()
+    {
+        var output = string.Join('\n', Enumerable.Range(1, 40).SelectMany(i => (string[])[$"A.cs({i},1): warning CS0168: w{i}", $"B.cs({i},2): error CS1002: e{i}"]));
+
+        var actual = await executeBuild(new StubCommandRunner(1, output), approved: true, "{}");
+
+        // The list is cut when it is long, and an error that is missing from it would matter more than a warning.
+        actual.Diagnostics.Should().HaveCount(50);
+        actual.Diagnostics.Take(40).Should().OnlyContain(diagnostic => diagnostic.IsError);
+        actual.Diagnostics[0].Should().Be(new BuildDiagnostic("B.cs", 1, 2, "error", "CS1002", "e1"));
+        actual.Diagnostics[40].Should().Be(new BuildDiagnostic("A.cs", 1, 1, "warning", "CS0168", "w1"));
+        actual.Tests.Should().BeNull();
+    }
+
+    [Fact]
+    public async Task Build_Should_GiveNoMessages_When_TheUserRefusedIt()
+    {
+        var actual = await executeBuild(new StubCommandRunner(1, "A.cs(1,1): error CS1002: e"), approved: false, "{}");
+
+        actual.Diagnostics.Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task Tests_Should_GiveTheSumOfWhatEveryTestProjectReports()
+    {
+        const string output = """
+            A.cs(1,1): warning CS0168: unused
+              Failed Orders.Tests.Total_Should_Add [12 ms]
+              Error Message:
+               Expected 3, found 2.
+              Stack Trace:
+               at Orders.Tests.Total_Should_Add()
+            Failed! - Failed: 1, Passed: 2, Skipped: 1, Total: 4
+            Passed! - Failed: 0, Passed: 5, Skipped: 0, Total: 5
+            """;
+
+        var actual = await executeTests(new StubCommandRunner(1, output), "{}");
+
+        actual.Tests.Should().BeEquivalentTo(new TestSummary(8, 1, 1, [new("Orders.Tests.Total_Should_Add", "Expected 3, found 2.")]));
+        actual.Diagnostics.Should().ContainSingle().Which.Severity.Should().Be("warning");
+    }
+
+    [Fact]
+    public async Task Tests_Should_CutALongListOfFailures_AndKeepTheirNumber()
+    {
+        var output = string.Join('\n', Enumerable.Range(1, 40).Select(i => $"  Failed T{i} [1 ms]\n  Error Message:\n   m{i}")) + "\nFailed! - Failed: 40, Passed: 0, Skipped: 0, Total: 40";
+
+        var actual = await executeTests(new StubCommandRunner(1, output), "{}");
+
+        actual.Tests!.Failed.Should().Be(40);
+        actual.Tests.Failures.Should().HaveCount(30);
+    }
+
+    [Fact]
+    public async Task Tests_Should_GiveNoSummary_When_NoTestRan()
+    {
+        var actual = await executeTests(new StubCommandRunner(1, "A.cs(1,1): error CS1002: ; expected"), "{}");
+
+        actual.Tests.Should().BeNull();
+        actual.Diagnostics.Should().ContainSingle();
+    }
+
+    [Fact]
     public async Task Tests_Should_NotCountSkippedTests_When_AllTestsWereSkipped()
     {
         var output = "Passed! - Failed: 0, Passed: 0, Skipped: 2, Total: 2";

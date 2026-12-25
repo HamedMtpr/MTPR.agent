@@ -2,6 +2,7 @@ using MTPR.Agent.Core.Abstractions;
 using MTPR.Agent.Core.Exceptions;
 using MTPR.Agent.Core.Models;
 using MTPR.Agent.Core.Models.Coding;
+using MTPR.Agent.Core.Models.Repositories;
 using MTPR.Agent.Core.Paths;
 using MTPR.Agent.Core.Policies;
 
@@ -72,12 +73,15 @@ public sealed class ChangeTrackingTool(
             || result.Status == ToolStatus.Denied
             || (result.Status == ToolStatus.Failed && isUnchanged(path, content));
 
-        if (!changedNothing)
+        if (changedNothing)
         {
-            await recordChangeAsync(path, snapshot, cancellationToken);
+            return result;
         }
 
-        return result;
+        var found = await recordChangeAsync(path, snapshot, cancellationToken);
+
+        // A tool that knows its changes describes them better than the comparison of the workspace, which knows only their paths.
+        return result.Changes.Count == 0 && found.Count > 0 ? result with { Changes = found } : result;
     }
 
     /// <returns>
@@ -120,19 +124,20 @@ public sealed class ChangeTrackingTool(
         }
     }
 
-    private async Task recordChangeAsync(string path, WorkspaceSnapshot? before, CancellationToken cancellationToken)
+    /// <returns>The changes that were found by comparing the workspace.</returns>
+    private async Task<IReadOnlyList<FileChange>> recordChangeAsync(string path, WorkspaceSnapshot? before, CancellationToken cancellationToken)
     {
         if (path.Length > 0 || before is null || workspaceRoot is null)
         {
             session.RecordChange(path);
-            return;
+            return [];
         }
 
         var after = WorkspaceSnapshot.Capture(workspaceRoot);
         if (after is null)
         {
             session.RecordChange();
-            return;
+            return [];
         }
 
         session.InvalidateVerification();
@@ -152,6 +157,8 @@ public sealed class ChangeTrackingTool(
                 session.RecordChange(changed);
             }
         }
+
+        return [.. changes.Where(change => !ignored.Contains(change)).Select(change => FileChanges.Found(change, before.ChangeTypeOf(change, after)))];
     }
 
     private async Task<IReadOnlySet<string>> ignoredAsync(List<string> changes, CancellationToken cancellationToken)

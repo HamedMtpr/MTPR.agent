@@ -84,7 +84,7 @@ internal sealed class GovernedToolExecutor(
 
     private ToolResult denied(ToolCall call, string reason)
     {
-        monitor.Report(AgentEventKind.PermissionDenied, $"{call.Name} ({call.Id}): {reason}");
+        monitor.Report(AgentEventKind.PermissionDenied, $"{call.Name} ({call.Id}): {reason}", ToolCallReport.Of(call));
 
         return new(call.Id, ToolStatus.Denied, reason);
     }

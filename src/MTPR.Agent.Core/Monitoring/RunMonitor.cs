@@ -26,6 +26,7 @@ internal sealed class RunMonitor : IAgentLogger, IRunMonitor
     private readonly AuditTrail trail;
     private readonly AgentTelemetry telemetry;
     private readonly SecretRedactor redactor;
+    private readonly ToolCallDetails details;
     private readonly TimeProvider timeProvider;
     private readonly string currency;
     private int iteration;
@@ -40,6 +41,7 @@ internal sealed class RunMonitor : IAgentLogger, IRunMonitor
         trail = new(options.AuditLog, options.Secrets, options.TimeProvider, Run);
         telemetry = options.Telemetry;
         redactor = options.Secrets;
+        details = new(options.Secrets);
         timeProvider = options.TimeProvider;
         currency = options.Pricing.Currency;
     }
@@ -59,7 +61,12 @@ internal sealed class RunMonitor : IAgentLogger, IRunMonitor
     {
         // Whoever shows the run while it works reads the counts here and does not count the events: a composite call has the events of a call
         // and is not counted, and the model calls of a review are counted and have no events.
-        var redacted = agentEvent with { Message = redactor.Redact(agentEvent.Message), Counts = budget.Counts };
+        var redacted = agentEvent with
+        {
+            Message = redactor.Redact(agentEvent.Message),
+            Counts = budget.Counts,
+            Call = agentEvent.Call is null ? null : details.Prepare(agentEvent.Call)
+        };
 
         iteration = redacted.Iteration;
         trail.Write(
@@ -69,9 +76,9 @@ internal sealed class RunMonitor : IAgentLogger, IRunMonitor
     }
 
     /// <summary>
-    /// Adds an event of the iteration that is running to the execution log.
+    /// Adds an event of the iteration that is running to the execution log, with the tool call that it is about when there is one.
     /// </summary>
-    public void Report(AgentEventKind kind, string message) => Log(new(kind, iteration, message));
+    public void Report(AgentEventKind kind, string message, ToolCallReport? call = null) => Log(new(kind, iteration, message) { Call = call });
 
     /// <exception cref="ResourceLimitException">A limit of the runner is used up.</exception>
     public void EnsureModelCallAllowed() => budget.EnsureModelCallAllowed();

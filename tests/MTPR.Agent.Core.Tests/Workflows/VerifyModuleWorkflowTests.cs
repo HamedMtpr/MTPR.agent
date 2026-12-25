@@ -2,6 +2,7 @@ using MTPR.Agent.Core.Abstractions;
 using MTPR.Agent.Core.Factories;
 using MTPR.Agent.Core.Models;
 using MTPR.Agent.Core.Models.Agents;
+using MTPR.Agent.Core.Models.Coding;
 using MTPR.Agent.Core.Models.Security;
 using MTPR.Agent.Core.Options;
 using MTPR.Agent.Core.Tests.TestDoubles;
@@ -56,6 +57,25 @@ public sealed class VerifyModuleWorkflowTests : WorkspaceTestBase
             (AgentEventKind.ToolStarted, "run_tests (step-2)"),
             (AgentEventKind.ToolCompleted, "run_tests (step-2): Succeeded"),
             (AgentEventKind.RunCompleted, $"Succeeded: {actual.Summary}"));
+    }
+
+    [Fact]
+    public async Task RunAsync_Should_DescribeItsSteps_AsARunOfTheAgentDescribesItsCalls()
+    {
+        var commands = new ScriptedCommandRunner(arguments => new(0, arguments[0] == "test" ? passed : "Build succeeded."));
+
+        await create(commands).RunAsync(WorkflowNames.VerifyModule, "Billing", TestContext.Current.CancellationToken);
+
+        var calls = logger.Events.Where(e => e.Kind is AgentEventKind.ToolStarted or AgentEventKind.ToolCompleted).Select(e => e.Call!).ToList();
+
+        calls.Select(call => (call.Id, call.Tool, call.Status)).Should().Equal(
+            ("step-1", "build_project", null),
+            ("step-1", "build_project", ToolStatus.Succeeded),
+            ("step-2", "run_tests", null),
+            ("step-2", "run_tests", ToolStatus.Succeeded));
+        calls.Should().OnlyContain(call => call.Arguments.GetProperty("target").GetString() == "tests/Billing.Tests/Billing.Tests.csproj");
+        calls[1].Result.Should().Contain("Build succeeded.");
+        calls[3].Tests.Should().BeEquivalentTo(new TestSummary(3, 0, 0, []));
     }
 
     [Fact]

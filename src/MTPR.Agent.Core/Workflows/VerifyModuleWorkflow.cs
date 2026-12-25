@@ -56,11 +56,13 @@ internal sealed class VerifyModuleWorkflow(string workspaceRoot, IToolExecutor e
         {
             ToolCall call = new(string.Create(CultureInfo.InvariantCulture, $"step-{position}"), name, arguments);
 
-            logger.Log(new(AgentEventKind.ToolStarted, 0, $"{name} ({call.Id})"));
+            var described = ToolCallReport.Of(call);
+
+            logger.Log(new(AgentEventKind.ToolStarted, 0, $"{name} ({call.Id})") { Call = described });
 
             var result = await executor.ExecuteAsync(call, cancellationToken);
 
-            logger.Log(new(AgentEventKind.ToolCompleted, 0, $"{name} ({call.Id}): {result.Status}"));
+            logger.Log(new(AgentEventKind.ToolCompleted, 0, $"{name} ({call.Id}): {result.Status}") { Call = described.EndedWith(result) });
 
             // A step can end normally although the workflow was stopped while it ran. A workflow that was stopped claims nothing, whatever
             // its step returned, and starts no further step.

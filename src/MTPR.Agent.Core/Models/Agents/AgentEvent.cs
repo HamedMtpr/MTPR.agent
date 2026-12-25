@@ -15,4 +15,9 @@ public sealed record AgentEvent(AgentEventKind Kind, int Iteration, string Messa
     /// a run without production options has none, and the extensions and the knowledge of a workspace report what they do by themselves.
     /// </summary>
     public RunCounts? Counts { get; init; }
+
+    /// <summary>
+    /// Gets the tool call that the event is about; <see langword="null"/> for an event that is about no call.
+    /// </summary>
+    public ToolCallReport? Call { get; init; }
 }

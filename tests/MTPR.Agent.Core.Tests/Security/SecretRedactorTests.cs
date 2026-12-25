@@ -40,10 +40,23 @@ public sealed class SecretRedactorTests : UnitTest
     }
 
     [Fact]
+    public void RedactLines_Should_ReplaceEveryLineOfASecret_WhereAMarkStandsBetweenThem()
+    {
+        var redactor = new SecretRedactor(["-----BEGIN KEY-----\r\nMIIEvQIBADANBg\r\nshort\r\n-----END KEY-----", "sk-live-1234567890"]);
+        const string difference = "@@ -0,0 +1,5 @@\n+-----BEGIN KEY-----\n+MIIEvQIBADANBg\n+short\n+-----END KEY-----\n+key: sk-live-1234567890";
+
+        // The secret as a whole does not occur in the difference. A line that is too short to be a secret stays, as a short secret does.
+        redactor.Redact(difference).Should().Contain("MIIEvQIBADANBg");
+        redactor.RedactLines(difference).Should().Be(
+            "@@ -0,0 +1,5 @@\n+[secret removed]\n+[secret removed]\n+short\n+[secret removed]\n+key: [secret removed]");
+    }
+
+    [Fact]
     public void None_Should_ChangeNothing()
     {
         SecretRedactor.None.Count.Should().Be(0);
         SecretRedactor.None.Redact("nothing to hide").Should().Be("nothing to hide");
+        SecretRedactor.None.RedactLines("nothing to hide").Should().Be("nothing to hide");
     }
 
     [Fact]
@@ -83,9 +96,11 @@ public sealed class SecretRedactorTests : UnitTest
         var secrets = () => new SecretRedactor(null!);
         var environment = () => SecretRedactor.FromEnvironment(null!);
         var text = () => SecretRedactor.None.Redact(null!);
+        var lines = () => SecretRedactor.None.RedactLines(null!);
 
         secrets.Should().Throw<ArgumentNullException>();
         environment.Should().Throw<ArgumentNullException>();
         text.Should().Throw<ArgumentNullException>();
+        lines.Should().Throw<ArgumentNullException>();
     }
 }

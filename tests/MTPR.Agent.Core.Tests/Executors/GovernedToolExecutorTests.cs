@@ -62,6 +62,16 @@ public sealed class GovernedToolExecutorTests : UnitTest
     }
 
     [Fact]
+    public async Task ExecuteAsync_Should_NameTheDeniedCallInItsEvent_AndTheCallThatItIsAStepOf()
+    {
+        var executor = create([new StubTool("run_tests")], rules: [PermissionRule.ForTool("run_tests", PermissionDecision.Deny)]);
+
+        await executor.ExecuteAsync(call("run_tests", "{}") with { ParentId = "call-0" }, TestContext.Current.CancellationToken);
+
+        logger.Events.Should().ContainSingle().Which.Call.Should().BeEquivalentTo(new { Id = "call-1", Tool = "run_tests", ParentId = "call-0", Status = (ToolStatus?)null });
+    }
+
+    [Fact]
     public async Task ExecuteAsync_Should_AskTheUserBeforeTheCall_When_TheCallDoesNotAskItself()
     {
         var tool = new StubTool("read_file", pathSchema);

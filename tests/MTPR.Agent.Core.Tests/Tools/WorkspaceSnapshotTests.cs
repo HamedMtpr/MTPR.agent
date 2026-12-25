@@ -1,3 +1,4 @@
+using MTPR.Agent.Core.Models.Repositories;
 using MTPR.Agent.Core.Tools;
 
 namespace MTPR.Agent.Core.Tests.Tools;
@@ -37,6 +38,24 @@ public sealed class WorkspaceSnapshotTests : WorkspaceTestBase
         var after = WorkspaceSnapshot.Capture(Root);
 
         before!.FindChanges(after!).Should().Equal("src/A.cs");
+    }
+
+    [Fact]
+    public void ChangeTypeOf_Should_TellWhatHappenedToAFile()
+    {
+        File.WriteAllText(PathOf("modified.txt"), "before");
+        File.WriteAllText(PathOf("deleted.txt"), "before");
+        var before = WorkspaceSnapshot.Capture(Root)!;
+
+        File.WriteAllText(PathOf("modified.txt"), "after");
+        File.Delete(PathOf("deleted.txt"));
+        File.WriteAllText(PathOf("added.txt"), "after");
+        var after = WorkspaceSnapshot.Capture(Root)!;
+
+        before.FindChanges(after).Order(StringComparer.Ordinal).Select(path => (path, before.ChangeTypeOf(path, after))).Should().Equal(
+            ("added.txt", FileChangeType.Added),
+            ("deleted.txt", FileChangeType.Deleted),
+            ("modified.txt", FileChangeType.Modified));
     }
 
     [Fact]
