@@ -25,7 +25,8 @@ internal sealed class GovernedToolExecutor(
     SecretRedactor redactor,
     int? maxOutputCharacters) : IToolExecutor
 {
-    private const int maxApprovalArgumentCharacters = 500;
+    // The user approves the call with everything that it was given, so the limit is one that only a call with a whole file in it exceeds.
+    private const int maxApprovalArgumentCharacters = 10_000;
 
     /// <inheritdoc />
     /// <exception cref="ResourceLimitException">A limit of the runner is used up.</exception>
@@ -64,7 +65,7 @@ internal sealed class GovernedToolExecutor(
         // A built-in tool that changes something asks by itself and says exactly what it is about to do. Any other call is asked for here.
         if (decision == PermissionDecision.Ask && !PermissionEvaluator.AsksItself(call, evaluation))
         {
-            var approved = await user.RequestApprovalAsync(call.Name, describe(call), cancellationToken);
+            var approved = await user.RequestApprovalAsync(call.Name, monitor.PrepareForApproval(describe(call)), cancellationToken);
 
             monitor.ApprovalAnswered(call.Name, describe(call), decision, approved);
 

@@ -34,7 +34,7 @@ internal sealed class PermissionApprovalService(
         {
             PermissionDecision.Allow => true,
             PermissionDecision.Deny => false,
-            _ => await user.RequestApprovalAsync(action, details, monitor.PrepareForApproval(changes), cancellationToken)
+            _ => await user.RequestApprovalAsync(action, monitor.PrepareForApproval(details), monitor.PrepareForApproval(changes), cancellationToken)
         };
 
         monitor.ApprovalAnswered(action, details, decision, approved);

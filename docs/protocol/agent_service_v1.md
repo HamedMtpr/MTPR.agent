@@ -351,6 +351,8 @@ A client shows the message of an event of any kind. These kinds tell a client th
 
 Secrets are removed from a call as they are from the messages. What is too long is cut and says so: a text of the arguments after 500 characters, the result after 10,000, the differences of a call after 20,000 together, and `changes` after 200 files. A client that needs a whole file reads it in the workspace.
 
+A character that a screen does not show, or that changes the order of the characters around it, is written as its number, such as `<U+202E>`, in the arguments, the paths and the differences of a call and in the details of an [approval](#approvals). With such characters a command or a line of code could look like another one than it is. The joiners and direction marks that Persian and Arabic text needs stay as they are.
+
 ### Counts
 
 ```json

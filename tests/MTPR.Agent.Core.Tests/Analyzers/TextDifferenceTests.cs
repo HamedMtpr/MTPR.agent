@@ -75,29 +75,13 @@ public sealed class TextDifferenceTests : UnitTest
         TextDifference.Between(before, after).Should().Be(new TextDifference(expected, changedLines, changedLines));
     }
 
-    [Theory]
-    [InlineData("if (admin) \u202E{ //", "if (admin) <U+202E>{ //")]
-    [InlineData("a\u2066b\u2069", "a<U+2066>b<U+2069>")]
-    [InlineData("zero\u200Bwidth", "zero<U+200B>width")]
-    [InlineData("\u001B[31mred", "<U+001B>[31mred")]
-    [InlineData("old\rMac", "old<U+000D>Mac")]
-    [InlineData("line\u2028separator", "line<U+2028>separator")]
-    [InlineData("paragraph\u2029separator", "paragraph<U+2029>separator")]
-    [InlineData("tag\U000E0041", "tag<U+E0041>")]
-    public void Between_Should_MakeHiddenCharactersVisible(string line, string expected)
+    [Fact]
+    public void Between_Should_MakeHiddenCharactersVisible_InEveryLineThatItShows()
     {
-        TextDifference.Between("", line).Text.Should().Be($"@@ -0,0 +1,1 @@\n+{expected}");
-    }
+        var before = "\u200Bsame\nif (user) {\n";
+        var after = "\u200Bsame\nif (admin) \u202E{ //\n";
 
-    [Theory]
-    [InlineData("\tindented")]
-    [InlineData("نمایش پیام\u200Cها")]
-    [InlineData("\u200Eleft\u200F right \u200D")]
-    [InlineData("\u0600\u06DD")]
-    [InlineData("emoji 😀")]
-    public void Between_Should_KeepTheCharactersThatATextNeeds(string line)
-    {
-        TextDifference.Between("", line).Text.Should().Be($"@@ -0,0 +1,1 @@\n+{line}");
+        TextDifference.Between(before, after).Text.Should().Be("@@ -1,2 +1,2 @@\n <U+200B>same\n-if (user) {\n+if (admin) <U+202E>{ //");
     }
 
     [Fact]

@@ -66,6 +66,28 @@ public sealed class PermissionApprovalServiceTests : UnitTest
     }
 
     [Fact]
+    public async Task RequestApprovalAsync_Should_ShowTheUserWhatAScreenWouldHide()
+    {
+        const string secret = "sk-live-1234567890";
+        const string command = $"git status \u202E{secret}\u001B[2K";
+        var user = new RecordingApprovalService();
+        var monitor = new RunMonitor(new SpyAgentLogger(), new ProductionOptions(auditLog: audit, secrets: new SecretRedactor([secret])));
+        var service = new PermissionApprovalService(user, evaluator(PermissionMode.Default), scope, monitor);
+
+        await service.RequestApprovalAsync(
+            "run_command",
+            $"Run '{command}'.\r\nIt has two lines.",
+            [FileChanges.Moved("a\u200B.txt", "b\u202Etxt.exe")],
+            TestContext.Current.CancellationToken);
+
+        // Otherwise a command or a file could look like another one than the one that is approved.
+        user.Requests.Should().Equal(("run_command", $"Run 'git status <U+202E>{SecretRedactor.Replacement}<U+001B>[2K'.\nIt has two lines."));
+        var change = user.Changes.Should().ContainSingle().Which.Should().ContainSingle().Which;
+        change.Path.Should().Be("b<U+202E>txt.exe");
+        change.OldPath.Should().Be("a<U+200B>.txt");
+    }
+
+    [Fact]
     public async Task RequestApprovalAsync_Should_ShowNoChanges_When_TheRequestNamesNone()
     {
         var user = new RecordingApprovalService();

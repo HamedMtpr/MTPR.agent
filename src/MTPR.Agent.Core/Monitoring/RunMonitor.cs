@@ -176,6 +176,11 @@ internal sealed class RunMonitor : IAgentLogger, IRunMonitor
     }
 
     /// <summary>
+    /// Prepares the description of what the user is asked to approve: without secrets, and without characters that a screen does not show.
+    /// </summary>
+    public string PrepareForApproval(string description) => details.PrepareForApproval(description);
+
+    /// <summary>
     /// Prepares the changes that the user is asked to approve: without secrets, and not longer than a person reads.
     /// </summary>
     public IReadOnlyList<FileChange> PrepareForApproval(IReadOnlyList<FileChange> changes) => details.PrepareForApproval(changes);

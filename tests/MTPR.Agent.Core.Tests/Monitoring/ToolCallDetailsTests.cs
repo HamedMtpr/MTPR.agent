@@ -78,6 +78,20 @@ public sealed class ToolCallDetailsTests : UnitTest
     }
 
     [Fact]
+    public void Prepare_Should_ShowWhatAScreenWouldHide()
+    {
+        var call = new ToolCallReport("call-1-1", "run_command", JsonSerializer.SerializeToElement(new { command = "echo \u202Eoops\r\nsecond" }))
+        {
+            Changes = [new("a\u200B.txt", FileChangeType.Renamed, 0, 0, string.Empty) { OldPath = "\u001Bb.txt" }]
+        };
+
+        var actual = details.Prepare(call);
+
+        actual.Arguments.GetProperty("command").GetString().Should().Be("echo <U+202E>oops\nsecond");
+        actual.Changes.Should().Equal(new FileChange("a<U+200B>.txt", FileChangeType.Renamed, 0, 0, string.Empty) { OldPath = "<U+001B>b.txt" });
+    }
+
+    [Fact]
     public void Prepare_Should_RemoveASecret_ThatACutWouldHaveSplit()
     {
         // Cut first, the beginning of the secret would stay, and nothing would find it any more.

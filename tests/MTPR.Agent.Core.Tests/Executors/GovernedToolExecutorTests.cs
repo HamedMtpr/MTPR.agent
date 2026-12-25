@@ -85,6 +85,33 @@ public sealed class GovernedToolExecutorTests : UnitTest
     }
 
     [Fact]
+    public async Task ExecuteAsync_Should_ShowTheUserAllThatTheCallWasGiven_WithoutSecretsAndHiddenCharacters()
+    {
+        const string mark = "\u202E";
+        var query = new string('q', 9_000);
+        var executor = create([new StubTool("database__run")], changingTools: ["database__run"]);
+
+        await executor.ExecuteAsync(
+            call("database__run", $$"""{"query":"{{query}}","for":"{{mark}}admin {{secret}}"}"""),
+            TestContext.Current.CancellationToken);
+
+        user.Requests.Should().Equal(
+            ("database__run", $$"""Call the tool 'database__run' with the arguments {"query":"{{query}}","for":"<U+202E>admin [secret removed]"}."""));
+    }
+
+    [Fact]
+    public async Task ExecuteAsync_Should_CutWhatNobodyReads_BeforeAskingTheUser()
+    {
+        var executor = create([new StubTool("database__run")], changingTools: ["database__run"]);
+
+        await executor.ExecuteAsync(call("database__run", $$"""{"content":"{{new string('c', 20_000)}}"}"""), TestContext.Current.CancellationToken);
+
+        var details = user.Requests.Should().ContainSingle().Which.Details;
+        details.Should().EndWith("cccc [...].");
+        details.Length.Should().BeInRange(10_000, 10_100);
+    }
+
+    [Fact]
     public async Task ExecuteAsync_Should_NotRunTheCall_When_TheUserDeniesIt()
     {
         var tool = new StubTool("generator__write_code");

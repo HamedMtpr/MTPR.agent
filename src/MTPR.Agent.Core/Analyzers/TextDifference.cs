@@ -1,5 +1,5 @@
 using System.Globalization;
-using System.Text;
+using MTPR.Agent.Core.Builders;
 
 namespace MTPR.Agent.Core.Analyzers;
 
@@ -246,17 +246,17 @@ internal sealed record TextDifference(string Text, int AddedLines, int DeletedLi
         {
             foreach (var line in oldLines[unchanged..block.OldStart])
             {
-                yield return $" {visible(line.Text)}";
+                yield return $" {VisibleText.Of(line.Text)}";
             }
 
             foreach (var line in oldLines[block.OldStart..block.OldEnd])
             {
-                yield return $"-{visible(line.Text)}";
+                yield return $"-{VisibleText.Of(line.Text)}";
             }
 
             foreach (var line in newLines[block.NewStart..block.NewEnd])
             {
-                yield return $"+{visible(line.Text)}";
+                yield return $"+{VisibleText.Of(line.Text)}";
             }
 
             unchanged = block.OldEnd;
@@ -264,42 +264,13 @@ internal sealed record TextDifference(string Text, int AddedLines, int DeletedLi
 
         foreach (var line in oldLines[unchanged..(unchanged + trailing)])
         {
-            yield return $" {visible(line.Text)}";
+            yield return $" {VisibleText.Of(line.Text)}";
         }
     }
 
     // The unified form counts lines from 1, and names the line before a range that has none.
     private static string rangeOf(int start, int count) =>
         string.Create(CultureInfo.InvariantCulture, $"{(count == 0 ? start : start + 1)},{count}");
-
-    // A character that a screen does not show, or that changes the order of the characters around it, could make a line look like another one
-    // than the one that is approved. It is written as its number.
-    private static string visible(string line)
-    {
-        if (!line.EnumerateRunes().Any(isHidden))
-        {
-            return line;
-        }
-
-        var builder = new StringBuilder();
-
-        foreach (var rune in line.EnumerateRunes())
-        {
-            builder.Append(isHidden(rune) ? string.Create(CultureInfo.InvariantCulture, $"<U+{rune.Value:X4}>") : rune.ToString());
-        }
-
-        return builder.ToString();
-    }
-
-    // Persian and Arabic text needs its joiners and direction marks, and the blocks of its letters hold signs of the same category that are seen.
-    private static bool isHidden(Rune rune) =>
-        Rune.GetUnicodeCategory(rune) switch
-        {
-            UnicodeCategory.Control => rune.Value != '\t',
-            UnicodeCategory.LineSeparator or UnicodeCategory.ParagraphSeparator => true,
-            UnicodeCategory.Format => rune.Value is not ((>= 0x0600 and <= 0x08FF) or (>= 0x200C and <= 0x200F)),
-            _ => false,
-        };
 
     private readonly record struct Line(string Text, string Ending);
 

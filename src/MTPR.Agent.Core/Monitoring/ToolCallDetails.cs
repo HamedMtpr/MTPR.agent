@@ -12,8 +12,8 @@ using MTPR.Agent.Core.Security;
 namespace MTPR.Agent.Core.Monitoring;
 
 /// <summary>
-/// Prepares what a person reads about a tool call, in the log of a run and before approving it: the secrets are removed first, and then what is
-/// too long is cut. Neither the tool, nor the model, nor the audit log receives anything of this form.
+/// Prepares what a person reads about a tool call, in the log of a run and before approving it: the secrets are removed first, what a screen would
+/// not show is written visibly, and what is too long is cut. Neither the tool, nor the model, nor the audit log receives anything of this form.
 /// </summary>
 /// <param name="redactor">Knows the secrets.</param>
 internal sealed class ToolCallDetails(SecretRedactor redactor)
@@ -41,6 +41,11 @@ internal sealed class ToolCallDetails(SecretRedactor redactor)
     };
 
     /// <summary>
+    /// Prepares the description of what the user is asked to approve. It is not cut here: who describes a call knows what of it matters.
+    /// </summary>
+    public string PrepareForApproval(string description) => visible(description);
+
+    /// <summary>
     /// Prepares the changes that the user is asked to approve.
     /// </summary>
     public IReadOnlyList<FileChange> PrepareForApproval(IReadOnlyList<FileChange> changes) => prepare(changes, maxApprovedDifferenceCharacters);
@@ -57,8 +62,8 @@ internal sealed class ToolCallDetails(SecretRedactor redactor)
             maxCharacters = Math.Max(0, maxCharacters - (difference?.Length ?? 0));
             prepared.Add(change with
             {
-                Path = redactor.Redact(change.Path),
-                OldPath = change.OldPath is null ? null : redactor.Redact(change.OldPath),
+                Path = visible(change.Path),
+                OldPath = change.OldPath is null ? null : visible(change.OldPath),
                 Difference = difference
             });
         }
@@ -96,6 +101,8 @@ internal sealed class ToolCallDetails(SecretRedactor redactor)
     private TestFailure prepare(TestFailure failure) => new(redactor.Redact(failure.Name), message(failure.Message));
 
     private string message(string text) => ContextText.Shorten(redactor.Redact(text), maxMessageCharacters);
+
+    private string visible(string text) => VisibleText.Of(redactor.Redact(text));
 
     private JsonElement prepare(JsonElement arguments)
     {
@@ -194,7 +201,7 @@ internal sealed class ToolCallDetails(SecretRedactor redactor)
 
         private string shorten(string text)
         {
-            var copy = ContextText.Shorten(redactor.Redact(text), characters > 0 ? maxTextCharacters : maxFurtherTextCharacters);
+            var copy = ContextText.Shorten(VisibleText.Of(redactor.Redact(text)), characters > 0 ? maxTextCharacters : maxFurtherTextCharacters);
 
             characters -= copy.Length;
 
