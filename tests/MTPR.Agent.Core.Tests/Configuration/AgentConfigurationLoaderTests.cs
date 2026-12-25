@@ -195,6 +195,19 @@ public sealed class AgentConfigurationLoaderTests : WorkspaceTestBase
         sandbox.Launcher.Should().BeEquivalentTo(new SandboxLauncher("bwrap", ["--bind", "{workspace}", "{workspace}", "--"]));
     }
 
+    [Theory]
+    [InlineData("default", PermissionMode.Default)]
+    [InlineData("acceptEdits", PermissionMode.AcceptEdits)]
+    [InlineData("automatic", PermissionMode.Automatic)]
+    [InlineData("readOnly", PermissionMode.ReadOnly)]
+    [InlineData("autonomous", PermissionMode.Autonomous)]
+    public void Load_Should_KnowEveryPermissionMode(string name, PermissionMode expected)
+    {
+        var file = write("agent.json", $$"""{ "model": "m", "permissions": { "mode": "{{name}}" } }""");
+
+        AgentConfigurationLoader.Load([file], noEnvironment).Permissions.Mode.Should().Be(expected);
+    }
+
     [Fact]
     public void Load_Should_AddVariablesToTheDefaultOnes_When_OnlyAdditionalOnesAreGiven()
     {

@@ -85,11 +85,11 @@ internal sealed class PermissionEvaluator
             .MaxBy(rule => rule.Rule.Decision);
 
         return decisive is null
-            ? new(defaultOf(access), access, $"The permission mode '{mode}' decides calls with {nameOf(access)} access that no rule describes.")
+            ? new(defaultOf(tool, access), access, $"The permission mode '{mode}' decides calls with {nameOf(access)} access that no rule describes.")
             : new(decisive.Rule.Decision, access, $"The rule '{decisive.Rule.Describe()}' describes the call.");
     }
 
-    private PermissionDecision defaultOf(ToolAccess access) =>
+    private PermissionDecision defaultOf(string tool, ToolAccess access) =>
         (mode, access) switch
         {
             (_, ToolAccess.Read or ToolAccess.State) => PermissionDecision.Allow,
@@ -97,6 +97,7 @@ internal sealed class PermissionEvaluator
             (PermissionMode.ReadOnly, _) => PermissionDecision.Deny,
             (_, ToolAccess.Extension) => PermissionDecision.Allow,
             (PermissionMode.AcceptEdits, ToolAccess.Write) => PermissionDecision.Allow,
+            (PermissionMode.Automatic, _) when ToolAccessCatalog.IsRoutine(tool) => PermissionDecision.Allow,
             _ => PermissionDecision.Ask
         };
 

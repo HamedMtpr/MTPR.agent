@@ -95,6 +95,7 @@ public sealed class ProductionRunnerFactoryTests : WorkspaceTestBase
     [Theory]
     [InlineData(PermissionMode.Default, true, 1)]
     [InlineData(PermissionMode.AcceptEdits, true, 0)]
+    [InlineData(PermissionMode.Automatic, true, 0)]
     [InlineData(PermissionMode.Autonomous, true, 0)]
     [InlineData(PermissionMode.ReadOnly, false, 0)]
     public async Task RunAsync_Should_LetTheModeDecideWhetherAChangeAsksTheUser(PermissionMode mode, bool written, int questions)
@@ -106,6 +107,23 @@ public sealed class ProductionRunnerFactoryTests : WorkspaceTestBase
 
         File.Exists(Path.Combine(workspace, "a.txt")).Should().Be(written);
         approval.Requests.Should().HaveCount(questions);
+    }
+
+    [Theory]
+    [InlineData(PermissionMode.AcceptEdits, 0)]
+    [InlineData(PermissionMode.Automatic, 1)]
+    public async Task RunAsync_Should_AskBeforeAFileIsDeleted_When_TheModeIsAutomatic(PermissionMode mode, int questions)
+    {
+        var file = Path.Combine(workspace, "a.txt");
+        var model = new StubLanguageModel(respond(toolCall("delete_file", """{"path":"a.txt"}""")));
+        var runner = createRunner(model, new ProductionOptions(new PermissionOptions(mode)), maxIterations: 1);
+        Directory.CreateDirectory(workspace);
+        await File.WriteAllTextAsync(file, "content", TestContext.Current.CancellationToken);
+
+        await runner.RunAsync(new AgentTask("Delete a file."), TestContext.Current.CancellationToken);
+
+        approval.Requests.Should().HaveCount(questions);
+        File.Exists(file).Should().BeFalse();
     }
 
     [Fact]

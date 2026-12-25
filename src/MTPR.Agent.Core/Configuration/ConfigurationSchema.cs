@@ -23,7 +23,7 @@ internal static class ConfigurationSchema
             "permissions": {
               "type": "object",
               "properties": {
-                "mode": { "type": "string", "enum": ["default", "acceptEdits", "readOnly", "autonomous"] },
+                "mode": { "type": "string", "enum": ["default", "acceptEdits", "automatic", "readOnly", "autonomous"] },
                 "rules": {
                   "type": "array",
                   "items": {

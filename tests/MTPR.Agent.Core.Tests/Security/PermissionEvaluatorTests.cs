@@ -24,6 +24,19 @@ public sealed class PermissionEvaluatorTests : UnitTest
     [InlineData(PermissionMode.AcceptEdits, "write_file", PermissionDecision.Allow)]
     [InlineData(PermissionMode.AcceptEdits, "run_tests", PermissionDecision.Ask)]
     [InlineData(PermissionMode.AcceptEdits, "generator__describe", PermissionDecision.Allow)]
+    [InlineData(PermissionMode.Automatic, "read_file", PermissionDecision.Allow)]
+    [InlineData(PermissionMode.Automatic, "write_file", PermissionDecision.Allow)]
+    [InlineData(PermissionMode.Automatic, "edit_file", PermissionDecision.Allow)]
+    [InlineData(PermissionMode.Automatic, "build_project", PermissionDecision.Allow)]
+    [InlineData(PermissionMode.Automatic, "run_tests", PermissionDecision.Allow)]
+    [InlineData(PermissionMode.Automatic, "verify_change", PermissionDecision.Allow)]
+    [InlineData(PermissionMode.Automatic, "generator__describe", PermissionDecision.Allow)]
+    [InlineData(PermissionMode.Automatic, "delete_file", PermissionDecision.Ask)]
+    [InlineData(PermissionMode.Automatic, "move_file", PermissionDecision.Ask)]
+    [InlineData(PermissionMode.Automatic, "update_package", PermissionDecision.Ask)]
+    [InlineData(PermissionMode.Automatic, "git", PermissionDecision.Ask)]
+    [InlineData(PermissionMode.Automatic, "run_command", PermissionDecision.Ask)]
+    [InlineData(PermissionMode.Automatic, "generator__write_code", PermissionDecision.Ask)]
     [InlineData(PermissionMode.ReadOnly, "read_file", PermissionDecision.Allow)]
     [InlineData(PermissionMode.ReadOnly, "record_progress", PermissionDecision.Allow)]
     [InlineData(PermissionMode.ReadOnly, "write_file", PermissionDecision.Deny)]
@@ -39,6 +52,27 @@ public sealed class PermissionEvaluatorTests : UnitTest
 
         actual.Decision.Should().Be(expected);
         actual.Reason.Should().StartWith($"The permission mode '{mode}' decides calls with ");
+    }
+
+    [Fact]
+    public void Evaluate_Should_LetARuleRestrictTheAutomaticMode_OrLetItGoFurther()
+    {
+        var target = evaluator(
+            PermissionMode.Automatic,
+            PermissionRule.ForTool("write_file", PermissionDecision.Ask, ".github/**"),
+            PermissionRule.ForTool("run_tests", PermissionDecision.Deny),
+            PermissionRule.ForTool("run_command", PermissionDecision.Allow, "dotnet format*"));
+
+        target.Evaluate(call("write_file", """{"path":".github/workflows/ci.yml","content":"x"}""")).Decision.Should().Be(PermissionDecision.Ask);
+        target.Evaluate(call("run_tests", "{}")).Decision.Should().Be(PermissionDecision.Deny);
+        target.Evaluate(call("run_command", """{"command":"dotnet format src"}""")).Decision.Should().Be(PermissionDecision.Allow);
+        target.Evaluate(call("write_file", """{"path":".git/config","content":"x"}""")).Decision.Should().Be(PermissionDecision.Deny);
+    }
+
+    [Fact]
+    public void Evaluate_Should_LetTheAutomaticModeEvaluateAProject_ForTheCompletionCheck()
+    {
+        evaluator(PermissionMode.Automatic).Evaluate("evaluate_project").Decision.Should().Be(PermissionDecision.Allow);
     }
 
     [Fact]
@@ -181,6 +215,7 @@ public sealed class PermissionEvaluatorTests : UnitTest
     [Theory]
     [InlineData(PermissionMode.Default, PermissionDecision.Ask)]
     [InlineData(PermissionMode.AcceptEdits, PermissionDecision.Ask)]
+    [InlineData(PermissionMode.Automatic, PermissionDecision.Ask)]
     [InlineData(PermissionMode.ReadOnly, PermissionDecision.Deny)]
     [InlineData(PermissionMode.Autonomous, PermissionDecision.Allow)]
     public void Evaluate_Should_NotApproveARequestUnderANameThatIsNotKnown_LikeACallThatOnlyReads(PermissionMode mode, PermissionDecision expected)

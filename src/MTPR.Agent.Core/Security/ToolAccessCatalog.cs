@@ -51,6 +51,11 @@ internal static class ToolAccessCatalog
         ["remember"] = ToolAccess.State
     }.ToFrozenDictionary(StringComparer.Ordinal);
 
+    // What every change of code needs. The first two change text that the user sees, and the others run what the project itself defines.
+    // Whatever is missing here asks the user in the automatic mode, so that a tool that comes later is not taken for safe by mistake.
+    private static readonly FrozenSet<string> routine =
+        new[] { "write_file", "edit_file", "build_project", "run_tests", "evaluate_project" }.ToFrozenSet(StringComparer.Ordinal);
+
     // The argument of these tools that names the file or the directory that a call is about.
     private static readonly FrozenDictionary<string, string> pathArguments = new Dictionary<string, string>(StringComparer.Ordinal)
     {
@@ -91,6 +96,11 @@ internal static class ToolAccessCatalog
     /// </summary>
     public static bool AsksItself(string tool, ToolAccess access) =>
         access is ToolAccess.Write or ToolAccess.Execute && builtIn.ContainsKey(tool);
+
+    /// <summary>
+    /// Determines whether the calls of a tool belong to every change of code and are safe enough to run without asking in the automatic mode.
+    /// </summary>
+    public static bool IsRoutine(string tool) => routine.Contains(tool);
 
     /// <returns>
     /// What the pattern of a rule is compared with: the paths that a file tool names, relative to the workspace root,

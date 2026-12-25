@@ -12,6 +12,13 @@ public enum PermissionMode
     AcceptEdits,
 
     /// <summary>
+    /// What is safe runs without asking: changing and creating text files, building, and running tests. What is risky asks the user, because it
+    /// loses something, reaches further than the task or is chosen freely by the agent: deleting and moving files, changing the version of a package,
+    /// changing the repository with Git, commands, and tools of extensions that change files.
+    /// </summary>
+    Automatic,
+
+    /// <summary>
     /// Nothing is changed and no command runs: calls that change files, run commands or belong to an extension are denied.
     /// A coding run that changed nothing then completes with its answer, because it has nothing to build, test or review.
     /// </summary>
