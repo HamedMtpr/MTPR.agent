@@ -27,7 +27,7 @@ Only `model` is required.
 | `maxConsecutiveFailures` | whole number | 3 | Iterations in a row without a successful tool call that stop a run. A final answer that is not accepted is such an iteration |
 | `temperature` | number | provider default | The sampling temperature |
 | `maxOutputTokens` | whole number | provider default | The most tokens of one answer |
-| `maxConversationCharacters` | whole number | no limit | The characters of the conversation beyond which old messages are shortened |
+| `maxConversationCharacters` | whole number | no limit for a task, 100000 for a conversation of several messages | The characters of the conversation beyond which old messages are shortened. See [D2](d2_agent_chat_ui.md#what-the-agent-remembers) |
 | `toolCalls` | `text`, `native` or `auto` | `text` | How the agent calls its tools: in its text protocol, in the native form of the provider, or natively with the text protocol for a service that refuses the tools. See [M16](m16_native_tool_calling.md) |
 | `verifyChange` | `true` or `false` | `false` | Whether the agent is offered `verify_change`, which builds, tests and reviews a change in one call. An agent in the read-only mode is never offered it. See [M17](m17_verified_workflows.md) |
 
@@ -35,7 +35,7 @@ Only `model` is required.
 
 | Setting | Type | Default | Meaning |
 |---------|------|---------|---------|
-| `mode` | `default`, `acceptEdits`, `readOnly` or `autonomous` | `default` | What happens to a call that no rule describes |
+| `mode` | `default`, `automatic`, `acceptEdits`, `readOnly` or `autonomous` | `default` | What happens to a call that no rule describes |
 | `rules` | list of rules | none | Decisions for the calls of a tool or for a kind of access |
 
 A rule has these settings:
@@ -150,6 +150,7 @@ The prices in the example are placeholders. The agent knows no prices, so take t
 | When | Mode | Rules to consider |
 |------|------|-------------------|
 | A person watches and answers every question | `default` | None |
+| A person is there for what is risky, and everything else needs no confirmation | `automatic` | Ask or deny for the paths that must not change without a word, such as `deploy/**` |
 | A person watches, and edits need no confirmation | `acceptEdits` | Allow the build, the tests and the evaluation of a project, so that only other commands ask |
 | The agent should look and explain, and change nothing | `readOnly` | None |
 | Nobody watches | `autonomous` | Deny what must never happen, and prefer a launcher that isolates the commands |
@@ -159,7 +160,8 @@ The prices in the example are placeholders. The agent knows no prices, so take t
 - **Patterns for commands.** `*` stands for any characters: `dotnet test*` is for every command line that starts with these words.
 - **Deny wins.** When several rules describe a call, the most restrictive one decides, whatever file it came from. A later file can only remove a rule by replacing the whole list.
 - **A rule for a path protects it from the file tools, not from commands.** A command that a rule allows or that somebody approves can change the same file: `git apply`, for example, writes wherever its patch says. Where a path must not change, let `run_command` ask and read what is asked, or deny it, and isolate the commands with a launcher that gives them the path without the right to write.
-- **The build, the tests and the evaluation of a project** execute code of the repository. In the modes `default` and `acceptEdits` they ask, unless a rule allows them. The evaluation is not a tool of the model: the completion check runs it under the name `evaluate_project` to learn which files a project compiles, and a rule for that name decides it.
+- **The build, the tests and the evaluation of a project** execute code of the repository. In the modes `default` and `acceptEdits` they ask, unless a rule allows them; in the modes `automatic` and `autonomous` they run. The evaluation is not a tool of the model: the completion check runs it under the name `evaluate_project` to learn which files a project compiles, and a rule for that name decides it.
+- **The mode `automatic`** came with D2. It lets the agent change and create text files, build, test and evaluate a project without a question. It asks for what loses something, reaches further than the task or is chosen freely by the agent: deleting and moving files, changing the version of a package, changing the repository with Git, every command, and the tools of extensions that change files. It trusts the code of the repository, which the build and the tests execute.
 - **Nobody answers in the autonomous mode.** A rule with the decision `ask` still asks. Without a person the host has to answer, usually with a denial.
 - **A refused call is told to the model**, which then works without it. An agent that keeps trying what is refused is stopped after `maxConsecutiveFailures` iterations.
 - **The read-only mode** suits the coding runner, which then ends a run with the answer of the model and tells the model so in its instructions. An engineering task needs to build and test and cannot complete in this mode.

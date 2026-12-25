@@ -90,7 +90,7 @@ A client that starts a service when none runs, as the desktop application does, 
 | `endpoint.json.lock` | The turn of the clients that look for a service and start one, next to the endpoint file. An empty file, which stays |
 | `service.lock` | Held by the service that works with the directory. An empty file, which stays |
 
-The audit log records which client started a run (`session.run.started`) and which client answered a request for approval (`session.approval.answered`), and that a request expired (`session.approval.expired`), besides what M12 records.
+The audit log records which client started a run (`session.run.started`), with the place of a message in its conversation and the settings that the session has of its own, which client answered a request for approval (`session.approval.answered`), and that a request expired (`session.approval.expired`), besides what M12 records.
 
 ## Security
 
@@ -104,35 +104,58 @@ The audit log records which client started a run (`session.run.started`) and whi
 `MTPR.Agent.Cli` finds the service through its endpoint file; `--endpoint-file <file>` names another one. It names itself `console` to the service, so the audit log records it.
 
 ```bash
-dotnet MTPR.Agent.Cli.dll run "Add a test for an empty line to the parser."
+dotnet MTPR.Agent.Cli.dll message "Add a test for an empty line to the parser."
 ```
 
 ```text
 Session session-1 opened on '/home/dev/repo'.
-Run run-1 started by console: coding task: Add a test for an empty line to the parser.
+Run run-1 started by console: message 1 of conversation 1: Add a test for an empty line to the parser.
    0 runStarted: Add a test for an empty line to the parser.
    1 toolCompleted: read_file (call-1-1): Succeeded
-   2 toolCompleted: write_file (call-2-1): Succeeded
-Approval run-1-approval-1 requested: run_tests: Run the tests of 'tests/Parser.Tests'. Without an answer it counts as denied at 18:52:09.
-Approve run-1-approval-1 (run_tests)? [y/N] y
+Approval run-1-approval-1 requested: edit_file: Apply 1 edit(s) to 'tests/Parser.Tests/ParserTests.cs'.
+     modified tests/Parser.Tests/ParserTests.cs (+4 -0)
+     @@ -12,4 +12,8 @@
+          [Fact]
+          public void Parse_Should_SplitALineAtItsSpaces() =>
+              Parser.Parse("a b").Should().Equal("a", "b");
+     +
+     +    [Fact]
+     +    public void Parse_Should_GiveNothing_When_TheLineIsEmpty() =>
+     +        Parser.Parse(string.Empty).Should().BeEmpty();
+      }
+     Without an answer it counts as denied at 18:52:09.
+Approve run-1-approval-1 (edit_file)? [y/N] y
 Approval run-1-approval-1 approved by console.
+   2 toolCompleted: edit_file (call-2-1): Succeeded
+     modified tests/Parser.Tests/ParserTests.cs (+4 -0)
+Approval run-1-approval-2 requested: run_tests: Run 'dotnet test --nologo /home/dev/repo/tests/Parser.Tests'.
+     Without an answer it counts as denied at 18:52:31.
+Approve run-1-approval-2 (run_tests)? [y/N] y
+Approval run-1-approval-2 approved by console.
    4 toolCompleted: run_tests (call-4-1): Succeeded
    6 usageReported: 7 model call(s), 61234 + 1890 tokens, 0.0123 USD; 9 tool call(s), 2 command(s); 42.1 s in total, 30.5 s in the model, 9.8 s in tools.
    6 runCompleted: Succeeded: The parser has a test for an empty line.
 Run run-1 ended: succeeded after 6 iteration(s).
 The parser has a test for an empty line.
+Changed files (1):
+     tests/Parser.Tests/ParserTests.cs
 Usage: 7 model call(s), 61234 + 1890 tokens, 0.0123 USD; 9 tool call(s), 2 command(s); 42.1 s.
 ```
 
+A request shows the change that it is about, and a yes holds for exactly this change. What belongs to a line stands below it and further in, so nothing that a run writes can be taken for a line of the client, and a control character in it is shown as its number, such as `<U+001B>`.
+
 | Command | What it does |
 |---|---|
-| `run <task>` | Starts a task in the workspace, shows the run live and answers its requests for approval. The words of the task need no quotes. |
+| `message <text>` | Sends a message to the conversation of the workspace, shows the run that answers it live, and answers its requests for approval. The next message goes on with what this one left, as the [guide of D2](d2_agent_chat_ui.md#what-the-agent-remembers) describes. The words of the message need no quotes. |
+| `run <task>` | Starts a task that knows nothing of the runs before it, and shows its run in the same way. |
 | `attach` | Follows the latest run of a session again, from its start, with what happened while no client followed it. |
 | `sessions` | Shows the open sessions and their runs. |
 | `close <session>` | Closes a session; a run that works in it ends as cancelled. |
-| `settings` | Shows the settings of the runs; `--change <file>` replaces the changes with the settings of a file. |
+| `settings` | Shows the settings of the runs; `--change <file>` replaces the changes with the settings of a file. With `--session <session>` both are about the permission mode and the limits that a session has of its own. |
 | `status` | Shows the version, the provider, whether a key is set, the model, how long a request for approval waits, and the open sessions. |
 | `stop` | Asks the service to stop. |
+
+Options of `message`: `--conversation <current|new>` goes on with the messages before this one, which is the default, or starts a new conversation. `--workspace`, `--checkpoints`, `--documentation`, `--memory` and `--approve` are those of `run`.
 
 Options of `run`:
 
@@ -151,7 +174,7 @@ Options of `run`:
 Options of `attach`: `--session <session>`, `--workspace <directory>` and `--approve`. Without `--session` it follows the session of the workspace, which is the current directory unless named; when no workspace is named and the current directory has no session, it follows the only open session.
 
 - **Answers.** With `--approve ask` the client asks `[y/N]` and reads a line: `y` or `yes` approves, anything else denies. A line answers only the request that was asked when the user began it. When another client answers first, or nobody answers in time, the line that the user writes then is not used, also when the run asks the next request meanwhile: the client says so and asks about the next request again. When the input ends, the client says so, and every request is denied.
-- **Ctrl+C** asks the service to stop the run that `run` or `attach` follows, and the client shows how the run ended. To leave a run working, close the console instead, and follow the run again later with `attach`.
+- **Ctrl+C** asks the service to stop the run that `message`, `run` or `attach` follows, and the client shows how the run ended. To leave a run working, close the console instead, and follow the run again later with `attach`.
 - **Exit codes.** `0` when the command was done and its run succeeded, `1` when the command could not be done, such as when no service runs or the service refused it, `2` when it cannot be understood, and `3` when its run ended without success: failed, stopped or at a limit.
 
 ## Running the evaluation through the service

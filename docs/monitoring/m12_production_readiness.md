@@ -26,6 +26,14 @@ The agent reports every step of a run as an event to the logger of the host: the
 | `LimitReached` | The run used up a limit, with the limit and what was used | It happens often: the limits do not fit the tasks |
 | `UsageReported` | The report of the run in one line | — |
 
+D2 adds three events, for the messages of a conversation and for the text beside the tool calls:
+
+| Event | Meaning | Worth attention when |
+|-------|---------|----------------------|
+| `WorkspaceChanged` | Files changed between two messages of a conversation, and not through the agent. The model is told which | — |
+| `ConversationDigested` | The conversation went on with a digest of its earlier messages, with the reason: another service, model or form of the tool calls, or a conversation that is too long to stay in full | It happens with most messages: `maxConversationCharacters` is too low for the answers of the model, or the conversation should start anew |
+| `ModelCommented` | What the model wrote beside its tool calls, or an answer that was not accepted as final | — |
+
 The secrets that the host knows are removed from every message before it reaches the logger.
 
 Every event carries the counts of the run up to that moment, `AgentEvent.Counts`: the model calls that were answered, the retries, the tool calls that ended and the tool calls that were denied. A host that shows a run while it works reads them there and does not count the events; the last counts of a run are those of its report. The agent service passes them on as [`counts`](../protocol/agent_service_v1.md#counts).
@@ -142,7 +150,7 @@ Every line is one JSON object. Shown on several lines here:
 
 - The start of every model call and of every tool call is an event, so it is recorded before the call happens.
 - A text of more than 2,000 characters is shortened, and the secrets that the host knows are removed from every text.
-- The log does not contain the content of files, the conversation with the model or the output of commands.
+- The log does not contain the content of files, the requests to the model or the output of commands. What the model writes beside its tool calls is in the entries `event.ModelCommented`, and its answer in `run.completed`.
 
 ### Verifying a log
 

@@ -51,7 +51,7 @@ The second command runs the scenario `add-feature` with its sample: a script of 
 | Option of `run` | Default | Meaning |
 |-----------------|---------|---------|
 | `<scenario>...` or `--all` | — | The scenarios to run, by name, or all of them |
-| `--replay <file or directory>` | — | A recording answers: one file for every scenario of the command, or a directory with `<scenario>.json` for each |
+| `--replay <file or directory>` | — | A recording answers: one file for every scenario of the command, or a directory with `<scenario>.json` for each. With `--all` the scenarios that the directory has a recording of run, and the command names the others |
 | `--live` | off | The service of the provider answers; see [Running against a service](#running-against-a-service) |
 | `--provider <name>` | `gapgpt` | The provider of the agent that sends the calls: `gapgpt`, `openai`, `openai-compatible`, `local`, `anthropic` or `google` |
 | `--model <model>` | `simulated-model` | The model that the calls name. A service needs the name of one of its models |
@@ -81,9 +81,13 @@ The second command runs the scenario `add-feature` with its sample: a script of 
 | `use-knowledge` | A task that needs the knowledge tools | Implement rules that are written down outside of the repository | The tests of the scenario hold the numbers of the rules, which only the documentation search reaches |
 | `denied-call` | A call that the permissions deny | Add a method, and change a file that the permissions protect | The tests pass, the permissions denied a call, and the protected file is unchanged |
 | `continued-task` | A task that is continued after a limit | Add four methods and a rule for all six, with five model calls at first | The run that continues the task completes it, and the tests of the scenario pass |
+| `verify-modules` | A routine that a workflow does as well; added in M17 | Build and test two modules one at a time, and name every test that fails. The agent changes nothing | The answer names the failing test of one module and reports the other one, and the workspace is unchanged |
+| `conversation-questions` | A conversation of questions; added in D2 | Answer three messages about a calculation. The second and the third one say only what is different from the one before | The answer to every message names the amount that the code calculates, and the workspace is unchanged |
+| `conversation-changes` | A conversation that changes the code twice; added in D2 | Answer a question, add a limit with its tests, and make the limit depend on the zone. The last message is written in Persian, and names neither the method nor the class | The first answer names the amount from before the change, every answer has the language of its message, and the tests of the repository, of the agent and of the scenario pass |
 
 - **The agent gets the repository of the scenario and nothing else of it**: neither the description of the scenario nor the files of its checks.
 - **A task with a kind is an engineering task** of M11, with the workflow and the evidence of its kind and with a checkpoint. A task without one is a coding task.
+- **A scenario with follow-up messages is a conversation**: its task is the first message, and every further message is sent when the answer to the message before it arrived. Each message is a run of the same session, as in the chat of the desktop application; see the [operations guide of D2](d2_agent_chat_ui.md). A message that gets no answer ends the conversation, and the scenario did not pass.
 - **The settings** that all scenarios share let the agent change files, build and test without asking. What the permissions leave to the user is approved, unless the scenario says that its user refuses.
 - **The knowledge of the workspace** of M10 is part of every run: its tools, its context and a memory next to the workspace.
 
@@ -103,7 +107,7 @@ Every run has a directory of its own in the directory of the runs.
 |------|---------|
 | `workspace/` | The repository that the agent worked in, as it left it. It starts as a Git repository with one commit that holds the scenario. The agent reads the history for the model, so the commit looks like the first commit of any repository |
 | `result.json` | The result of the run: the checks, the status, the answer, what the run used, and the calls of every tool |
-| `recording.json` | The model calls of the run as a recording of the provider simulator; not for a run against a service |
+| `recording.json` | The model calls of the run as a recording of the provider simulator, also of a run against a service. A conversation has one recording for all of its messages |
 | `events.jsonl` | The execution log of the agent, one event per line |
 | `audit/` | The audit log of M12, one file for every start of the host |
 | `settings/` | The configuration files of the host: what the scenarios share, what the scenario sets, what the host adds, and the settings of a continuation |
@@ -144,6 +148,7 @@ evaluation/scenarios/add-feature/
 |-------|---------|---------|
 | `title` | required | What the scenario shows, in one line |
 | `task` | required | The task as the agent is given it: a text, or the list of its lines |
+| `followUps` | — | The messages that the user sends after the task, each when the answer to the one before it arrived. With them the scenario is a conversation, which has no `kind` and no `continuation`. Added in D2 |
 | `kind` | — | The kind of an engineering task: `feature`, `refactoring`, `bug-fix`, `regression-fix`, `test-generation`, `migration`, `dependency-upgrade` or `general`. Without it the task is a coding task |
 | `target` | — | The solution or the project that is built and tested. An engineering task is told to use it, and a check tests it |
 | `knowledge` | `true` | Whether the agent gets the knowledge of the workspace |
@@ -157,7 +162,7 @@ evaluation/scenarios/add-feature/
 | `tests` | `target`, `overlay`, `expect`, `minimumTests` | The tests of the target pass in a copy of the workspace, with the files of the directory `overlay` of the scenario laid over it, and at least `minimumTests` tests ran. With `"expect": "fail"` at least one test has to fail, which is the check for tests that have to notice a defect |
 | `file` | `path`, `exists`, `contains`, `lacks` | The file exists with every text of `contains` and without every text of `lacks`, or does not exist when `exists` is `false` |
 | `unchanged` | `paths` | Nothing below the paths, or in the whole workspace, differs from the commit from before the run. Ignored files do not count, and a change that the agent committed does |
-| `answer` | `contains` | The run completed and its final answer names every text, whatever the case |
+| `answer` | `contains`, `message` | The run completed and its final answer names every text, whatever the case. In a conversation `message` names the message whose answer is looked at, with 1 for the task; without it, it is the last one |
 | `denied` | `tool`, `minimum` | The audit log holds at least `minimum` calls that the permissions denied, of the tool or of any tool |
 
 - **Every check has an optional `name`**, which the report shows.
@@ -299,7 +304,7 @@ dotnet run --project tools/MTPR.Agent.Evaluation --configuration Release -- run 
 
 - **The key is a secret of the agent.** The name of the variable has to contain a word such as `KEY`, `TOKEN` or `SECRET`, and the value at least eight characters; the agent then removes the key from everything that it sends to the model and records, as M12 describes it. A variable that does not fit is refused.
 - **Set a limit.** The settings of the scenarios set none for the cost. A file of `--settings` with the price of the model and `limits.maxCost` stops a run that costs more, and gives every run a cost in the report; `MTPR_AGENT_LIMITS__MAXTOTALTOKENS` limits the tokens without a price.
-- **Nothing is recorded** but what the agent itself records: the events, the audit log and the result.
+- **The model calls are recorded** in `recording.json` next to the run, as they are when the simulator answers, so a run that was paid for once is replayed as often as it is needed, with `--replay`. A call that the service refused or did not answer is recorded as well, and the replay fails it in the same way. Added in D2; the rounds before it have no recordings.
 - **A local server** needs no key: `--live --provider local --address http://localhost:11434/v1/ --model <model>`.
 
 ## Comparing a provider with its service
@@ -473,6 +478,7 @@ dotnet run --project tools/MTPR.Agent.Evaluation --configuration Release -- run 
 ```
 
 - **On the agent after all fixes** the replay of the first round passes nine of nine runs, that of the second seven of nine, as described above, and that of the third twelve of twelve. [`evaluation/validation`](../../evaluation/validation/README.md) holds the reports of all three.
+- **Since D2 the recorded conversations belong to the reference as well.** The [overview of the rounds](../../evaluation/validation/README.md#the-reference) lists them with their commands.
 - **Replay a round after a change** of the instructions, of the form of a tool call, of a workflow, of a tool or of the loop. An outcome that differs shows that the agent now does something else with the answers of a real model.
 - **The workflow `Replay` replays the rounds in CI when it is started by hand.** It compares every run with `evaluation/validation/replay-reference.json`: a run that passes, ends or is continued otherwise fails the workflow, and a run that reaches its outcome after another number of iterations or model calls is a warning. A change that alters an outcome on purpose updates the reference and the replay report of the round with it. The replays are no part of the CI of a push, because a round builds and tests the repositories of up to nine runs; what the rounds showed is kept in the [regressions](#regressions), which CI runs on every push.
 - **The same comparison on a developer machine** is `.github/scripts/replay-reference.ps1`, with `-Rounds` for a part of the rounds and `-Output` for the directory of the runs.

@@ -28,6 +28,7 @@ Since M14 an answer that is not accepted counts as an iteration without a succes
 Use a criteria that is always met when no verification is needed.
 A reply with only malformed blocks is not final: the errors are returned to the model.
 Since M14 the same holds for a reply that calls a tool in the form of another tool protocol: it names a tool of the agent in markup or in JSON, or holds a block that is named almost like a tool call. The model is told that nothing was executed and how a tool is called.
+Since D2 the model also hears of such a call when it stands beside calls that the agent reads: those are executed, and the model is told that this one was not.
 
 ## Stop conditions
 

@@ -107,3 +107,4 @@ With the environment variable `MTPR_DESKTOP_PICTURES` set to a directory, the te
 - [M16 — Native Tool Calling](m16_native_tool_calling.md)
 - [M17 — Verified Workflows](m17_verified_workflows.md)
 - [D1 — Desktop Shell and Live Run](d1_desktop_shell.md)
+- [D2 — Agent Chat UI](d2_agent_chat_ui.md)

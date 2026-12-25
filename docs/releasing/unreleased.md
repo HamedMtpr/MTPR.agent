@@ -2,6 +2,54 @@
 
 - [Back to index](index.md)
 
+## D2 — Agent Chat UI
+
+### Added
+
+- Conversations. A message of the user continues the messages before it: the run that answers it starts with everything that the user wrote and the agent answered, with every step of the last message, and with the older steps in short form. `AgentConversation` keeps a conversation, `RunConversation` joins one run with it, and `AgentRunner` takes an `IRunConversation`; a runner without one works as before. After a change of the service, of the model or of the form of the tool calls, and when what stays in full takes more than three quarters of the limit, the conversation goes on with a digest of what was said, reported as `ConversationDigested`. The message tells the model which files changed since the last one and not through the agent, found with Git and reported as `WorkspaceChanged`, and that the run before ended without an answer and left changes that nobody verified.
+- `SessionTask.Message`, a kind of task that answers a message in the conversation of its session, with the place of the message, `ConversationMessage`. In the protocol it is the kind `message`, with `newConversation` for a message that starts another conversation, and `conversation` and `message` in what the service says about a task. `TaskRequest.Message` of the client library sends one, and the console client has the command `message <text>` with `--conversation <current|new>`.
+- The chat of the desktop application, in place of the view of one run. Every message stands with its answer, its status, the files it changed, its usage and its cost, and with the steps that led to the answer: the calls with what came of them, what the model wrote between them, the plan, denials, retries and warnings. A call opens to its difference, the messages of the compiler, the tests that failed, its output and its arguments. The simple forms of Markdown in an answer are shown as what they mean, and a paragraph in Persian, Arabic or Hebrew reads from right to left with its code from left to right. The chat of a session that is opened again is complete, and shows what other clients do in it.
+- What a tool call did, in the log of a run and in the protocol: `AgentEvent.Call`, a `ToolCallReport` with the arguments, the status, the result, the changes of files as `FileChange` with their differences, the messages of the compiler and the sum of the tests, `TestSummary`; in the client library `ToolCallInfo`, `ChangeInfo`, `DiagnosticInfo`, `TestsInfo` and `FailedTestInfo`. A command that can change any file leaves the names of the files that it changed. `ResultInfo.ChangedFiles` names those of the whole run, and the event `ModelCommented` holds what the model writes beside its calls.
+- Approvals that show what they approve. A request for `write_file`, `edit_file`, `delete_file`, `move_file` or `update_package` carries its changes, `ApprovalRequest.Changes`, and `ApprovalInfo.Changes` in the protocol, and the application and the console client show them. A yes holds for exactly this content: a file that changed while the request waited stays as it is, and the agent reads it again. `IApprovalService` has an overload with the changes, and a host that implements only the method of before is still asked.
+- The permission mode `automatic`, in the application *Automatic* beside *Manual*: the agent writes and edits files, builds, tests and evaluates a project without asking, and asks before it deletes or moves a file, updates a package, changes the repository with Git or runs a command. `ToolAccessCatalog.IsRoutine` names what runs without asking; everything else asks. The rules of the settings count before the mode.
+- Settings of one session: `Session.ChangeSettings` takes a permission mode and limits, which hold from its next run on and as long as the session, and `Session.OwnSettings` has them. In the protocol they are `GET` and `PUT /v1/sessions/{session}/settings`, in the client library `GetSessionSettingsAsync` and `ChangeSessionSettingsAsync`, in the console client `settings --session <session>`, and in the application the choice **Approval** and the window **Limits**.
+- The prices of the model in the settings of the application, so that it shows what a message and a conversation cost, and a limit of the cost can be set.
+- Conversations in the evaluation: `followUps` in a scenario of a coding task are sent one after the other into the same session, and `message` in the check `answer` names the message whose answer it looks at. The scenarios `conversation-questions` and `conversation-changes`, with their samples.
+- Recordings of live runs: every run of the evaluation with a model leaves a recording in the format of the simulator, which replays without a model. `RecordingLanguageModel` writes down the requests and the answers, and never a key.
+
+### Changed
+
+- `ChatViewModel`, `TurnViewModel`, `ToolCallViewModel` and the other view models of `MTPR.Agent.Presentation.Chat` replace `RunViewModel` and its lines, and the application opens another folder without closing a session in which something was said.
+- A conversation of several messages has a limit of 100,000 characters when the settings name none, `AgentOptions.DefaultMaxConversationCharacters`. A single run has no limit then, as before.
+- `ReadOnlyCompletionCriteria` is now `AnswerOrChangesCompletionCriteria`, because a message that changed nothing ends by the same rule as a task of the read-only mode.
+- The instructions of the agent and `complete_task` ask for the final answer in the language of the message that it answers. Until now they asked for the language of the user, which a model had to guess.
+- A question for approval shows control characters, and those that hide or turn a text, as `<U+202E>`, holds no secret of the settings, and shows up to 10,000 characters of the arguments, where 500 were shown.
+- No file tool writes below a `.git` directory, whatever the permission mode and the rules say.
+- `AgentConfigurationLoader.Load` takes the settings of a session in addition to the files and the environment, and says that the settings, and not a file, cannot be read when their JSON is not valid.
+- What the test of a connection found is brought into sight in the settings of the application, which are longer than its smallest window.
+- The simulator gives the native calls of a recording back with the identifiers that the model gave them, and with arguments that cannot be read as they were.
+
+### Fixed
+
+- `write_file` keeps the byte order mark of a file that it replaces.
+- What a command changed is found also while an editor holds files of the workspace open; the directories `.vs` and `.idea` are left out.
+- A failed call that left its file as it was no longer takes the evidence of the build and the tests from the task.
+- A reply of the model that holds a call in another form beside calls that the agent reads no longer loses that call in silence: the model is told that it was not executed, and its markup is not shown as the words of the model.
+- `--all --replay <directory>` of the evaluation runs the scenarios that the directory holds recordings of, and names the others. It ran every scenario of the catalog before, and those without a recording failed.
+
+### Validated with a real model
+
+- One round of conversations of three messages, with DeepSeek V4.1 Flash through the API of GapGPT and the agent service, passed 6 of 6 runs: two of questions and four that change the code twice, with 135 model calls without a retry, 1.2 million tokens and 0.28 USD at the prices of the round. A message that names neither the method nor the zone was answered from the messages before it with one model call, and a message that corrects a limit changed the one that was meant. Two weaknesses came to light and are corrected: a model that answered English messages in Chinese, and a call in another form that was dropped in silence.
+- Four of these runs are kept as recordings under `evaluation/validation/conversations` and replay without a model, directly and through the service. They belong to the reference of the workflow Replay, which now has 34 runs, and the recordings of the rounds of M14 replay with the outcomes of before on the agent of D2.
+
+### Known limitations
+
+- A conversation lives as long as its session in the service, and is lost when the service stops. The history on disk is D3.
+- The sessions of the application have no documentation and no memory of the workspace, and the limits of a session hold for one message and not for a conversation.
+- A review sees everything that is not committed, also what the user changed. What an earlier message verified is not tested again when the tests of a later message are those of another project.
+- The automatic permission mode trusts the code whose build and tests it runs, and overwrites the text of files also when they were never committed. The chat shows every difference.
+- The round measured one model in the text protocol. The [roadmap](../planning/project_roadmap.md) lists every accepted limitation of D2.
+
 ## D1 — Desktop Shell and Live Run
 
 ### Added

@@ -889,16 +889,18 @@ Made on 2026-12-20, the first five before the start and the others during the im
 
 ### D2 — Agent Chat UI
 
-- [ ] Chat view: a session is a conversation, and a follow-up message continues it. The agent loop runs one task per run today, so this needs support in the loop
-- [ ] Rich display of tool calls and results: changes as differences, and the output of builds and tests
-- [ ] Approvals that show the difference they approve
-- [ ] Permission mode and limits of a session, with a manual and an automatic way to approve
-- [ ] Recorded live runs, so that a conversation replays without a model
-- [ ] Documentation
+Status: complete within the scope and accepted limitations below. All deliverables are implemented and tested: the conversation, the service and the view models with 100% line and branch coverage, and the window on the headless platform, with the agent service in a process of its own and the provider simulator in place of the provider. CI validates them on Ubuntu, Windows and macOS. One [live round](../../evaluation/validation/conversations/README.md) recorded conversations with a model, and every later check replays them.
+
+- [x] Chat view: a session is a conversation, and a follow-up message continues it, with support in the agent loop
+- [x] Rich display of tool calls and results: changes as differences, and the output of builds and tests
+- [x] Approvals that show the difference they approve
+- [x] Permission mode and limits of a session, with a manual and an automatic way to approve
+- [x] Recorded live runs, so that a conversation replays without a model
+- [x] Documentation
 
 #### Decisions
 
-Made on 2026-12-25, before the start.
+Made on 2026-12-25, the first six before the start and the others during the implementation.
 
 - **What the model remembers**: the messages of the user, the answers of the agent and the last message with all its steps stay in full, and the results of the tools of the messages before are shortened. A conversation has a limit of 100,000 characters unless the settings name another one. After a change of the provider, of the model or of the form of the tool calls the conversation goes on with a digest of what was said, because another model cannot be given the steps of the former one.
 - **How a message ends**: a message that changed no file ends with its answer, and the UI says that nothing was changed. A message that changed files is complete after the build, the tests and the review, as a coding task is.
@@ -906,6 +908,23 @@ Made on 2026-12-25, before the start.
 - **Two ways to approve**: *manual* asks before every change and every command, as before, and *automatic* lets the agent do what is safe and asks for what is risky, such as deleting a file or running a command of its own choice.
 - **Live runs are recorded** by the evaluation runner. One live round of conversations is recorded under a limit of 1 USD, and every later check replays it.
 - **No new packages**: the differences and the simple formatting of an answer are views of the application. Syntax highlighting follows at the end of D3.
+- **The conversation is a part of the agent, and the service keeps it.** A client shows it and never sends it back, so the console client and a later UI in the browser have the same conversation.
+- **Automatic is a list of what runs without a question**: writing and editing files, builds, tests and the evaluation of a project. A tool that is added later asks until somebody decides about it. In no mode does a file tool write below `.git`.
+- **The permission mode and the limits belong to a session**, hold for the answer to one message, and end with the session. Every project gets its own in D3.
+- **The answer has the language of the message.** The instructions asked for the language of the user at first, and in the live round the model answered English messages in Chinese. They name the message now, and a scenario checks it with a message in English and one in Persian.
+- **Messages, reports of tool calls and settings of a session are additions within version 1 of the protocol.**
+
+#### Scope and accepted limitations
+
+1. **The history**: a conversation lives as long as its session in the service. It is lost when the service stops, until D3 keeps it on disk.
+2. **Knowledge**: the sessions of the application have no documentation and no memory of the workspace, as in D1; the console client can open a session with them. A project of D3 could name both. The context that a coding task retrieves for its start is retrieved for the first message only, and a later one finds what it needs with the tools.
+3. **What a review sees**: everything that is not committed, also what the user changed and what earlier messages changed. What an earlier message verified is not tested again when the tests of a later message are those of another project.
+4. **Changes of the user during a run** are not told to the model; those between two messages are. A file that the user changes while its approval waits is not overwritten, and counts as changed by the task.
+5. **A run that ended early** leaves its changes. The next message is told that nobody verified them, and it can still end with its answer when it changes nothing itself.
+6. **The automatic mode** trusts the code whose build and tests it runs, and overwrites the text of files also when they were never committed. The chat shows every difference.
+7. **Limits** hold for one message and not for a conversation, whose cost the window shows.
+8. **The chat** selects text within one paragraph of an answer and copies the whole one, and shows code in one colour until the end of D3.
+9. **The live round** is one round with one model. How well another model works with a conversation is not known.
 
 ### D3 — History And Tasks
 

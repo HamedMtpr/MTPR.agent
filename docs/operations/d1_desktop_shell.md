@@ -4,7 +4,7 @@
 
 ## Scope
 
-This guide is for whoever uses the desktop application: how it is started, what it does with the agent service, how a repository is opened, how the provider, its key and the model are set and tested, how a task is run, followed, answered and stopped, and how the application is used without a model, with the provider simulator. How the application is built is described in the [building guide](../building/d1_desktop_shell.md), how its code is built up in the [implementation details](../coding/d1_desktop_shell.md), and what its tests establish in the [testing guide](../testing/d1_desktop_shell.md).
+This guide is for whoever uses the desktop application: how it is started, what it does with the agent service, how a repository is opened, how the provider, its key, the model and its price are set and tested, and how the application is used without a model, with the provider simulator. How the user talks with the agent, follows its work and approves its changes is described in the [guide of D2](d2_agent_chat_ui.md). How the application is built is described in the [building guide](../building/d1_desktop_shell.md), how its code is built up in the [implementation details](../coding/d1_desktop_shell.md), and what its tests establish in the [testing guide](../testing/d1_desktop_shell.md).
 
 ## The pieces
 
@@ -63,8 +63,8 @@ A variable that holds a key must be set where the application is started, becaus
 
 Write the full path of the folder into the field **Repository** and press **Open**, or press **Browse...** and choose the folder. The service opens the folder as a workspace, and the runs work in it.
 
-- A workspace has one session in a service. A folder that another client has open already, such as the console client, is followed and not opened again, with what its last run did.
-- Opening another folder closes the session of the folder before, when the application opened that session and no run works in it. No other folder is opened while the window shows a run that works.
+- A workspace has one session in a service. A folder that another client has open already, such as the console client, is followed and not opened again, with everything that was said and done in it.
+- Opening another folder leaves the session of the folder before open, so its conversation is there again when that folder is opened again. Only a session in which nothing was said is closed. No other folder is opened while the window shows a run that works.
 - A session in a service that goes on after the application stays open. `MTPR.Agent.Cli close <session>` closes it.
 
 ## The settings
@@ -80,27 +80,20 @@ Write the full path of the folder into the field **Repository** and press **Open
 | Model | The name of the model, as the provider names it. An empty field leaves the model as it is |
 | Key | A key to set or to replace. It is sent to the service once and never shown again; the line below says whether a key is set, and for a provider that is chosen and not saved yet the service says it after the settings are saved. The service holds it in its memory until it stops and writes it nowhere, so it is entered again after the service was started again |
 | Environment variable with the key | The name of a variable of the service that holds the key, in place of a key. The service keeps the name and reads the variable at every start. The value has at least 8 characters, and the name contains a word such as `KEY`, `TOKEN` or `SECRET` |
+| Price of the model | What a million tokens of the input and of the output cost, in the currency of the settings, which is US dollars unless they name another one. With it the application shows what a run cost, and a limit of the cost can be set. The price belongs to the model that is named, so every model has its own. Two empty fields remove it |
 
 - **Save** sends the settings to the service. The runs that start from then on use them; a run that works keeps what it started with. A key that is entered counts before a variable. With both fields empty the key stays what it is.
-- **Save and test** saves, and then sends one short request to the model and says what came back: that the model answered, that the key was refused or is missing, that the address or the model is not known, that the service of the provider cannot be reached, or that no answer came in 30 seconds. A provider that charges for its answers charges for this one as well. What came back counts for the settings that were tested: it disappears as soon as one of them changes, and a test during which they change shows no result and says why.
+- **Save and test** saves, and then sends one short request to the model and says what came back: that the model answered, that the key was refused or is missing, that the address or the model is not known, that the service of the provider cannot be reached, or that no answer came in 30 seconds. A provider that charges for its answers charges for this one as well. What came back counts for the settings that were tested: it disappears as soon as one of them changes, and a test during which they change shows no result and says why. The price is no part of the connection and changes nothing about it.
 - **Remove key** makes the service forget the key of the provider, and the name of its variable.
 
-The permissions, the limits and the prices of the runs are settings of M12 that the window does not show yet. They are set in a configuration file that the option `--settings` names, or with `MTPR.Agent.Cli settings --change <file>`, and the window keeps them when it saves the model.
+The way to approve and the limits of a session are chosen below the field for the message, as the [guide of D2](d2_agent_chat_ui.md#approving-changes) describes. The other settings of M12, such as the rules of the permissions, are set in a configuration file that the option `--settings` names, or with `MTPR.Agent.Cli settings --change <file>`, and the window keeps them when it saves.
 
-## Running a task
+## Working with the agent
 
-Write the task and press **Start**. **Stop** ends the run as cancelled at the next step of the agent.
+Write a message into the field at the bottom and press **Enter**. The agent answers it with a run, which the window shows step by step, and it asks before it changes a file or runs a command. **Stop** ends the run as cancelled at the next step of the agent. The [guide of D2](d2_agent_chat_ui.md) describes the messages, the steps, the approvals, the way to approve and the limits.
 
-![A run that asks before it writes a file](.media/d1_approval.png)
-
-- **The counts** show the iteration of the loop of the agent, the calls of the model and of tools, the calls that the permissions or the user did not let through, and the calls of the model that were tried again. They are the counts of the agent, so the last ones are those of the usage in the outcome. A call counts when it ended. The calls of the model that review a change count, and `verify_change` counts with its steps and not with its own call. The words after the counts say what the run does at this moment.
-- **The live display** shows what the service reports, one line for each step: the time, the iteration, what happened, and the details. A denial, a retry, a warning and a failed end are red. The display is that of the last run; the next run starts with an empty one.
-- **A request for approval** appears above the display, with what the run wants to do and when the request counts as denied without an answer, ten minutes by default. **Approve** lets the call run and **Deny** stops it. Unless the settings say otherwise, the agent asks before it changes a file and before it runs a command. Another client of the service can answer first; the display then says who did.
-- **The outcome** shows how the run ended, the answer of the agent, the cost, and what the run used: the calls of the model, the tokens, the calls of tools, the commands and the time. The cost is unknown when the settings give no price for the model.
-
-![A run that ended, with its answer, its usage and its cost](.media/d1_outcome.png)
-
-A run reads the settings when it starts. Without a word about permissions a coding run that changed nothing is still not complete before a build and the tests passed; for a question about a repository, the permission mode `readOnly` lets the run end with its answer.
+- **The counts** stand at the bottom while a run works: the iteration of the loop of the agent, the calls of the model and of tools, the calls that the permissions or the user did not let through, and the calls of the model that were tried again. They are the counts of the agent, so the last ones are those of the usage in the outcome. A call counts when it ended. The calls of the model that review a change count, and `verify_change` counts with its steps and not with its own call. The words before the counts say what the run does at this moment.
+- **A run reads the settings when it starts.** What is changed while it works counts from the next message on.
 
 ## Working without a model
 
@@ -117,7 +110,7 @@ A responder writes the answers of the model: a person, an assistant, or a progra
    ```
 
 2. In the application, open **Settings** and enter the provider `gapgpt`, the address `http://127.0.0.1:8113/gapgpt/v1/`, any name as the model, and any text of at least 8 characters without spaces as the key. With the provider `local` and the address `http://127.0.0.1:8113/local/v1/` no key is needed. Press **Save**.
-3. Open a folder, write a task and press **Start**. The run waits for the responder, who reads the request with `next` and answers it with `answer`, until the run ended.
+3. Open a folder, write a message and press **Enter**. The run waits for the responder, who reads the request with `next` and answers it with `answer`, until the run ended.
 
 A call of a run waits for its answer as long as the option `--timeout` of the service says, ten minutes by default. **Save and test** sends a request as well, which the responder answers with any text; the test waits 30 seconds for it.
 
@@ -143,7 +136,7 @@ A recording answers a run again as a model answered it once, so the application 
    dotnet run --project src/MTPR.Agent.Desktop -- --data ~/mtpr/replay-data --endpoint-file none --settings ~/mtpr/replay.json --provider local --address http://127.0.0.1:8113/local/v1/
    ```
 
-4. Open a copy of `evaluation/scenarios/answer-question/workspace`, enter the task of `evaluation/scenarios/answer-question/scenario.json`, and press **Start**. The run ends as succeeded after 3 iterations, with the answer of the recording.
+4. Open a copy of `evaluation/scenarios/answer-question/workspace`, and send the task of `evaluation/scenarios/answer-question/scenario.json` as a message. The run ends as succeeded after 3 iterations, with the answer of the recording.
 
 - **No test of the connection before a recorded run.** The simulator gives every request the next recorded answer, also the request of **Save and test**, and the run would then get its answers one too late.
 - **A recording answers one run.** Start the simulator again to play it again.
@@ -151,9 +144,9 @@ A recording answers a run again as a model answered it once, so the application 
 
 ## Limitations
 
-- The application starts coding tasks. Follow-up messages and the display of changes and of the output of builds and tests belong to D2, engineering tasks and the history of the sessions to D3.
+- The application sends messages. Engineering tasks, workflows and the history of the sessions belong to D3.
 - A key that is entered in the application is held in the memory of the service and is entered again after a restart. The secure store of the operating system is a later step.
-- The permissions and the limits are set in a configuration file or with the console client, not in the window.
+- The window sets the way to approve and the limits of a session. The rules of the permissions, and what holds for every session, are set in a configuration file or with the console client.
 - An application that is ended from outside asks nobody. The service that it started stops, and the runs in it end as cancelled, also those of other clients. So does a run that another client starts in the moment between the last answer of the service and its stop.
 - There is no installer. The application runs from the output of a build or of `dotnet publish`.
 - The window was tested on the headless platform on Windows, macOS and Linux, and opened on a real display on Windows only.

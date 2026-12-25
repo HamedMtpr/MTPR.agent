@@ -80,7 +80,7 @@ No scenario sends a request to a real service, and none needs a key. A validatio
 - The runs of a responder are numbered from the first number that no run of the directory has, also when a scenario runs several times, and the output, the result and the report say which scenario a number stands for.
 - A model reads the task of a scenario and nothing that names the scenario: the requests of a run hold neither its name nor its title, the workspace lies in a numbered directory, and its history starts like that of any repository.
 - A command that is cancelled stops and leaves no result.
-- The service of a provider is called with the key of an environment variable, and a service that needs no key is called without one. Nothing is recorded then but what the agent records, and the run is numbered as the run of a responder is.
+- The service of a provider is called with the key of an environment variable, and a service that needs no key is called without one. The run is numbered as the run of a responder is, and since D2 its model calls are recorded; see the [testing guide of D2](d2_agent_chat_ui.md#the-evaluation).
 - A run fails with the reason when the settings of its scenario cannot be used and when a recording is missing.
 - Several commands add runs to one directory, and no run is ever replaced.
 
@@ -126,6 +126,9 @@ Each scenario of the repository runs with its sample through one command, and ev
 - A task finds its rules in documentation outside of the workspace.
 - A call that the permissions deny is refused, and the protected files are as they were.
 - A task that a limit stopped is completed by the run that continues it.
+- The two modules of a routine are built and tested, and the test that fails is named.
+- The three messages of a conversation of questions are answered, each with its own amount.
+- A conversation answers a question about the code and then changes the code twice, and passes the tests that the agent never saw.
 
 ## Regressions
 
