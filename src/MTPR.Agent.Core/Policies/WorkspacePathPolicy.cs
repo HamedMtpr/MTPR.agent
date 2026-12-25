@@ -1,4 +1,5 @@
 using MTPR.Agent.Core.Abstractions;
+using MTPR.Agent.Core.Builders;
 using MTPR.Agent.Core.Exceptions;
 using MTPR.Agent.Core.Paths;
 
@@ -10,12 +11,21 @@ namespace MTPR.Agent.Core.Policies;
 /// <param name="root">The workspace root directory.</param>
 public sealed class WorkspacePathPolicy(string root) : IPathPolicy
 {
+    // No name of a file holds one of these. After the drive of a path on Windows, a colon names a stream of a file or of a directory: '.git::$INDEX_ALLOCATION'
+    // is the directory '.git' under a name that no rule of the permissions describes. On other systems a colon is a character like any other.
+    private static readonly char[] foreignCharacters = [.. Path.GetInvalidFileNameChars().Intersect(['\0', ':'])];
+
     private readonly string rootPath = resolveRoot(root);
 
     /// <inheritdoc />
     public string Resolve(string path)
     {
         ArgumentNullException.ThrowIfNull(path);
+
+        if (path.AsSpan(Path.GetPathRoot(path.AsSpan()).Length).ContainsAny(foreignCharacters))
+        {
+            throw new PolicyViolationException($"Path '{VisibleText.Of(path)}' holds a character that the name of a file cannot have.");
+        }
 
         var full = Path.GetFullPath(Path.Combine(rootPath, path));
 

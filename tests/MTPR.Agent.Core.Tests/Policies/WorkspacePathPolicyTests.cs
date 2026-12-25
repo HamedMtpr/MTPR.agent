@@ -75,6 +75,33 @@ public sealed class WorkspacePathPolicyTests : UnitTest
     }
 
     [Fact]
+    public void Resolve_Should_Throw_When_ThePathHoldsANullCharacter()
+    {
+        var act = () => policy.Resolve("notes\0.txt");
+
+        act.Should().Throw<PolicyViolationException>().WithMessage("Path 'notes<U+0000>.txt' holds a character that the name of a file cannot have.");
+    }
+
+    [Theory]
+    [InlineData("notes.txt:hidden")]
+    [InlineData("notes.txt::$DATA")]
+    [InlineData(".git::$INDEX_ALLOCATION/config")]
+    public void Resolve_Should_RefuseAColon_OnlyWhereItNamesAStream(string path)
+    {
+        // Windows reaches the content of a file and the entries of a directory through such a name. Elsewhere it is the name of a file of its own.
+        var act = () => policy.Resolve(path);
+
+        if (OperatingSystem.IsWindows())
+        {
+            act.Should().Throw<PolicyViolationException>().WithMessage($"Path '{path}' holds a character that the name of a file cannot have.");
+        }
+        else
+        {
+            act().Should().Be(Path.Combine(Path.GetFullPath(root), path));
+        }
+    }
+
+    [Fact]
     public void Resolve_Should_Throw_When_AbsolutePathIsOutsideWorkspace()
     {
         var path = Path.Combine(Path.GetTempPath(), "workspace-other", "a.txt");
