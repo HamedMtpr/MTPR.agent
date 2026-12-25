@@ -251,10 +251,12 @@ public sealed class AgentRunner(
             comment(state, text);
 
             // The other calls run. The model has to know that this one did not, or it counts on what the call was to do.
-            return await observeAsync(
-                state,
-                attempt is null ? parsed : parsed with { Errors = [.. parsed.Errors, attempt.DescribeBesideCalls()] },
-                cancellationToken);
+            if (attempt is not null)
+            {
+                parsed = parsed with { Errors = [.. parsed.Errors, attempt.DescribeBesideCalls()] };
+            }
+
+            return await observeAsync(state, parsed, cancellationToken);
         }
 
         if (response.FinishReason == FinishReason.Length)

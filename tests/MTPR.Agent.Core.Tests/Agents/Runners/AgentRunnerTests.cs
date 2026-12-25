@@ -599,6 +599,26 @@ public sealed class AgentRunnerTests : UnitTest
     }
 
     [Fact]
+    public async Task RunAsync_Should_TellTheModelOfEachCallThatDidNotRun_When_OneCannotBeReadAndAnotherHasAnotherForm()
+    {
+        const string reply = callBlock + "\n\n```tool_call\n[]\n```\n\n<\uff5c\uff5cDSML\uff5c\uff5c calls>\n"
+            + "<\uff5c\uff5cDSML\uff5c\uff5c invoke name=\"read_file\">\n</\uff5c\uff5cDSML\uff5c\uff5c invoke>\n</\uff5c\uff5cDSML\uff5c\uff5c calls>";
+        const string unreadable = "Tool call must be a JSON object with a string 'name'.";
+        const string foreign = "The reply also holds the tool 'read_file' in another form than a tool call";
+        var tool = new StubTool("read_file");
+        var model = new StubLanguageModel(respond(reply), respond("Done."));
+        var runner = createRunner(tool, model);
+
+        await runner.RunAsync(new AgentTask("task"), CancellationToken.None);
+
+        tool.ExecutionCount.Should().Be(1);
+        model.Conversations[1][^1].Content.Should().Contain($"<tool_error>{unreadable}</tool_error>").And.Contain($"<tool_error>{foreign}");
+        logger.Events.Where(item => item.Kind == AgentEventKind.Warning).Select(item => item.Message).Should().SatisfyRespectively(
+            first => first.Should().Be(unreadable),
+            second => second.Should().StartWith(foreign));
+    }
+
+    [Fact]
     public async Task RunAsync_Should_EndTheRun_When_TheModelKeepsCallingToolsInAnotherForm()
     {
         const string foreign = "```json\n{ \"name\": \"read_file\", \"arguments\": { \"path\": \"README.md\" } }\n```";
