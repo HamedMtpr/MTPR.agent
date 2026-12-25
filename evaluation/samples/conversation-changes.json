@@ -213,7 +213,7 @@
     {
       "answer": {
         "text": [
-          "The zone `Remote` now has a limit of its own: `Charge` refuses more than 10 kilograms there, and more than 20 kilograms for the zones `Local` and `National` as before. Two further tests in `WeightLimitTests` cover the remote zone, and all tests pass."
+          "منطقه `Remote` حالا حد خودش را دارد: `Charge` برای این منطقه بیشتر از ۱۰ کیلوگرم را نمی‌پذیرد، و برای `Local` و `National` مثل قبل بیشتر از ۲۰ کیلوگرم را. دو تست تازه در `WeightLimitTests` هر دو طرف این حد را می‌سنجند. بیلد و همه تست‌ها موفق‌اند."
         ]
       }
     }

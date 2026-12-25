@@ -6,7 +6,7 @@
   ],
   "followUps": [
     "Our carrier takes no parcel that is heavier than 20 kilograms. Let `Charge` refuse such a weight with an `ArgumentOutOfRangeException` for `weightInKilograms`; exactly 20 kilograms are still fine. Add tests.",
-    "For the zone `Remote` the limit is only 10 kilograms. The other zones keep theirs."
+    "برای منطقه `Remote` حد وزن فقط ۱۰ کیلوگرم است. منطقه‌های دیگر حد خودشان را نگه می‌دارند."
   ],
   "target": "tests/Shipping.Tests/Shipping.Tests.csproj",
   "knowledge": false,
@@ -17,6 +17,22 @@
       "message": 1,
       "contains": [
         "49.25"
+      ]
+    },
+    {
+      "kind": "answer",
+      "name": "an English answer to an English message, after a change",
+      "message": 2,
+      "contains": [
+        " the "
+      ]
+    },
+    {
+      "kind": "answer",
+      "name": "a Persian answer to a Persian message, after a change",
+      "message": 3,
+      "contains": [
+        "ی"
       ]
     },
     {

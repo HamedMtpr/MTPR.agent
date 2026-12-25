@@ -37,8 +37,15 @@ public sealed class ConversationSampleRunTests : ScenarioReplayTest
     {
         var actual = await RunSampleAsync("conversation-changes");
 
-        actual.Checks[0].Should().Be(new CheckOutcome("completion", true, "The agent answered all 3 messages."));
-        actual.Checks[2].Should().Be(new CheckOutcome("tests of the repository, of the agent and of the scenario", true, "17 of 17 test(s) passed."));
+        actual.Checks.Select(check => check.Name).Should().Equal(
+            "completion",
+            "the amount before the change",
+            "an English answer to an English message, after a change",
+            "a Persian answer to a Persian message, after a change",
+            "tests of the repository, of the agent and of the scenario",
+            "audit log");
+        actual.Checks[0].Details.Should().Be("The agent answered all 3 messages.");
+        actual.Checks[4].Details.Should().Be("17 of 17 test(s) passed.");
 
         // The first message changed nothing, so nothing of it was verified. What the third one changed is not covered by the evidence of the second.
         actual.Usage.VerificationRounds.Should().Be(2);
