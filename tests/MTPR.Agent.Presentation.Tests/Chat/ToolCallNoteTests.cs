@@ -65,6 +65,15 @@ public sealed class ToolCallNoteTests : UnitTest
     }
 
     [Fact]
+    public void Of_Should_SayWhyAPlanWithoutStepsWasRefused()
+    {
+        var call = Events.Call("update_plan", """{"steps":"Read, then write."}""") with { Result = "The argument 'steps' must be an array." };
+
+        ToolCallNote.Of(call, ToolCallState.Failed).Should().Be("The argument 'steps' must be an array.");
+        ToolCallNote.Of(call, ToolCallState.Succeeded).Should().BeEmpty();
+    }
+
+    [Fact]
     public void Of_Should_SayWhatWentWrong_AndNothingAboutACallThatDidItsWork()
     {
         var call = Events.Call("read_file") with { Result = "\nThe file 'NOTES.md' does not exist.\nThe folder has README.md." };

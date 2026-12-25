@@ -33,10 +33,11 @@ internal static class ToolCallNote
             notes.Add(noteOf(call.Changes, call.FurtherChanges));
         }
 
-        if (call.Tool == PlanStep.Tool)
-        {
-            var steps = PlanStep.ReadAll(call.Arguments);
+        var steps = call.Tool == PlanStep.Tool ? PlanStep.ReadAll(call.Arguments) : [];
 
+        // A plan that could not be read has no steps, and then the tool says what is wrong with it.
+        if (steps.Count > 0)
+        {
             notes.Add(string.Create(CultureInfo.InvariantCulture, $"{steps.Count(step => step.IsDone)} of {Wording.Count(steps.Count, "step")} done"));
         }
 
