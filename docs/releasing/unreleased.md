@@ -33,6 +33,7 @@
 
 - `write_file` keeps the byte order mark of a file that it replaces.
 - What a command changed is found also while an editor holds files of the workspace open; the directories `.vs` and `.idea` are left out.
+- A change of the settings of the service no longer fails on Windows when a run starts or another client reads the settings at that moment. `ISessionSettings.Read` reads them, and the service lets the reading and the change take turns.
 - A failed call that left its file as it was no longer takes the evidence of the build and the tests from the task.
 - A reply of the model that holds a call in another form beside calls that the agent reads no longer loses that call in silence: the model is told that it was not executed, and its markup is not shown as the words of the model.
 - `--all --replay <directory>` of the evaluation runs the scenarios that the directory holds recordings of, and names the others. It ran every scenario of the catalog before, and those without a recording failed.
@@ -47,7 +48,7 @@
 - A conversation lives as long as its session in the service, and is lost when the service stops. The history on disk is D3.
 - The sessions of the application have no documentation and no memory of the workspace, and the limits of a session hold for one message and not for a conversation.
 - A review sees everything that is not committed, also what the user changed. What an earlier message verified is not tested again when the tests of a later message are those of another project.
-- The automatic permission mode trusts the code whose build and tests it runs, and overwrites the text of files also when they were never committed. The chat shows every difference.
+- The automatic permission mode trusts the code whose build and tests it runs, also the code that the agent wrote just before, and overwrites the text of files also when they were never committed. The chat shows every difference.
 - The round measured one model in the text protocol. The [roadmap](../planning/project_roadmap.md) lists every accepted limitation of D2.
 
 ## D1 — Desktop Shell and Live Run

@@ -921,7 +921,7 @@ Made on 2026-12-25, the first six before the start and the others during the imp
 3. **What a review sees**: everything that is not committed, also what the user changed and what earlier messages changed. What an earlier message verified is not tested again when the tests of a later message are those of another project.
 4. **Changes of the user during a run** are not told to the model; those between two messages are. A file that the user changes while its approval waits is not overwritten, and counts as changed by the task.
 5. **A run that ended early** leaves its changes. The next message is told that nobody verified them, and it can still end with its answer when it changes nothing itself.
-6. **The automatic mode** trusts the code whose build and tests it runs, and overwrites the text of files also when they were never committed. The chat shows every difference.
+6. **The automatic mode** trusts the code whose build and tests it runs, also the code that the agent wrote just before, and overwrites the text of files also when they were never committed. The chat shows every difference.
 7. **Limits** hold for one message and not for a conversation, whose cost the window shows.
 8. **The chat** selects text within one paragraph of an answer and copies the whole one, and shows code in one colour until the end of D3.
 9. **The live round** is one round with one model. How well another model works with a conversation is not known.
