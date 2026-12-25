@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Text.RegularExpressions;
 using MTPR.Agent.Client;
 
 namespace MTPR.Agent.Cli.Following;
@@ -8,9 +9,13 @@ namespace MTPR.Agent.Cli.Following;
 /// after them do not say, so they are left out.
 /// </summary>
 /// <param name="output">Receives the lines.</param>
-internal sealed class EventPrinter(TextWriter output)
+internal sealed partial class EventPrinter(TextWriter output)
 {
     private const int longestMessage = 300;
+    private const int mostChangedFiles = 50;
+
+    // What belongs to a line stands below it and further in. A line that a run wrote can therefore not be taken for one of the client.
+    private const string margin = "     ";
 
     private static readonly string[] quiet = ["modelRequested", "modelResponded", "toolStarted"];
 
@@ -32,9 +37,10 @@ internal sealed class EventPrinter(TextWriter output)
                 break;
             case ServiceEventTypes.Agent when !quiet.Contains(happened.Kind!):
                 output.WriteLine(string.Create(CultureInfo.InvariantCulture, $"{happened.Iteration,4} {happened.Kind}: {shorten(happened.Message!)}"));
+                changed(happened.Call);
                 break;
             case ServiceEventTypes.ApprovalRequested:
-                output.WriteLine(requested(happened.Approval!));
+                requested(happened.Approval!);
                 break;
             case ServiceEventTypes.ApprovalAnswered:
                 output.WriteLine($"Approval {happened.ApprovalId} {(happened.Approved == true ? "approved" : "denied")} by {happened.Client}.");
@@ -71,24 +77,73 @@ internal sealed class EventPrinter(TextWriter output)
     private static string describe(TaskInfo task) =>
         task.Kind switch
         {
+            "message" => string.Create(CultureInfo.InvariantCulture, $"message {task.Message} of conversation {task.Conversation}: {shorten(task.Text)}"),
             "coding" => $"coding task: {shorten(task.Text)}",
             "engineering" => $"engineering task '{task.Identifier}' ({task.EngineeringKind}): {shorten(task.Text)}",
             _ => $"continuation of the task '{task.Identifier}'",
         };
 
-    private static string requested(ApprovalInfo approval)
+    // The user approves all of the request, so all of it is shown, with the whole difference of every file.
+    private void requested(ApprovalInfo approval)
     {
-        var until = approval.ExpiresAt is { } expires
-            ? string.Create(CultureInfo.InvariantCulture, $"Without an answer it counts as denied at {expires.ToLocalTime():HH:mm:ss}.")
-            : "It waits for an answer until the run stops.";
+        output.WriteLine($"Approval {approval.Id} requested: {approval.Action}: {indented(approval.Details)}");
 
-        return $"Approval {approval.Id} requested: {approval.Action}: {shorten(approval.Details)} {until}";
+        foreach (var change in approval.Changes)
+        {
+            output.WriteLine(margin + describe(change));
+
+            if (change.Difference is null)
+            {
+                output.WriteLine(margin + "The difference of this file cannot be shown.");
+            }
+            else if (change.Difference.Length > 0)
+            {
+                output.WriteLine(margin + indented(change.Difference));
+            }
+        }
+
+        output.WriteLine(margin + (approval.ExpiresAt is { } expires
+            ? string.Create(CultureInfo.InvariantCulture, $"Without an answer it counts as denied at {expires.ToLocalTime():HH:mm:ss}.")
+            : "It waits for an answer until the run stops."));
+    }
+
+    private void changed(ToolCallInfo? call)
+    {
+        if (call is null)
+        {
+            return;
+        }
+
+        foreach (var change in call.Changes)
+        {
+            output.WriteLine(margin + describe(change));
+        }
+
+        if (call.FurtherChanges > 0)
+        {
+            output.WriteLine(string.Create(CultureInfo.InvariantCulture, $"{margin}and {call.FurtherChanges} more changed file(s)"));
+        }
+    }
+
+    private static string describe(ChangeInfo change)
+    {
+        var path = change.OldPath is null ? change.Path : $"{change.OldPath} -> {change.Path}";
+        var lines = string.IsNullOrEmpty(change.Difference)
+            ? string.Empty
+            : string.Create(CultureInfo.InvariantCulture, $" (+{change.AddedLines} -{change.DeletedLines})");
+
+        return $"{change.Type} {plain(path)}{lines}";
     }
 
     private void ended(string run, ResultInfo result)
     {
         output.WriteLine(string.Create(CultureInfo.InvariantCulture, $"Run {run} ended: {result.Status} after {result.Iterations} iteration(s)."));
-        output.WriteLine(result.Summary);
+        output.WriteLine(plain(result.Summary).ReplaceLineEndings());
+
+        if (result.ChangedFiles is { } files)
+        {
+            changed(files);
+        }
 
         if (result.Usage is { } usage)
         {
@@ -102,10 +157,36 @@ internal sealed class EventPrinter(TextWriter output)
         }
     }
 
+    private void changed(IReadOnlyList<string> files)
+    {
+        output.WriteLine(files.Count == 0 ? "No file changed." : string.Create(CultureInfo.InvariantCulture, $"Changed files ({files.Count}):"));
+
+        foreach (var file in files.Take(mostChangedFiles))
+        {
+            // The agent knows that a command changed something and not always where.
+            output.WriteLine(margin + (file.Length > 0 ? plain(file) : "a file whose path is not known"));
+        }
+
+        if (files.Count > mostChangedFiles)
+        {
+            output.WriteLine(string.Create(CultureInfo.InvariantCulture, $"{margin}and {files.Count - mostChangedFiles} more"));
+        }
+    }
+
     private static string shorten(string text)
     {
-        var line = text.ReplaceLineEndings(" ");
+        var line = plain(text).ReplaceLineEndings(" ");
 
         return line.Length <= longestMessage ? line : line[..longestMessage] + "...";
     }
+
+    private static string indented(string text) => plain(text).ReplaceLineEndings(Environment.NewLine + margin);
+
+    // What a model or a tool wrote can hold the control sequences of a terminal, with which it could hide or change what the user reads.
+    private static string plain(string text) =>
+        controlCharacter().Replace(text, match => string.Create(CultureInfo.InvariantCulture, $"<U+{(int)match.Value[0]:X4}>"));
+
+    // A carriage return belongs to the end of a line only before a line feed; alone it lets the line be written over.
+    [GeneratedRegex(@"\r(?!\n)|[\p{Cc}-[\t\r\n]]", RegexOptions.CultureInvariant)]
+    private static partial Regex controlCharacter();
 }

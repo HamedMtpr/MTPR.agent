@@ -69,6 +69,35 @@ public sealed class ServiceCommandTests : CliTest
         (await Other.GetSettingsAsync(Token)).Changes.ToJsonString().Should().Be("""{"maxIterations":3}""");
     }
 
+    [Fact]
+    public async Task Settings_Should_ShowAndChangeWhatASessionHasOfItsOwn()
+    {
+        var session = await Other.OpenSessionAsync(new(Workspace), Token);
+        var file = Path.Combine(Root, "session.json");
+
+        await File.WriteAllTextAsync(file, """{ "permissions": { "mode": "automatic" }, "limits": { "maxModelCalls": 20 } }""", Token);
+
+        var shown = await CliAsync(["settings", "--session", session.Id]);
+        var changed = await CliAsync(["settings", "--session", session.Id, "--change", file]);
+
+        shown.ExitCode.Should().Be(CliCommandLine.Succeeded, shown.Error);
+        shown.Output.Should().Contain("\"mode\": \"readOnly\"").And.Contain("\"changes\": {}");
+        changed.ExitCode.Should().Be(CliCommandLine.Succeeded, changed.Error);
+        changed.Output.Should().Contain("\"mode\": \"automatic\"").And.Contain("\"maxModelCalls\": 20");
+        (await Other.GetSessionSettingsAsync(session.Id, Token)).Changes.ToJsonString()
+            .Should().Be("""{"permissions":{"mode":"automatic"},"limits":{"maxModelCalls":20}}""");
+        (await Other.GetSettingsAsync(Token)).Changes.ToJsonString().Should().Be("{}");
+    }
+
+    [Fact]
+    public async Task Settings_Should_RefuseASessionThatIsNotOpen()
+    {
+        var actual = await CliAsync(["settings", "--session", "session-9"]);
+
+        actual.ExitCode.Should().Be(CliCommandLine.Failed);
+        actual.Error.Should().Be("The agent service has no open session 'session-9'." + Environment.NewLine);
+    }
+
     [Theory]
     [InlineData("missing.json", null, "The file '*missing.json' cannot be read. *")]
     [InlineData("list.json", "[]", "The file '*list.json' holds no settings: its JSON is not an object.")]

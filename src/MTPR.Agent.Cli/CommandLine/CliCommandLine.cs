@@ -44,13 +44,19 @@ internal static class CliCommandLine
         the run goes on, and attach follows it again.
 
         Commands:
-          run <task>          Starts a task in a workspace, shows the run live and answers its requests for approval
+          message <text>      Sends a message to the conversation of a workspace, shows the run that answers it live, and answers
+                              its requests for approval; the next message goes on with what this one left
+          run <task>          Starts a task that knows nothing of the runs before it, and shows its run in the same way
           attach              Follows the latest run of a session again, from its start
           sessions            Shows the open sessions and their runs
           close <session>     Closes a session; a run that works in it ends as cancelled
-          settings            Shows the settings of the runs; --change <file> replaces the changes with the settings of a file
+          settings            Shows the settings of the runs
           status              Shows what the service says about itself
           stop                Asks the service to stop
+
+        Options of message:
+          --conversation <current|new>  Goes on with the messages before this one, the default, or starts a new conversation
+          --workspace, --checkpoints, --documentation, --memory and --approve as for run
 
         Options of run:
           --workspace <directory>      The workspace; the current directory by default
@@ -68,21 +74,26 @@ internal static class CliCommandLine
           --workspace <directory>      The workspace whose session is followed; the current directory by default
           --approve <ask|yes|no>       As for run
 
+        Options of settings:
+          --change <file>              Replaces the changes with the settings of a file
+          --session <session>          Shows or changes the permission mode and the limits that a session has of its own
+
         Options of every command:
           --endpoint-file <file>       The handshake of the service; by default endpoint.json in the application data of the user
 
-        Ctrl+C stops the run that run or attach follows. The exit code is 0 when the command was done and its run succeeded,
-        1 when the command could not be done, 2 when it cannot be understood, and 3 when its run ended without success.
+        Ctrl+C stops the run that message, run or attach follows. The exit code is 0 when the command was done and its run
+        succeeded, 1 when the command could not be done, 2 when it cannot be understood, and 3 when its run ended without success.
 
         """;
 
     private static readonly Dictionary<string, string[]> commands = new(StringComparer.Ordinal)
     {
+        ["message"] = ["--conversation", "--workspace", "--checkpoints", "--documentation", "--memory", "--approve"],
         ["run"] = ["--workspace", "--kind", "--target", "--id", "--continue", "--checkpoints", "--documentation", "--memory", "--approve"],
         ["attach"] = ["--session", "--workspace", "--approve"],
         ["sessions"] = [],
         ["close"] = [],
-        ["settings"] = ["--change"],
+        ["settings"] = ["--change", "--session"],
         ["status"] = [],
         ["stop"] = [],
     };
@@ -192,13 +203,13 @@ internal static class CliCommandLine
             values.Add(arguments[index]);
         }
 
-        // The words of a task need no quotes; close names its session; the other commands take nothing but options.
+        // The words of a message and of a task need no quotes; close names its session; the other commands take nothing but options.
         if (command == "close" && positional.Count != 1)
         {
             throw new UsageException("The command close needs the session to close, such as close session-1.");
         }
 
-        if (command is not ("run" or "close") && positional.Count > 0)
+        if (command is not ("message" or "run" or "close") && positional.Count > 0)
         {
             throw new UsageException($"The command {command} takes no '{positional[0]}'.");
         }
@@ -209,7 +220,8 @@ internal static class CliCommandLine
     private static Task<int> runAsync(Arguments arguments, TextReader input, TextWriter output, CliEnvironment environment, CancellationToken stop) =>
         arguments.Command switch
         {
-            "run" => startAsync(arguments, input, output, environment, stop),
+            "message" => startAsync(arguments, messageOf(arguments), input, output, environment, stop),
+            "run" => startAsync(arguments, taskOf(arguments), input, output, environment, stop),
             "attach" => attachAsync(arguments, input, output, environment, stop),
             "sessions" => withClientAsync(arguments, environment, client => sessionsAsync(client, output)),
             "close" => withClientAsync(arguments, environment, client => closeAsync(client, arguments.Positional[0], output)),
@@ -218,9 +230,14 @@ internal static class CliCommandLine
             _ => withClientAsync(arguments, environment, client => stopServiceAsync(client, output)),
         };
 
-    private static async Task<int> startAsync(Arguments arguments, TextReader input, TextWriter output, CliEnvironment environment, CancellationToken stop)
+    private static async Task<int> startAsync(
+        Arguments arguments,
+        TaskRequest task,
+        TextReader input,
+        TextWriter output,
+        CliEnvironment environment,
+        CancellationToken stop)
     {
-        var task = taskOf(arguments);
         var mode = modeOf(arguments);
         var workspace = workspaceOf(arguments, environment);
         var documentation = arguments.All("--documentation").Select(directory => fullPath(directory, environment)).ToList();
@@ -300,9 +317,14 @@ internal static class CliCommandLine
 
     private static async Task settingsAsync(AgentServiceClient client, Arguments arguments, TextWriter output, CliEnvironment environment)
     {
-        var settings = arguments.Value("--change") is { } file
-            ? await client.ChangeSettingsAsync(changesOf(fullPath(file, environment)), CancellationToken.None)
-            : await client.GetSettingsAsync(CancellationToken.None);
+        var changes = arguments.Value("--change") is { } file ? changesOf(fullPath(file, environment)) : null;
+        var settings = arguments.Value("--session") is { } session
+            ? await (changes is null
+                ? client.GetSessionSettingsAsync(session, CancellationToken.None)
+                : client.ChangeSessionSettingsAsync(session, changes, CancellationToken.None))
+            : await (changes is null
+                ? client.GetSettingsAsync(CancellationToken.None)
+                : client.ChangeSettingsAsync(changes, CancellationToken.None));
 
         output.WriteLine(JsonSerializer.Serialize(settings, indented));
     }
@@ -334,6 +356,23 @@ internal static class CliCommandLine
         await command(client);
 
         return Succeeded;
+    }
+
+    private static TaskRequest messageOf(Arguments arguments)
+    {
+        if (arguments.Positional.Count == 0)
+        {
+            throw new UsageException("The command message needs a text, such as message \"What does the parser do?\"");
+        }
+
+        var startsConversation = arguments.Value("--conversation") switch
+        {
+            null or "current" => false,
+            "new" => true,
+            var other => throw new UsageException($"The option --conversation takes current or new, not '{other}'."),
+        };
+
+        return TaskRequest.Message(string.Join(' ', arguments.Positional), startsConversation);
     }
 
     private static TaskRequest taskOf(Arguments arguments)
