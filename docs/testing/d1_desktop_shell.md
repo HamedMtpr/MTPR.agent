@@ -53,13 +53,13 @@ No scenario needs a key, a model or a network beyond the local machine. How to r
 
 ## Pictures of the window
 
-With the environment variable `MTPR_DESKTOP_PICTURES` set to a directory, the tests of the window draw it as on a display and save pictures of it there, one for every step, and a picture named `failed-...` of the window of a test that failed:
+With the environment variable `MTPR_DESKTOP_PICTURES` set to a directory, the tests of the window save pictures of it there, one for every step, and a picture named `failed-...` of the window of a test that failed:
 
 ```bash
 MTPR_DESKTOP_PICTURES=artifacts/desktop-pictures dotnet test tests/MTPR.Agent.Desktop.Tests
 ```
 
-The pictures of the [operations guide](../operations/d1_desktop_shell.md) were taken this way. Without the variable the headless platform draws nothing, which is how CI runs the tests. It then measures text with a stand-in font that is larger than a real one, so the settings do not fit into the window there: a test scrolls a button into sight before it clicks it, as a user does, and a click that would land on something else fails the test at once.
+The pictures of the [operations guide](../operations/d1_desktop_shell.md) were taken this way. With and without the variable the tests draw the window with the renderer and the font of the application, also in CI on the three systems, so what they say about places and sizes holds for what the user sees. On Linux this needs the library `libfontconfig`, as the application does. A test scrolls a button into sight before it clicks it, as a user does, and a click that would land on something else fails the test at once.
 
 ## What the tests do not establish
 

@@ -8,6 +8,7 @@
 - Git on `PATH`
 - Access to the package source for the first restore
 - A desktop to run the application on: Windows, macOS, or Linux with X11. The build and the tests need no display
+- On Linux the library `libfontconfig`, for the application and for its tests, which draw the window as the application does. A desktop has it, and a machine without one gets it on Debian and Ubuntu as the package `libfontconfig1`
 
 ## Local build
 
