@@ -1,3 +1,6 @@
+using System.Net;
+using System.Net.Http.Json;
+using System.Text.Json.Nodes;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
@@ -357,14 +360,14 @@ public sealed class ChatViewTests
 
     [AvaloniaFact]
     public Task Enter_Should_SendTheMessage_AndShiftEnterShouldBeginANewLine() =>
-        inWindowAsync("writing", 900, 520, (window, view, chat) =>
+        inWindowAsync("writing", 900, 520, async (window, view, chat) =>
         {
             var message = view.Find<TextBox>("Message");
 
+            // There is no session that a message could be sent to, and the key does not become a part of the message.
+            await chat.DetachAsync();
             message.Focus();
             window.KeyTextInput("The first line");
-
-            // There is no session that a message could be sent to, and the key does not become a part of the message.
             chat.SendCommand.CanExecute(null).Should().BeFalse();
             window.Press(PhysicalKey.Enter);
             message.Text.Should().Be("The first line");
@@ -372,13 +375,46 @@ public sealed class ChatViewTests
             window.Press(PhysicalKey.Enter, RawInputModifiers.Shift);
             window.KeyTextInput("The second line");
             message.Text.Should().Be($"The first line{message.NewLine}The second line");
-
-            return Task.CompletedTask;
         });
 
-    private static async Task inWindowAsync(string name, double width, double height, Func<Window, ChatView, ChatViewModel, Task> test)
+    [AvaloniaTheory]
+    [InlineData("wide", 1180, 2, false)]
+    [InlineData("smallest", 820, 2, false)]
+    [InlineData("smallest-limited", 820, 5, true)]
+    [InlineData("beside", 420, 2, true)]
+    [InlineData("beside-limited", 420, 5, true)]
+    public Task Settings_Should_BeReadInFull_HoweverNarrowTheChatIs(string look, double width, int limited, bool breaks) =>
+        inWindowAsync("settings-" + look, width, 700, (window, view, chat) =>
+        {
+            work(chat);
+            finish(chat);
+            window.Capture("settings-" + look);
+
+            var settings = view.Find<ContentControl>("Settings");
+            Control[] row = [view.Find<ComboBox>("Permission"), view.Find<Button>("LimitsOpener"), view.Find<TextBlock>("Total"), view.Find<ToggleButton>("NewConversation")];
+            var limits = "0.5 USD, 30 minutes" + (limited == 2 ? string.Empty : ", 100 model calls, 200 tool calls, 1000000 tokens");
+
+            // The user reads how the agent asks before it changes something, and nothing covers or cuts it.
+            settings.TextOf().Should().Be($"Approval: Manual\nLimits: {limits}");
+            isShownInFull(window, row).Should().BeTrue();
+
+            // The number of the messages and their cost stand on the other side, or below where there is no room for them.
+            (window.AreaOf(row[3]).Top > window.AreaOf(row[1]).Bottom).Should().Be(breaks);
+
+            // The limits open below the choices, and leave the other side where it is as long as there is room for both.
+            window.Click(row[1]);
+            window.Capture($"settings-{look}-open");
+            isShownInFull(window, [.. row, .. settings.All<TextBox>(), settings.Find<Button>("Apply")]).Should().BeTrue();
+            (window.AreaOf(row[3]).Top > window.AreaOf(row[1]).Bottom).Should().Be(width < 1_100);
+
+            return Task.CompletedTask;
+        }, limited);
+
+    private static async Task inWindowAsync(string name, double width, double height, Func<Window, ChatView, ChatViewModel, Task> test, int limited = 2)
     {
-        await using ChatViewModel chat = new(new(new(ServiceProtocol.Version, new("http://127.0.0.1:9/"), "a-secret"), Events.OwnName), _ => { });
+        using QuietService service = new(limited);
+        using AgentServiceClient client = new(new(ServiceProtocol.Version, new("http://127.0.0.1:9/"), "a-secret"), Events.OwnName, service);
+        await using ChatViewModel chat = new(client, _ => { });
         ChatView view = new() { DataContext = chat };
         Window window = new()
         {
@@ -388,7 +424,11 @@ public sealed class ChatViewTests
             Content = view,
         };
 
-        await window.ShowAsync(name, () => test(window, view, chat));
+        await window.ShowAsync(name, async () =>
+        {
+            await chat.AttachAsync(new("session-1", "/repositories/shipping", null, 0, []));
+            await test(window, view, chat);
+        });
     }
 
     private static string lineOf(ToolCallView call) =>
@@ -403,6 +443,15 @@ public sealed class ChatViewTests
            orderby row.TranslatePoint(default, view)!.Value.Y
            select $"{kind}: {row.TextOf().Replace("\n", ", ")}"
     ];
+
+    // Every control lies in the window, none covers another one, and no text needs more room than it has.
+    private static bool isShownInFull(Window window, Control[] controls)
+    {
+        var areas = controls.Select(control => window.AreaOf(control)).ToList();
+
+        return areas.TrueForAll(area => new Rect(window.ClientSize).Contains(area) && areas.Count(area.Intersects) == 1)
+            && controls.SelectMany(control => control.GetSelfAndVisualDescendants().OfType<TextBlock>()).All(words => words.TextLayout.Width <= words.Bounds.Width + 1);
+    }
 
     private static double hiddenBelow(ScrollViewer view)
     {
@@ -513,5 +562,37 @@ public sealed class ChatViewTests
         {
             ChangedFiles = [],
         }));
+    }
+
+    /// <summary>
+    /// A service whose session has settings and in which nothing happens by itself: the tests give the chat its events.
+    /// </summary>
+    /// <param name="limited">How many of the limits are set.</param>
+    private sealed class QuietService(int limited) : HttpMessageHandler
+    {
+        private static readonly (string Name, double Value)[] limits =
+        [
+            ("maxCost", 0.5),
+            ("maxDurationSeconds", 1_800),
+            ("maxModelCalls", 100),
+            ("maxToolCalls", 200),
+            ("maxTotalTokens", 1_000_000),
+        ];
+
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            if (request.RequestUri!.AbsolutePath.EndsWith("/events", StringComparison.Ordinal))
+            {
+                await Task.Delay(Timeout.Infinite, cancellationToken);
+            }
+
+            JsonObject settings = new()
+            {
+                ["permissions"] = new JsonObject { ["mode"] = "default" },
+                ["limits"] = new JsonObject(limits.Take(limited).Select(limit => KeyValuePair.Create<string, JsonNode?>(limit.Name, limit.Value))),
+            };
+
+            return new(HttpStatusCode.OK) { Content = JsonContent.Create(new SettingsInfo([], [], settings, null), options: ServiceProtocol.Json) };
+        }
     }
 }

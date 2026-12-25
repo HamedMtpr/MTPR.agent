@@ -23,15 +23,15 @@
         </ComboBox.ItemTemplate>
       </ComboBox>
       <Button Name="LimitsOpener" Command="{Binding ToggleCommand}" ToolTip.Tip="What the answer to one message may use">
-        <TextBlock Name="Summary" Text="{Binding Summary, StringFormat='Limits: {0}'}" />
+        <TextBlock Name="Summary" Text="{Binding Summary, StringFormat='Limits: {0}'}" TextWrapping="Wrap" />
       </Button>
     </WrapPanel>
 
     <TextBlock Name="SettingsProblem" Text="{Binding SettingsProblem}" Classes="problem" TextWrapping="Wrap"
                IsVisible="{Binding SettingsProblem, Converter={x:Static ObjectConverters.IsNotNull}}" />
 
-    <!-- The limits of the session. -->
-    <Border Name="LimitsPane" Classes="card" IsVisible="{Binding IsOpen}">
+    <!-- The limits of the session, as wide as one line of their fields. -->
+    <Border Name="LimitsPane" Classes="card" IsVisible="{Binding IsOpen}" MaxWidth="780" HorizontalAlignment="Left">
       <StackPanel Spacing="8">
         <TextBlock Classes="muted" TextWrapping="Wrap"
                    Text="What the answer to one message may use, in this session. An empty field leaves it to the settings of the service, which it shows." />

@@ -51,15 +51,15 @@
         </StackPanel>
       </Grid>
 
-      <!-- The settings of the session on the one side, and its conversation on the other. -->
-      <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
-        <ContentControl Grid.Column="0" Name="Settings" Content="{Binding Settings}" />
-        <WrapPanel Grid.Column="1" ItemSpacing="8" VerticalAlignment="Top">
+      <!-- The settings of the session on the one side, and its conversation on the other, or below them where the chat is too narrow for both. -->
+      <WrapPanel ItemsAlignment="Justify" ItemSpacing="12" LineSpacing="8">
+        <ContentControl Name="Settings" Content="{Binding Settings}" />
+        <WrapPanel ItemSpacing="8" VerticalAlignment="Top">
           <TextBlock Name="Total" Text="{Binding Total}" Classes="muted" VerticalAlignment="Center" />
           <ToggleButton Name="NewConversation" Content="New conversation" IsChecked="{Binding StartsConversation}" IsVisible="{Binding HasConversation}"
                         ToolTip.Tip="The next message starts a new conversation, in which the agent knows nothing of the messages before it" />
         </WrapPanel>
-      </Grid>
+      </WrapPanel>
     </StackPanel>
 
     <!-- The requests for the approval of the user stay in sight, wherever the user reads in the chat. A run waits for one at a time. -->
