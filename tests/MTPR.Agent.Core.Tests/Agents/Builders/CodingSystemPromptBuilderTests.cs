@@ -121,7 +121,7 @@ public sealed class CodingSystemPromptBuilderTests : UnitTest
         actual.Should().StartWith(task).And.Contain(workflow);
         actual[task.Length..].Trim().Should().StartWith("Conversation. The user sends one message after the other");
         actual.Should().Contain("As long as you change nothing, it needs no plan, no build, no test run and no review.");
-        actual.Should().Contain("Write the final answer in the language of the user.");
+        actual.Should().Contain("Write the final answer in the same language as the message that it answers");
         task.Should().NotContain("Conversation.");
     }
 }

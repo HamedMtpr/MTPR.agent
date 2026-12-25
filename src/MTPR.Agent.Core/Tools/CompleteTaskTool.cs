@@ -28,8 +28,9 @@ public sealed class CompleteTaskTool(CodingSession session, ICompletionCriteria 
     {
         var unmet = await criteria.GetUnmetAsync(session, cancellationToken);
 
+        // The answer follows many steps after the message, and a model that is not reminded can answer in a language of its own choice.
         return unmet.Count == 0
-            ? new ToolResult(call.Id, ToolStatus.Succeeded, "All completion criteria are met. Give the final answer.")
+            ? new ToolResult(call.Id, ToolStatus.Succeeded, "All completion criteria are met. Give the final answer, in the same language as the message of the user.")
             : new ToolResult(call.Id, ToolStatus.Failed, string.Join(Environment.NewLine, unmet));
     }
 }

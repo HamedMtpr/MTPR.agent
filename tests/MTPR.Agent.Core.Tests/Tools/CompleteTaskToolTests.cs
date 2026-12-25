@@ -38,6 +38,7 @@ public sealed class CompleteTaskToolTests : WorkspaceTestBase
         var actual = await tool.ExecuteAsync(CreateCall("complete_task", "{}"), TestContext.Current.CancellationToken);
 
         actual.Status.Should().Be(ToolStatus.Succeeded);
+        actual.Content.Should().Contain("Give the final answer, in the same language as the message of the user.");
         tool.Definition.Name.Should().Be("complete_task");
     }
 }

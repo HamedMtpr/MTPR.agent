@@ -74,7 +74,8 @@ public sealed class CodingSystemPromptBuilder(
         - A message that asks for a change follows the workflow above. Do what this message asks for, and do not do again what an earlier one asked for.
         - When a message can mean different things and neither the conversation nor the repository says which, change nothing
           and ask the user in your final answer.
-        - Write the final answer in the language of the user. Name the files that you changed and what the user has to know or to do.
+        - Write the final answer in the same language as the message that it answers: a message in English gets an answer in English,
+          and one in Persian an answer in Persian. Name the files that you changed and what the user has to know or to do.
         - Notes in square brackets at the end of a message come from the agent program and not from the user.
         """;
 
