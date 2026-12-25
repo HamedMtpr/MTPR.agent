@@ -64,7 +64,7 @@ internal sealed class MessagesProtocol : ProviderProtocol
 
         foreach (var toolCall in completion.Calls)
         {
-            content.Add(new JsonObject { ["type"] = "tool_use", ["id"] = toolCall.Id, ["name"] = toolCall.Name, ["input"] = JsonNode.Parse(toolCall.Arguments) });
+            content.Add(new JsonObject { ["type"] = "tool_use", ["id"] = toolCall.Id, ["name"] = toolCall.Name, ["input"] = NativeCalls.ObjectOf(toolCall.Arguments) });
         }
 
         body["content"] = content;

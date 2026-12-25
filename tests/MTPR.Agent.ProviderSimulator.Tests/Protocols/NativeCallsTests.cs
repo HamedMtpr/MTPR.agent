@@ -49,6 +49,27 @@ public sealed class NativeCallsTests : UnitTest
         calls.Should().Equal(new CompletionCall("call_3_1", "list_directory", """{"path":"."}"""), new CompletionCall("call_3_2", "read_file", "{}"));
     }
 
+    [Fact]
+    public void Split_Should_KeepTheIdentifiersOfAService_AsLongAsTheyTellTheCallsOfAnAnswerApart()
+    {
+        // The answers of a recorded service carry the identifiers of its calls; the second call here repeats the first one, and the fourth has a blank one.
+        var answer = string.Join(
+            "\n",
+            NativeCalls.Block("call_00_abc", "read_file", "{}"),
+            NativeCalls.Block("call_00_abc", "list_directory", "{}"),
+            NativeCalls.Block("call_01_def", "search_text", "{}"),
+            NativeCalls.Block(" ", "find_files", "{}"));
+
+        var (text, calls) = NativeCalls.Split(answer, sequence: 2);
+
+        text.Should().BeEmpty();
+        calls.Should().Equal(
+            new CompletionCall("call_00_abc", "read_file", "{}"),
+            new CompletionCall("call_2_2", "list_directory", "{}"),
+            new CompletionCall("call_01_def", "search_text", "{}"),
+            new CompletionCall("call_2_4", "find_files", "{}"));
+    }
+
     [Theory]
     [InlineData("```tool_call\nnot json\n```")]
     [InlineData("```tool_call\n[1]\n```")]
@@ -67,12 +88,32 @@ public sealed class NativeCallsTests : UnitTest
     }
 
     [Fact]
-    public void Split_Should_ReadArgumentsThatAreNoObject_AsNone()
+    public void Split_Should_ReadArgumentsThatAreNeitherAnObjectNorText_AsNone()
     {
         var (text, calls) = NativeCalls.Split("```tool_call\n{\"name\":\"f\",\"arguments\":[1]}\n```", sequence: 2);
 
         text.Should().BeEmpty();
         calls.Should().Equal(new CompletionCall("call_2_1", "f", "{}"));
+    }
+
+    [Fact]
+    public void Split_Should_GiveBackArgumentsThatCouldNotBeRead_AsTheModelWroteThem()
+    {
+        // A recorded call that was cut off in the middle of its arguments fails in the replay as it did in the run.
+        var block = NativeCalls.Block("call_1", "write_file", "{\"path\":\"a.m");
+
+        var (_, calls) = NativeCalls.Split(block, sequence: 5);
+
+        calls.Should().Equal(new CompletionCall("call_1", "write_file", "{\"path\":\"a.m"));
+    }
+
+    [Theory]
+    [InlineData("""{"path": "a.md"}""", """{"path":"a.md"}""")]
+    [InlineData("{\"path\":\"a.m", "{}")]
+    [InlineData("[1]", "{}")]
+    public void ObjectOf_Should_BeEmpty_ForArgumentsThatAreNoObject(string arguments, string expected)
+    {
+        NativeCalls.ObjectOf(arguments).ToJsonString().Should().Be(expected);
     }
 
     [Fact]

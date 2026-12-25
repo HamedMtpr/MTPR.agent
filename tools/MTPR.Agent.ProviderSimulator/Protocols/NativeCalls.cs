@@ -14,6 +14,8 @@ namespace MTPR.Agent.ProviderSimulator.Protocols;
 /// </summary>
 internal static partial class NativeCalls
 {
+    private const string noArguments = "{}";
+
     private static readonly JsonSerializerOptions wire = new() { Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
 
     /// <returns>A call as a block of the text protocol, with the identifier that the provider gave it.</returns>
@@ -44,12 +46,16 @@ internal static partial class NativeCalls
         return $"<tool_result{attributes}>\n{content}\n</tool_result>";
     }
 
+    /// <returns>The arguments of a call as the object that a protocol needs which has no place for anything else; an empty one when they are no object.</returns>
+    public static JsonObject ObjectOf(string arguments) => objectOf(arguments) ?? [];
+
     /// <summary>
-    /// Takes the calls out of an answer: every block that names a tool becomes a call, with an identifier that is the same in every run
-    /// that sends the same requests. A block that cannot be read stays in the text, as the model wrote it.
+    /// Takes the calls out of an answer: every block that names a tool becomes a call. A block of a recorded service has the identifier that
+    /// the service gave its call, which keeps the replay at the recorded requests. A block without one gets an identifier that is the same in
+    /// every run that sends the same requests. A block that cannot be read stays in the text, as the model wrote it.
     /// </summary>
     /// <param name="answer">The answer in the text form.</param>
-    /// <param name="sequence">The position of the exchange in its run, which the identifiers of its calls are made of.</param>
+    /// <param name="sequence">The position of the exchange in its run, which the identifiers of calls without one are made of.</param>
     /// <returns>The text without the calls, and the calls.</returns>
     public static (string Text, IReadOnlyList<CompletionCall> Calls) Split(string answer, int sequence)
     {
@@ -61,7 +67,10 @@ internal static partial class NativeCalls
                 return match.Value;
             }
 
-            calls.Add(new($"call_{sequence}_{calls.Count + 1}", call.Name, call.Arguments));
+            // The result of a call names it by its identifier, so no two calls of an answer have the same one.
+            var identified = call.Id is not null && calls.TrueForAll(earlier => earlier.Id != call.Id);
+
+            calls.Add(new(identified ? call.Id! : $"call_{sequence}_{calls.Count + 1}", call.Name, call.Arguments));
 
             return string.Empty;
         });
@@ -69,29 +78,41 @@ internal static partial class NativeCalls
         return (calls.Count == 0 ? answer : text.Trim(), calls);
     }
 
-    private static (string Name, string Arguments)? callOf(string json)
+    private static (string? Id, string Name, string Arguments)? callOf(string json)
     {
         try
         {
             var root = JsonElement.Parse(json);
 
-            if (root.ValueKind != JsonValueKind.Object
-                || !root.TryGetProperty("name", out var name)
-                || name.ValueKind != JsonValueKind.String
-                || string.IsNullOrWhiteSpace(name.GetString()))
+            if (root.ValueKind != JsonValueKind.Object || textOf(root, "name") is not { } name)
             {
                 return null;
             }
 
-            var arguments = root.TryGetProperty("arguments", out var value) && value.ValueKind == JsonValueKind.Object ? value.GetRawText() : "{}";
-
-            return (name.GetString()!, arguments);
+            return (textOf(root, "id"), name, argumentsOf(root));
         }
         catch (JsonException)
         {
             return null;
         }
     }
+
+    /// <returns>The text of a field; <see langword="null"/> when the object has no such field, or when it is blank or no text.</returns>
+    private static string? textOf(JsonElement call, string field) =>
+        call.TryGetProperty(field, out var value) && value.ValueKind == JsonValueKind.String && !string.IsNullOrWhiteSpace(value.GetString())
+            ? value.GetString()
+            : null;
+
+    // A block keeps arguments that are no object as text, which is what the model wrote in their place. Anything else is read as no arguments.
+    private static string argumentsOf(JsonElement call) =>
+        call.TryGetProperty("arguments", out var value)
+            ? value.ValueKind switch
+            {
+                JsonValueKind.Object => value.GetRawText(),
+                JsonValueKind.String => value.GetString()!,
+                _ => noArguments,
+            }
+            : noArguments;
 
     private static JsonObject? objectOf(string arguments)
     {

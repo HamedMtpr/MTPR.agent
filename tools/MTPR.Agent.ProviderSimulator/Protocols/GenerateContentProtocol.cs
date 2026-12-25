@@ -198,7 +198,7 @@ internal sealed class GenerateContentProtocol : ProviderProtocol
         {
             parts.Add(new JsonObject
             {
-                ["functionCall"] = new JsonObject { ["id"] = toolCall.Id, ["name"] = toolCall.Name, ["args"] = JsonNode.Parse(toolCall.Arguments) },
+                ["functionCall"] = new JsonObject { ["id"] = toolCall.Id, ["name"] = toolCall.Name, ["args"] = NativeCalls.ObjectOf(toolCall.Arguments) },
             });
         }
 
