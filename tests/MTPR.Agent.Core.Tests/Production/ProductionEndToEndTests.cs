@@ -9,6 +9,7 @@ using MTPR.Agent.Core.Factories;
 using MTPR.Agent.Core.Models;
 using MTPR.Agent.Core.Models.Agents;
 using MTPR.Agent.Core.Models.Engineering;
+using MTPR.Agent.Core.Models.Monitoring;
 using MTPR.Agent.Core.Monitoring;
 using MTPR.Agent.Core.Options;
 using MTPR.Agent.Core.Policies;
@@ -169,6 +170,10 @@ public sealed partial class ProductionEndToEndTests : WorkspaceTestBase, IDispos
         report.CommandDuration.Should().BeGreaterThan(TimeSpan.Zero).And.BeLessThanOrEqualTo(report.Duration);
         logger.Events.TakeLast(2).Select(agentEvent => agentEvent.Kind).Should().Equal(AgentEventKind.UsageReported, AgentEventKind.RunCompleted);
         logger.Events[^2].Message.Should().StartWith("11 model call(s), 11000 + 2200 tokens, 0.0495 USD; 9 tool call(s), ");
+
+        // Whoever watched the run saw the same numbers: every event carried the counts of its moment, with the call of the reviewer in them.
+        logger.Events[0].Counts.Should().Be(new RunCounts(ModelCalls: 0, ModelRetries: 0, ToolCalls: 0, DeniedCalls: 0));
+        logger.Events[^1].Counts.Should().Be(new RunCounts(ModelCalls: 11, ModelRetries: 1, ToolCalls: 9, DeniedCalls: 1));
         logger.Events.Should().Contain(agentEvent => agentEvent.Kind == AgentEventKind.ModelRetried && agentEvent.Iteration == 1);
         logger.Events.Should().Contain(agentEvent => agentEvent.Kind == AgentEventKind.PermissionDenied && agentEvent.Iteration == 4);
         logger.Events.Should().NotContain(agentEvent => agentEvent.Message.Contains(providerKey));
@@ -289,8 +294,9 @@ public sealed partial class ProductionEndToEndTests : WorkspaceTestBase, IDispos
         report.ToolCalls.Should().Be(11);
         report.Tools.Select(tool => (tool.Tool, tool.Calls)).Should().Equal(
             ("write_file", 3), ("build_project", 2), ("run_tests", 2), ("review_code", 2), ("complete_task", 2));
-        logger.Events.Where(agentEvent => agentEvent.Iteration == 3 && agentEvent.Kind == AgentEventKind.ToolCompleted).Select(agentEvent => agentEvent.Message).Should().Equal(
-            "build_project (call-3-1.1): Succeeded", "run_tests (call-3-1.2): Succeeded", "review_code (call-3-1.3): Succeeded", "verify_change (call-3-1): Succeeded");
+        logger.Events.Where(agentEvent => agentEvent.Iteration == 3 && agentEvent.Kind == AgentEventKind.ToolCompleted).Select(agentEvent => (agentEvent.Message, agentEvent.Counts!.ToolCalls)).Should().Equal(
+            ("build_project (call-3-1.1): Succeeded", 3), ("run_tests (call-3-1.2): Succeeded", 4), ("review_code (call-3-1.3): Succeeded", 5), ("verify_change (call-3-1): Succeeded", 5));
+        logger.Events[^1].Counts!.ToolCalls.Should().Be(report.ToolCalls);
 
         var entries = entriesOf(await readSharedAsync(host.AuditLog.FilePath, token));
 
@@ -538,7 +544,10 @@ public sealed partial class ProductionEndToEndTests : WorkspaceTestBase, IDispos
             // The command policy of the host allows the program, and the sandbox of the commands does not start it.
             var entries = entriesOf(await readSharedAsync(host.AuditLog.FilePath, token));
 
-            logger.Events.Should().Contain(new AgentEvent(AgentEventKind.ToolCompleted, 7, "run_command (call-7-1): Denied"));
+            // Five of the seven calls were denied, each of them by a policy and none by the permissions, and whoever watched the run saw that count.
+            logger.Events.Should().ContainSingle(agentEvent => agentEvent.Kind == AgentEventKind.ToolCompleted && agentEvent.Message == "run_command (call-7-1): Denied")
+                .Which.Counts.Should().Be(new RunCounts(ModelCalls: 7, ModelRetries: 0, ToolCalls: 7, DeniedCalls: 5));
+            logger.Events.Should().NotContain(agentEvent => agentEvent.Kind == AgentEventKind.PermissionDenied);
             dataOf(entries, "command.executed").Should().Contain(data => data.GetProperty("program").GetString() == "hostname"
                 && data.GetProperty("exitCode").ValueKind == JsonValueKind.Null);
 

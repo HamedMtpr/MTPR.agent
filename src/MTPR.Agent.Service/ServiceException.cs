@@ -1,7 +1,8 @@
 namespace MTPR.Agent.Service;
 
 /// <summary>
-/// The service cannot start: it cannot use its data directory, or it cannot listen on its port.
+/// The service cannot start: another service works with its data directory, or it cannot use the directory, listen on its port
+/// or write its endpoint file.
 /// </summary>
 public sealed class ServiceException : Exception
 {

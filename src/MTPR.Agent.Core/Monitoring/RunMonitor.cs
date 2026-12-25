@@ -13,7 +13,7 @@ using MTPR.Agent.Core.Security;
 namespace MTPR.Agent.Core.Monitoring;
 
 /// <summary>
-/// Follows one runner: it keeps the budget of the runner, removes secrets from the execution log,
+/// Follows one runner: it keeps the budget of the runner, removes secrets from the execution log and adds the counts of the runner to it,
 /// and writes everything that happens to the audit log and to the metrics.
 /// The parts of the agent that are watched report to it, so that each of them reports in one place.
 /// </summary>
@@ -57,7 +57,9 @@ internal sealed class RunMonitor : IAgentLogger, IRunMonitor
     /// <inheritdoc />
     public void Log(AgentEvent agentEvent)
     {
-        var redacted = agentEvent with { Message = redactor.Redact(agentEvent.Message) };
+        // Whoever shows the run while it works reads the counts here and does not count the events: a composite call has the events of a call
+        // and is not counted, and the model calls of a review are counted and have no events.
+        var redacted = agentEvent with { Message = redactor.Redact(agentEvent.Message), Counts = budget.Counts };
 
         iteration = redacted.Iteration;
         trail.Write(
@@ -137,7 +139,7 @@ internal sealed class RunMonitor : IAgentLogger, IRunMonitor
     {
         if (!composite)
         {
-            budget.RecordToolCall(call.Name, result.Status == ToolStatus.Succeeded, duration);
+            budget.RecordToolCall(call.Name, result.Status, duration);
             telemetry.RecordToolCall(call.Name, result.Status, evaluation, duration);
         }
 

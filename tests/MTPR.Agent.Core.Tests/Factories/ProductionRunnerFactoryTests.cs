@@ -303,7 +303,7 @@ public sealed class ProductionRunnerFactoryTests : WorkspaceTestBase
         actual.Iterations.Should().Be(3);
         actual.Report!.ModelCalls.Should().Be(2);
         model.RequestCount.Should().Be(2);
-        logger.Events.Should().Contain(new AgentEvent(AgentEventKind.LimitReached, 3, "The run reached its limit of 2 model calls: it used 2."));
+        logger.Events.Should().Contain(new AgentEvent(AgentEventKind.LimitReached, 3, "The run reached its limit of 2 model calls: it used 2.") { Counts = new(2, 0, 2, 0) });
         audit.Only("run.completed").Data["status"]!.GetValue<string>().Should().Be("ResourceLimitReached");
     }
 

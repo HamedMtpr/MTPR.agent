@@ -1,0 +1,1275 @@
+using MTPR.Agent.Client;
+using MTPR.Agent.Presentation.Services;
+using MTPR.Agent.Presentation.Tests.TestDoubles;
+
+namespace MTPR.Agent.Presentation.Tests;
+
+public sealed class ShellViewModelTests : PresentationTest
+{
+    private const string task = "What does the sample do?";
+    private const string unnamed = "any run that works there now; the service does not answer, so the application cannot name it";
+    private const string connectingQuestion =
+        "Connecting the application again stops its agent service, and what still works there ends as cancelled:\n\n- "
+        + unnamed
+        + "\n\nStop the service and connect again?";
+
+    private static readonly TimeSpan impatient = TimeSpan.FromMilliseconds(50);
+
+    private readonly FakeConnector connector = new();
+    private readonly FakeFolderPicker folders = new();
+    private readonly FakeConfirmation confirmation = new();
+    private readonly List<string> stopped = [];
+
+    [Fact]
+    public Task Connect_Should_ConnectToTheServiceThatTheApplicationStarted() => Ui(async () =>
+    {
+        connector.Connections.Enqueue(() => ConnectionTo(Host, stopped: stopped));
+
+        ShellViewModel shell = new(connector, folders, confirmation);
+
+        shell.Title.Should().Be("MTPR Agent");
+        shell.State.Should().Be(ConnectionState.Connecting);
+        shell.IsConnecting.Should().BeTrue();
+        shell.Status.Should().Be("Not connected to the agent service yet.");
+        shell.Run.Should().BeNull();
+        shell.Settings.Should().BeNull();
+        commandsOf(shell).Should().Equal(false, false, false, false);
+
+        await shell.ConnectAsync();
+
+        shell.State.Should().Be(ConnectionState.Connected);
+        shell.IsConnected.Should().BeTrue();
+        shell.IsConnecting.Should().BeFalse();
+        shell.HasFailed.Should().BeFalse();
+        shell.Status.Should().Be("Connected to the agent service that the application started.");
+        shell.Run.Should().NotBeNull();
+        shell.Settings!.Model.Should().Be("scripted");
+
+        // The settings can be used, so they stay closed until the user opens them. A folder can be chosen, and a path is not written yet.
+        shell.IsSettingsOpen.Should().BeFalse();
+        commandsOf(shell).Should().Equal(false, true, false, true);
+
+        // Nothing works in the service, so the user is asked nothing when the application closes.
+        (await closeAsync(shell)).Should().BeTrue();
+
+        stopped.Should().Equal("stopped");
+        shell.State.Should().Be(ConnectionState.Closing);
+        shell.Status.Should().Be("Leaving the agent service...");
+        commandsOf(shell).Should().Equal(false, false, false, false);
+    });
+
+    [Fact]
+    public Task Connect_Should_UseAServiceThatRunsAlready_AndLeaveItRunning() => Ui(async () =>
+    {
+        connector.Connections.Enqueue(() => ConnectionTo(Host, started: false, stopped: stopped));
+        Models.Enqueue(new ScriptedModel(ScriptedModel.Forever));
+
+        ShellViewModel shell = new(connector, folders, confirmation);
+
+        await shell.ConnectAsync();
+
+        shell.Status.Should().Be("Connected to an agent service that was running already.");
+
+        shell.WorkspacePath = Workspace;
+        await shell.OpenCommand.ExecuteAsync(null);
+        shell.Run!.TaskText = task;
+        await shell.Run.StartCommand.ExecuteAsync(null);
+
+        // The run goes on in the service without the application, so the user is asked nothing when the application closes.
+        shell.Run.IsRunning.Should().BeTrue();
+
+        (await closeAsync(shell)).Should().BeTrue();
+
+        (await Other.GetSessionsAsync(Token)).Should().ContainSingle().Which.ActiveRun.Should().Be("run-1");
+    });
+
+    [Fact]
+    public Task Connect_Should_SayWhyNoServiceCouldBeStarted_AndTryAgainWhenTheUserAsksForIt() => Ui(async () =>
+    {
+        connector.Connections.Enqueue(() => throw new AgentServiceException("The agent service 'missing' cannot be started."));
+        connector.Connections.Enqueue(() => ConnectionTo(Host));
+
+        ShellViewModel shell = new(connector, folders, confirmation);
+
+        await shell.ConnectAsync();
+
+        shell.State.Should().Be(ConnectionState.Failed);
+        shell.HasFailed.Should().BeTrue();
+        shell.Status.Should().Be("The agent service 'missing' cannot be started.");
+        shell.Run.Should().BeNull();
+        commandsOf(shell).Should().Equal(true, false, false, false);
+
+        await shell.ConnectCommand.ExecuteAsync(null);
+
+        shell.State.Should().Be(ConnectionState.Connected);
+        commandsOf(shell).Should().Equal(false, true, false, true);
+
+        await closeAsync(shell);
+    });
+
+    [Fact]
+    public Task Connect_Should_ShowTheSettingsFirst_WhenNoRunCanStartWithThem() => Ui(async () =>
+    {
+        var host = await StartAsync(OptionsOf("empty") with { SettingsFiles = [] });
+
+        connector.Connections.Enqueue(() => ConnectionTo(host));
+
+        ShellViewModel shell = new(connector, folders, confirmation);
+
+        await shell.ConnectAsync();
+
+        shell.IsSettingsOpen.Should().BeTrue();
+        shell.Settings!.SettingsProblem.Should().Contain("The setting 'model' is missing.");
+
+        // The user closes the settings and opens them again, which reads them again from the service.
+        await shell.ToggleSettingsCommand.ExecuteAsync(null);
+
+        shell.IsSettingsOpen.Should().BeFalse();
+
+        await ClientOf(host, "console").ChangeSettingsAsync(new() { ["model"] = "named-elsewhere" }, Token);
+        await shell.ToggleSettingsCommand.ExecuteAsync(null);
+
+        shell.IsSettingsOpen.Should().BeTrue();
+        shell.Settings.Model.Should().Be("named-elsewhere");
+        shell.Settings.SettingsProblem.Should().BeNull();
+
+        await closeAsync(shell);
+    });
+
+    [Fact]
+    public Task Open_Should_OpenTheFolderAsAWorkspaceOfTheService_AndRunATaskInIt() => Ui(async () =>
+    {
+        connector.Connections.Enqueue(() => ConnectionTo(Host));
+        Models.Enqueue(new ScriptedModel(ReadReadme, Answer));
+
+        ShellViewModel shell = new(connector, folders, confirmation);
+
+        await shell.ConnectAsync();
+
+        shell.WorkspacePath = $"  {Workspace}{Path.DirectorySeparatorChar}  ";
+
+        shell.OpenCommand.CanExecute(null).Should().BeTrue();
+
+        await shell.OpenCommand.ExecuteAsync(null);
+
+        shell.Problem.Should().BeNull();
+        shell.WorkspacePath.Should().Be(Workspace);
+        shell.Run!.Workspace.Should().Be(Workspace);
+        (await Other.GetSessionsAsync(Token)).Should().ContainSingle().Which.Workspace.Should().Be(Workspace);
+
+        shell.Run.TaskText = task;
+        await shell.Run.StartCommand.ExecuteAsync(null);
+        await UntilAsync(() => shell.Run.Outcome is not null, "the end of the run");
+
+        shell.Run.Outcome!.Summary.Should().Be(Answer);
+
+        // The run ended, so nothing is lost.
+        (await closeAsync(shell)).Should().BeTrue();
+    });
+
+    [Fact]
+    public Task Open_Should_ShowWhyTheFolderCannotBeOpened() => Ui(async () =>
+    {
+        connector.Connections.Enqueue(() => ConnectionTo(Host));
+
+        ShellViewModel shell = new(connector, folders, confirmation);
+
+        await shell.ConnectAsync();
+
+        shell.WorkspacePath = "relative";
+        await shell.OpenCommand.ExecuteAsync(null);
+
+        shell.Problem.Should().Be("'relative' is no full path of a folder.");
+        shell.Run!.Workspace.Should().BeNull();
+
+        shell.WorkspacePath = Path.Combine(Root, "missing");
+        await shell.OpenCommand.ExecuteAsync(null);
+
+        shell.Problem.Should().Contain("missing");
+        shell.Run.Workspace.Should().BeNull();
+        shell.State.Should().Be(ConnectionState.Connected);
+        (await Other.GetSessionsAsync(Token)).Should().BeEmpty();
+
+        shell.WorkspacePath = Workspace;
+        await shell.OpenCommand.ExecuteAsync(null);
+
+        shell.Problem.Should().BeNull();
+
+        await closeAsync(shell);
+    });
+
+    [Fact]
+    public Task Browse_Should_OpenTheFolderThatTheUserChose() => Ui(async () =>
+    {
+        connector.Connections.Enqueue(() => ConnectionTo(Host));
+
+        ShellViewModel shell = new(connector, folders, confirmation);
+
+        await shell.ConnectAsync();
+
+        // A user who closes the dialog chose nothing.
+        await shell.BrowseCommand.ExecuteAsync(null);
+
+        shell.Run!.Workspace.Should().BeNull();
+        shell.WorkspacePath.Should().BeEmpty();
+
+        folders.Folder = Workspace;
+        await shell.BrowseCommand.ExecuteAsync(null);
+
+        shell.Run.Workspace.Should().Be(Workspace);
+        shell.WorkspacePath.Should().Be(Workspace);
+        folders.Titles.Should().Equal("Open the folder of a repository", "Open the folder of a repository");
+
+        await closeAsync(shell);
+    });
+
+    [Fact]
+    public Task Open_Should_CloseTheSessionThatTheApplicationOpened_WhenTheUserOpensAnotherFolder() => Ui(async () =>
+    {
+        var second = folder("second");
+        var third = folder("third");
+
+        connector.Connections.Enqueue(() => ConnectionTo(Host));
+
+        ShellViewModel shell = new(connector, folders, confirmation);
+
+        await shell.ConnectAsync();
+        await openAsync(shell, Workspace);
+
+        var first = (await Other.GetSessionsAsync(Token)).Single();
+
+        // The folder that is open already is the same session, which stays open.
+        await openAsync(shell, Workspace);
+
+        (await Other.GetSessionsAsync(Token)).Should().ContainSingle().Which.Id.Should().Be(first.Id);
+
+        // Another folder is another session, and the session of the folder before is closed.
+        await openAsync(shell, second);
+
+        (await Other.GetSessionsAsync(Token)).Should().ContainSingle().Which.Workspace.Should().Be(second);
+        shell.Run!.Workspace.Should().Be(second);
+
+        // A session that another client opened is followed and not closed, and the one of the application is closed for it.
+        var other = await Other.OpenSessionAsync(new(third), Token);
+
+        await openAsync(shell, third);
+
+        (await Other.GetSessionsAsync(Token)).Should().ContainSingle().Which.Id.Should().Be(other.Id);
+
+        await openAsync(shell, Workspace);
+
+        (await Other.GetSessionsAsync(Token)).Select(session => session.Workspace).Should().BeEquivalentTo([third, Workspace]);
+
+        // A session of the application that another client closed needs no closing.
+        await Other.CloseSessionAsync((await Other.GetSessionsAsync(Token)).Single(session => session.Workspace == Workspace).Id, Token);
+        await UntilAsync(() => shell.Run.Workspace is null, "the end of the session");
+        await openAsync(shell, second);
+
+        shell.Problem.Should().BeNull();
+        shell.Run.Workspace.Should().Be(second);
+
+        await closeAsync(shell);
+    });
+
+    [Fact]
+    public Task Open_Should_KeepTheSessionBefore_WhenAnotherClientWorksInIt() => Ui(async () =>
+    {
+        LineHandler line = new() { Holds = LineHandler.To("/events") };
+
+        connector.Connections.Enqueue(() => ConnectionTo(Host, line: line));
+        Models.Enqueue(new ScriptedModel(ScriptedModel.Forever));
+
+        ShellViewModel shell = new(connector, folders, confirmation);
+
+        await shell.ConnectAsync();
+        await openAsync(shell, Workspace);
+
+        // Another client starts a run in the session of the application, and the event of its start is still on its way.
+        var session = (await Other.GetSessionsAsync(Token)).Single();
+
+        await Other.StartRunAsync(session.Id, TaskRequest.Coding(task), Token);
+
+        shell.Run!.IsRunning.Should().BeFalse();
+
+        await openAsync(shell, folder("second"));
+
+        shell.Problem.Should().BeNull();
+        shell.Run.Workspace.Should().Be(folder("second"));
+        (await Other.GetSessionAsync(session.Id, Token)).ActiveRun.Should().Be("run-1");
+
+        (await closeAsync(shell, true)).Should().BeTrue();
+
+        confirmation.Questions.Should().Equal(closingQuestion($"run-1 of console in {Workspace}"));
+    });
+
+    [Fact]
+    public Task Browse_Should_OpenNothing_WhenTheServiceEndedWhileTheUserLookedForTheFolder() => Ui(async () =>
+    {
+        TaskCompletionSource ended = new();
+
+        connector.Connections.Enqueue(() => ConnectionTo(Host, ended: ended));
+
+        ShellViewModel shell = new(connector, folders, confirmation);
+
+        await shell.ConnectAsync();
+
+        folders.Folder = Workspace;
+        folders.WhileOpen = async () =>
+        {
+            ended.SetResult();
+            await UntilAsync(() => shell.HasFailed, "the end of the service");
+        };
+        await shell.BrowseCommand.ExecuteAsync(null);
+
+        // The path stays, so that the user can open the folder after the application connected again.
+        shell.WorkspacePath.Should().Be(Workspace);
+        shell.Run!.Workspace.Should().BeNull();
+        shell.Problem.Should().BeNull();
+        (await Other.GetSessionsAsync(Token)).Should().BeEmpty();
+
+        // In a service that ended nothing works any more.
+        (await closeAsync(shell)).Should().BeTrue();
+    });
+
+    [Fact]
+    public Task Close_Should_AskBeforeTheRunOfTheApplicationIsLost() => Ui(async () =>
+    {
+        connector.Connections.Enqueue(() => ConnectionTo(Host, stopped: stopped));
+        Models.Enqueue(new ScriptedModel(ScriptedModel.Forever));
+
+        ShellViewModel shell = new(connector, folders, confirmation);
+
+        await shell.ConnectAsync();
+        await openAsync(shell, Workspace);
+        shell.Run!.TaskText = task;
+        await shell.Run.StartCommand.ExecuteAsync(null);
+
+        // No other folder is opened while a run works.
+        commandsOf(shell).Should().Equal(false, false, false, true);
+
+        // A user who says no goes on with the application and the run.
+        (await closeAsync(shell, false)).Should().BeFalse();
+
+        confirmation.Questions.Should().Equal(closingQuestion($"run-1 of desktop in {Workspace}"));
+        stopped.Should().BeEmpty();
+        shell.State.Should().Be(ConnectionState.Connected);
+        shell.Run.IsRunning.Should().BeTrue();
+
+        (await closeAsync(shell, true)).Should().BeTrue();
+
+        confirmation.Questions.Should().HaveCount(2);
+        stopped.Should().Equal("stopped");
+        shell.State.Should().Be(ConnectionState.Closing);
+        commandsOf(shell).Should().Equal(false, false, false, false);
+    });
+
+    [Fact]
+    public Task Close_Should_AskBeforeTheRunOfAnotherClientIsLost() => Ui(async () =>
+    {
+        connector.Connections.Enqueue(() => ConnectionTo(Host, stopped: stopped));
+
+        ShellViewModel shell = new(connector, folders, confirmation);
+
+        await shell.ConnectAsync();
+        await openAsync(shell, Workspace);
+
+        // The other client works in a session that the application does not show, in the service that the application stops.
+        var started = await startAsync(Other, folder("elsewhere"));
+
+        shell.Run!.IsRunning.Should().BeFalse();
+
+        (await closeAsync(shell, false)).Should().BeFalse();
+
+        confirmation.Questions.Should().Equal(closingQuestion($"run-1 of console in {folder("elsewhere")}"));
+        stopped.Should().BeEmpty();
+        shell.State.Should().Be(ConnectionState.Connected);
+        (await Other.GetSessionAsync(started.Session, Token)).ActiveRun.Should().Be(started.Id);
+
+        // After the run ended nothing is lost any more, so the user is not asked again.
+        await Other.StopRunAsync(started.Session, started.Id, Token);
+        await EndOfRunAsync(started.Session);
+
+        (await closeAsync(shell)).Should().BeTrue();
+
+        stopped.Should().Equal("stopped");
+    });
+
+    [Fact]
+    public Task Close_Should_AskAgainAboutARunThatStartedMeanwhile_AndNotAboutOneThatEnded() => Ui(async () =>
+    {
+        connector.Connections.Enqueue(() => ConnectionTo(Host, stopped: stopped));
+
+        ShellViewModel shell = new(connector, folders, confirmation);
+
+        await shell.ConnectAsync();
+
+        var first = await startAsync(Other, folder("first"));
+
+        // The user takes a while to read a question, and the other client goes on meanwhile.
+        confirmation.WhileOpen = async () =>
+        {
+            await startAsync(Other, folder("second"));
+
+            confirmation.WhileOpen = async () =>
+            {
+                await Other.StopRunAsync(first.Session, first.Id, Token);
+                await EndOfRunAsync(first.Session);
+            };
+        };
+
+        (await closeAsync(shell, true, true)).Should().BeTrue();
+
+        confirmation.Questions.Should().Equal(
+            closingQuestion($"run-1 of console in {folder("first")}"),
+            closingQuestionAgain($"run-1 of console in {folder("first")}", $"run-1 of console in {folder("second")}"));
+        stopped.Should().Equal("stopped");
+    });
+
+    [Fact]
+    public Task Close_Should_AskAgainAboutTheRunThatReplacedTheOneOfTheQuestion() => Ui(async () =>
+    {
+        connector.Connections.Enqueue(() => ConnectionTo(Host, stopped: stopped));
+
+        ShellViewModel shell = new(connector, folders, confirmation);
+
+        await shell.ConnectAsync();
+
+        var first = await startAsync(Other, Workspace);
+
+        // The run of the question ends while the user reads it, and the same client starts another one in the same workspace.
+        confirmation.WhileOpen = async () =>
+        {
+            await Other.StopRunAsync(first.Session, first.Id, Token);
+            await EndOfRunAsync(first.Session);
+            Models.Enqueue(new ScriptedModel(ScriptedModel.Forever));
+            await Other.StartRunAsync(first.Session, TaskRequest.Coding(task), Token);
+        };
+
+        // The user agreed to lose the first run. The second one is another decision, and the user says no to it.
+        (await closeAsync(shell, true, false)).Should().BeFalse();
+
+        confirmation.Questions.Should().Equal(
+            closingQuestion($"run-1 of console in {Workspace}"),
+            closingQuestionAgain($"run-2 of console in {Workspace}"));
+        stopped.Should().BeEmpty();
+        shell.State.Should().Be(ConnectionState.Connected);
+        (await Other.GetSessionAsync(first.Session, Token)).ActiveRun.Should().Be("run-2");
+
+        // What the user agreed to before belongs to the request to close that ended with no.
+        (await closeAsync(shell, true)).Should().BeTrue();
+
+        confirmation.Questions[^1].Should().Be(closingQuestion($"run-2 of console in {Workspace}"));
+        stopped.Should().Equal("stopped");
+    });
+
+    [Fact]
+    public Task Close_Should_AskAgainAboutTheRunsOfAnotherService_AlthoughTheirNumbersAreTheSame() => Ui(async () =>
+    {
+        TaskCompletionSource ended = new();
+        TaskCompletionSource answered = new();
+        LineHandler line = new();
+        var next = await StartAsync(OptionsOf("next"));
+
+        connector.Connections.Enqueue(() => ConnectionTo(Host, ended: ended, stopped: stopped, line: line));
+        connector.Connections.Enqueue(() => ConnectionTo(next, stopped: stopped));
+
+        ShellViewModel shell = new(connector, folders, confirmation) { Patience = LongestWait };
+
+        await shell.ConnectAsync();
+
+        // Every service counts its sessions and their runs from one.
+        var first = await startAsync(Other, Workspace);
+        var second = await startAsync(ClientOf(next, "console"), Workspace);
+
+        (second.Session, second.Id).Should().Be((first.Session, first.Id));
+
+        // The application connects again, and its service gives no answer yet.
+        await loseAsync(shell, line);
+        line.Holds = LineHandler.To("/service");
+        line.Cuts = LineHandler.To("/service");
+        line.Release = answered.Task;
+
+        var connecting = shell.ConnectCommand.ExecuteAsync(null);
+
+        // While the user reads what is lost in that service, it ends, and the application starts the next one.
+        confirmation.WhileOpen = async () =>
+        {
+            ended.SetResult();
+            answered.SetResult();
+            await UntilAsync(() => shell.IsConnected, "the connection to the next service");
+        };
+
+        (await closeAsync(shell, true, false)).Should().BeFalse();
+
+        confirmation.Questions.Should().Equal(
+            closingQuestion($"run-1 of console in {Workspace}"),
+            closingQuestionAgain($"run-1 of console in {Workspace}"));
+
+        // Only the service that ended was left.
+        stopped.Should().Equal("stopped");
+        shell.State.Should().Be(ConnectionState.Connected);
+
+        await connecting;
+        (await closeAsync(shell, true)).Should().BeTrue();
+    });
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public Task Close_Should_AskForWhatItCannotName_WhenItsServiceDoesNotAnswer(bool silent) => Ui(async () =>
+    {
+        LineHandler line = new();
+
+        connector.Connections.Enqueue(() => ConnectionTo(Host, stopped: stopped, line: line));
+
+        ShellViewModel shell = new(connector, folders, confirmation) { Patience = impatient };
+
+        await shell.ConnectAsync();
+
+        // The service takes the request and says nothing, or the request does not arrive.
+        line.Holds = _ => silent;
+        line.Cuts = _ => true;
+
+        (await closeAsync(shell, false)).Should().BeFalse();
+
+        confirmation.Questions.Should().Equal(closingQuestion(unnamed));
+        stopped.Should().BeEmpty();
+
+        (await closeAsync(shell, true)).Should().BeTrue();
+
+        stopped.Should().Equal("stopped");
+    });
+
+    [Fact]
+    public Task Close_Should_NameTheRuns_WhenItsServiceAnswersAgainWhileTheUserIsAsked() => Ui(async () =>
+    {
+        LineHandler line = new();
+
+        connector.Connections.Enqueue(() => ConnectionTo(Host, stopped: stopped, line: line));
+
+        ShellViewModel shell = new(connector, folders, confirmation);
+
+        await shell.ConnectAsync();
+        await startAsync(Other, Workspace);
+
+        line.Cuts = _ => true;
+        confirmation.WhileOpen = () =>
+        {
+            line.Cuts = _ => false;
+
+            return Task.CompletedTask;
+        };
+
+        (await closeAsync(shell, true, false)).Should().BeFalse();
+
+        confirmation.Questions.Should().Equal(closingQuestion(unnamed), closingQuestionAgain($"run-1 of console in {Workspace}"));
+        stopped.Should().BeEmpty();
+
+        (await closeAsync(shell, true)).Should().BeTrue();
+    });
+
+    [Fact]
+    public Task Close_Should_WaitForTheStartOfARunThatIsStillOnItsWay_AndNameTheRun() => Ui(async () =>
+    {
+        TaskCompletionSource arriving = new();
+        LineHandler line = new() { Holds = LineHandler.To("/runs"), Release = arriving.Task };
+
+        connector.Connections.Enqueue(() => ConnectionTo(Host, stopped: stopped, line: line));
+        Models.Enqueue(new ScriptedModel(ScriptedModel.Forever));
+
+        ShellViewModel shell = new(connector, folders, confirmation) { Patience = LongestWait };
+
+        await shell.ConnectAsync();
+        await openAsync(shell, Workspace);
+        shell.Run!.TaskText = task;
+        shell.Run.StartCommand.Execute(null);
+
+        // The service cannot name a run that it does not know yet.
+        (await Other.GetSessionsAsync(Token)).Single().Runs.Should().BeEmpty();
+
+        var closing = closeAsync(shell, true);
+
+        closing.IsCompleted.Should().BeFalse();
+        arriving.SetResult();
+
+        (await closing).Should().BeTrue();
+
+        confirmation.Questions.Should().Equal(closingQuestion($"run-1 of desktop in {Workspace}"));
+        stopped.Should().Equal("stopped");
+    });
+
+    [Fact]
+    public Task Close_Should_AskForWhatItCannotName_WhenTheStartOfARunGetsNoAnswer() => Ui(async () =>
+    {
+        LineHandler line = new() { Holds = LineHandler.To("/runs") };
+
+        connector.Connections.Enqueue(() => ConnectionTo(Host, stopped: stopped, line: line));
+
+        ShellViewModel shell = new(connector, folders, confirmation) { Patience = impatient };
+
+        await shell.ConnectAsync();
+        await openAsync(shell, Workspace);
+        shell.Run!.TaskText = task;
+        shell.Run.StartCommand.Execute(null);
+
+        (await closeAsync(shell, true)).Should().BeTrue();
+
+        confirmation.Questions.Should().Equal(closingQuestion(unnamed));
+        stopped.Should().Equal("stopped");
+
+        await UntilAsync(() => !shell.Run.StartCommand.IsRunning, "the end of the request");
+    });
+
+    [Fact]
+    public Task Close_Should_AskOnceAboutARunWhoseStartWasNotReportedYet() => Ui(async () =>
+    {
+        LineHandler line = new() { Holds = LineHandler.To("/events") };
+
+        connector.Connections.Enqueue(() => ConnectionTo(Host, stopped: stopped, line: line));
+        Models.Enqueue(new ScriptedModel(ScriptedModel.Forever));
+
+        ShellViewModel shell = new(connector, folders, confirmation);
+
+        await shell.ConnectAsync();
+        await openAsync(shell, Workspace);
+        shell.Run!.TaskText = task;
+
+        // The run works already, and the event of its start is still on its way.
+        await shell.Run.StartCommand.ExecuteAsync(null);
+
+        shell.Run.IsRunning.Should().BeTrue();
+        shell.Run.Events.Should().BeEmpty();
+
+        (await closeAsync(shell, true)).Should().BeTrue();
+
+        confirmation.Questions.Should().Equal(closingQuestion($"run-1 of desktop in {Workspace}"));
+        stopped.Should().Equal("stopped");
+    });
+
+    [Fact]
+    public Task Close_Should_AskNothing_WhenItsServiceEndsWhileTheApplicationLooksWhatWorksThere() => Ui(async () =>
+    {
+        TaskCompletionSource ended = new();
+        TaskCompletionSource answered = new();
+        LineHandler line = new();
+
+        connector.Connections.Enqueue(() => ConnectionTo(Host, ended: ended, stopped: stopped, line: line));
+
+        ShellViewModel shell = new(connector, folders, confirmation) { Patience = LongestWait };
+
+        await shell.ConnectAsync();
+
+        line.Holds = LineHandler.To("/sessions");
+        line.Cuts = LineHandler.To("/sessions");
+        line.Release = answered.Task;
+
+        var closing = closeAsync(shell);
+
+        ended.SetResult();
+        answered.SetResult();
+
+        // Nothing works in a service that ended, so it is no matter that it named nothing.
+        (await closing).Should().BeTrue();
+
+        confirmation.Questions.Should().BeEmpty();
+        shell.State.Should().Be(ConnectionState.Closing);
+    });
+
+    [Fact]
+    public Task Close_Should_AskNothing_AboutAServiceThatTheApplicationLeavesMeanwhile() => Ui(async () =>
+    {
+        LineHandler line = new();
+        var next = await StartAsync(OptionsOf("next"));
+
+        connector.Connections.Enqueue(() => ConnectionTo(Host, line: line));
+        connector.Connections.Enqueue(() => ConnectionTo(next));
+
+        ShellViewModel shell = new(connector, folders, confirmation) { Patience = LongestWait };
+
+        await shell.ConnectAsync();
+        await loseAsync(shell, line);
+
+        // The user agreed that the service is stopped for another one. The application looks once more whether the service answers,
+        // and at this moment the user closes the application.
+        var looks = 0;
+        Task<bool>? closing = null;
+
+        line.Holds = LineHandler.To("/sessions");
+        line.Cuts = request =>
+        {
+            if (LineHandler.To("/service")(request) && ++looks == 2)
+            {
+                closing = shell.CloseAsync();
+            }
+
+            return true;
+        };
+        confirmation.Answers.Enqueue(true);
+        await shell.ConnectCommand.ExecuteAsync(null);
+
+        (await closing!).Should().BeTrue();
+
+        confirmation.Questions.Should().Equal(connectingQuestion);
+        shell.State.Should().Be(ConnectionState.Closing);
+    });
+
+    [Fact]
+    public Task Close_Should_HappenOnce_WhateverElseAsksForItMeanwhile() => Ui(async () =>
+    {
+        TaskCompletionSource stopping = new();
+
+        connector.Connections.Enqueue(() => ConnectionTo(Host, stopped: stopped, stopping: stopping));
+
+        ShellViewModel shell = new(connector, folders, confirmation);
+
+        await shell.ConnectAsync();
+        await startAsync(Other, Workspace);
+
+        // The user is asked one question at a time.
+        confirmation.WhileOpen = async () => (await shell.CloseAsync()).Should().BeFalse();
+
+        var closing = closeAsync(shell, true);
+
+        await UntilAsync(() => stopped.Count == 1, "the request to stop the service");
+
+        // The service takes a while to stop, and the application leaves it once.
+        (await shell.CloseAsync()).Should().BeFalse();
+        closing.IsCompleted.Should().BeFalse();
+
+        stopping.SetResult();
+
+        (await closing).Should().BeTrue();
+
+        confirmation.Questions.Should().ContainSingle();
+        stopped.Should().Equal("stopped");
+    });
+
+    [Fact]
+    public Task Close_Should_EndTheRequestsThatStillWaitForAnAnswer() => Ui(async () =>
+    {
+        LineHandler line = new();
+
+        connector.Connections.Enqueue(() => ConnectionTo(Host, started: false, line: line));
+
+        ShellViewModel shell = new(connector, folders, confirmation);
+
+        await shell.ConnectAsync();
+        line.Holds = _ => true;
+
+        // The views start the commands and wait for nothing, so whatever a command throws would end the application.
+        shell.WorkspacePath = Workspace;
+        shell.OpenCommand.Execute(null);
+        shell.Settings!.TestCommand.Execute(null);
+
+        (await closeAsync(shell)).Should().BeTrue();
+
+        await UntilAsync(() => !shell.OpenCommand.IsRunning && !shell.Settings.TestCommand.IsRunning, "the end of the requests");
+
+        // The application left the service itself, so the connection does not count as lost.
+        shell.State.Should().Be(ConnectionState.Closing);
+        shell.Status.Should().Be("Leaving the agent service...");
+    });
+
+    [Fact]
+    public Task Close_Should_LeaveAServiceThatTheApplicationFoundOnlyAfterwards() => Ui(async () =>
+    {
+        TaskCompletionSource found = new();
+
+        connector.Search = found.Task;
+        connector.Connections.Enqueue(() => ConnectionTo(Host, stopped: stopped));
+
+        ShellViewModel shell = new(connector, folders, confirmation);
+        var connecting = shell.ConnectAsync();
+
+        (await closeAsync(shell)).Should().BeTrue();
+
+        stopped.Should().BeEmpty();
+
+        found.SetResult();
+        await connecting;
+
+        stopped.Should().Equal("stopped");
+        shell.State.Should().Be(ConnectionState.Closing);
+        shell.Status.Should().Be("Leaving the agent service...");
+    });
+
+    [Fact]
+    public Task Close_Should_BeFinal_WhenTheApplicationFindsNoServiceAfterwards() => Ui(async () =>
+    {
+        TaskCompletionSource searched = new();
+
+        connector.Search = searched.Task;
+        connector.Connections.Enqueue(() => throw new AgentServiceException("The agent service 'missing' cannot be started."));
+
+        ShellViewModel shell = new(connector, folders, confirmation);
+        var connecting = shell.ConnectAsync();
+
+        (await closeAsync(shell)).Should().BeTrue();
+
+        searched.SetResult();
+        await connecting;
+
+        shell.State.Should().Be(ConnectionState.Closing);
+        shell.Status.Should().Be("Leaving the agent service...");
+        commandsOf(shell).Should().Equal(false, false, false, false);
+    });
+
+    [Fact]
+    public Task Close_Should_BeFinal_WhenTheServiceBeforeStillStops() => Ui(async () =>
+    {
+        TaskCompletionSource stopping = new();
+        LineHandler line = new();
+
+        // There is one connection only, so the test fails when the application looks for another service.
+        connector.Connections.Enqueue(() => ConnectionTo(Host, stopped: stopped, line: line, stopping: stopping));
+
+        ShellViewModel shell = new(connector, folders, confirmation);
+
+        await shell.ConnectAsync();
+        await loseAsync(shell, line);
+
+        // The user agreed that the service is stopped for another one, and closes the application before it stopped.
+        line.Cuts = _ => true;
+        confirmation.Answers.Enqueue(true);
+
+        var connecting = shell.ConnectCommand.ExecuteAsync(null);
+
+        await UntilAsync(() => stopped.Count == 1, "the request to stop the service");
+
+        (await closeAsync(shell)).Should().BeTrue();
+
+        stopping.SetResult();
+        await connecting;
+
+        confirmation.Questions.Should().Equal(connectingQuestion);
+        shell.State.Should().Be(ConnectionState.Closing);
+        stopped.Should().Equal("stopped");
+    });
+
+    [Fact]
+    public Task Connect_Should_StayWithTheServiceThatStillAnswers_SoThatNoRunIsLost() => Ui(async () =>
+    {
+        LineHandler line = new();
+
+        connector.Connections.Enqueue(() => ConnectionTo(Host, stopped: stopped, line: line));
+        Models.Enqueue(new ScriptedModel(ScriptedModel.Forever));
+
+        ShellViewModel shell = new(connector, folders, confirmation);
+
+        await shell.ConnectAsync();
+        await openAsync(shell, Workspace);
+        shell.Run!.TaskText = task;
+        await shell.Run.StartCommand.ExecuteAsync(null);
+        await UntilAsync(() => shell.Run.Events.Count > 0, "the start of the run");
+
+        var run = shell.Run;
+        var settings = shell.Settings;
+
+        // One request gets lost, and the service and its run go on.
+        line.Cuts = LineHandler.To("/settings");
+        await shell.ToggleSettingsCommand.ExecuteAsync(null);
+
+        shell.Status.Should().Be("The connection to the agent service is lost. The agent service cannot be reached.");
+        commandsOf(shell).Should().Equal(true, false, false, false);
+
+        line.Cuts = _ => false;
+        await shell.ConnectCommand.ExecuteAsync(null);
+
+        shell.State.Should().Be(ConnectionState.Connected);
+        shell.Status.Should().Be("Connected to the agent service that the application started.");
+        shell.Run.Should().BeSameAs(run);
+        shell.Settings.Should().BeSameAs(settings);
+        run.IsRunning.Should().BeTrue();
+        run.Workspace.Should().Be(Workspace);
+        stopped.Should().BeEmpty();
+
+        (await closeAsync(shell, true)).Should().BeTrue();
+    });
+
+    [Fact]
+    public Task Connect_Should_FollowTheSessionAgain_WhenTheServiceStillAnswersAndOnlyTheEventsWereLost() => Ui(async () =>
+    {
+        LineHandler line = new() { Cuts = LineHandler.To("/events") };
+
+        connector.Connections.Enqueue(() => ConnectionTo(Host, stopped: stopped, line: line));
+        Models.Enqueue(new ScriptedModel(ScriptedModel.Forever));
+
+        ShellViewModel shell = new(connector, folders, confirmation);
+
+        await shell.ConnectAsync();
+        await openAsync(shell, Workspace);
+        await UntilAsync(() => shell.HasFailed, "the loss of the events");
+
+        shell.Run!.Workspace.Should().BeNull();
+
+        // What another client does in the session meanwhile is shown afterwards.
+        var session = (await Other.GetSessionsAsync(Token)).Single();
+
+        await Other.StartRunAsync(session.Id, TaskRequest.Coding(task), Token);
+        line.Cuts = _ => false;
+        await shell.ConnectCommand.ExecuteAsync(null);
+        await UntilAsync(() => shell.Run.IsRunning, "the run of the other client");
+
+        shell.State.Should().Be(ConnectionState.Connected);
+        shell.Run.Workspace.Should().Be(Workspace);
+        (await Other.GetSessionsAsync(Token)).Should().ContainSingle().Which.Id.Should().Be(session.Id);
+        stopped.Should().BeEmpty();
+
+        // The run is not one of the application, and it works in the session that the application opened.
+        (await closeAsync(shell, true)).Should().BeTrue();
+
+        confirmation.Questions.Should().Equal(closingQuestion($"run-1 of console in {Workspace}"));
+    });
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public Task Connect_Should_AskBeforeItStopsItsServiceThatDoesNotAnswer(bool silent) => Ui(async () =>
+    {
+        LineHandler line = new();
+        var next = await StartAsync(OptionsOf("next"));
+        ShellViewModel shell = new(connector, folders, confirmation) { Patience = impatient };
+        (ConnectionState, string)? meanwhile = null;
+
+        connector.Connections.Enqueue(() => ConnectionTo(Host, stopped: stopped, line: line));
+        connector.Connections.Enqueue(() =>
+        {
+            meanwhile = (shell.State, shell.Status);
+
+            return ConnectionTo(next, started: false);
+        });
+
+        await shell.ConnectAsync();
+
+        var before = shell.Settings!;
+        var started = await startAsync(Other, Workspace);
+
+        await loseAsync(shell, line);
+
+        // The service takes the requests and says nothing, or they do not arrive. The run of the other client works on all the same.
+        line.Holds = _ => silent;
+        line.Cuts = _ => true;
+        confirmation.Answers.Enqueue(false);
+        await shell.ConnectCommand.ExecuteAsync(null);
+
+        confirmation.Questions.Should().Equal(connectingQuestion);
+        stopped.Should().BeEmpty();
+        shell.State.Should().Be(ConnectionState.Failed);
+        shell.Status.Should().Be("The connection to the agent service is lost. The agent service does not answer.");
+        shell.Settings.Should().BeSameAs(before);
+        commandsOf(shell).Should().Equal(true, false, false, false);
+        (await Other.GetSessionAsync(started.Session, Token)).ActiveRun.Should().Be(started.Id);
+
+        // The user tries it once more, and agrees this time. The application no longer says that the connection is lost then.
+        confirmation.Answers.Enqueue(true);
+        await shell.ConnectCommand.ExecuteAsync(null);
+
+        confirmation.Questions.Should().Equal(connectingQuestion, connectingQuestion);
+        stopped.Should().Equal("stopped");
+        meanwhile.Should().Be((ConnectionState.Connecting, "Connecting to the agent service..."));
+        shell.State.Should().Be(ConnectionState.Connected);
+        shell.Settings.Should().NotBeSameAs(before);
+
+        // What the service before still fails says nothing about the service that the application works with now.
+        await before.LoadAsync();
+
+        before.Problem.Should().Be("The client of the agent service was closed before an answer came.");
+        shell.State.Should().Be(ConnectionState.Connected);
+
+        (await closeAsync(shell)).Should().BeTrue();
+    });
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public Task Connect_Should_StayWithItsService_WhenItAnswersAgain_WhateverTheUserSaid(bool agreed) => Ui(async () =>
+    {
+        LineHandler line = new();
+
+        // There is one connection only, so the test fails when the application looks for another service.
+        connector.Connections.Enqueue(() => ConnectionTo(Host, stopped: stopped, line: line));
+
+        ShellViewModel shell = new(connector, folders, confirmation);
+
+        await shell.ConnectAsync();
+
+        var before = shell.Settings!;
+
+        await loseAsync(shell, line);
+
+        line.Cuts = _ => true;
+        confirmation.WhileOpen = () =>
+        {
+            line.Cuts = _ => false;
+
+            return Task.CompletedTask;
+        };
+        confirmation.Answers.Enqueue(agreed);
+        await shell.ConnectCommand.ExecuteAsync(null);
+
+        // After a no the application does nothing by itself: the user connects again.
+        shell.IsConnected.Should().Be(agreed);
+
+        if (!agreed)
+        {
+            await shell.ConnectCommand.ExecuteAsync(null);
+        }
+
+        shell.State.Should().Be(ConnectionState.Connected);
+        shell.Settings.Should().BeSameAs(before);
+        confirmation.Questions.Should().Equal(connectingQuestion);
+        stopped.Should().BeEmpty();
+
+        (await closeAsync(shell)).Should().BeTrue();
+    });
+
+    [Fact]
+    public Task Connect_Should_AskNothing_WhenAServiceThatRanAlreadyDoesNotAnswer() => Ui(async () =>
+    {
+        LineHandler line = new();
+        var next = await StartAsync(OptionsOf("next"));
+
+        connector.Connections.Enqueue(() => ConnectionTo(Host, started: false, line: line));
+        connector.Connections.Enqueue(() => ConnectionTo(next));
+
+        ShellViewModel shell = new(connector, folders, confirmation);
+
+        await shell.ConnectAsync();
+        await loseAsync(shell, line);
+
+        // The application leaves that service running, and what works there goes on.
+        line.Cuts = _ => true;
+        await shell.ConnectCommand.ExecuteAsync(null);
+
+        confirmation.Questions.Should().BeEmpty();
+        shell.State.Should().Be(ConnectionState.Connected);
+        shell.Status.Should().Be("Connected to the agent service that the application started.");
+
+        (await closeAsync(shell)).Should().BeTrue();
+    });
+
+    [Fact]
+    public Task Connect_Should_TurnDownARequestToClose_WhileTheUserIsAsked() => Ui(async () =>
+    {
+        LineHandler line = new();
+
+        connector.Connections.Enqueue(() => ConnectionTo(Host, stopped: stopped, line: line));
+
+        ShellViewModel shell = new(connector, folders, confirmation);
+
+        await shell.ConnectAsync();
+        await loseAsync(shell, line);
+
+        line.Cuts = _ => true;
+        confirmation.WhileOpen = async () => (await shell.CloseAsync()).Should().BeFalse();
+        confirmation.Answers.Enqueue(false);
+        await shell.ConnectCommand.ExecuteAsync(null);
+
+        confirmation.Questions.Should().Equal(connectingQuestion);
+        shell.State.Should().Be(ConnectionState.Failed);
+        stopped.Should().BeEmpty();
+
+        // After the answer the user can close the application, which asks for the same as a question of its own.
+        (await closeAsync(shell, true)).Should().BeTrue();
+
+        confirmation.Questions.Should().Equal(connectingQuestion, closingQuestion(unnamed));
+        stopped.Should().Equal("stopped");
+    });
+
+    [Fact]
+    public Task Connect_Should_AskNothing_WhileTheUserIsAskedAboutClosingTheApplication() => Ui(async () =>
+    {
+        TaskCompletionSource answered = new();
+        LineHandler line = new();
+
+        connector.Connections.Enqueue(() => ConnectionTo(Host, stopped: stopped, line: line));
+
+        ShellViewModel shell = new(connector, folders, confirmation) { Patience = LongestWait };
+
+        await shell.ConnectAsync();
+        await startAsync(Other, Workspace);
+        await loseAsync(shell, line);
+
+        // The user connects again and closes the application at once, so both look what the service says.
+        line.Holds = LineHandler.To("/service");
+        line.Cuts = LineHandler.To("/service");
+        line.Release = answered.Task;
+
+        var connecting = shell.ConnectCommand.ExecuteAsync(null);
+
+        confirmation.WhileOpen = async () =>
+        {
+            answered.SetResult();
+            await connecting;
+        };
+
+        (await closeAsync(shell, false)).Should().BeFalse();
+
+        confirmation.Questions.Should().Equal(closingQuestion($"run-1 of console in {Workspace}"));
+        shell.State.Should().Be(ConnectionState.Failed);
+        shell.Status.Should().Be("The connection to the agent service is lost. The agent service does not answer.");
+        stopped.Should().BeEmpty();
+
+        (await closeAsync(shell, true)).Should().BeTrue();
+    });
+
+    [Fact]
+    public Task Shell_Should_SayThatTheServiceEnded_AndOpenTheFolderAgainAfterItConnectedAgain() => Ui(async () =>
+    {
+        TaskCompletionSource ended = new();
+        var next = await StartAsync(OptionsOf("next"));
+
+        connector.Connections.Enqueue(() => ConnectionTo(Host, ended: ended, stopped: stopped));
+        connector.Connections.Enqueue(() => ConnectionTo(next));
+
+        ShellViewModel shell = new(connector, folders, confirmation);
+
+        await shell.ConnectAsync();
+        await openAsync(shell, Workspace);
+
+        ended.SetResult();
+        await UntilAsync(() => shell.HasFailed, "the end of the service");
+
+        shell.Status.Should().Be("The connection to the agent service is lost. The agent service ended.");
+        commandsOf(shell).Should().Equal(true, false, false, false);
+
+        await shell.ConnectCommand.ExecuteAsync(null);
+
+        // The application left the service that ended, and follows the folder in the service that it connected to.
+        stopped.Should().Equal("stopped");
+        shell.State.Should().Be(ConnectionState.Connected);
+        shell.Problem.Should().BeNull();
+        shell.Run!.Workspace.Should().Be(Workspace);
+        (await ClientOf(next, "console").GetSessionsAsync(Token)).Should().ContainSingle().Which.Workspace.Should().Be(Workspace);
+
+        await closeAsync(shell);
+    });
+
+    [Fact]
+    public Task Shell_Should_NotCountAServiceThatItStoppedItselfAsLost() => Ui(async () =>
+    {
+        TaskCompletionSource ended = new();
+
+        connector.Connections.Enqueue(() => ConnectionTo(Host, ended: ended));
+
+        ShellViewModel shell = new(connector, folders, confirmation);
+
+        await shell.ConnectAsync();
+        await closeAsync(shell);
+
+        ended.SetResult();
+        await Task.Delay(TimeSpan.FromMilliseconds(100), Token);
+
+        shell.State.Should().Be(ConnectionState.Closing);
+    });
+
+    [Fact]
+    public Task Shell_Should_SayThatTheConnectionIsLost_WhenAServiceDoesNotAnswer() => Ui(async () =>
+    {
+        connector.Connections.Enqueue(() => ServiceConnection.ToRunning(UnreachableClient()));
+
+        ShellViewModel shell = new(connector, folders, confirmation);
+
+        await shell.ConnectAsync();
+
+        // The settings could not be read, which the shell shows as a lost connection.
+        shell.State.Should().Be(ConnectionState.Failed);
+        shell.Status.Should().Be("The connection to the agent service is lost. The agent service cannot be reached.");
+        shell.IsSettingsOpen.Should().BeFalse();
+
+        await closeAsync(shell);
+    });
+
+    [Fact]
+    public Task Open_Should_SayThatTheConnectionIsLost_WhenTheServiceIsGone() => Ui(async () =>
+    {
+        var gone = await StartAsync(OptionsOf("gone"));
+
+        connector.Connections.Enqueue(() => ConnectionTo(gone, started: false));
+
+        ShellViewModel shell = new(connector, folders, confirmation);
+
+        await shell.ConnectAsync();
+        await gone.DisposeAsync();
+
+        shell.WorkspacePath = Workspace;
+        await shell.OpenCommand.ExecuteAsync(null);
+
+        shell.Problem.Should().Be("The agent service cannot be reached.");
+        shell.State.Should().Be(ConnectionState.Failed);
+        shell.Status.Should().Be("The connection to the agent service is lost. The agent service cannot be reached.");
+
+        await closeAsync(shell);
+    });
+
+    [Fact]
+    public void Shell_Should_NeedAConnectorAFolderPickerAndSomebodyWhoAsksTheUser()
+    {
+        var withoutConnector = () => new ShellViewModel(null!, folders, confirmation);
+        var withoutFolders = () => new ShellViewModel(connector, null!, confirmation);
+        var withoutConfirmation = () => new ShellViewModel(connector, folders, null!);
+
+        withoutConnector.Should().Throw<ArgumentNullException>();
+        withoutFolders.Should().Throw<ArgumentNullException>();
+        withoutConfirmation.Should().Throw<ArgumentNullException>();
+    }
+
+    private static string closingQuestion(params string[] lost) =>
+        "Closing the application stops its agent service, and what still works there ends as cancelled:\n\n"
+        + string.Join('\n', lost.Select(line => "- " + line))
+        + "\n\nClose the application?";
+
+    private static string closingQuestionAgain(params string[] lost) =>
+        "Closing the application stops its agent service, and what still works there ends as cancelled. The list changed since the last question:\n\n"
+        + string.Join('\n', lost.Select(line => "- " + line))
+        + "\n\nClose the application?";
+
+    /// <summary>
+    /// Closes the application for a user who gives the answers one after the other.
+    /// </summary>
+    private Task<bool> closeAsync(ShellViewModel shell, params bool[] answers)
+    {
+        foreach (var answer in answers)
+        {
+            confirmation.Answers.Enqueue(answer);
+        }
+
+        return shell.CloseAsync();
+    }
+
+    /// <summary>
+    /// Loses one request to the service, so that the application says that the connection is lost, and the user can connect again.
+    /// The service and its runs go on.
+    /// </summary>
+    private static async Task loseAsync(ShellViewModel shell, LineHandler line)
+    {
+        line.Cuts = LineHandler.To("/settings");
+        await shell.ToggleSettingsCommand.ExecuteAsync(null);
+
+        shell.HasFailed.Should().BeTrue();
+    }
+
+    /// <summary>
+    /// Starts a run that works until it is stopped, in a session of its own.
+    /// </summary>
+    private async Task<RunInfo> startAsync(AgentServiceClient client, string folder)
+    {
+        var session = await client.OpenSessionAsync(new(folder), Token);
+
+        Models.Enqueue(new ScriptedModel(ScriptedModel.Forever));
+
+        return await client.StartRunAsync(session.Id, TaskRequest.Coding(task), Token);
+    }
+
+    private string folder(string name) => Directory.CreateDirectory(Path.Combine(Root, name)).FullName;
+
+    private static async Task openAsync(ShellViewModel shell, string folder)
+    {
+        shell.WorkspacePath = folder;
+        await shell.OpenCommand.ExecuteAsync(null);
+    }
+
+    /// <returns>Whether the user can connect again, choose a folder, open the written folder, and show the settings.</returns>
+    private static bool[] commandsOf(ShellViewModel shell) =>
+        [shell.ConnectCommand.CanExecute(null), shell.BrowseCommand.CanExecute(null), shell.OpenCommand.CanExecute(null), shell.ToggleSettingsCommand.CanExecute(null)];
+}

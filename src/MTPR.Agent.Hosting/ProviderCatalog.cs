@@ -28,7 +28,7 @@ public static class ProviderCatalog
         ["gapgpt"] = new(new GapGptOptions().BaseUrl, (http, key) => new GapGptLanguageModel(http, new() { ApiKey = key })),
         ["openai"] = new(new OpenAiOptions().BaseUrl, (http, key) => new OpenAiLanguageModel(http, new() { ApiKey = key })),
         ["openai-compatible"] = new(new OpenAiCompatibleOptions().BaseUrl, (http, key) => new OpenAiCompatibleLanguageModel(http, new() { ApiKey = key })),
-        ["local"] = new(new OpenAiCompatibleOptions().BaseUrl, (http, key) => new OpenAiCompatibleLanguageModel(http, new() { ApiKey = key })),
+        ["local"] = new(new OpenAiCompatibleOptions().BaseUrl, (http, key) => new OpenAiCompatibleLanguageModel(http, new() { ApiKey = key }), NeedsKey: false),
         ["anthropic"] = new(new AnthropicOptions().BaseUrl, (http, key) => new AnthropicLanguageModel(http, new() { ApiKey = key })),
         ["google"] = new(new GoogleOptions().BaseUrl, (http, key) => new GoogleLanguageModel(http, new() { ApiKey = key })),
     };
@@ -47,6 +47,14 @@ public static class ProviderCatalog
     public static string AddressOf(string provider) => find(provider).Address;
 
     /// <summary>
+    /// Says whether the service of a provider asks for a key. A server on the machine of the user does not.
+    /// </summary>
+    /// <param name="provider">The name of the provider.</param>
+    /// <returns><see langword="true"/> when the service asks for a key.</returns>
+    /// <exception cref="HostingException">No provider has the name.</exception>
+    public static bool NeedsKey(string provider) => find(provider).NeedsKey;
+
+    /// <summary>
     /// Creates a provider.
     /// </summary>
     /// <param name="provider">The name of the provider.</param>
@@ -60,5 +68,5 @@ public static class ProviderCatalog
         providers.GetValueOrDefault(provider)
         ?? throw new HostingException($"The provider '{provider}' is not known. The providers are {string.Join(", ", Names.Select(name => $"'{name}'"))}.");
 
-    private sealed record Entry(string Address, Func<HttpClient, string, ILanguageModel> Create);
+    private sealed record Entry(string Address, Func<HttpClient, string, ILanguageModel> Create, bool NeedsKey = true);
 }

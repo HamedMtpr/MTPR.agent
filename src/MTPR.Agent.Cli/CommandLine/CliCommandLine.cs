@@ -403,6 +403,10 @@ internal static class CliCommandLine
         {
             throw new CommandException($"The endpoint file '{file}' holds no handshake of the agent service. {exception.Message}");
         }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            throw new CommandException($"The endpoint file '{file}' of the agent service cannot be read. {exception.Message}");
+        }
 
         return handshake is null
             ? throw new CommandException($"No agent service runs: the endpoint file '{file}' does not exist. Start the service with MTPR.Agent.Service.")

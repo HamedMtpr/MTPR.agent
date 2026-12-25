@@ -3,7 +3,7 @@ using System.Net;
 namespace MTPR.Agent.Client;
 
 /// <summary>
-/// The service refused a request, or it cannot be reached.
+/// The service refused a request, it cannot be reached, or the client was closed before the service answered.
 /// </summary>
 public sealed class AgentServiceException : Exception
 {
@@ -19,7 +19,16 @@ public sealed class AgentServiceException : Exception
     }
 
     /// <summary>
-    /// Initializes an exception about a service that cannot be reached.
+    /// Initializes an exception about a service that did not start.
+    /// </summary>
+    /// <param name="message">What went wrong.</param>
+    public AgentServiceException(string message)
+        : base(message)
+    {
+    }
+
+    /// <summary>
+    /// Initializes an exception about a service that gave no answer.
     /// </summary>
     /// <param name="message">What went wrong.</param>
     /// <param name="innerException">The reason.</param>
@@ -29,7 +38,7 @@ public sealed class AgentServiceException : Exception
     }
 
     /// <summary>
-    /// Gets the status of the answer; <see langword="null"/> when the service could not be reached.
+    /// Gets the status of the answer; <see langword="null"/> when the service gave none.
     /// </summary>
     public HttpStatusCode? Status { get; }
 }

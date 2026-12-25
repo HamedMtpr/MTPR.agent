@@ -1,0 +1,21 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <RootNamespace>MTPR.Agent.Presentation</RootNamespace>
+    <AssemblyName>MTPR.Agent.Presentation</AssemblyName>
+    <Description>Presentation of the MTPR agent: what a user interface of the agent service shows and does, as view models without a user interface of their own.</Description>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="CommunityToolkit.Mvvm" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\MTPR.Agent.Client\MTPR.Agent.Client.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="MTPR.Agent.Presentation.Tests" />
+  </ItemGroup>
+
+</Project>

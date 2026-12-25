@@ -1,0 +1,31 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+    <PropertyGroup>
+        <RootNamespace>MTPR.Agent.Desktop.Tests</RootNamespace>
+        <AssemblyName>MTPR.Agent.Desktop.Tests</AssemblyName>
+        <OutputType>Exe</OutputType>
+        <IsPackable>false</IsPackable>
+        <IsTestProject>true</IsTestProject>
+        <LangVersion>latest</LangVersion>
+    </PropertyGroup>
+
+    <ItemGroup>
+        <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    </ItemGroup>
+
+    <!--
+        The tests start the agent service as the application does, as a process of its own, so the service lies next to the tests.
+        The provider simulator stands in for the provider, inside the process of the tests.
+    -->
+    <ItemGroup>
+        <PackageReference Include="xunit.runner.visualstudio" />
+        <PackageReference Include="Avalonia.Headless.XUnit" />
+        <ProjectReference Include="..\..\src\MTPR.Agent.Desktop\MTPR.Agent.Desktop.csproj" />
+        <ProjectReference Include="..\..\src\MTPR.Agent.Presentation\MTPR.Agent.Presentation.csproj" />
+        <ProjectReference Include="..\..\src\MTPR.Agent.Client\MTPR.Agent.Client.csproj" />
+        <ProjectReference Include="..\..\src\MTPR.Agent.Service\MTPR.Agent.Service.csproj" />
+        <ProjectReference Include="..\..\tools\MTPR.Agent.ProviderSimulator\MTPR.Agent.ProviderSimulator.csproj" />
+        <ProjectReference Include="..\Mtpr.TestUtilities\Mtpr.TestUtilities.csproj" />
+    </ItemGroup>
+
+</Project>

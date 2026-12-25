@@ -19,17 +19,18 @@ internal sealed class SettingsStore : ISessionSettings
     private readonly string defaults;
     private readonly string changes;
     private readonly IReadOnlyList<string> started;
+    private readonly Func<IReadOnlyDictionary<string, string>> environment;
 
     /// <summary>
     /// Initializes the store, and writes the defaults of the service. Changes that clients made before are kept.
     /// </summary>
     /// <param name="files">The configuration files that the service was started with.</param>
     /// <param name="dataDirectory">The data directory of the service.</param>
-    /// <param name="environment">The environment variables that the runs read.</param>
-    public SettingsStore(IReadOnlyList<string> files, string dataDirectory, IReadOnlyDictionary<string, string> environment)
+    /// <param name="environment">Gets the environment variables that the runs read, which hold the keys that clients sent as well.</param>
+    public SettingsStore(IReadOnlyList<string> files, string dataDirectory, Func<IReadOnlyDictionary<string, string>> environment)
     {
         started = files;
-        Environment = environment;
+        this.environment = environment;
         defaults = Path.Combine(dataDirectory, "defaults.json");
         changes = Path.Combine(dataDirectory, "settings.json");
 
@@ -47,7 +48,7 @@ internal sealed class SettingsStore : ISessionSettings
     public IReadOnlyList<string> Files => [defaults, .. started, changes];
 
     /// <inheritdoc />
-    public IReadOnlyDictionary<string, string> Environment { get; }
+    public IReadOnlyDictionary<string, string> Environment => environment();
 
     /// <summary>
     /// Describes the settings: the files, the changes and the settings in effect.
@@ -57,7 +58,7 @@ internal sealed class SettingsStore : ISessionSettings
     {
         lock (gate)
         {
-            var (configuration, problem) = load();
+            var (configuration, problem) = read();
             var effective = configuration is null ? null : JsonNode.Parse(configuration.Describe())!.AsObject();
 
             return new(started, JsonNode.Parse(File.ReadAllText(changes))!.AsObject(), effective, problem);
@@ -65,16 +66,22 @@ internal sealed class SettingsStore : ISessionSettings
     }
 
     /// <summary>
-    /// Gets the model of the settings in effect.
+    /// Reads the settings in effect, as a run reads them when it starts.
     /// </summary>
-    /// <returns>The model, or <see langword="null"/> when the settings cannot be used.</returns>
-    public string? Model()
+    /// <returns>The settings, or why they cannot be used.</returns>
+    public (AgentConfiguration? Configuration, string? Problem) Load()
     {
         lock (gate)
         {
-            return load().Configuration?.Agent.Model;
+            return read();
         }
     }
+
+    /// <summary>
+    /// Gets the model of the settings in effect.
+    /// </summary>
+    /// <returns>The model, or <see langword="null"/> when the settings cannot be used.</returns>
+    public string? Model() => Load().Configuration?.Agent.Model;
 
     /// <summary>
     /// Replaces the changes of the clients. Changes that the agent would refuse are not kept.
@@ -107,7 +114,7 @@ internal sealed class SettingsStore : ISessionSettings
         return Describe();
     }
 
-    private (AgentConfiguration? Configuration, string? Problem) load()
+    private (AgentConfiguration? Configuration, string? Problem) read()
     {
         try
         {

@@ -58,7 +58,9 @@ internal sealed class EventRecorder : IAgentLogger, IDisposable
 
         lock (gate)
         {
-            file.WriteLine(JsonSerializer.Serialize(agentEvent, EvaluationJson.Compact));
+            // The counts of an event serve who shows a run while it works. The results of a run come from its audit log,
+            // and the file stays the same whether the run works in this process or in a service.
+            file.WriteLine(JsonSerializer.Serialize(agentEvent with { Counts = null }, EvaluationJson.Compact));
             file.Flush();
 
             if (agentEvent.Kind == AgentEventKind.NativeToolsRefused)

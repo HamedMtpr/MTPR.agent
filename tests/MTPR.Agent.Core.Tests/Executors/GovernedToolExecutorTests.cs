@@ -57,7 +57,7 @@ public sealed class GovernedToolExecutorTests : UnitTest
             "The permissions do not allow this call. The rule 'deny read access on '**/.env'' describes the call."
             + " Do not repeat the call; go on without it, or say what you need it for.");
         tool.ExecutionCount.Should().Be(0);
-        logger.Events.Should().ContainSingle().Which.Should().Be(new AgentEvent(AgentEventKind.PermissionDenied, 0, $"read_file (call-1): {actual.Content}"));
+        logger.Events.Should().ContainSingle().Which.Should().BeEquivalentTo(new { Kind = AgentEventKind.PermissionDenied, Iteration = 0, Message = $"read_file (call-1): {actual.Content}" });
         audit.Only("tool.called").Data["status"]!.GetValue<string>().Should().Be("Denied");
     }
 

@@ -11,4 +11,11 @@ namespace MTPR.Agent.Client;
 /// <param name="Model">The model of the settings in effect; <see langword="null"/> when the settings cannot be used.</param>
 /// <param name="ApprovalTimeoutSeconds">How long a request for approval waits for an answer; <see langword="null"/> when it waits until its run stops.</param>
 /// <param name="Sessions">The number of open sessions.</param>
-public sealed record ServiceInfo(int Protocol, string Agent, string Provider, string Address, bool KeySet, string? Model, double? ApprovalTimeoutSeconds, int Sessions);
+public sealed record ServiceInfo(int Protocol, string Agent, string Provider, string Address, bool KeySet, string? Model, double? ApprovalTimeoutSeconds, int Sessions)
+{
+    /// <summary>
+    /// Gets the environment variable of the service that holds the key of the provider, when a client named one; <see langword="null"/> otherwise.
+    /// The value of the variable is never shown.
+    /// </summary>
+    public string? KeyVariable { get; init; }
+}

@@ -1,0 +1,175 @@
+# D1 — Desktop Shell and Live Run: Operations
+
+- [Back to index](index.md)
+
+## Scope
+
+This guide is for whoever uses the desktop application: how it is started, what it does with the agent service, how a repository is opened, how the provider, its key and the model are set and tested, how a task is run, followed, answered and stopped, and how the application is used without a model, with the provider simulator. How the application is built is described in the [building guide](../building/d1_desktop_shell.md), how its code is built up in the [implementation details](../coding/d1_desktop_shell.md), and what its tests establish in the [testing guide](../testing/d1_desktop_shell.md).
+
+## The pieces
+
+| Program | What it does |
+|---|---|
+| `MTPR.Agent.Desktop` | The desktop application: a window on the agent service. It contains no agent |
+| `MTPR.Agent.Service` | The agent service of M15, which runs the agent. It lies in the directory `service` next to the application |
+| `MTPR.Agent.Cli` | The console client of M15, which works with the same service |
+
+## Starting the application
+
+From the repository, `dotnet run --project src/MTPR.Agent.Desktop`, or `MTPR.Agent.Desktop` from the output of a build or of `dotnet publish`.
+
+The line at the bottom of the window says what the application knows about its service:
+
+| The line says | Meaning |
+|---|---|
+| Connecting to the agent service... | The application looks for a service, or starts one |
+| Connected to the agent service that the application started. | No service ran, so the application started its own. It stops that service when it closes |
+| Connected to an agent service that was running already. | A service of the user ran, and the application uses it. It leaves that service running when it closes |
+| The connection to the agent service is lost. ... | The service ended or cannot be reached. **Connect again** stays with a service that still answers, so its runs go on, and otherwise looks for a service again. It asks before it stops a service of the application that does not answer. It opens the folder again that was open |
+| Leaving the agent service... | The window closes. The application stops the service that it started, or leaves the one that ran already |
+| Another sentence, in red | Why no service could be found or started; see [Troubleshooting](#troubleshooting) |
+
+### The service of the application
+
+- **A running service is used.** A service leaves its handshake in its endpoint file, `endpoint.json` in `MTPR.Agent/Service` of the application data of the user, and the application looks there first. The console client finds the same service, so `MTPR.Agent.Cli status` and `MTPR.Agent.Cli attach` work with the service of an open application, and a second window of the application works with the service of the first. Windows that are started at the same moment take turns: the first one starts the service, and the others wait for it and use it.
+- **Otherwise the application starts one**, from the directory `service` next to itself. The service keeps its data where a service of the user keeps it, so the settings, the chosen provider and the audit logs are the same whether the application or the user started the service.
+- **The service stops with the application.** When the window closes, the application asks the service that it started to stop. The service closes all its sessions, also those of a second window or of the console client, and a run that works ends as cancelled. An application that is ended from outside leaves no service behind either: the service watches the process of the application.
+- **Runs that would be lost are asked for.** Before the application stops its service, it asks the service what works there. When runs work, it names each of them with its number, its client and its folder, whoever started them, and closes only after a yes. After the yes it asks the service once more. When a run works by then that no question named, the user is asked again, also when that run took the place of one that ended meanwhile. When the service does not answer within five seconds, the application asks too, because it cannot know what works there. A run in a service that ran already goes on without the application, and nothing is asked.
+- **Connecting again asks as well.** A service that does not answer can still work, for instance on a machine that was busy or asleep, and **Connect again** has to stop the service of the application before it starts another one. So it asks first. A no stops nothing, and **Connect again** can be pressed later, when the service may answer again. After a yes the application stays with a service that answers by then. A service that ran already is left without a question, because it is not stopped.
+- **A service that outlives the window** is one that the user starts himself, as the [operations guide of the service](m15_agent_service.md#starting-the-service) describes. Every window and the console client use it, and no window stops it. It is the better choice when several clients work at the same time.
+- **One service works with a data directory at a time.** A second service that is started with the same directory waits up to 20 seconds, in case the first one is just stopping, and then does not start.
+
+![The question before the application stops a service in which a run works](.media/d1_closing.png)
+
+### The options of the application
+
+The options of the application are the options of the service that it starts; they are described in the [operations guide of the service](m15_agent_service.md#starting-the-service). An application that attaches to a running service starts none, and its options are not used.
+
+| Example | What it does |
+|---|---|
+| `MTPR.Agent.Desktop --data ~/mtpr-desktop --endpoint-file none` | A service of its own with data of its own. With `--endpoint-file none` the application looks for no running service and leaves no handshake; without `--data` it would not start while another service works with the usual data directory |
+| `MTPR.Agent.Desktop --settings ~/mtpr/agent.json` | The service reads a configuration file of M12, for instance for the permissions and the limits |
+| `MTPR.Agent.Desktop --provider local --address http://127.0.0.1:11434/v1/` | The service calls this provider at every start, whatever was chosen in the application before |
+| `MTPR.Agent.Desktop --key-variable GAPGPT_API_KEY` | The service reads the key from this environment variable |
+
+| Environment variable | Meaning |
+|---|---|
+| `MTPR_DESKTOP_SERVICE` | The program of the agent service, or its library `MTPR.Agent.Service.dll`, in place of the one next to the application |
+| `MTPR_AGENT_*` | Single settings of the agent, as in M12. The service inherits the environment of the application |
+
+A variable that holds a key must be set where the application is started, because the service reads it from its own environment.
+
+## Opening a repository
+
+Write the full path of the folder into the field **Repository** and press **Open**, or press **Browse...** and choose the folder. The service opens the folder as a workspace, and the runs work in it.
+
+- A workspace has one session in a service. A folder that another client has open already, such as the console client, is followed and not opened again, with what its last run did.
+- Opening another folder closes the session of the folder before, when the application opened that session and no run works in it. No other folder is opened while the window shows a run that works.
+- A session in a service that goes on after the application stays open. `MTPR.Agent.Cli close <session>` closes it.
+
+## The settings
+
+**Settings** shows them, and hides them again. The service keeps them, so they are the same for the console client. When no run can start with them, most often because no model is named, the application shows them first and says why.
+
+![The settings, after a test of the connection](.media/d1_settings.png)
+
+| Field | Meaning |
+|---|---|
+| Provider | `gapgpt`, `openai`, `openai-compatible`, `local`, `anthropic` or `google`. Another provider sets the address back to its own and empties the two key fields |
+| Address | The address of the service of the provider, of a local server such as Ollama, or of the provider simulator |
+| Model | The name of the model, as the provider names it. An empty field leaves the model as it is |
+| Key | A key to set or to replace. It is sent to the service once and never shown again; the line below says whether a key is set, and for a provider that is chosen and not saved yet the service says it after the settings are saved. The service holds it in its memory until it stops and writes it nowhere, so it is entered again after the service was started again |
+| Environment variable with the key | The name of a variable of the service that holds the key, in place of a key. The service keeps the name and reads the variable at every start. The value has at least 8 characters, and the name contains a word such as `KEY`, `TOKEN` or `SECRET` |
+
+- **Save** sends the settings to the service. The runs that start from then on use them; a run that works keeps what it started with. A key that is entered counts before a variable. With both fields empty the key stays what it is.
+- **Save and test** saves, and then sends one short request to the model and says what came back: that the model answered, that the key was refused or is missing, that the address or the model is not known, that the service of the provider cannot be reached, or that no answer came in 30 seconds. A provider that charges for its answers charges for this one as well. What came back counts for the settings that were tested: it disappears as soon as one of them changes, and a test during which they change shows no result and says why.
+- **Remove key** makes the service forget the key of the provider, and the name of its variable.
+
+The permissions, the limits and the prices of the runs are settings of M12 that the window does not show yet. They are set in a configuration file that the option `--settings` names, or with `MTPR.Agent.Cli settings --change <file>`, and the window keeps them when it saves the model.
+
+## Running a task
+
+Write the task and press **Start**. **Stop** ends the run as cancelled at the next step of the agent.
+
+![A run that asks before it writes a file](.media/d1_approval.png)
+
+- **The counts** show the iteration of the loop of the agent, the calls of the model and of tools, the calls that the permissions or the user did not let through, and the calls of the model that were tried again. They are the counts of the agent, so the last ones are those of the usage in the outcome. A call counts when it ended. The calls of the model that review a change count, and `verify_change` counts with its steps and not with its own call. The words after the counts say what the run does at this moment.
+- **The live display** shows what the service reports, one line for each step: the time, the iteration, what happened, and the details. A denial, a retry, a warning and a failed end are red. The display is that of the last run; the next run starts with an empty one.
+- **A request for approval** appears above the display, with what the run wants to do and when the request counts as denied without an answer, ten minutes by default. **Approve** lets the call run and **Deny** stops it. Unless the settings say otherwise, the agent asks before it changes a file and before it runs a command. Another client of the service can answer first; the display then says who did.
+- **The outcome** shows how the run ended, the answer of the agent, the cost, and what the run used: the calls of the model, the tokens, the calls of tools, the commands and the time. The cost is unknown when the settings give no price for the model.
+
+![A run that ended, with its answer, its usage and its cost](.media/d1_outcome.png)
+
+A run reads the settings when it starts. Without a word about permissions a coding run that changed nothing is still not complete before a build and the tests passed; for a question about a repository, the permission mode `readOnly` lets the run end with its answer.
+
+## Working without a model
+
+The provider simulator of M13 stands in for the provider, so the application runs without a key and without a model. Its guide is the [operations guide of the simulator](m13_provider_simulator.md).
+
+### With a responder
+
+A responder writes the answers of the model: a person, an assistant, or a program.
+
+1. Start the simulator:
+
+   ```bash
+   dotnet run --project tools/MTPR.Agent.ProviderSimulator --configuration Release -- serve
+   ```
+
+2. In the application, open **Settings** and enter the provider `gapgpt`, the address `http://127.0.0.1:8113/gapgpt/v1/`, any name as the model, and any text of at least 8 characters without spaces as the key. With the provider `local` and the address `http://127.0.0.1:8113/local/v1/` no key is needed. Press **Save**.
+3. Open a folder, write a task and press **Start**. The run waits for the responder, who reads the request with `next` and answers it with `answer`, until the run ended.
+
+A call of a run waits for its answer as long as the option `--timeout` of the service says, ten minutes by default. **Save and test** sends a request as well, which the responder answers with any text; the test waits 30 seconds for it.
+
+### With a recorded run
+
+A recording answers a run again as a model answered it once, so the application shows a whole run without anybody answering. This example replays the run of the scenario `answer-question` from the first validation round of M14.
+
+1. Start the simulator with the recording:
+
+   ```bash
+   dotnet run --project tools/MTPR.Agent.ProviderSimulator --configuration Release -- serve --replay evaluation/validation/blind-1/recordings/answer-question.json
+   ```
+
+2. Write the settings of the recorded run into a file outside of every repository, such as `~/mtpr/replay.json`. The run was recorded with the tool calls in the text form and changed nothing:
+
+   ```json
+   { "model": "recorded", "toolCalls": "text", "maxIterations": 40, "permissions": { "mode": "readOnly", "rules": [] } }
+   ```
+
+3. Start the application with a service of its own that calls the simulator:
+
+   ```bash
+   dotnet run --project src/MTPR.Agent.Desktop -- --data ~/mtpr/replay-data --endpoint-file none --settings ~/mtpr/replay.json --provider local --address http://127.0.0.1:8113/local/v1/
+   ```
+
+4. Open a copy of `evaluation/scenarios/answer-question/workspace`, enter the task of `evaluation/scenarios/answer-question/scenario.json`, and press **Start**. The run ends as succeeded after 3 iterations, with the answer of the recording.
+
+- **No test of the connection before a recorded run.** The simulator gives every request the next recorded answer, also the request of **Save and test**, and the run would then get its answers one too late.
+- **A recording answers one run.** Start the simulator again to play it again.
+- **The form of the tool calls** is the one of the recording: `text` for the recordings of M14, and `native` for a recording whose requests offered tools.
+
+## Limitations
+
+- The application starts coding tasks. Engineering tasks, follow-up messages, the history of the sessions, and the display of changes and of the output of builds and tests belong to D2.
+- A key that is entered in the application is held in the memory of the service and is entered again after a restart. The secure store of the operating system is a later step.
+- The permissions and the limits are set in a configuration file or with the console client, not in the window.
+- An application that is ended from outside asks nobody. The service that it started stops, and the runs in it end as cancelled, also those of other clients. So does a run that another client starts in the moment between the last answer of the service and its stop.
+- There is no installer. The application runs from the output of a build or of `dotnet publish`.
+- The window was tested on the headless platform on Windows, macOS and Linux, and opened on a real display on Windows only.
+
+## Troubleshooting
+
+| The application says | What to do |
+|---|---|
+| No agent service runs, and the program of the agent service was not found in '...'. | Build the solution, which puts the service into `service/` next to the application, or name the program in `MTPR_DESKTOP_SERVICE` |
+| The agent service ended with the exit code 2 before its handshake. ... | An option of the application is not an option of the service; the sentence names it |
+| The agent service ended with the exit code 1 before its handshake. ... | The service could not start. The sentence says why: its port is in use, another service works with its data directory, or its data directory or its endpoint file cannot be used |
+| ... Another agent service works with the data directory '...'. | Use that service, by starting the application without `--endpoint-file` or with the endpoint file of that service, stop it, or give the application a data directory of its own with `--data` |
+| Another application still looks for the agent service, or starts it. | Another window has been starting its service for a minute. Press **Connect again**, or close the other window |
+| The application cannot look for a running agent service. ... | The endpoint file, or the file with `.lock` after its name next to it, cannot be read or written. The sentence names the reason |
+| The configuration of the agent is not valid. ... The setting 'model' is missing. | Name the model in the settings and save |
+| The service of the provider refused the key. / asks for a key | Enter the key, or the name of the variable that holds it, and save |
+| The connection to the agent service is lost. | Press **Connect again**. A run of a service that ended is lost; a run of a service that goes on is shown again |
+| Connecting the application again stops its agent service, ... | The service of the application does not answer. Say no, wait a moment and press **Connect again** to keep the runs in it, or say yes to stop it and to start another one |
+| '...' is no full path of a folder. | Write the whole path of the folder, from its root |

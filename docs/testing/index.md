@@ -13,7 +13,7 @@ dotnet test MTPR.Agent.slnx --configuration Release --settings coverlet.runsetti
 reportgenerator "-reports:TestResultsCoverage/**/coverage.cobertura.xml" "-targetdir:TestResultsCoverage/report" "-reporttypes:Html;Cobertura;TextSummary" "-assemblyfilters:+MTPR.Agent.*"
 ```
 
-The second command requires the ReportGenerator .NET tool. Use a fresh results directory for each run so old reports do not inflate coverage. Open `TestResultsCoverage/report/index.html` for the merged report. Merging matters because multiple test projects exercise shared production assemblies; the filter omits the helper library, not production assemblies and not the two tools, the provider simulator and the evaluation runner, which are measured like them. Check the report contains all eleven production assemblies, the two tools, and nonzero coverable line and branch counts. Generated code is excluded by `coverlet.runsettings`, and so is a method marked with `ExcludeFromCodeCoverage`, which only the method whose branches depend on the operating system is.
+The second command requires the ReportGenerator .NET tool. Use a fresh results directory for each run so old reports do not inflate coverage. Open `TestResultsCoverage/report/index.html` for the merged report. Merging matters because multiple test projects exercise shared production assemblies; the filter omits the helper library, not production assemblies and not the two tools, the provider simulator and the evaluation runner, which are measured like them. Check the report contains all twelve production assemblies that are measured, the two tools, and nonzero coverable line and branch counts. Generated code is excluded by `coverlet.runsettings`, and so is what is marked with `ExcludeFromCodeCoverage`: the method whose branches depend on the operating system, and the assembly of the views of the desktop application, `MTPR.Agent.Desktop`, whose view models in `MTPR.Agent.Presentation` are measured like every other assembly.
 
 Line coverage is the fraction of coverable lines executed; branch coverage is the fraction of instrumented branches taken. Both are useful indicators, not proofs of correctness. In CI, the job of every system, Ubuntu, Windows and macOS, fails below 100% line or branch coverage. Historical milestone percentages apply only to their recorded revisions.
 
@@ -76,6 +76,17 @@ dotnet test tests/MTPR.Agent.Cli.Tests
 
 The tests of the evaluation that run a scenario with `--through-service` start a service for every run in the same way.
 
+## Tests of the desktop application
+
+The tests of the presentation run the view models against a service inside the test process, with a scripted model. The tests of the desktop application open its window on the headless platform of Avalonia, which needs no display; the application starts the agent service as a process of its own, and the provider simulator stands in for the provider. They need no key and no network beyond the local machine. The scenario and the recording that they run lie under `evaluation/` and are read from there, so these tests run from a checkout of the repository.
+
+```bash
+dotnet test tests/MTPR.Agent.Presentation.Tests
+dotnet test tests/MTPR.Agent.Desktop.Tests
+```
+
+With the environment variable `MTPR_DESKTOP_PICTURES` set to a directory, the tests of the desktop application save pictures of the window there. The assembly of the views is left out of the coverage; the view models that it shows are covered completely.
+
 ## Table of Contents
 
 - [M0 — Project Foundation](m0_project_foundation.md)
@@ -95,3 +106,4 @@ The tests of the evaluation that run a scenario with `--through-service` start a
 - [M15 — Agent Service](m15_agent_service.md)
 - [M16 — Native Tool Calling](m16_native_tool_calling.md)
 - [M17 — Verified Workflows](m17_verified_workflows.md)
+- [D1 — Desktop Shell and Live Run](d1_desktop_shell.md)

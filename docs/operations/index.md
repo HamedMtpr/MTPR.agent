@@ -12,3 +12,4 @@ This document describes how to operate the deployed system.
 - [M15 — Agent Service](m15_agent_service.md)
 - [M16 — Native Tool Calling](m16_native_tool_calling.md)
 - [M17 — Verified Workflows](m17_verified_workflows.md)
+- [D1 — Desktop Shell and Live Run](d1_desktop_shell.md)

@@ -28,6 +28,8 @@ The agent reports every step of a run as an event to the logger of the host: the
 
 The secrets that the host knows are removed from every message before it reaches the logger.
 
+Every event carries the counts of the run up to that moment, `AgentEvent.Counts`: the model calls that were answered, the retries, the tool calls that ended and the tool calls that were denied. A host that shows a run while it works reads them there and does not count the events; the last counts of a run are those of its report. The agent service passes them on as [`counts`](../protocol/agent_service_v1.md#counts).
+
 ## Report of a run
 
 The outcome of a run carries a report. The same numbers are written to the execution log in one line and to the audit log.

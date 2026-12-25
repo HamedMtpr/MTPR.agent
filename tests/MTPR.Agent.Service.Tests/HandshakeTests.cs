@@ -6,6 +6,8 @@ namespace MTPR.Agent.Service.Tests;
 
 public sealed class HandshakeTests : UnitTest, IDisposable
 {
+    private static readonly TimeSpan longestWait = TimeSpan.FromMinutes(2);
+
     private static readonly ServiceHandshake handshake = new(ServiceProtocol.Version, new("http://127.0.0.1:5000/"), "the-secret");
 
     private readonly string root = Path.Combine(Path.GetTempPath(), "mtpr-handshake-" + Guid.NewGuid().ToString("N"));
@@ -74,6 +76,62 @@ public sealed class HandshakeTests : UnitTest, IDisposable
         var read = () => EndpointFile.Read(file);
 
         read.Should().Throw<FormatException>();
+
+        // There is no handshake where there is no file, whether its directory is there or not.
+        EndpointFile.Read(Path.Combine(root, "service", "other.json")).Should().BeNull();
+        EndpointFile.Read(Path.Combine(root, "nowhere", "endpoint.json")).Should().BeNull();
+    }
+
+    [Fact]
+    public void Read_Should_NotDisturbAServiceThatWritesTheFileAtTheSameMoment()
+    {
+        var file = Path.Combine(root, "endpoint.json");
+
+        EndpointFile.Write(file, handshake);
+
+        using FileStream writing = new(file, FileMode.Open, FileAccess.ReadWrite, FileShare.ReadWrite);
+
+        EndpointFile.Read(file).Should().Be(handshake);
+    }
+
+    [Fact]
+    public void Delete_Should_LeaveAFileThatItCannotReadOrRemove()
+    {
+        var file = Path.Combine(root, "endpoint.json");
+
+        EndpointFile.Write(file, handshake);
+
+        using (FileStream held = new(file, FileMode.Open, FileAccess.ReadWrite, FileShare.None))
+        {
+            // A service that stops goes on stopping, whatever another program does with the file.
+            EndpointFile.Delete(file, handshake);
+        }
+
+        EndpointFile.Read(file).Should().Be(handshake);
+
+        // A directory is no file of a service either.
+        EndpointFile.Delete(root, handshake);
+        Directory.Exists(root).Should().BeTrue();
+    }
+
+    [Fact]
+    public async Task TakeTurn_Should_LetOneClientAtATimeLookForAService()
+    {
+        var token = TestContext.Current.CancellationToken;
+        var file = Path.Combine(root, "service", "endpoint.json");
+        var first = await EndpointFile.TakeTurnAsync(file, longestWait, token);
+        var second = () => EndpointFile.TakeTurnAsync(file, TimeSpan.Zero, token);
+
+        await second.Should().ThrowAsync<TimeoutException>();
+
+        // The turn is a file of its own, so the service that the client starts can write the endpoint file meanwhile.
+        EndpointFile.Write(file, handshake);
+        EndpointFile.Read(file).Should().Be(handshake);
+        File.Exists(file + ".lock").Should().BeTrue();
+
+        first.Dispose();
+
+        using var next = await EndpointFile.TakeTurnAsync(file, longestWait, token);
     }
 
     [Fact]
@@ -84,19 +142,21 @@ public sealed class HandshakeTests : UnitTest, IDisposable
     }
 
     [Fact]
-    public void EndpointFile_Should_CheckItsArguments()
+    public async Task EndpointFile_Should_CheckItsArguments()
     {
         var writeWithoutPath = () => EndpointFile.Write(" ", handshake);
         var writeWithoutHandshake = () => EndpointFile.Write(Path.Combine(root, "endpoint.json"), null!);
         var readWithoutPath = () => EndpointFile.Read("");
         var deleteWithoutPath = () => EndpointFile.Delete(" ", handshake);
         var deleteWithoutHandshake = () => EndpointFile.Delete(Path.Combine(root, "endpoint.json"), null!);
+        var turnWithoutPath = () => EndpointFile.TakeTurnAsync(" ", TimeSpan.Zero, TestContext.Current.CancellationToken);
 
         writeWithoutPath.Should().Throw<ArgumentException>();
         writeWithoutHandshake.Should().Throw<ArgumentNullException>();
         readWithoutPath.Should().Throw<ArgumentException>();
         deleteWithoutPath.Should().Throw<ArgumentException>();
         deleteWithoutHandshake.Should().Throw<ArgumentNullException>();
+        await turnWithoutPath.Should().ThrowAsync<ArgumentException>();
     }
 
     [Fact]

@@ -251,6 +251,8 @@ The settings are listed in the [operations guide](../operations/m12_production_r
 
 With production options the messages of all events pass the removal of secrets before they reach the logger of the host.
 
+Since D1 every event of a run with production options also carries what the run counted up to it, `AgentEvent.Counts`: a `RunCounts` with the model calls that were answered, the retries, the tool calls that ended and the tool calls that were denied. `RunMonitor` takes the numbers from the budget of the run, the same place from which the report takes them, so whoever shows a run while it works shows what the report says at its end. The events themselves cannot be counted for this: a composite call has the events of a tool call and does not count, and the model calls of a review count and have no events. An event that does not pass the monitor, such as one of the extensions or of the knowledge of the workspace, carries no counts.
+
 ## Composition
 
 The host reads its configuration, creates the command runner and the audit log from it, and passes the production options to the factory of the runner:

@@ -66,6 +66,35 @@ public sealed class AgentServiceClient : IDisposable
     }
 
     /// <summary>
+    /// Gets the providers that the service can call.
+    /// </summary>
+    public Task<IReadOnlyList<ProviderInfo>> GetProvidersAsync(CancellationToken cancellationToken) =>
+        sendAsync<IReadOnlyList<ProviderInfo>>(HttpMethod.Get, "v1/service/providers", null, cancellationToken);
+
+    /// <summary>
+    /// Chooses the provider that the runs call from now on, with its address and its key.
+    /// </summary>
+    /// <param name="request">The provider, its address, and its key or the environment variable of the service that holds it.</param>
+    /// <param name="cancellationToken">Cancels the request.</param>
+    /// <returns>What the service says about itself after the change.</returns>
+    /// <exception cref="AgentServiceException">The service does not know the provider, or it cannot use the address, the key or the variable (400).</exception>
+    public Task<ServiceInfo> ChangeProviderAsync(ProviderRequest request, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+
+        return sendAsync<ServiceInfo>(HttpMethod.Put, "v1/service/provider", request, cancellationToken);
+    }
+
+    /// <summary>
+    /// Checks the connection to the provider: the service sends one short request to the model of its settings, with its key.
+    /// A provider that charges for its answers charges for this one as well.
+    /// </summary>
+    /// <param name="cancellationToken">Cancels the request.</param>
+    /// <returns>What the check found.</returns>
+    public Task<CheckInfo> CheckProviderAsync(CancellationToken cancellationToken) =>
+        sendAsync<CheckInfo>(HttpMethod.Post, "v1/service/check", null, cancellationToken);
+
+    /// <summary>
     /// Gets the settings of the runs.
     /// </summary>
     public Task<SettingsInfo> GetSettingsAsync(CancellationToken cancellationToken) => sendAsync<SettingsInfo>(HttpMethod.Get, "v1/settings", null, cancellationToken);
@@ -184,7 +213,7 @@ public sealed class AgentServiceClient : IDisposable
     }
 
     /// <summary>
-    /// Releases the connections of the client.
+    /// Releases the connections of the client. A request that still waits for its answer ends with an <see cref="AgentServiceException"/>.
     /// </summary>
     public void Dispose() => http.Dispose();
 
@@ -280,6 +309,11 @@ public sealed class AgentServiceClient : IDisposable
         catch (HttpRequestException exception)
         {
             throw new AgentServiceException("The agent service cannot be reached.", exception);
+        }
+        catch (Exception exception) when (exception is ObjectDisposedException || (exception is OperationCanceledException && !cancellationToken.IsCancellationRequested))
+        {
+            // The caller cancelled nothing: a client that is closed ends its requests, whatever still waits for their answers.
+            throw new AgentServiceException("The client of the agent service was closed before an answer came.", exception);
         }
 
         await ensureSuccessAsync(response, cancellationToken);

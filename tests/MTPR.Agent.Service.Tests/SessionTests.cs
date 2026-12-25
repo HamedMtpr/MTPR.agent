@@ -70,6 +70,7 @@ public sealed class SessionTests : ServiceTest
         var memory = Path.Combine(Root, "memory.json");
 
         await File.WriteAllTextAsync(Path.Combine(documentation, "guide.md"), "# Guide\nGreet people politely.\n", Token);
+        await File.WriteAllTextAsync(Path.Combine(Workspace, "Sample.csproj"), "<Project Sdk=\"Microsoft.NET.Sdk\" />", Token);
         Models.Enqueue(new ScriptedModel(Answer));
 
         var session = await Client.OpenSessionAsync(new(Workspace, new KnowledgeRequest([documentation], memory)), Token);
@@ -80,6 +81,10 @@ public sealed class SessionTests : ServiceTest
 
         events.Should().Contain(happened => happened.Kind == "memoryStored");
         File.Exists(memory).Should().BeTrue();
+
+        // The knowledge reports by itself that it told the model about the project. Nobody counts for it, so its event carries no counts.
+        events.Should().ContainSingle(happened => happened.Kind == "knowledgeContextProvided").Which.Counts.Should().BeNull();
+        events.Should().ContainSingle(happened => happened.Kind == "modelRequested").Which.Counts.Should().NotBeNull();
 
         // Documentation without a memory is knowledge as well.
         var other = Directory.CreateDirectory(Path.Combine(Root, "other")).FullName;

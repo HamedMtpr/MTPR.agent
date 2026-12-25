@@ -79,6 +79,25 @@ public sealed class CommandLineTests : UnitTest, IDisposable
     }
 
     [Fact]
+    public async Task Cli_Should_SayThatTheEndpointFileCannotBeRead()
+    {
+        // Another program holds the file.
+        using (FileStream held = new(Endpoint, FileMode.Create, FileAccess.ReadWrite, FileShare.None))
+        {
+            var (exitCode, _, error) = await runAsync(["status"]);
+
+            exitCode.Should().Be(CliCommandLine.Failed);
+            error.Should().StartWith($"The endpoint file '{Endpoint}' of the agent service cannot be read. ");
+        }
+
+        // A directory is no file of a service.
+        var (failed, _, reason) = await runAsync(["status", "--endpoint-file", root]);
+
+        failed.Should().Be(CliCommandLine.Failed);
+        reason.Should().StartWith($"The endpoint file '{root}' of the agent service cannot be read. ");
+    }
+
+    [Fact]
     public async Task Cli_Should_SayThatTheServiceCannotBeReached()
     {
         EndpointFile.Write(Endpoint, new(ServiceProtocol.Version, new("http://127.0.0.1:9/"), "the-secret"));

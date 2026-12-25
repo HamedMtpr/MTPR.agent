@@ -1,0 +1,61 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:presentation="using:MTPR.Agent.Presentation"
+             xmlns:client="using:MTPR.Agent.Client"
+             x:Class="MTPR.Agent.Desktop.Views.SettingsView"
+             x:DataType="presentation:SettingsViewModel">
+  <ScrollViewer>
+    <StackPanel Margin="12" Spacing="4">
+      <TextBlock Text="Settings" Classes="heading" />
+      <TextBlock Classes="muted" TextWrapping="Wrap"
+                 Text="The agent service keeps the settings. The runs that start after a change use them." />
+
+      <TextBlock Name="SettingsProblem" Text="{Binding SettingsProblem}" Classes="problem" TextWrapping="Wrap" Margin="0,6,0,0"
+                 IsVisible="{Binding SettingsProblem, Converter={x:Static ObjectConverters.IsNotNull}}" />
+
+      <TextBlock Text="Provider" Classes="label" />
+      <ComboBox Name="Provider" ItemsSource="{Binding Providers}" SelectedItem="{Binding Provider}" HorizontalAlignment="Stretch">
+        <ComboBox.ItemTemplate>
+          <DataTemplate x:DataType="client:ProviderInfo">
+            <StackPanel Orientation="Horizontal" Spacing="8">
+              <TextBlock Text="{Binding Name}" />
+              <TextBlock Text="needs no key" Classes="muted" IsVisible="{Binding !NeedsKey}" />
+            </StackPanel>
+          </DataTemplate>
+        </ComboBox.ItemTemplate>
+      </ComboBox>
+
+      <TextBlock Text="Address" Classes="label" />
+      <TextBox Name="Address" Text="{Binding Address}" PlaceholderText="The address of the service of the provider, or of a local server" />
+
+      <TextBlock Text="Model" Classes="label" />
+      <TextBox Name="Model" Text="{Binding Model}" PlaceholderText="The name of the model, as the provider names it" />
+
+      <TextBlock Text="Key" Classes="label" />
+      <TextBox Name="Key" Text="{Binding Key}" PasswordChar="*" PlaceholderText="Enter a key to set it or to replace it" />
+      <TextBlock Name="KeyState" Text="{Binding KeyState}" Classes="muted" TextWrapping="Wrap" />
+      <TextBlock Classes="muted" TextWrapping="Wrap"
+                 Text="The service holds a key that is entered here in its memory until it stops, and writes it nowhere." />
+
+      <TextBlock Text="Environment variable with the key" Classes="label" />
+      <TextBox Name="KeyVariable" Text="{Binding KeyVariable}" PlaceholderText="In place of a key, such as GAPGPT_API_KEY" />
+      <TextBlock Classes="muted" TextWrapping="Wrap"
+                 Text="The service reads the variable from its own environment, and keeps its name for its next start." />
+
+      <StackPanel Orientation="Horizontal" Spacing="8" Margin="0,12,0,0">
+        <Button Name="Save" Content="Save" Command="{Binding SaveCommand}" Classes="accent" />
+        <Button Name="Test" Content="Save and test" Command="{Binding TestCommand}" />
+        <Button Name="RemoveKey" Content="Remove key" Command="{Binding RemoveKeyCommand}" />
+      </StackPanel>
+      <TextBlock Classes="muted" TextWrapping="Wrap"
+                 Text="The test sends one short request to the model. A provider that charges for its answers charges for this one as well." />
+
+      <TextBlock Name="Problem" Text="{Binding Problem}" Classes="problem" TextWrapping="Wrap" Margin="0,6,0,0"
+                 IsVisible="{Binding Problem, Converter={x:Static ObjectConverters.IsNotNull}}" />
+      <TextBlock Name="Notice" Text="{Binding Notice}" TextWrapping="Wrap" Margin="0,6,0,0"
+                 IsVisible="{Binding Notice, Converter={x:Static ObjectConverters.IsNotNull}}" />
+      <SelectableTextBlock Name="Finding" Text="{Binding Finding}" Classes="problem" Classes.good="{Binding Reached}" TextWrapping="Wrap" Margin="0,6,0,0"
+                           IsVisible="{Binding Finding, Converter={x:Static ObjectConverters.IsNotNull}}" />
+    </StackPanel>
+  </ScrollViewer>
+</UserControl>

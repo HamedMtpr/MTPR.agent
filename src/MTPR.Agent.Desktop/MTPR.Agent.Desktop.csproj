@@ -1,0 +1,56 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <RootNamespace>MTPR.Agent.Desktop</RootNamespace>
+    <AssemblyName>MTPR.Agent.Desktop</AssemblyName>
+    <Description>Desktop application of the MTPR agent: a client of the agent service that starts the service, runs a task in a repository and shows the run live.</Description>
+    <BuiltInComInteropSupport>true</BuiltInComInteropSupport>
+    <AvaloniaUseCompiledBindingsByDefault>true</AvaloniaUseCompiledBindingsByDefault>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Avalonia" />
+    <PackageReference Include="Avalonia.Desktop" />
+    <PackageReference Include="Avalonia.Fonts.Inter" />
+    <PackageReference Include="Avalonia.Themes.Fluent" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\MTPR.Agent.Presentation\MTPR.Agent.Presentation.csproj" />
+  </ItemGroup>
+
+  <!--
+    The application contains no agent. It ships together with the agent service, which lies in a directory of its own next to it
+    and runs in a process of its own. The reference below only makes the service build first; nothing of it is linked into the application.
+  -->
+  <ItemGroup>
+    <ProjectReference Include="..\MTPR.Agent.Service\MTPR.Agent.Service.csproj" ReferenceOutputAssembly="false" Private="false" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="MTPR.Agent.Desktop.Tests" />
+  </ItemGroup>
+
+  <Target Name="CopyAgentService" AfterTargets="Build">
+    <MSBuild Projects="..\MTPR.Agent.Service\MTPR.Agent.Service.csproj" Targets="GetTargetPath" Properties="Configuration=$(Configuration)">
+      <Output TaskParameter="TargetOutputs" ItemName="AgentServiceTarget" />
+    </MSBuild>
+    <PropertyGroup>
+      <AgentServiceDirectory>@(AgentServiceTarget->'%(RootDir)%(Directory)')</AgentServiceDirectory>
+    </PropertyGroup>
+    <ItemGroup>
+      <AgentServiceFile Include="$(AgentServiceDirectory)**\*" />
+    </ItemGroup>
+    <Copy SourceFiles="@(AgentServiceFile)" DestinationFiles="@(AgentServiceFile->'$(OutDir)service\%(RecursiveDir)%(Filename)%(Extension)')" SkipUnchangedFiles="true" />
+  </Target>
+
+  <!-- A published application gets a published service, for the same system and in the same way. -->
+  <Target Name="PublishAgentService" AfterTargets="Publish">
+    <MSBuild
+      Projects="..\MTPR.Agent.Service\MTPR.Agent.Service.csproj"
+      Targets="Publish"
+      Properties="Configuration=$(Configuration);RuntimeIdentifier=$(RuntimeIdentifier);SelfContained=$(SelfContained);PublishDir=$([System.IO.Path]::Combine('$(MSBuildProjectDirectory)', '$(PublishDir)'))service\" />
+  </Target>
+
+</Project>

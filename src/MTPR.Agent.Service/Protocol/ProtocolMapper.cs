@@ -47,6 +47,9 @@ internal static class ProtocolMapper
             report.ToolCalls,
             report.Commands);
 
+    public static CountsInfo CountsOf(RunCounts counts) =>
+        new(counts.ModelCalls, counts.ModelRetries, counts.ToolCalls, counts.DeniedCalls);
+
     public static ApprovalInfo ApprovalOf(ApprovalRequest request) =>
         new(request.Id, request.Run, request.Action, request.Details, request.RequestedAt, request.ExpiresAt);
 
@@ -71,6 +74,7 @@ internal static class ProtocolMapper
                 Kind = ServiceProtocol.NameOf(progress.Event.Kind),
                 Iteration = progress.Event.Iteration,
                 Message = progress.Event.Message,
+                Counts = progress.Event.Counts is { } counts ? CountsOf(counts) : null,
             },
             ApprovalRequestedEvent asked => new()
             {
