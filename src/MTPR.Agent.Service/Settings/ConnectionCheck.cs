@@ -1,7 +1,6 @@
 using System.Globalization;
 using System.Text.Json;
 using MTPR.Agent.Client;
-using MTPR.Agent.Core.Abstractions;
 using MTPR.Agent.Core.Exceptions;
 using MTPR.Agent.Core.Models;
 
@@ -20,7 +19,7 @@ namespace MTPR.Agent.Service.Settings;
 internal sealed class ConnectionCheck(
     ProviderStore providers,
     SettingsStore settings,
-    Func<ILanguageModel> models,
+    Func<RunModel> models,
     TimeSpan timeout,
     TimeProvider timeProvider)
 {
@@ -53,7 +52,7 @@ internal sealed class ConnectionCheck(
 
         try
         {
-            await models().CompleteAsync(new(model, [new(ChatRole.User, question)], MaxOutputTokens: maxOutputTokens), limit.Token);
+            await models().Model.CompleteAsync(new(model, [new(ChatRole.User, question)], MaxOutputTokens: maxOutputTokens), limit.Token);
 
             succeeded = true;
             finding = $"The model '{model}' answered.";

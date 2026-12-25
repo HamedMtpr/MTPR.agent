@@ -25,7 +25,7 @@ public sealed class SessionOptions
 
     /// <summary>
     /// Gets the directory that keeps the checkpoints of the engineering tasks. It lies outside of the workspace.
-    /// Without it the session runs coding tasks only.
+    /// Without it the session runs no engineering tasks.
     /// </summary>
     public string? CheckpointDirectory { get; init; }
 }

@@ -1,0 +1,105 @@
+using System.Net;
+using System.Text.Json.Nodes;
+using MTPR.Agent.Client;
+using MTPR.Agent.Service.Tests.TestDoubles;
+
+namespace MTPR.Agent.Service.Tests;
+
+public sealed class SessionSettingsTests : ServiceTest
+{
+    [Fact]
+    public async Task Settings_Should_BeThoseOfTheService_UntilASessionHasSomeOfItsOwn()
+    {
+        var session = await OpenAsync();
+        var shared = await Client.GetSessionSettingsAsync(session.Id, Token);
+
+        shared.Files.Should().Equal(SettingsFile);
+        shared.Changes.Should().BeEmpty();
+        shared.Problem.Should().BeNull();
+        modeOf(shared).Should().Be("readOnly");
+
+        var own = await Client.ChangeSessionSettingsAsync(session.Id, objectOf("""{ "permissions": { "mode": "automatic" }, "limits": { "maxModelCalls": 7 } }"""), Token);
+
+        own.Changes.ToJsonString().Should().Be("""{"permissions":{"mode":"automatic"},"limits":{"maxModelCalls":7}}""");
+        own.Files.Should().Equal(SettingsFile);
+        modeOf(own).Should().Be("automatic");
+        own.Effective!["limits"]!["maxModelCalls"]!.GetValue<int>().Should().Be(7);
+        (await Client.GetSessionSettingsAsync(session.Id, Token)).Should().BeEquivalentTo(own, options => options.Excluding(settings => settings.Changes).Excluding(settings => settings.Effective));
+
+        // The settings of the service, and with them those of every other session, stay what they are.
+        modeOf(await Client.GetSettingsAsync(Token)).Should().Be("readOnly");
+        (await Client.GetSettingsAsync(Token)).Changes.Should().BeEmpty();
+
+        var again = await Client.ChangeSessionSettingsAsync(session.Id, [], Token);
+
+        again.Changes.Should().BeEmpty();
+        modeOf(again).Should().Be("readOnly");
+    }
+
+    [Fact]
+    public async Task Settings_Should_TakeEffectWithTheNextRunOfTheirSession()
+    {
+        ScriptedModel model = new(ScriptedModel.ToolCall("write_file", """{"path":"notes.md","content":"# Notes\n"}"""), Answer, Answer);
+
+        Models.Enqueue(model);
+        Models.Enqueue(model);
+
+        var session = await OpenAsync();
+
+        await Client.ChangeSessionSettingsAsync(session.Id, objectOf("""{ "permissions": { "mode": "default" } }"""), Token);
+
+        var run = await Client.StartRunAsync(session.Id, TaskRequest.Message("Write notes."), Token);
+        var asked = await FirstAsync(session.Id, ServiceEventTypes.ApprovalRequested);
+
+        // The settings can change while a run works. That run goes on with the settings that it started with.
+        await Client.ChangeSessionSettingsAsync(session.Id, objectOf("""{ "limits": { "maxModelCalls": 1 } }"""), Token);
+        await Client.AnswerAsync(session.Id, run.Id, asked.Approval!.Id, approved: false, Token);
+
+        var first = await EventsUntilEndAsync(session.Id);
+
+        first[^1].Result!.Status.Should().Be("succeeded");
+        first[^1].Result!.Usage!.ModelCalls.Should().Be(2);
+        AuditEntries().Single(entry => entry.GetProperty("kind").GetString() == "session.run.started")
+            .GetProperty("data").GetProperty("settings").GetRawText().Should().Be("""{"permissions":{"mode":"default"}}""");
+    }
+
+    [Fact]
+    public async Task ChangeSettings_Should_RefuseWhatASessionCannotHaveOfItsOwn_AndKeepTheChangesBefore()
+    {
+        var session = await OpenAsync();
+
+        await Client.ChangeSessionSettingsAsync(session.Id, objectOf("""{ "limits": { "maxToolCalls": 3 } }"""), Token);
+
+        var model = () => Client.ChangeSessionSettingsAsync(session.Id, objectOf("""{ "model": "another" }"""), Token);
+        var unknown = () => Client.ChangeSessionSettingsAsync(session.Id, objectOf("""{ "permissions": { "mode": "careless" } }"""), Token);
+        var gone = () => Client.ChangeSessionSettingsAsync("session-9", [], Token);
+        var missing = () => Client.ChangeSessionSettingsAsync(session.Id, null!, Token);
+
+        (await model.Should().ThrowAsync<AgentServiceException>()).WithMessage("A session has a permission mode and limits of its own, but not 'model'.")
+            .Which.Status.Should().Be(HttpStatusCode.BadRequest);
+        (await unknown.Should().ThrowAsync<AgentServiceException>()).Which.Status.Should().Be(HttpStatusCode.BadRequest);
+        (await gone.Should().ThrowAsync<AgentServiceException>()).WithMessage("The agent service has no open session 'session-9'.")
+            .Which.Status.Should().Be(HttpStatusCode.NotFound);
+        await missing.Should().ThrowAsync<ArgumentNullException>();
+        (await Client.GetSessionSettingsAsync(session.Id, Token)).Changes.ToJsonString().Should().Be("""{"limits":{"maxToolCalls":3}}""");
+    }
+
+    [Fact]
+    public async Task Settings_Should_SayWhyTheyCannotBeUsed()
+    {
+        var session = await OpenAsync();
+
+        await Client.ChangeSessionSettingsAsync(session.Id, objectOf("""{ "limits": { "maxToolCalls": 3 } }"""), Token);
+        await File.WriteAllTextAsync(SettingsFile, """{ "maxIterations": 0 }""", Token);
+
+        var actual = await Client.GetSessionSettingsAsync(session.Id, Token);
+
+        actual.Effective.Should().BeNull();
+        actual.Problem.Should().StartWith("The configuration of the agent is not valid.");
+        actual.Changes.ToJsonString().Should().Be("""{"limits":{"maxToolCalls":3}}""");
+    }
+
+    private static JsonObject objectOf(string json) => JsonNode.Parse(json)!.AsObject();
+
+    private static string modeOf(SettingsInfo settings) => settings.Effective!["permissions"]!["mode"]!.GetValue<string>();
+}

@@ -180,7 +180,8 @@ public sealed class RunTests : ServiceTest
     }
 
     [Theory]
-    [InlineData("poetry", "Write a poem.", null, null, "The kind of a task is coding, engineering or continuation.")]
+    [InlineData("poetry", "Write a poem.", null, null, "The kind of a task is message, coding, engineering or continuation.")]
+    [InlineData("message", " ", null, null, "*")]
     [InlineData("coding", " ", null, null, "*")]
     [InlineData("engineering", "Explain the sample.", "poetry", null, "The kind of an engineering task 'poetry' is not known.")]
     [InlineData("engineering", "Explain the sample.", null, "../outside", "*")]

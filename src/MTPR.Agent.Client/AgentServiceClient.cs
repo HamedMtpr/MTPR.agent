@@ -135,6 +135,34 @@ public sealed class AgentServiceClient : IDisposable
         sendAsync<SessionInfo>(HttpMethod.Get, pathOf(session), null, cancellationToken);
 
     /// <summary>
+    /// Gets the settings that the next run of a session works with.
+    /// </summary>
+    /// <param name="session">The session.</param>
+    /// <param name="cancellationToken">Cancels the request.</param>
+    /// <returns>The settings: those that the session has of its own are the changes.</returns>
+    public Task<SettingsInfo> GetSessionSettingsAsync(string session, CancellationToken cancellationToken) =>
+        sendAsync<SettingsInfo>(HttpMethod.Get, pathOf(session) + "/settings", null, cancellationToken);
+
+    /// <summary>
+    /// Changes the settings that a session has of its own: a permission mode and limits, for the runs that start in it from now on.
+    /// The changes replace the changes before them.
+    /// </summary>
+    /// <param name="session">The session.</param>
+    /// <param name="changes">
+    /// The settings that replace those of the service, in the form of a configuration file with <c>permissions.mode</c> and <c>limits</c>;
+    /// an empty object lets the session work with the settings of the service again.
+    /// </param>
+    /// <param name="cancellationToken">Cancels the request.</param>
+    /// <returns>The settings after the change.</returns>
+    /// <exception cref="AgentServiceException">The settings cannot be used, or a session cannot have them of its own (400).</exception>
+    public Task<SettingsInfo> ChangeSessionSettingsAsync(string session, JsonObject changes, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(changes);
+
+        return sendAsync<SettingsInfo>(HttpMethod.Put, pathOf(session) + "/settings", changes, cancellationToken);
+    }
+
+    /// <summary>
     /// Closes a session. Its run, when one works, ends as cancelled.
     /// </summary>
     public async Task CloseSessionAsync(string session, CancellationToken cancellationToken)

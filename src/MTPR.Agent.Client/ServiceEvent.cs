@@ -65,6 +65,12 @@ public sealed record ServiceEvent
     public CountsInfo? Counts { get; init; }
 
     /// <summary>
+    /// Gets the call of a tool that the agent reported something about.
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public ToolCallInfo? Call { get; init; }
+
+    /// <summary>
     /// Gets a request for approval.
     /// </summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]

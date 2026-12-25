@@ -1,6 +1,8 @@
 using MTPR.Agent.Client;
 using MTPR.Agent.Core.Models.Agents;
+using MTPR.Agent.Core.Models.Coding;
 using MTPR.Agent.Core.Models.Monitoring;
+using MTPR.Agent.Core.Models.Repositories;
 using MTPR.Agent.Hosting;
 
 namespace MTPR.Agent.Service.Protocol;
@@ -18,18 +20,25 @@ internal static class ProtocolMapper
         new(
             run.Id,
             run.SessionId,
-            TaskOf(run.Work),
+            TaskOf(run.Work, run.Message),
             run.Client,
             run.StartedAt,
             ServiceProtocol.NameOf(run.State),
-            run.Result is { } result ? ResultOf(result) : null,
+            run.Result is { } result ? ResultOf(result, run.ChangedPaths) : null,
             [.. run.PendingApprovals.Select(ApprovalOf)]);
 
-    public static TaskInfo TaskOf(SessionTask task) =>
-        new(ServiceProtocol.NameOf(task.Kind), task.Text, ServiceProtocol.NameOf(task.EngineeringKind), task.Target, task.Identifier);
+    public static TaskInfo TaskOf(SessionTask task, SessionMessage? message) =>
+        new(ServiceProtocol.NameOf(task.Kind), task.Text, ServiceProtocol.NameOf(task.EngineeringKind), task.Target, task.Identifier)
+        {
+            Conversation = message?.Conversation,
+            Message = message?.Number,
+        };
 
-    public static ResultInfo ResultOf(AgentResult result) =>
-        new(ServiceProtocol.NameOf(result.Status), result.Summary, result.Iterations, result.Report is { } report ? UsageOf(report) : null);
+    public static ResultInfo ResultOf(AgentResult result, IReadOnlyList<string>? changedFiles) =>
+        new(ServiceProtocol.NameOf(result.Status), result.Summary, result.Iterations, result.Report is { } report ? UsageOf(report) : null)
+        {
+            ChangedFiles = changedFiles,
+        };
 
     public static UsageInfo UsageOf(RunReport report) =>
         new(
@@ -51,7 +60,31 @@ internal static class ProtocolMapper
         new(counts.ModelCalls, counts.ModelRetries, counts.ToolCalls, counts.DeniedCalls);
 
     public static ApprovalInfo ApprovalOf(ApprovalRequest request) =>
-        new(request.Id, request.Run, request.Action, request.Details, request.RequestedAt, request.ExpiresAt);
+        new(request.Id, request.Run, request.Action, request.Details, request.RequestedAt, request.ExpiresAt)
+        {
+            Changes = [.. request.Changes.Select(ChangeOf)],
+        };
+
+    public static ToolCallInfo CallOf(ToolCallReport call) =>
+        new(call.Id, call.Tool, call.Arguments)
+        {
+            Parent = call.ParentId,
+            Status = call.Status is { } status ? ServiceProtocol.NameOf(status) : null,
+            Result = call.Result,
+            Changes = [.. call.Changes.Select(ChangeOf)],
+            FurtherChanges = call.FurtherChanges,
+            Diagnostics = [.. call.Diagnostics.Select(DiagnosticOf)],
+            Tests = call.Tests is { } tests ? TestsOf(tests) : null,
+        };
+
+    public static ChangeInfo ChangeOf(FileChange change) =>
+        new(change.Path, ServiceProtocol.NameOf(change.ChangeType), change.AddedLines, change.DeletedLines, change.Difference) { OldPath = change.OldPath };
+
+    public static DiagnosticInfo DiagnosticOf(BuildDiagnostic diagnostic) =>
+        new(diagnostic.File, diagnostic.Line, diagnostic.Column, diagnostic.Severity, diagnostic.Code, diagnostic.Message);
+
+    public static TestsInfo TestsOf(TestSummary tests) =>
+        new(tests.Executed, tests.Failed, tests.Skipped, [.. tests.Failures.Select(failure => new FailedTestInfo(failure.Name, failure.Message))]);
 
     public static ServiceEvent EventOf(SessionEvent happened) =>
         happened switch
@@ -62,7 +95,7 @@ internal static class ProtocolMapper
                 Type = ServiceEventTypes.RunStarted,
                 Time = started.Time,
                 Run = started.Run,
-                Task = TaskOf(started.Task),
+                Task = TaskOf(started.Task, started.Message),
                 Client = started.Client,
             },
             AgentProgressEvent progress => new()
@@ -75,6 +108,7 @@ internal static class ProtocolMapper
                 Iteration = progress.Event.Iteration,
                 Message = progress.Event.Message,
                 Counts = progress.Event.Counts is { } counts ? CountsOf(counts) : null,
+                Call = progress.Event.Call is { } call ? CallOf(call) : null,
             },
             ApprovalRequestedEvent asked => new()
             {
@@ -112,6 +146,6 @@ internal static class ProtocolMapper
             Type = ServiceEventTypes.RunEnded,
             Time = ended.Time,
             Run = ended.Run,
-            Result = ResultOf(ended.Result),
+            Result = ResultOf(ended.Result, ended.ChangedPaths),
         };
 }

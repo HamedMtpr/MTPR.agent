@@ -5,7 +5,6 @@ using System.Text.RegularExpressions;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Primitives;
 using MTPR.Agent.Client;
-using MTPR.Agent.Core.Abstractions;
 using MTPR.Agent.Core.Models.Engineering;
 using MTPR.Agent.Core.Options;
 using MTPR.Agent.Hosting;
@@ -22,7 +21,7 @@ namespace MTPR.Agent.Service.Protocol;
 /// <param name="providers">The provider that the runs call.</param>
 /// <param name="check">Checks the connection to the provider.</param>
 /// <param name="description">What the service says about itself.</param>
-/// <param name="models">Creates the model of a run.</param>
+/// <param name="models">Creates the model of a run, and says who answers it.</param>
 /// <param name="secret">The secret of the service.</param>
 /// <param name="stop">Asks the service to stop.</param>
 internal sealed partial class RequestRouter(
@@ -31,7 +30,7 @@ internal sealed partial class RequestRouter(
     ProviderStore providers,
     ConnectionCheck check,
     ServiceDescription description,
-    Func<ILanguageModel> models,
+    Func<RunModel> models,
     string secret,
     Action stop)
 {
@@ -101,6 +100,12 @@ internal sealed partial class RequestRouter(
             {
                 "GET" => writeAsync(context, StatusCodes.Status200OK, ProtocolMapper.SessionOf(sessionOf(session))),
                 "DELETE" => closeAsync(context, session),
+                _ => notAllowed(),
+            },
+            ["v1", "sessions", var session, "settings"] => method switch
+            {
+                "GET" => writeAsync(context, StatusCodes.Status200OK, settings.Describe(sessionOf(session))),
+                "PUT" => changeSettingsAsync(context, sessionOf(session)),
                 _ => notAllowed(),
             },
             ["v1", "sessions", var session, "events"] => only(method, HttpMethods.Get, () => streamAsync(context, sessionOf(session))),
@@ -176,6 +181,13 @@ internal sealed partial class RequestRouter(
         await writeAsync(context, StatusCodes.Status200OK, settings.Change(changes));
     }
 
+    private async Task changeSettingsAsync(HttpContext context, Session session)
+    {
+        session.ChangeSettings(await readAsync<JsonObject>(context));
+
+        await writeAsync(context, StatusCodes.Status200OK, settings.Describe(session));
+    }
+
     private async Task openAsync(HttpContext context)
     {
         var request = await readAsync<OpenSessionRequest>(context);
@@ -204,7 +216,8 @@ internal sealed partial class RequestRouter(
     private async Task startAsync(HttpContext context, Session session, string client)
     {
         var task = taskOf(await readAsync<TaskRequest>(context));
-        var run = session.Start(task, models(), client);
+        var (model, service) = models();
+        var run = session.Start(task, model, client, service);
 
         context.Response.Headers.Location = $"/v1/sessions/{session.Id}/runs/{run.Id}";
         await writeAsync(context, StatusCodes.Status201Created, ProtocolMapper.RunOf(run));
@@ -270,10 +283,11 @@ internal sealed partial class RequestRouter(
         {
             return request.Kind switch
             {
+                "message" => SessionTask.Message(request.Text, request.NewConversation),
                 "coding" => SessionTask.Coding(request.Text),
                 "engineering" => SessionTask.Engineering(request.Text, engineeringKindOf(request.EngineeringKind), request.Target ?? string.Empty, request.Identifier),
                 "continuation" => SessionTask.Continue(request.Identifier ?? string.Empty),
-                _ => throw new ProtocolException(StatusCodes.Status400BadRequest, "The kind of a task is coding, engineering or continuation."),
+                _ => throw new ProtocolException(StatusCodes.Status400BadRequest, "The kind of a task is message, coding, engineering or continuation."),
             };
         }
         catch (ArgumentException exception)

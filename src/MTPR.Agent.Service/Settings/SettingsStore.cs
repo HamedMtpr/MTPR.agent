@@ -59,9 +59,25 @@ internal sealed class SettingsStore : ISessionSettings
         lock (gate)
         {
             var (configuration, problem) = read();
-            var effective = configuration is null ? null : JsonNode.Parse(configuration.Describe())!.AsObject();
 
-            return new(started, JsonNode.Parse(File.ReadAllText(changes))!.AsObject(), effective, problem);
+            return new(started, JsonNode.Parse(File.ReadAllText(changes))!.AsObject(), effectOf(configuration), problem);
+        }
+    }
+
+    /// <summary>
+    /// Describes the settings that the next run of a session works with: those of the service, with what the session has of its own.
+    /// </summary>
+    /// <param name="session">The session.</param>
+    /// <returns>The settings, whose changes are those of the session.</returns>
+    public SettingsInfo Describe(Session session)
+    {
+        try
+        {
+            return new(started, session.OwnSettings, effectOf(session.ReadConfiguration()), null);
+        }
+        catch (HostingException exception)
+        {
+            return new(started, session.OwnSettings, null, exception.Message);
         }
     }
 
@@ -113,6 +129,9 @@ internal sealed class SettingsStore : ISessionSettings
 
         return Describe();
     }
+
+    private static JsonObject? effectOf(AgentConfiguration? configuration) =>
+        configuration is null ? null : JsonNode.Parse(configuration.Describe())!.AsObject();
 
     private (AgentConfiguration? Configuration, string? Problem) read()
     {

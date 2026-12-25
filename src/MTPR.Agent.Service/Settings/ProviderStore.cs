@@ -1,7 +1,6 @@
 using System.Text.Json;
 using Microsoft.AspNetCore.Http;
 using MTPR.Agent.Client;
-using MTPR.Agent.Core.Abstractions;
 using MTPR.Agent.Core.Security;
 using MTPR.Agent.Hosting;
 using MTPR.Agent.Service.Protocol;
@@ -174,10 +173,10 @@ internal sealed class ProviderStore : IDisposable
     }
 
     /// <summary>
-    /// Creates the provider of a run, with the address and the key of this moment.
+    /// Creates the model of a run: the provider, with the address and the key of this moment.
     /// </summary>
-    /// <returns>The provider.</returns>
-    public ILanguageModel CreateModel()
+    /// <returns>The model, and the provider that answers it.</returns>
+    public RunModel CreateModel()
     {
         lock (gate)
         {
@@ -188,7 +187,7 @@ internal sealed class ProviderStore : IDisposable
                 connections.Add(choice.Address, http);
             }
 
-            return ProviderCatalog.Create(choice.Provider, http, keys.GetValueOrDefault(choice.Provider, string.Empty));
+            return new(ProviderCatalog.Create(choice.Provider, http, keys.GetValueOrDefault(choice.Provider, string.Empty)), $"{choice.Provider} {choice.Address}");
         }
     }
 

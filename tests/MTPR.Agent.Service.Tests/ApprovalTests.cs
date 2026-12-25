@@ -23,7 +23,8 @@ public sealed class ApprovalTests : ServiceTest
         approval.Action.Should().Be("read_file");
         approval.Details.Should().Contain("README.md");
         approval.ExpiresAt.Should().Be(approval.RequestedAt.AddMinutes(10));
-        (await Client.GetRunAsync(session.Id, run.Id, Token)).PendingApprovals.Should().Equal(approval);
+        approval.Changes.Should().BeEmpty();
+        (await Client.GetRunAsync(session.Id, run.Id, Token)).PendingApprovals.Should().ContainSingle().Which.Should().BeEquivalentTo(approval);
 
         // Any client that holds the secret may answer, and the first answer decides.
         var console = ClientOf(Host, "console");
@@ -42,7 +43,7 @@ public sealed class ApprovalTests : ServiceTest
         var answered = events.Single(happened => happened.Type == ServiceEventTypes.ApprovalAnswered);
 
         answered.Should().BeEquivalentTo(new { Run = "run-1", ApprovalId = approval.Id, Approved = true, Client = "console" });
-        events.Single(happened => happened.Type == ServiceEventTypes.ApprovalRequested).Approval.Should().Be(approval);
+        events.Single(happened => happened.Type == ServiceEventTypes.ApprovalRequested).Approval.Should().BeEquivalentTo(approval);
         events[^1].Result!.Status.Should().Be("succeeded");
         AuditEntries().Single(entry => entry.GetProperty("kind").GetString() == "session.approval.answered")
             .GetProperty("data").GetProperty("client").GetString().Should().Be("console");

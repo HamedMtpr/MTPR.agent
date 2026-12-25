@@ -32,6 +32,7 @@ public sealed class RoutingTests : ServiceTest
     [InlineData("DELETE", "v1/settings")]
     [InlineData("PUT", "v1/sessions")]
     [InlineData("POST", "v1/sessions/session-1")]
+    [InlineData("POST", "v1/sessions/session-1/settings")]
     [InlineData("POST", "v1/sessions/session-1/events")]
     [InlineData("GET", "v1/sessions/session-1/runs")]
     [InlineData("DELETE", "v1/sessions/session-1/runs/run-1")]
