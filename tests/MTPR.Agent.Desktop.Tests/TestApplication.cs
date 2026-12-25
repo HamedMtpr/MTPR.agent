@@ -10,12 +10,13 @@ using MTPR.Agent.Desktop.Tests;
 namespace MTPR.Agent.Desktop.Tests;
 
 /// <summary>
-/// The application of the tests: the desktop application on the headless platform, which needs no display.
+/// The application of the tests: the desktop application on the headless platform, which needs no display. Its windows are drawn with the
+/// renderer and the font of the application, so what a test says about places and sizes holds for what the user sees.
 /// </summary>
 public static class TestApplication
 {
     /// <summary>
-    /// The environment variable that names a directory for pictures of the windows. With it the windows are drawn as on a display.
+    /// The environment variable that names a directory for pictures of the windows.
     /// </summary>
     public const string PicturesVariable = "MTPR_DESKTOP_PICTURES";
 
@@ -24,12 +25,10 @@ public static class TestApplication
     /// </summary>
     public static string? Pictures => Environment.GetEnvironmentVariable(PicturesVariable) is { Length: > 0 } directory ? directory : null;
 
-    public static AppBuilder BuildAvaloniaApp()
-    {
-        var builder = AppBuilder.Configure<App>();
-
-        return Pictures is null
-            ? builder.UseHeadless(new AvaloniaHeadlessPlatformOptions())
-            : builder.UseSkia().UseHarfBuzz().WithInterFont().UseHeadless(new AvaloniaHeadlessPlatformOptions { UseHeadlessDrawing = false });
-    }
+    public static AppBuilder BuildAvaloniaApp() =>
+        AppBuilder.Configure<App>()
+            .UseSkia()
+            .UseHarfBuzz()
+            .WithInterFont()
+            .UseHeadless(new AvaloniaHeadlessPlatformOptions { UseHeadlessDrawing = false });
 }
