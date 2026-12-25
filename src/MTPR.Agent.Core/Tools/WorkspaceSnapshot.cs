@@ -1,10 +1,16 @@
-using System.Security.Cryptography;
 using MTPR.Agent.Core.Paths;
 
 namespace MTPR.Agent.Core.Tools;
 
+/// <summary>
+/// The content of every file of a workspace at one moment, by which the changes of a command are found.
+/// </summary>
 internal sealed class WorkspaceSnapshot(Dictionary<string, string> snapshotFiles)
 {
+    // An editor keeps its own state in the workspace, writes it whenever it likes and holds some of its files for itself.
+    // Nothing in it is a change of a task, and a file that cannot be read would make every change of the workspace an unknown one.
+    private static readonly HashSet<string> editorDirectories = new(StringComparer.OrdinalIgnoreCase) { ".vs", ".idea" };
+
     private readonly Dictionary<string, string> files = snapshotFiles;
 
     public static WorkspaceSnapshot? Capture(string root)
@@ -19,7 +25,9 @@ internal sealed class WorkspaceSnapshot(Dictionary<string, string> snapshotFiles
             {
                 foreach (var path in Directory.EnumerateFileSystemEntries(directory))
                 {
-                    if (directory == root && Path.GetFileName(path) == ".git")
+                    var name = Path.GetFileName(path);
+
+                    if (directory == root && name == ".git")
                     {
                         continue;
                     }
@@ -30,14 +38,13 @@ internal sealed class WorkspaceSnapshot(Dictionary<string, string> snapshotFiles
                         return null;
                     }
 
-                    if ((attributes & FileAttributes.Directory) != 0)
+                    if ((attributes & FileAttributes.Directory) == 0)
+                    {
+                        files.Add(RepositoryPath.ToRelative(root, path), ContentIdentity.HashOf(path));
+                    }
+                    else if (!editorDirectories.Contains(name))
                     {
                         directories.Push(path);
-                    }
-                    else
-                    {
-                        using var stream = File.OpenRead(path);
-                        files.Add(RepositoryPath.ToRelative(root, path), Convert.ToHexString(SHA256.HashData(stream)));
                     }
                 }
             }
