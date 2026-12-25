@@ -84,8 +84,13 @@ public sealed class LiveRunTests : IntegrationTest, IDisposable
             window.Click(settingsView.Find<Button>("Test"));
             await Screen.UntilAsync(() => shell.Settings!.Finding is not null || shell.Settings.Problem is not null, "what the test of the connection found");
 
-            settingsView.Find<SelectableTextBlock>("Finding").Text.Should().StartWith("The model 'simulated-model' answered.");
-            settingsView.Find<SelectableTextBlock>("Finding").Classes.Should().Contain("good");
+            var finding = settingsView.Find<SelectableTextBlock>("Finding");
+
+            finding.Text.Should().StartWith("The model 'simulated-model' answered.");
+            finding.Classes.Should().Contain("good");
+
+            // The settings are longer than the window, and what the test found stands at their end. The user does not have to look for it.
+            window.AreaOf(settingsView).Contains(window.AreaOf(finding)).Should().BeTrue();
             settingsView.Find<TextBlock>("KeyState").Text.Should().Be("A key is set.");
             settingsView.Find<TextBox>("Key").Text.Should().BeNullOrEmpty();
             settingsView.Find<TextBlock>("SettingsProblem").IsVisible.Should().BeFalse();
@@ -93,7 +98,7 @@ public sealed class LiveRunTests : IntegrationTest, IDisposable
 
             // What the test found is about the model that it asked, so it goes when the user writes another name.
             settingsView.Find<TextBox>("Model").Text = "another-model";
-            settingsView.Find<SelectableTextBlock>("Finding").IsVisible.Should().BeFalse();
+            finding.IsVisible.Should().BeFalse();
             settingsView.Find<TextBlock>("Notice").IsVisible.Should().BeFalse();
             settingsView.Find<TextBox>("Model").Text = "simulated-model";
 
