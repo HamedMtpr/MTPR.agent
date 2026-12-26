@@ -106,10 +106,10 @@ public sealed class ChatViewTests
                 $"done: Read file, {calculator}",
                 "done: Update plan, 1 of 3 steps done",
                 $"done: Edit file, {calculator}, +1 -1, Approved by you, 1.4 s",
-                "failed: Verify change, Shipping.slnx, The verification stopped at the tests., 12.1 s",
+                "failed: Verify change, Shipping.slnx, Not verified: run_tests did not succeed. Fix the cause, and verify again., 12.1 s",
                 "done: Build project, Shipping.slnx, 1 warning, 4.2 s",
                 "failed: Run tests, Shipping.slnx, 1 of 6 tests failed, 7.9 s",
-                "failed: Run command, git push origin main, The user denied this action.",
+                "failed: Run command, git push origin main, The user denied running 'git push origin main'.",
                 $"working: Edit file, {calculatorTests}");
             calls[3].All<ToolCallView>().Should().Equal(calls[4], calls[5]);
 
@@ -127,12 +127,12 @@ public sealed class ChatViewTests
 
             request.Find<TextBlock>("Title").Text.Should().Be("The agent asks for your approval: Edit file");
             request.Find<TextBlock>("Waits").Text.Should().Be($"Without an answer it counts as denied at {Wording.TimeOf(Events.Moment.AddMinutes(30))}.");
-            request.Find<SelectableTextBlock>("Details").Text.Should().Be($"Edit {calculatorTests}: replace 1 passage.");
+            request.Find<SelectableTextBlock>("Details").Text.Should().Be($"Apply 1 edit(s) to '{calculatorTests}'.");
             changedLinesOf(request).Should().HaveCount(8).And.OnlyContain(line => line.StartsWith("added: ", StringComparison.Ordinal));
 
             view.Find<TextBlock>("Activity").Text.Should().Be("Waiting for your approval.");
             view.Find<TextBlock>("ModelCalls").Text.Should().Be("Model calls 5");
-            view.Find<TextBlock>("ToolCalls").Text.Should().Be("Tool calls 4");
+            view.Find<TextBlock>("ToolCalls").Text.Should().Be("Tool calls 6");
             view.Find<TextBlock>("Denials").Text.Should().Be("Denied 1");
             view.Find<TextBlock>("Retries").Text.Should().Be("Retries 1");
 
@@ -470,7 +470,7 @@ public sealed class ChatViewTests
                 { "description": "Add a test and verify the change", "status": "pending" }
             ] }
             """, "call-1-2");
-        var edit = Events.Call("edit_file", $$"""{ "path": "{{calculator}}", "old_text": "0.15m", "new_text": "0.20m" }""", "call-2-1");
+        var edit = Events.Call("edit_file", $$"""{ "path": "{{calculator}}", "edits": [{ "old_text": "0.15m", "new_text": "0.20m" }] }""", "call-2-1");
         var verify = Events.Call("verify_change", """{ "target": "Shipping.slnx" }""", "call-3-1");
         var build = Events.Call("build_project", """{ "target": "Shipping.slnx" }""", "call-3-1.1") with { Parent = "call-3-1" };
         var test = Events.Call("run_tests", """{ "target": "Shipping.slnx" }""", "call-3-1.2") with { Parent = "call-3-1" };
@@ -483,11 +483,11 @@ public sealed class ChatViewTests
         chat.Apply(Events.CallStarted(read));
         chat.Apply(Events.CallEnded(read with { Status = "succeeded", Result = "1: namespace Shipping;\n2:\n3: public sealed class ShippingCalculator" }));
         chat.Apply(Events.CallStarted(plan));
-        chat.Apply(Events.CallEnded(plan with { Status = "succeeded", Result = "The plan is saved." }));
+        chat.Apply(Events.CallEnded(plan with { Status = "succeeded", Result = "Plan updated:" }));
         chat.Apply(Events.CallStarted(edit));
         chat.Apply(Events.Requested("approval-1", "edit_file"));
         chat.Apply(Events.Answered("approval-1", approved: true));
-        chat.Apply(Events.CallEnded(edit with { Status = "succeeded", Result = "The file was changed.", Changes = [new(calculator, "modified", 1, 1, raised)] }, 1.4));
+        chat.Apply(Events.CallEnded(edit with { Status = "succeeded", Result = $"Applied 1 edit(s) to '{calculator}'.", Changes = [new(calculator, "modified", 1, 1, raised)] }, 1.4));
         chat.Apply(Events.CallStarted(verify));
         chat.Apply(Events.CallStarted(build));
         chat.Apply(Events.CallEnded(
@@ -507,16 +507,16 @@ public sealed class ChatViewTests
                 Tests = new(6, 1, 0, [new("Shipping.Tests.ShippingCalculatorTests.Charge_Should_AddTheSurcharge", "Expected calculator.Charge(3m, Zone.Remote) to be 17.83M, but found 18.60M.")]),
             },
             7.9));
-        chat.Apply(Events.CallEnded(verify with { Status = "failed", Result = "The verification stopped at the tests." }, 12.1));
-        chat.Apply(Events.Reported("modelRetried", "The provider answered with 429 (Too Many Requests). The call is made again in 2 seconds.", counts: new(5, 1, 4, 1)));
+        chat.Apply(Events.CallEnded(verify with { Status = "failed", Result = "Not verified: run_tests did not succeed. Fix the cause, and verify again." }, 12.1));
+        chat.Apply(Events.Reported("modelRetried", "Attempt 1 of the model call failed: GapGPT request failed with status 429. The call is tried again in 2 seconds."));
         chat.Apply(Events.CallStarted(push));
-        chat.Apply(Events.CallEnded(push with { Status = "denied", Result = "The user denied this action." }));
+        chat.Apply(Events.CallEnded(push with { Status = "denied", Result = "The user denied running 'git push origin main'." }) with { Counts = new(5, 1, 6, 1) });
         chat.Apply(Events.CallStarted(writing));
         chat.Apply(request with
         {
             Approval = request.Approval! with
             {
-                Details = $"Edit {calculatorTests}: replace 1 passage.",
+                Details = $"Apply 1 edit(s) to '{calculatorTests}'.",
                 Changes = [new(calculatorTests, "modified", 8, 0, tested)],
             },
         });
@@ -525,7 +525,7 @@ public sealed class ChatViewTests
     private static void finish(ChatViewModel chat)
     {
         chat.Apply(Events.Answered("approval-2", approved: true));
-        chat.Apply(Events.CallEnded(writing with { Status = "succeeded", Result = "The file was changed.", Changes = [new(calculatorTests, "modified", 8, 0, tested)] }));
+        chat.Apply(Events.CallEnded(writing with { Status = "succeeded", Result = $"Applied 1 edit(s) to '{calculatorTests}'.", Changes = [new(calculatorTests, "modified", 8, 0, tested)] }));
         chat.Apply(Events.Ended("run-1", new("succeeded", answer, 6, new(48.2, 31.5, 14.9, 12.1, 6, 1, 41_250, 1_830, TokensEstimated: false, 0.0068m, "USD", 7, 2))
         {
             ChangedFiles = [calculator, calculatorTests],
