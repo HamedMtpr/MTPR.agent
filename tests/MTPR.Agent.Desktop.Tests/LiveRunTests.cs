@@ -321,18 +321,18 @@ public sealed class LiveRunTests : IntegrationTest, IDisposable
             view.Find<ProgressBar>("Working").IsEffectivelyVisible.Should().BeFalse();
             window.Capture("8-stopped");
 
-            // The user does not want to be asked about each file, and says so for this session.
+            // The user does not want to be asked about each file, says so for this session, and sends the next message at once. The message
+            // waits until the service has the choice, so its run writes the file without a question, and then waits for its model as well.
             permission.Focus();
             window.Press(PhysicalKey.ArrowDown);
-            await Screen.UntilAsync(() => !chat.Settings!.ChooseCommand.IsRunning, "the answer of the service to the choice");
-
-            permission.TextOf().Should().Be("Approval: Automatic");
-            chat.Settings!.Problem.Should().BeNull();
-
-            // The next run writes its file without a question, and waits for its model as well.
             view.Find<TextBox>("Message").Text = "Say that it is added to the whole charge.";
             window.Click(view.Find<Button>("Send"));
-            await Screen.UntilAsync(() => chat.Turns.Count == 2, "the second message");
+            await Screen.UntilAsync(() => chat.Turns.Count == 2 || !chat.IsRunning, "the second message");
+
+            chat.Problem.Should().BeNull();
+            chat.Settings!.Problem.Should().BeNull();
+            permission.TextOf().Should().Be("Approval: Automatic");
+
             await secondCallOfTheModelAsync(chat);
 
             (await File.ReadAllTextAsync(written, Token)).Should().Be(longerNote);
