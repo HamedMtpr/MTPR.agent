@@ -81,7 +81,7 @@ The names of the modes in the settings are those of M12 with `automatic` added. 
 
 - **`FormattedText`** reads the few forms of Markdown that models write in their answers: headings, lists, quotes, code, tables, separators, bold text and code in a line. `BlockReader` splits the text into blocks and `SpanReader` a line into its parts. Everything else stays as the model wrote it. Nothing of an answer is opened, loaded or run: a link is text.
 - **`DifferenceText`** turns a difference into lines with their numbers in the old and the new file.
-- **`ReadingDirection`** decides for every paragraph by its first letter with a direction. A Persian answer reads from right to left, and code, paths and differences in it from left to right. The signs around a word in the other direction keep their place.
+- **`ReadingDirection`** decides for every paragraph by the letters outside of its code: it is read from right to left when at least three in ten of them belong to such a script. The first letter would not say it, because a Persian sentence about code often begins with a Latin name. An answer as a whole stands on the side of its language, with every paragraph in it, and code, paths and differences are read from left to right. The signs around a word in the other direction keep their place.
 
 A library for Markdown would have brought more than the chat needs, HTML and pictures among it, and a new package. The highlighting of code needs one and is a part of D3.
 
