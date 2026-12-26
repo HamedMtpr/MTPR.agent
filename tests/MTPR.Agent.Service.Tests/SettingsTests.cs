@@ -70,11 +70,70 @@ public sealed class SettingsTests : ServiceTest
     }
 
     [Fact]
-    public async Task ChangeSettings_Should_NeedChanges()
+    public async Task UpdateSettings_Should_ChangeSingleSettings_AndTakeChangesBack()
     {
-        var act = () => Client.ChangeSettingsAsync(null!, Token);
+        await Client.ChangeSettingsAsync(objectOf("""{ "model": "changed", "maxIterations": 3 }"""), Token);
 
-        await act.Should().ThrowAsync<ArgumentNullException>();
+        var updated = await Client.UpdateSettingsAsync(objectOf("""{ "maxIterations": 4, "limits": { "maxToolCalls": 7 } }"""), Token);
+
+        updated.Changes.ToJsonString().Should().Be("""{"model":"changed","maxIterations":4,"limits":{"maxToolCalls":7}}""");
+        updated.Effective!["model"]!.GetValue<string>().Should().Be("changed");
+        updated.Effective["limits"]!["maxToolCalls"]!.GetValue<int>().Should().Be(7);
+
+        // What is taken back is a setting of the files again.
+        var takenBack = await Client.UpdateSettingsAsync(objectOf("""{ "model": null, "limits": { "maxToolCalls": null } }"""), Token);
+
+        takenBack.Changes.ToJsonString().Should().Be("""{"maxIterations":4}""");
+        takenBack.Effective!["model"]!.GetValue<string>().Should().Be("scripted");
+        (await Client.GetSettingsAsync(Token)).Changes.ToJsonString().Should().Be("""{"maxIterations":4}""");
+    }
+
+    [Fact]
+    public async Task UpdateSettings_Should_RefuseChangesThatTheAgentRefuses_AndKeepTheChangesBefore()
+    {
+        await Client.ChangeSettingsAsync(new JsonObject { ["maxIterations"] = 3 }, Token);
+
+        var act = () => Client.UpdateSettingsAsync(objectOf("""{ "model": "changed", "limits": { "maxToolCalls": 0 } }"""), Token);
+
+        var refused = (await act.Should().ThrowAsync<AgentServiceException>()).Which;
+
+        refused.Status.Should().Be(HttpStatusCode.BadRequest);
+        refused.Message.Should().StartWith("The configuration of the agent is not valid.");
+        (await Client.GetSettingsAsync(Token)).Changes.ToJsonString().Should().Be("""{"maxIterations":3}""");
+        Directory.EnumerateFiles(DataDirectory, "*.proposed").Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task UpdateSettings_Should_KeepWhatEveryClientChanged_WhenTheyChangeAtOnce()
+    {
+        string[] names = ["maxModelCalls", "maxToolCalls", "maxTotalTokens", "maxDurationSeconds"];
+
+        await Task.WhenAll(names.Select(changeAsync));
+
+        var actual = (await Client.GetSettingsAsync(Token)).Changes["limits"]!.AsObject();
+
+        actual.Select(limit => limit.Key).Should().BeEquivalentTo(names);
+        actual.Select(limit => limit.Value!.GetValue<int>()).Should().AllBeEquivalentTo(20);
+
+        async Task changeAsync(string name)
+        {
+            var client = ClientOf(Host, name);
+
+            for (var value = 1; value <= 20; value++)
+            {
+                await client.UpdateSettingsAsync(new() { ["limits"] = new JsonObject { [name] = value } }, Token);
+            }
+        }
+    }
+
+    [Fact]
+    public async Task Settings_Should_NeedChanges()
+    {
+        var replacing = () => Client.ChangeSettingsAsync(null!, Token);
+        var updating = () => Client.UpdateSettingsAsync(null!, Token);
+
+        await replacing.Should().ThrowAsync<ArgumentNullException>();
+        await updating.Should().ThrowAsync<ArgumentNullException>();
     }
 
     [Fact]
@@ -102,4 +161,6 @@ public sealed class SettingsTests : ServiceTest
         refused.Status.Should().Be(HttpStatusCode.BadRequest);
         refused.Message.Should().StartWith("The configuration of the agent is not valid.");
     }
+
+    private static JsonObject objectOf(string json) => JsonNode.Parse(json)!.AsObject();
 }

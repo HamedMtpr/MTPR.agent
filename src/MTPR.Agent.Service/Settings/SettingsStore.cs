@@ -70,7 +70,7 @@ internal sealed class SettingsStore : ISessionSettings
         {
             var (configuration, problem) = Load();
 
-            return new(started, JsonNode.Parse(File.ReadAllText(changes))!.AsObject(), effectOf(configuration), problem);
+            return new(started, readChanges(), effectOf(configuration), problem);
         }
     }
 
@@ -143,6 +143,24 @@ internal sealed class SettingsStore : ISessionSettings
 
         return Describe();
     }
+
+    /// <summary>
+    /// Changes single settings among the changes of the clients. What the update does not name stays as it is, also when another client
+    /// changed it a moment before. An update after which the agent would refuse the settings is not kept.
+    /// </summary>
+    /// <param name="update">The settings to change, in the form of a configuration file; <c>null</c> in the place of a value takes a change back.</param>
+    /// <returns>The settings after the update.</returns>
+    /// <exception cref="ProtocolException">The agent cannot use the settings with the update.</exception>
+    public SettingsInfo Update(JsonObject update)
+    {
+        // No other client changes the settings between the reading of the changes before and the keeping of the new ones.
+        lock (gate)
+        {
+            return Change(ConfigurationPatch.Apply(readChanges(), update));
+        }
+    }
+
+    private JsonObject readChanges() => JsonNode.Parse(File.ReadAllText(changes))!.AsObject();
 
     private static JsonObject? effectOf(AgentConfiguration? configuration) =>
         configuration is null ? null : JsonNode.Parse(configuration.Describe())!.AsObject();

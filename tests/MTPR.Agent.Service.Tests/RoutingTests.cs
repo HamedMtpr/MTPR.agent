@@ -64,14 +64,29 @@ public sealed class RoutingTests : ServiceTest
         (await response.Content.ReadAsStringAsync(Token)).Should().Contain(message);
     }
 
-    [Fact]
-    public async Task Service_Should_RefuseSettingsThatAreNoObject()
+    [Theory]
+    [InlineData("", "The body of the request cannot be read.")]
+    [InlineData("null", "The body of the request is empty.")]
+    [InlineData("[]", "The body of the request cannot be read.")]
+    public async Task Service_Should_RefuseSettingsThatItCannotRead(string body, string message)
     {
+        var session = await OpenAsync();
         using var http = RawClient();
-        using StringContent content = new("[]", Encoding.UTF8, "application/json");
-        using var response = await http.PutAsync("v1/settings", content, Token);
 
-        response.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        foreach (var path in (string[])["v1/settings", $"v1/sessions/{session.Id}/settings"])
+        {
+            foreach (var method in (HttpMethod[])[HttpMethod.Put, HttpMethod.Patch])
+            {
+                using HttpRequestMessage request = new(method, path) { Content = new StringContent(body, Encoding.UTF8, "application/json") };
+                using var response = await http.SendAsync(request, Token);
+
+                response.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+                (await response.Content.ReadAsStringAsync(Token)).Should().Contain(message);
+            }
+        }
+
+        (await Client.GetSettingsAsync(Token)).Changes.Should().BeEmpty();
+        (await Client.GetSessionSettingsAsync(session.Id, Token)).Changes.Should().BeEmpty();
     }
 
     [Fact]

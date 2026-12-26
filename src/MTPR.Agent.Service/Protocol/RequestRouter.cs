@@ -88,6 +88,7 @@ internal sealed partial class RequestRouter(
             {
                 "GET" => writeAsync(context, StatusCodes.Status200OK, settings.Describe()),
                 "PUT" => changeSettingsAsync(context),
+                "PATCH" => updateSettingsAsync(context),
                 _ => notAllowed(),
             },
             ["v1", "sessions"] => method switch
@@ -106,6 +107,7 @@ internal sealed partial class RequestRouter(
             {
                 "GET" => writeAsync(context, StatusCodes.Status200OK, settings.Describe(sessionOf(session))),
                 "PUT" => changeSettingsAsync(context, sessionOf(session)),
+                "PATCH" => updateSettingsAsync(context, sessionOf(session)),
                 _ => notAllowed(),
             },
             ["v1", "sessions", var session, "events"] => only(method, HttpMethods.Get, () => streamAsync(context, sessionOf(session))),
@@ -184,6 +186,20 @@ internal sealed partial class RequestRouter(
     private async Task changeSettingsAsync(HttpContext context, Session session)
     {
         session.ChangeSettings(await readAsync<JsonObject>(context));
+
+        await writeAsync(context, StatusCodes.Status200OK, settings.Describe(session));
+    }
+
+    private async Task updateSettingsAsync(HttpContext context)
+    {
+        var update = await readAsync<JsonObject>(context);
+
+        await writeAsync(context, StatusCodes.Status200OK, settings.Update(update));
+    }
+
+    private async Task updateSettingsAsync(HttpContext context, Session session)
+    {
+        session.UpdateSettings(await readAsync<JsonObject>(context));
 
         await writeAsync(context, StatusCodes.Status200OK, settings.Describe(session));
     }

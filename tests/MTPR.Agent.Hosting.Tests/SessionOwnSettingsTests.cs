@@ -81,6 +81,77 @@ public sealed class SessionOwnSettingsTests : HostingTest
     }
 
     [Fact]
+    public async Task UpdateSettings_Should_ChangeOnlyWhatTheChangesName_FromTheNextRunOn()
+    {
+        await using SessionHost host = new();
+        var session = host.Open(new() { Workspace = Workspace, Settings = priced() });
+
+        session.ChangeSettings(parse("""{ "permissions": { "mode": "automatic" }, "limits": { "maxCost": 0.5 } }"""));
+
+        var before = await runAsync(session);
+
+        session.UpdateSettings(parse("""{ "permissions": { "mode": "default" }, "limits": { "maxToolCalls": 7 } }"""));
+
+        var after = await runAsync(session);
+
+        session.OwnSettings.ToJsonString().Should().Be("""{"permissions":{"mode":"default"},"limits":{"maxCost":0.5,"maxToolCalls":7}}""");
+        before.Configuration.Permissions.Mode.Should().Be(PermissionMode.Automatic);
+        after.Configuration.Permissions.Mode.Should().Be(PermissionMode.Default);
+        after.Configuration.Limits.MaxCost.Should().Be(0.5m);
+
+        // What is removed is a setting of the host again.
+        session.UpdateSettings(parse("""{ "permissions": null, "limits": { "maxToolCalls": null } }"""));
+
+        session.OwnSettings.ToJsonString().Should().Be("""{"limits":{"maxCost":0.5}}""");
+        session.ReadConfiguration().Permissions.Mode.Should().Be(PermissionMode.ReadOnly);
+        session.ReadConfiguration().Limits.MaxToolCalls.Should().Be(50);
+    }
+
+    [Theory]
+    [InlineData("""{ "model": "another" }""", "A session has a permission mode and limits of its own, but not 'model'.")]
+    [InlineData("""{ "permissions": { "rules": [] } }""", "A session has a permission mode and limits of its own, but not 'permissions.rules'.")]
+    [InlineData("""{ "limits": { "maxToolCalls": 0 } }""", "The configuration of the agent is not valid*")]
+    public async Task UpdateSettings_Should_RefuseWhatCannotBeUsed_AndWhatASessionSharesWithItsHost(string json, string expected)
+    {
+        await using SessionHost host = new();
+        var session = host.Open(new() { Workspace = Workspace, Settings = priced() });
+
+        session.ChangeSettings(parse("""{ "permissions": { "mode": "default" }, "limits": { "maxToolCalls": 7 } }"""));
+
+        var act = () => session.UpdateSettings(parse(json));
+
+        act.Should().Throw<HostingException>().WithMessage(expected).Which.Problem.Should().Be(HostingProblem.Invalid);
+        session.OwnSettings.ToJsonString().Should().Be(
+            """{"permissions":{"mode":"default"},"limits":{"maxToolCalls":7}}""",
+            "what is refused changes nothing");
+    }
+
+    [Fact]
+    public async Task UpdateSettings_Should_KeepEveryChange_WhenManyComeAtOnce()
+    {
+        string[] names = ["maxModelCalls", "maxToolCalls", "maxTotalTokens", "maxDurationSeconds"];
+
+        await using SessionHost host = new();
+        var session = host.Open(new() { Workspace = Workspace, Settings = priced() });
+
+        // Every client changes a setting of its own again and again. None may take back what another one set last.
+        await Task.WhenAll(names.Select(name => Task.Run(
+            () =>
+            {
+                for (var value = 1; value <= 50; value++)
+                {
+                    session.UpdateSettings(new() { ["limits"] = new JsonObject { [name] = value } });
+                }
+            },
+            Token)));
+
+        var actual = session.OwnSettings["limits"]!.AsObject();
+
+        actual.Select(limit => limit.Key).Should().BeEquivalentTo(names);
+        actual.Select(limit => limit.Value!.GetValue<int>()).Should().AllBeEquivalentTo(50);
+    }
+
+    [Fact]
     public async Task OwnSettings_Should_BeCopies()
     {
         await using SessionHost host = new();
@@ -93,6 +164,11 @@ public sealed class SessionOwnSettingsTests : HostingTest
 
         session.OwnSettings.ToJsonString().Should().Be("""{"limits":{"maxToolCalls":7}}""");
         session.ReadConfiguration().Limits.MaxToolCalls.Should().Be(7);
+
+        session.UpdateSettings(given);
+        given["limits"]!["maxToolCalls"] = 3;
+
+        session.OwnSettings.ToJsonString().Should().Be("""{"limits":{"maxToolCalls":1}}""");
     }
 
     [Fact]
@@ -103,9 +179,11 @@ public sealed class SessionOwnSettingsTests : HostingTest
 
         var reading = () => session.ReadConfiguration();
         var changing = () => session.ChangeSettings(null!);
+        var updating = () => session.UpdateSettings(null!);
 
         reading.Should().Throw<HostingException>().WithMessage("The configuration of the agent is not valid*").WithInnerException<ConfigurationException>();
         changing.Should().Throw<ArgumentNullException>();
+        updating.Should().Throw<ArgumentNullException>();
     }
 
     private static JsonObject parse(string json) => JsonNode.Parse(json)!.AsObject();

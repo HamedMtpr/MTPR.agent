@@ -85,6 +85,71 @@ public sealed class SessionSettingsTests : ServiceTest
     }
 
     [Fact]
+    public async Task UpdateSettings_Should_ChangeSingleSettingsOfASession()
+    {
+        var session = await OpenAsync();
+
+        await Client.ChangeSessionSettingsAsync(session.Id, objectOf("""{ "permissions": { "mode": "automatic" }, "limits": { "maxModelCalls": 7 } }"""), Token);
+
+        var changed = await Client.UpdateSessionSettingsAsync(session.Id, objectOf("""{ "limits": { "maxToolCalls": 9 } }"""), Token);
+
+        changed.Changes.ToJsonString().Should().Be("""{"permissions":{"mode":"automatic"},"limits":{"maxModelCalls":7,"maxToolCalls":9}}""");
+        changed.Effective!["limits"]!["maxToolCalls"]!.GetValue<int>().Should().Be(9);
+        modeOf(changed).Should().Be("automatic");
+
+        var removed = await Client.UpdateSessionSettingsAsync(session.Id, objectOf("""{ "permissions": { "mode": null }, "limits": { "maxModelCalls": null } }"""), Token);
+
+        removed.Changes.ToJsonString().Should().Be("""{"limits":{"maxToolCalls":9}}""");
+        modeOf(removed).Should().Be("readOnly");
+        (await Client.GetSettingsAsync(Token)).Changes.Should().BeEmpty("the settings of the service stay what they are");
+    }
+
+    [Fact]
+    public async Task UpdateSettings_Should_RefuseWhatASessionCannotHaveOfItsOwn_AndKeepTheChangesBefore()
+    {
+        var session = await OpenAsync();
+
+        await Client.ChangeSessionSettingsAsync(session.Id, objectOf("""{ "limits": { "maxToolCalls": 3 } }"""), Token);
+
+        var model = () => Client.UpdateSessionSettingsAsync(session.Id, objectOf("""{ "model": "another" }"""), Token);
+        var unknown = () => Client.UpdateSessionSettingsAsync(session.Id, objectOf("""{ "permissions": { "mode": "careless" } }"""), Token);
+        var gone = () => Client.UpdateSessionSettingsAsync("session-9", [], Token);
+        var missing = () => Client.UpdateSessionSettingsAsync(session.Id, null!, Token);
+
+        (await model.Should().ThrowAsync<AgentServiceException>()).WithMessage("A session has a permission mode and limits of its own, but not 'model'.")
+            .Which.Status.Should().Be(HttpStatusCode.BadRequest);
+        (await unknown.Should().ThrowAsync<AgentServiceException>()).Which.Status.Should().Be(HttpStatusCode.BadRequest);
+        (await gone.Should().ThrowAsync<AgentServiceException>()).WithMessage("The agent service has no open session 'session-9'.")
+            .Which.Status.Should().Be(HttpStatusCode.NotFound);
+        await missing.Should().ThrowAsync<ArgumentNullException>();
+        (await Client.GetSessionSettingsAsync(session.Id, Token)).Changes.ToJsonString().Should().Be("""{"limits":{"maxToolCalls":3}}""");
+    }
+
+    [Fact]
+    public async Task UpdateSettings_Should_KeepWhatEveryClientChanged_WhenTheyChangeAtOnce()
+    {
+        string[] names = ["maxModelCalls", "maxToolCalls", "maxTotalTokens", "maxDurationSeconds"];
+        var session = await OpenAsync();
+
+        await Task.WhenAll(names.Select(changeAsync));
+
+        var actual = (await Client.GetSessionSettingsAsync(session.Id, Token)).Changes["limits"]!.AsObject();
+
+        actual.Select(limit => limit.Key).Should().BeEquivalentTo(names);
+        actual.Select(limit => limit.Value!.GetValue<int>()).Should().AllBeEquivalentTo(20);
+
+        async Task changeAsync(string name)
+        {
+            var client = ClientOf(Host, name);
+
+            for (var value = 1; value <= 20; value++)
+            {
+                await client.UpdateSessionSettingsAsync(session.Id, new() { ["limits"] = new JsonObject { [name] = value } }, Token);
+            }
+        }
+    }
+
+    [Fact]
     public async Task Settings_Should_SayWhyTheyCannotBeUsed()
     {
         var session = await OpenAsync();

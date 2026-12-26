@@ -113,26 +113,23 @@ public sealed class Session
     {
         ArgumentNullException.ThrowIfNull(settings);
 
-        var changed = settings.DeepClone().AsObject();
-        var configuration = read(changed);
+        change(_ => settings.DeepClone().AsObject());
+    }
 
-        // The settings have the form of a configuration by now, so what is refused here is only what a session shares with its host.
-        if (changed.SelectMany(sharedSettings).FirstOrDefault() is { } shared)
-        {
-            throw new HostingException($"A session has a permission mode and limits of its own, but not '{shared}'.");
-        }
+    /// <summary>
+    /// Changes single settings among those that the session has of its own. What the changes do not name stays as it is, also when somebody
+    /// else changed it a moment before. They take effect with the next run.
+    /// </summary>
+    /// <param name="changes">
+    /// The changes, in the form of a configuration file; <c>null</c> in the place of a value removes the setting, so that the one of the host
+    /// holds again.
+    /// </param>
+    /// <exception cref="HostingException">The settings cannot be used with the changes, or they contain something that a session cannot have of its own.</exception>
+    public void UpdateSettings(JsonObject changes)
+    {
+        ArgumentNullException.ThrowIfNull(changes);
 
-        // A run would refuse to start for the same reason; whoever sets the limit learns it at once.
-        if (configuration.Limits.MaxCost is not null && configuration.Pricing.Find(configuration.Agent.Model) is null)
-        {
-            throw new HostingException(
-                $"A cost limit needs the price of the model '{configuration.Agent.Model}', because a cost that is not known cannot be limited.");
-        }
-
-        lock (gate)
-        {
-            own = changed;
-        }
+        change(settings => ConfigurationPatch.Apply(settings, changes));
     }
 
     /// <summary>
@@ -267,6 +264,35 @@ public sealed class Session
             "permissions" => section.Value!.AsObject().Select(setting => setting.Key).Where(name => name != "mode").Select(name => $"permissions.{name}"),
             _ => [section.Key],
         };
+
+    /// <summary>
+    /// Changes the settings that the session has of its own, and keeps the ones before when the new ones are refused.
+    /// </summary>
+    /// <param name="next">Makes the new settings from the ones before. A run that works reads those as well, so they are not touched.</param>
+    private void change(Func<JsonObject, JsonObject> next)
+    {
+        // Nobody else changes the settings between the reading of the ones before and the keeping of the new ones.
+        lock (gate)
+        {
+            var changed = next(own);
+            var configuration = read(changed);
+
+            // The settings have the form of a configuration by now, so what is refused here is only what a session shares with its host.
+            if (changed.SelectMany(sharedSettings).FirstOrDefault() is { } shared)
+            {
+                throw new HostingException($"A session has a permission mode and limits of its own, but not '{shared}'.");
+            }
+
+            // A run would refuse to start for the same reason; whoever sets the limit learns it at once.
+            if (configuration.Limits.MaxCost is not null && configuration.Pricing.Find(configuration.Agent.Model) is null)
+            {
+                throw new HostingException(
+                    $"A cost limit needs the price of the model '{configuration.Agent.Model}', because a cost that is not known cannot be limited.");
+            }
+
+            own = changed;
+        }
+    }
 
     private ConversationMessage nextMessage(SessionTask task, string service)
     {

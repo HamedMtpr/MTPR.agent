@@ -100,7 +100,8 @@ public sealed class AgentServiceClient : IDisposable
     public Task<SettingsInfo> GetSettingsAsync(CancellationToken cancellationToken) => sendAsync<SettingsInfo>(HttpMethod.Get, "v1/settings", null, cancellationToken);
 
     /// <summary>
-    /// Changes the settings of the runs that start from now on. The changes replace the changes before them.
+    /// Replaces the changes of the settings, for the runs that start from now on. Nothing is left of the changes before, whoever made them;
+    /// <see cref="UpdateSettingsAsync"/> changes single settings among them.
     /// </summary>
     /// <param name="changes">The settings that replace single settings of the files of the service, in the form of a configuration file.</param>
     /// <param name="cancellationToken">Cancels the request.</param>
@@ -110,6 +111,24 @@ public sealed class AgentServiceClient : IDisposable
         ArgumentNullException.ThrowIfNull(changes);
 
         return sendAsync<SettingsInfo>(HttpMethod.Put, "v1/settings", changes, cancellationToken);
+    }
+
+    /// <summary>
+    /// Changes single settings, for the runs that start from now on. The changes before them stay where these name nothing, also when
+    /// another client made them a moment before.
+    /// </summary>
+    /// <param name="changes">
+    /// The settings to change, in the form of a configuration file; <c>null</c> in the place of a value takes a change back, so that the files
+    /// of the service decide about the setting again.
+    /// </param>
+    /// <param name="cancellationToken">Cancels the request.</param>
+    /// <returns>The settings after the change.</returns>
+    /// <exception cref="AgentServiceException">The settings cannot be used with the changes (400).</exception>
+    public Task<SettingsInfo> UpdateSettingsAsync(JsonObject changes, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(changes);
+
+        return sendAsync<SettingsInfo>(HttpMethod.Patch, "v1/settings", changes, cancellationToken);
     }
 
     /// <summary>
@@ -144,8 +163,8 @@ public sealed class AgentServiceClient : IDisposable
         sendAsync<SettingsInfo>(HttpMethod.Get, pathOf(session) + "/settings", null, cancellationToken);
 
     /// <summary>
-    /// Changes the settings that a session has of its own: a permission mode and limits, for the runs that start in it from now on.
-    /// The changes replace the changes before them.
+    /// Replaces the settings that a session has of its own: a permission mode and limits, for the runs that start in it from now on.
+    /// Nothing is left of the ones before, whoever chose them; <see cref="UpdateSessionSettingsAsync"/> changes single settings among them.
     /// </summary>
     /// <param name="session">The session.</param>
     /// <param name="changes">
@@ -160,6 +179,25 @@ public sealed class AgentServiceClient : IDisposable
         ArgumentNullException.ThrowIfNull(changes);
 
         return sendAsync<SettingsInfo>(HttpMethod.Put, pathOf(session) + "/settings", changes, cancellationToken);
+    }
+
+    /// <summary>
+    /// Changes single settings among those that a session has of its own, for the runs that start in it from now on. What the changes do not
+    /// name stays as it is, also when another client changed it a moment before.
+    /// </summary>
+    /// <param name="session">The session.</param>
+    /// <param name="changes">
+    /// The settings to change, in the form of a configuration file with <c>permissions.mode</c> and <c>limits</c>; <c>null</c> in the place of
+    /// a value removes the setting, so that the one of the service holds again.
+    /// </param>
+    /// <param name="cancellationToken">Cancels the request.</param>
+    /// <returns>The settings after the change.</returns>
+    /// <exception cref="AgentServiceException">The settings cannot be used with the changes, or a session cannot have them of its own (400).</exception>
+    public Task<SettingsInfo> UpdateSessionSettingsAsync(string session, JsonObject changes, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(changes);
+
+        return sendAsync<SettingsInfo>(HttpMethod.Patch, pathOf(session) + "/settings", changes, cancellationToken);
     }
 
     /// <summary>
