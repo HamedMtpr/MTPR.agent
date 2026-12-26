@@ -127,6 +127,19 @@ public sealed class SettingsTests : ServiceTest
     }
 
     [Fact]
+    public async Task Settings_Should_KeepNamesThatDifferOnlyInTheCaseOfTheirLetters()
+    {
+        const string models = """{"Scripted":{"inputPerMillionTokens":1,"outputPerMillionTokens":2},"scripted":{"inputPerMillionTokens":3,"outputPerMillionTokens":4}}""";
+
+        var changed = await Client.ChangeSettingsAsync(objectOf("""{"pricing":{"models":""" + models + "}}"), Token);
+        var updated = await Client.UpdateSettingsAsync(objectOf("""{"pricing":{"models":{"SCRIPTED":{"inputPerMillionTokens":5,"outputPerMillionTokens":6}}}}"""), Token);
+
+        changed.Changes["pricing"]!["models"]!.ToJsonString().Should().Be(models);
+        updated.Changes["pricing"]!["models"]!.AsObject().Select(model => model.Key).Should().Equal("Scripted", "scripted", "SCRIPTED");
+        updated.Effective!["pricing"]!["models"]!.AsObject().Select(model => model.Key).Should().Equal("Scripted", "scripted", "SCRIPTED");
+    }
+
+    [Fact]
     public async Task Settings_Should_NeedChanges()
     {
         var replacing = () => Client.ChangeSettingsAsync(null!, Token);

@@ -25,13 +25,14 @@ public static class ServiceProtocol
 
     /// <summary>
     /// Gets the form of the JSON: names in camel case, and the names of values in camel case as well.
-    /// A message without a value that it needs, or with null where it needs a value, cannot be read.
+    /// A message without a value that it needs, or with null where it needs a value, cannot be read. The settings of the runs are read as
+    /// a configuration file is: the case of their names counts, and a name that comes twice in a section cannot be read.
     /// </summary>
     public static JsonSerializerOptions Json { get; } = new(JsonSerializerDefaults.Web)
     {
         RespectNullableAnnotations = true,
         RespectRequiredConstructorParameters = true,
-        Converters = { new JsonStringEnumConverter(JsonNamingPolicy.CamelCase) },
+        Converters = { new JsonStringEnumConverter(JsonNamingPolicy.CamelCase), new SettingsConverter() },
     };
 
     /// <summary>

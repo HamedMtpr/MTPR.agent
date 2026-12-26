@@ -68,6 +68,8 @@ public sealed class RoutingTests : ServiceTest
     [InlineData("", "The body of the request cannot be read.")]
     [InlineData("null", "The body of the request is empty.")]
     [InlineData("[]", "The body of the request cannot be read.")]
+    [InlineData("""{"model":"first","model":"second"}""", "The body of the request cannot be read.")]
+    [InlineData("""{"permissions":{"mode":"automatic","mode":"default"}}""", "The body of the request cannot be read.")]
     public async Task Service_Should_RefuseSettingsThatItCannotRead(string body, string message)
     {
         var session = await OpenAsync();
