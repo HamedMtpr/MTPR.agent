@@ -9,7 +9,8 @@ namespace MTPR.Agent.Presentation;
 /// <summary>
 /// The settings that a user needs before the first run: the provider that the runs call, the address of its service or of a local server,
 /// its key, the model, and the price of its tokens, without which the cost of a run is not known. The service keeps them, so the application
-/// holds no setting and no key of its own. The key is sent to the service once and never comes back; the service says only whether it has one.
+/// holds no setting and no key of its own. It sends only what is shown here, so the other settings of the runs stay, also when another client
+/// changes them at the same time. The key is sent to the service once and never comes back; the service says only whether it has one.
 /// A test sends one short request to the model and says what came back. What it found counts for the settings that it tested and for no
 /// others, so it goes as soon as one of them changes.
 /// </summary>
@@ -47,10 +48,11 @@ public sealed class SettingsViewModel : ServiceViewModel
     /// Initializes the settings.
     /// </summary>
     /// <param name="client">The client of the service.</param>
+    /// <param name="requests">The order of the requests of the connection, among them the messages of the chat.</param>
     /// <param name="unreachable">Receives the message of a request that did not reach the service.</param>
     /// <param name="saved">Is called after the settings were saved, because other settings can depend on them.</param>
-    public SettingsViewModel(AgentServiceClient client, Action<string> unreachable, Func<Task> saved)
-        : base(unreachable)
+    public SettingsViewModel(AgentServiceClient client, RequestSequence requests, Action<string> unreachable, Func<Task> saved)
+        : base(requests, unreachable)
     {
         ArgumentNullException.ThrowIfNull(client);
         ArgumentNullException.ThrowIfNull(saved);
@@ -236,7 +238,7 @@ public sealed class SettingsViewModel : ServiceViewModel
     /// </summary>
     /// <returns>A task that completes when the settings are shown, or when the service refused to give them.</returns>
     public Task LoadAsync() =>
-        SendAsync(async () =>
+        ReadAsync(async () =>
         {
             // The providers of a service do not change while it runs, and a list that is filled again would lose the choice that it shows.
             if (Providers.Count == 0)
@@ -357,39 +359,38 @@ public sealed class SettingsViewModel : ServiceViewModel
             return false;
         }
 
-        var done = await SendAsync(async () =>
-        {
-            // A key that the user entered counts before a variable. Without either, the service keeps the key that it has.
-            var entered = Key.Trim();
-            var variable = KeyVariable.Trim();
+        // A key that the user entered counts before a variable. Without either, the service keeps the key that it has.
+        var entered = Key.Trim();
+        var variable = KeyVariable.Trim();
+        var named = Model.Trim();
+        ProviderRequest called = new(
+            Provider!.Name,
+            Address,
+            entered.Length > 0 ? entered : null,
+            entered.Length == 0 && variable.Length > 0 ? variable : null);
 
-            await client.ChangeProviderAsync(
-                new(
-                    Provider!.Name,
-                    Address,
-                    entered.Length > 0 ? entered : null,
-                    entered.Length == 0 && variable.Length > 0 ? variable : null),
-                CancellationToken.None);
+        var done = await ChangeAsync(async () =>
+        {
+            await client.ChangeProviderAsync(called, CancellationToken.None);
 
             // The model is one of the settings of the runs, which the service keeps apart from the provider.
-            if (Model.Trim() is { Length: > 0 } named)
+            if (named.Length > 0)
             {
-                var changes = (await client.GetSettingsAsync(CancellationToken.None)).Changes;
-
-                changes["model"] = named;
+                JsonObject changes = new() { ["model"] = named };
 
                 if (edited)
                 {
-                    SettingsJson.ChangePrice(changes, named, price);
+                    SettingsJson.ChangePrice(changes, (await client.GetSettingsAsync(CancellationToken.None)).Changes, named, price);
                 }
 
-                await client.ChangeSettingsAsync(changes, CancellationToken.None);
+                await client.UpdateSettingsAsync(changes, CancellationToken.None);
             }
 
             await showAsync();
             Notice = "The settings are saved. The runs that start from now on use them.";
         });
 
+        // What depends on the settings reads them in its own turn, so it is told after this one.
         if (done)
         {
             await saved();
@@ -429,11 +430,13 @@ public sealed class SettingsViewModel : ServiceViewModel
 
     private Task<bool> removeKeyAsync()
     {
+        ProviderRequest called = new(Provider!.Name, Address, Key: string.Empty);
+
         Notice = null;
 
-        return SendAsync(async () =>
+        return ChangeAsync(async () =>
         {
-            await client.ChangeProviderAsync(new(Provider!.Name, Address, Key: string.Empty), CancellationToken.None);
+            await client.ChangeProviderAsync(called, CancellationToken.None);
             await showAsync();
             Notice = "The service holds no key for the provider any more.";
         });

@@ -8,6 +8,9 @@ namespace MTPR.Agent.Presentation.Tests.Chat;
 public sealed class ChatViewModelTests : PresentationTest
 {
     private const string question = Events.Question;
+    private const string automatic = """{ "permissions": { "mode": "automatic" } }""";
+
+    private static readonly string writeNotes = ScriptedModel.ToolCall("write_file", """{"path":"NOTES.md","content":"A note."}""");
 
     [Fact]
     public Task Chat_Should_ShowLiveWhatTheAgentDoes_AndItsAnswer() => Ui(async () =>
@@ -109,7 +112,7 @@ public sealed class ChatViewModelTests : PresentationTest
     });
 
     [Fact]
-    public Task Send_Should_KeepWhatTheUserWritesMeanwhile() => Ui(async () =>
+    public Task Send_Should_KeepWhatTheUserWritesAndChoosesMeanwhile() => Ui(async () =>
     {
         TaskCompletionSource release = new();
         LineHandler line = new() { Holds = LineHandler.To("/runs"), Release = release.Task };
@@ -124,14 +127,206 @@ public sealed class ChatViewModelTests : PresentationTest
         var sending = chat.SendCommand.ExecuteAsync(null);
 
         chat.MessageText = "And in Persian?";
+        chat.StartsConversation = true;
         release.SetResult();
         await sending;
 
         chat.MessageText.Should().Be("And in Persian?");
+        chat.StartsConversation.Should().BeTrue();
 
         await UntilAsync(() => outcomeOf(chat) is not null, "the answer");
 
         chat.Turns.Should().ContainSingle().Which.Text.Should().Be(question);
+    });
+
+    [Fact]
+    public Task Send_Should_WaitForTheModeThatTheUserChoseBefore_SoThatTheRunAsks() => Ui(async () =>
+    {
+        TaskCompletionSource release = new();
+        LineHandler line = new() { Release = release.Task };
+        List<string> asked = [];
+        var session = await Other.OpenSessionAsync(new(Workspace), Token);
+
+        await Other.ChangeSessionSettingsAsync(session.Id, JsonNode.Parse(automatic)!.AsObject(), Token);
+        Models.Enqueue(new ScriptedModel(writeNotes, Answer));
+
+        await using var chat = ChatOf(ClientOf(Host, line: line));
+
+        await chat.AttachAsync(session);
+
+        chat.Settings!.Permission!.Name.Should().Be("automatic");
+
+        // The user wants to be asked from now on and sends the message at once, while the choice is still on its way.
+        line.Holds = request =>
+        {
+            asked.Add(request.RequestUri!.AbsolutePath);
+
+            return LineHandler.To("/settings")(request);
+        };
+        chat.Settings.Permission = chat.Settings.Permissions[0];
+        chat.MessageText = "Write a note.";
+
+        var sending = chat.SendCommand.ExecuteAsync(null);
+
+        chat.IsRunning.Should().BeTrue();
+        asked.Should().NotBeEmpty().And.OnlyContain(path => path.EndsWith("/settings", StringComparison.Ordinal));
+
+        release.SetResult();
+        await sending;
+        await UntilAsync(() => chat.Approvals.Count == 1, "the request for approval");
+
+        File.Exists(Path.Combine(Workspace, "NOTES.md")).Should().BeFalse();
+        chat.Problem.Should().BeNull();
+        chat.Settings.Permission!.Name.Should().Be("default");
+        chat.MessageText.Should().BeEmpty();
+
+        await chat.Approvals[0].DenyCommand.ExecuteAsync(null);
+        await UntilAsync(() => outcomeOf(chat) is not null, "the end of the run");
+    });
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public Task Send_Should_StartNoRun_WhenTheServiceRefusesAChangeBeforeIt(bool another) => Ui(async () =>
+    {
+        const string reason = "A cost limit needs the price of the model 'scripted', because a cost that is not known cannot be limited.";
+
+        var session = await Other.OpenSessionAsync(new(Workspace), Token);
+
+        await using var chat = ChatOf(ClientOf(Host));
+
+        await chat.AttachAsync(session);
+
+        // The user limits the cost of the answer and sends the message at once, so a run without the limit is not what the user wants.
+        chat.Settings!.Limits[0].Text = "0.5";
+        chat.Settings.ApplyCommand.Execute(null);
+
+        if (another)
+        {
+            chat.Settings.Permission = chat.Settings.Permissions[1];
+        }
+
+        chat.MessageText = question;
+        chat.StartsConversation = true;
+        await chat.SendCommand.ExecuteAsync(null);
+
+        chat.Problem.Should().Be($"The message was not sent, because the settings that were changed before it could not be saved. {reason}");
+        chat.IsRunning.Should().BeFalse();
+        chat.MessageText.Should().Be(question);
+        chat.StartsConversation.Should().BeTrue();
+        chat.Settings.Permission!.Name.Should().Be(another ? "automatic" : "readOnly");
+        chat.Settings.Limits[0].Text.Should().Be("0.5");
+        (await Other.GetSessionAsync(session.Id, Token)).Runs.Should().BeEmpty();
+        Unreachable.Should().BeEmpty();
+
+        // The user read why, and sends the message all the same.
+        Models.Enqueue(new ScriptedModel(Answer));
+        await chat.SendCommand.ExecuteAsync(null);
+
+        chat.Problem.Should().BeNull();
+        chat.MessageText.Should().BeEmpty();
+
+        await UntilAsync(() => outcomeOf(chat) is not null, "the answer");
+    });
+
+    [Fact]
+    public Task Send_Should_StartNoRun_WhenAChangeBeforeItDoesNotArrive() => Ui(async () =>
+    {
+        TaskCompletionSource release = new();
+        LineHandler line = new() { Release = release.Task };
+        var session = await Other.OpenSessionAsync(new(Workspace), Token);
+
+        await using var chat = ChatOf(ClientOf(Host, line: line));
+
+        await chat.AttachAsync(session);
+        line.Holds = LineHandler.To("/settings");
+        line.Cuts = LineHandler.To("/settings");
+        chat.Settings!.Permission = chat.Settings.Permissions[0];
+        chat.MessageText = question;
+
+        var sending = chat.SendCommand.ExecuteAsync(null);
+
+        release.SetResult();
+        await sending;
+
+        chat.Problem.Should().Be("The message was not sent, because the settings that were changed before it could not be saved. The agent service cannot be reached.");
+        chat.IsRunning.Should().BeFalse();
+        chat.MessageText.Should().Be(question);
+        chat.Settings.Permission!.Name.Should().Be("readOnly");
+        (await Other.GetSessionAsync(session.Id, Token)).Runs.Should().BeEmpty();
+
+        // The change is what did not arrive. The message was never on its way.
+        Unreachable.Should().Equal("The agent service cannot be reached.");
+    });
+
+    [Fact]
+    public Task Send_Should_StartNoRun_WhenTheChatLeftTheSessionWhileTheMessageWaited() => Ui(async () =>
+    {
+        TaskCompletionSource release = new();
+        LineHandler line = new() { Release = release.Task };
+        var elsewhere = Directory.CreateDirectory(Path.Combine(Root, "elsewhere")).FullName;
+        var first = await Other.OpenSessionAsync(new(Workspace), Token);
+        var second = await Other.OpenSessionAsync(new(elsewhere), Token);
+
+        await using var chat = ChatOf(ClientOf(Host, line: line));
+
+        await chat.AttachAsync(first);
+        line.Holds = LineHandler.To("/settings");
+        chat.Settings!.Permission = chat.Settings.Permissions[1];
+        chat.MessageText = question;
+
+        var sending = chat.SendCommand.ExecuteAsync(null);
+        var attaching = chat.AttachAsync(second);
+
+        await UntilAsync(() => chat.Workspace == elsewhere, "the other session");
+        release.SetResult();
+        await sending;
+        await attaching;
+
+        // The message belongs to neither session. It is still there, so the user decides whether to send it here.
+        chat.Problem.Should().BeNull();
+        chat.IsRunning.Should().BeFalse();
+        chat.MessageText.Should().Be(question);
+        chat.SendCommand.CanExecute(null).Should().BeTrue();
+        chat.Settings!.Permission!.Name.Should().Be("readOnly");
+
+        foreach (var session in new[] { first, second })
+        {
+            (await Other.GetSessionAsync(session.Id, Token)).Runs.Should().BeEmpty();
+        }
+    });
+
+    [Fact]
+    public Task Send_Should_LetTheRunWorkWithTheSettingsOfThatMoment_WhenTheUserChangesThemRightAfterIt() => Ui(async () =>
+    {
+        TaskCompletionSource release = new();
+        LineHandler line = new() { Holds = LineHandler.To("/runs"), Release = release.Task };
+        var session = await Other.OpenSessionAsync(new(Workspace), Token);
+
+        await Other.ChangeSessionSettingsAsync(session.Id, JsonNode.Parse(automatic)!.AsObject(), Token);
+        Models.Enqueue(new ScriptedModel(writeNotes, Answer));
+
+        await using var chat = ChatOf(ClientOf(Host, line: line));
+
+        await chat.AttachAsync(session);
+        chat.MessageText = "Write a note.";
+
+        var sending = chat.SendCommand.ExecuteAsync(null);
+
+        chat.Settings!.Permission = chat.Settings.Permissions[0];
+
+        var choosing = chat.Settings.ChooseCommand.ExecutionTask!;
+
+        release.SetResult();
+        await sending;
+        await choosing;
+        await UntilAsync(() => outcomeOf(chat) is not null, "the end of the run");
+
+        // The choice counts from the next message on, as the application says, and this one was sent before.
+        chat.Denials.Should().Be(0);
+        outcomeOf(chat)!.ChangedFiles.Should().Equal("NOTES.md");
+        chat.Settings.Permission!.Name.Should().Be("default");
+        (await Other.GetSessionSettingsAsync(session.Id, Token)).Changes.ToJsonString().Should().Be("""{"permissions":{"mode":"default"}}""");
     });
 
     [Fact]
@@ -651,7 +846,7 @@ public sealed class ChatViewModelTests : PresentationTest
     [Fact]
     public void Apply_Should_LeaveOutTheOldestMessagesOfALongSession()
     {
-        ChatViewModel chat = new(UnreachableClient(), Unreachable.Add) { MaxTurns = 2 };
+        ChatViewModel chat = new(UnreachableClient(), new(), Unreachable.Add) { MaxTurns = 2 };
 
         chat.DroppedTurns.Should().BeEmpty();
 
@@ -684,12 +879,14 @@ public sealed class ChatViewModelTests : PresentationTest
     }
 
     [Fact]
-    public async Task Chat_Should_NeedAClient_AndASessionToFollow()
+    public async Task Chat_Should_NeedAClient_AnOrderOfItsRequests_AndASessionToFollow()
     {
-        var withoutClient = () => new ChatViewModel(null!, Unreachable.Add);
+        var withoutClient = () => new ChatViewModel(null!, new(), Unreachable.Add);
+        var withoutOrder = () => new ChatViewModel(UnreachableClient(), null!, Unreachable.Add);
         var withoutSession = () => ChatOf(UnreachableClient()).AttachAsync(null!);
 
         withoutClient.Should().Throw<ArgumentNullException>();
+        withoutOrder.Should().Throw<ArgumentNullException>();
         await withoutSession.Should().ThrowAsync<ArgumentNullException>();
     }
 

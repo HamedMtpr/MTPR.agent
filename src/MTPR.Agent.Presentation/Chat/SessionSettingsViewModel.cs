@@ -7,7 +7,8 @@ namespace MTPR.Agent.Presentation.Chat;
 /// <summary>
 /// The settings that a session has for itself: how the agent asks for the approval of the user, and what the answer to one message may use.
 /// They count for the runs that start after the change, and only in this session; what the session does not set is the setting of the
-/// service. The service keeps them, so the application holds none of its own.
+/// service. The service keeps them, so the application holds none of its own. It sends only what the user changes, so what another client
+/// changed in the same session stays.
 /// </summary>
 public sealed class SessionSettingsViewModel : ServiceViewModel
 {
@@ -30,17 +31,15 @@ public sealed class SessionSettingsViewModel : ServiceViewModel
     private SettingsInfo? inherited;
     private SettingsInfo? own;
 
-    // A change replaces everything that the session has of its own, so the changes are sent one after the other.
-    private Task sending = Task.CompletedTask;
-
     /// <summary>
     /// Initializes the settings.
     /// </summary>
     /// <param name="client">The client of the service.</param>
     /// <param name="session">The session.</param>
+    /// <param name="requests">The order of the requests of the connection, among them the messages of the session.</param>
     /// <param name="unreachable">Receives the message of a request that did not reach the service.</param>
-    public SessionSettingsViewModel(AgentServiceClient client, string session, Action<string> unreachable)
-        : base(unreachable)
+    public SessionSettingsViewModel(AgentServiceClient client, string session, RequestSequence requests, Action<string> unreachable)
+        : base(requests, unreachable)
     {
         ArgumentNullException.ThrowIfNull(client);
         ArgumentException.ThrowIfNullOrWhiteSpace(session);
@@ -147,7 +146,7 @@ public sealed class SessionSettingsViewModel : ServiceViewModel
     /// </summary>
     /// <returns>A task that completes when the settings are shown, or when the service refused to give them.</returns>
     public Task LoadAsync() =>
-        SendAsync(async () =>
+        ReadAsync(async () =>
         {
             var service = await client.GetSettingsAsync(CancellationToken.None);
 
@@ -168,9 +167,12 @@ public sealed class SessionSettingsViewModel : ServiceViewModel
 
     private async Task chooseAsync(PermissionChoice? choice)
     {
-        Notice = null;
+        JsonObject changes = [];
 
-        if (!await changeAsync(changes => SettingsJson.Change(changes, choice!.Name, mode)))
+        Notice = null;
+        SettingsJson.Change(changes, choice!.Name, mode);
+
+        if (!await changeAsync(changes))
         {
             showPermission();
         }
@@ -178,7 +180,8 @@ public sealed class SessionSettingsViewModel : ServiceViewModel
 
     private async Task applyAsync()
     {
-        List<(LimitViewModel Limit, string Text, decimal? Value)> edited = [];
+        List<(LimitViewModel Limit, string Text)> edited = [];
+        JsonObject changes = [];
 
         Notice = null;
 
@@ -191,46 +194,25 @@ public sealed class SessionSettingsViewModel : ServiceViewModel
                 return;
             }
 
-            edited.Add((limit, limit.Text, value));
+            edited.Add((limit, limit.Text));
+            SettingsJson.Change(changes, value, limits, limit.Name);
         }
 
-        var changed = await changeAsync(
-            changes => edited.ForEach(entry => SettingsJson.Change(changes, entry.Value, limits, entry.Limit.Name)),
-            () => edited.ForEach(entry => entry.Limit.Settle(entry.Text)));
-
-        if (changed)
+        if (await changeAsync(changes, () => edited.ForEach(entry => entry.Limit.Settle(entry.Text))))
         {
             Notice = "The limits are saved. They count from the next message on.";
         }
     }
 
-    private Task<bool> changeAsync(Action<JsonObject> change, Action? changed = null)
-    {
-        var sent = sendAsync(sending);
-
-        sending = sent;
-
-        return sent;
-
-        async Task<bool> sendAsync(Task before)
+    private Task<bool> changeAsync(JsonObject changes, Action? changed = null) =>
+        ChangeAsync(async () =>
         {
-            await before;
+            var service = await client.GetSettingsAsync(CancellationToken.None);
+            var answer = await client.UpdateSessionSettingsAsync(session, changes, CancellationToken.None);
 
-            return await SendAsync(async () =>
-            {
-                // Another client can have changed the settings since the application read them, and what it changed stays.
-                var changes = (await client.GetSessionSettingsAsync(session, CancellationToken.None)).Changes;
-
-                change(changes);
-
-                var service = await client.GetSettingsAsync(CancellationToken.None);
-                var answer = await client.ChangeSessionSettingsAsync(session, changes, CancellationToken.None);
-
-                changed?.Invoke();
-                show(service, answer);
-            });
-        }
-    }
+            changed?.Invoke();
+            show(service, answer);
+        });
 
     private void show(SettingsInfo service, SettingsInfo answer)
     {

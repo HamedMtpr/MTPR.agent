@@ -6,8 +6,9 @@ using System.Text.Json.Nodes;
 namespace MTPR.Agent.Presentation;
 
 /// <summary>
-/// Reads and changes the settings of the runs as the service keeps them: a JSON object with the names that the settings have in the files
-/// of the agent. What the application does not know in it stays as it is.
+/// Reads the settings of the runs as the service keeps them, a JSON object with the names that the settings have in the files of the agent,
+/// and writes the changes of single settings in the same form. The changes name nothing but what the user changes, and the service keeps
+/// everything else as it is: what the application does not know, and what another client changed meanwhile.
 /// </summary>
 internal static class SettingsJson
 {
@@ -34,29 +35,27 @@ internal static class SettingsJson
     public static decimal? NumberOf(JsonObject? settings, params ReadOnlySpan<string> path) => numberIn(find(settings, path));
 
     /// <summary>
-    /// Changes a setting. A section that is empty afterwards goes as well, so that nothing is left of a setting that is removed.
+    /// Adds a setting to the changes that the service gets.
     /// </summary>
-    /// <param name="settings">The settings.</param>
+    /// <param name="changes">The changes.</param>
     /// <param name="value">The new value, or <see langword="null"/> to remove the setting.</param>
     /// <param name="path">The names that lead to the setting.</param>
-    public static void Change(JsonObject settings, JsonNode? value, params ReadOnlySpan<string> path)
+    public static void Change(JsonObject changes, JsonNode? value, params ReadOnlySpan<string> path)
     {
-        var name = path[0];
+        var section = changes;
 
-        if (path.Length > 1)
+        foreach (var name in path[..^1])
         {
-            var section = settings[name] as JsonObject ?? [];
+            if (section[name] is not JsonObject next)
+            {
+                next = [];
+                section[name] = next;
+            }
 
-            Change(section, value, path[1..]);
-            value = section.Count > 0 ? section : null;
+            section = next;
         }
 
-        settings.Remove(name);
-
-        if (value is not null)
-        {
-            settings[name] = value;
-        }
+        section[path[^1]] = value;
     }
 
     /// <summary>
@@ -68,51 +67,56 @@ internal static class SettingsJson
 
     /// <summary>
     /// Finds the price of a model in the same way as the agent: the one under its name, or else the one under the longest name with
-    /// a <c>*</c> that describes it.
+    /// a <c>*</c> that describes it. The agent does not tell names apart by the case of their letters, and of two spellings the last one counts.
     /// </summary>
     /// <param name="settings">The settings; <see langword="null"/> when they cannot be used.</param>
     /// <param name="model">The name of the model.</param>
     /// <returns>The price of a million tokens of the requests and of the answers, or <see langword="null"/> when none is known.</returns>
     public static (decimal Input, decimal Output)? PriceOf(JsonObject? settings, string model)
     {
-        if (find(settings, pricing, models) is not JsonObject prices)
+        Dictionary<string, JsonNode?> prices = new(StringComparer.OrdinalIgnoreCase);
+
+        foreach (var (name, entry) in pricesIn(settings))
         {
-            return null;
+            prices[name] = entry;
         }
 
-        var price = prices
-            .Where(entry => FileSystemName.MatchesSimpleExpression(entry.Key, model, ignoreCase: true))
-            .OrderByDescending(entry => string.Equals(entry.Key, model, StringComparison.OrdinalIgnoreCase))
-            .ThenByDescending(entry => entry.Key.Length)
-            .Select(entry => entry.Value as JsonObject)
-            .FirstOrDefault();
+        if (!prices.TryGetValue(model, out var price))
+        {
+            price = prices
+                .Where(entry => FileSystemName.MatchesSimpleExpression(entry.Key, model, ignoreCase: true))
+                .OrderByDescending(entry => entry.Key.Length)
+                .Select(entry => entry.Value)
+                .FirstOrDefault();
+        }
 
-        return price is not null && numberIn(price[inputPrice]) is { } input && numberIn(price[outputPrice]) is { } output ? (input, output) : null;
+        return numberIn(find(price, inputPrice)) is { } input && numberIn(find(price, outputPrice)) is { } output ? (input, output) : null;
     }
 
     /// <summary>
-    /// Changes the price of a model.
+    /// Adds the price of a model to the changes that the service gets.
     /// </summary>
-    /// <param name="settings">The settings.</param>
-    /// <param name="model">The name of the model. The agent does not tell names apart by the case of their letters.</param>
+    /// <param name="changes">The changes.</param>
+    /// <param name="known">The changes that the service has already. The price of the model goes from them, however its name is written there.</param>
+    /// <param name="model">The name of the model.</param>
     /// <param name="price">The price of a million tokens of the requests and of the answers, or <see langword="null"/> to remove it.</param>
-    public static void ChangePrice(JsonObject settings, string model, (decimal Input, decimal Output)? price)
+    public static void ChangePrice(JsonObject changes, JsonObject known, string model, (decimal Input, decimal Output)? price)
     {
-        if (find(settings, pricing, models) is JsonObject prices)
+        foreach (var (name, _) in pricesIn(known))
         {
-            var others = prices.Select(entry => entry.Key).Where(name => string.Equals(name, model, StringComparison.OrdinalIgnoreCase)).ToList();
-
-            foreach (var other in others)
+            if (string.Equals(name, model, StringComparison.OrdinalIgnoreCase))
             {
-                Change(settings, null, pricing, models, other);
+                Change(changes, null, pricing, models, name);
             }
         }
 
-        if (price is { } known)
+        if (price is { } value)
         {
-            Change(settings, new JsonObject { [inputPrice] = known.Input, [outputPrice] = known.Output }, pricing, models, model);
+            Change(changes, new JsonObject { [inputPrice] = value.Input, [outputPrice] = value.Output }, pricing, models, model);
         }
     }
+
+    private static JsonObject pricesIn(JsonObject? settings) => find(settings, pricing, models) as JsonObject ?? [];
 
     private static JsonNode? find(JsonNode? node, params ReadOnlySpan<string> path)
     {

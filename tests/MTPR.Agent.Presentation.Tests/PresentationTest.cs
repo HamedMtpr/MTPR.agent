@@ -213,5 +213,5 @@ public abstract class PresentationTest : IntegrationTest, IAsyncLifetime
     /// <summary>
     /// Creates the chat of a client, which keeps the messages of the requests that did not reach the service.
     /// </summary>
-    protected ChatViewModel ChatOf(AgentServiceClient client) => new(client, Unreachable.Add);
+    protected ChatViewModel ChatOf(AgentServiceClient client) => new(client, new(), Unreachable.Add);
 }

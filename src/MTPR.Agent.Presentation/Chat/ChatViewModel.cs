@@ -42,9 +42,10 @@ public sealed class ChatViewModel : ServiceViewModel, IAsyncDisposable
     /// Initializes the chat.
     /// </summary>
     /// <param name="client">The client of the service.</param>
+    /// <param name="requests">The order of the requests of the connection, among them the changes of the settings.</param>
     /// <param name="unreachable">Receives the message of a request that did not reach the service.</param>
-    public ChatViewModel(AgentServiceClient client, Action<string> unreachable)
-        : base(unreachable)
+    public ChatViewModel(AgentServiceClient client, RequestSequence requests, Action<string> unreachable)
+        : base(requests, unreachable)
     {
         ArgumentNullException.ThrowIfNull(client);
 
@@ -224,7 +225,7 @@ public sealed class ChatViewModel : ServiceViewModel, IAsyncDisposable
         reset();
         this.session = session.Id;
         Workspace = session.Workspace;
-        Settings = new(client, session.Id, ReportUnreachable);
+        Settings = new(client, session.Id, Requests, ReportUnreachable);
         following = new();
         followed = followAsync(session.Id, following.Token);
         refresh();
@@ -407,29 +408,59 @@ public sealed class ChatViewModel : ServiceViewModel, IAsyncDisposable
         Activity = string.Empty;
     }
 
-    private async Task sendAsync()
+    private Task sendAsync()
     {
-        var sent = messageText;
+        var written = messageText;
+        var message = TaskRequest.Message(written.Trim(), startsConversation);
+        var receiver = session!;
+        var chosen = Settings;
 
         // The run counts as working from here on, so that no second message is sent before the service reports the start of this one.
         starting = true;
+        Problem = null;
         refresh();
 
-        if (!await SendAsync(() => client.StartRunAsync(session!, TaskRequest.Message(sent.Trim(), startsConversation), CancellationToken.None)))
+        // The user can have changed the settings a moment before, so the message waits until the service has them.
+        return Requests.StartRunAsync(async refusal =>
         {
-            starting = false;
-            refresh();
+            // The chat can have left the session meanwhile, and what the user wrote is then still there to be sent in another one.
+            if (!ReferenceEquals(Settings, chosen))
+            {
+                return;
+            }
 
-            return;
+            if (!await startAsync(receiver, message, refusal))
+            {
+                starting = false;
+                refresh();
+
+                return;
+            }
+
+            // What the user writes and chooses while the message is on its way is for the next one.
+            if (message.NewConversation)
+            {
+                StartsConversation = false;
+            }
+
+            if (messageText == written)
+            {
+                MessageText = string.Empty;
+            }
+        });
+    }
+
+    /// <returns>Whether the service started the run of the message.</returns>
+    private async Task<bool> startAsync(string receiver, TaskRequest message, string? refusal)
+    {
+        if (refusal is null)
+        {
+            return await SendAsync(() => client.StartRunAsync(receiver, message, CancellationToken.None));
         }
 
-        StartsConversation = false;
+        Problem = $"The message was not sent, because the settings that were changed before it could not be saved. {refusal}";
 
-        // The user can write on while the message is on its way.
-        if (messageText == sent)
-        {
-            MessageText = string.Empty;
-        }
+        return false;
     }
 
     private async Task stopAsync()

@@ -206,6 +206,78 @@ public sealed class SessionSettingsViewModelTests : PresentationTest
     });
 
     [Fact]
+    public Task Changes_Should_KeepWhatAnotherClientChanges_WhileTheyAreOnTheirWay() => Ui(async () =>
+    {
+        TaskCompletionSource leaving = new();
+        TaskCompletionSource release = new();
+        LineHandler line = new() { Release = release.Task };
+        var settings = await settingsAsync(ClientOf(Host, line: line));
+
+        await settings.LoadAsync();
+
+        // The other client changes a setting at the last moment: the application read everything that it reads before its own change.
+        line.Holds = request =>
+        {
+            if (request.Method == HttpMethod.Get)
+            {
+                return false;
+            }
+
+            leaving.TrySetResult();
+
+            return true;
+        };
+        settings.Limits[2].Text = "20";
+
+        var applying = settings.ApplyCommand.ExecuteAsync(null);
+
+        await leaving.Task.WaitAsync(LongestWait, Token);
+        await Other.ChangeSessionSettingsAsync(
+            session,
+            JsonNode.Parse("""{ "permissions": { "mode": "default" }, "limits": { "maxToolCalls": 9 } }""")!.AsObject(),
+            Token);
+        release.SetResult();
+        await applying;
+
+        settings.Problem.Should().BeNull();
+        settings.Permission!.Name.Should().Be("default");
+        settings.Summary.Should().Be("20 model calls, 9 tool calls");
+        (await Other.GetSessionSettingsAsync(session, Token)).Changes.ToJsonString().Should()
+            .Be("""{"permissions":{"mode":"default"},"limits":{"maxToolCalls":9,"maxModelCalls":20}}""");
+    });
+
+    [Fact]
+    public Task Changes_Should_WaitForTheSettingsThatAreRead_SoThatALateAnswerDoesNotReplaceThem() => Ui(async () =>
+    {
+        TaskCompletionSource release = new();
+        LineHandler line = new() { Release = release.Task };
+        List<HttpMethod> asked = [];
+        var settings = await settingsAsync(ClientOf(Host, line: line));
+
+        await settings.LoadAsync();
+        line.Holds = request =>
+        {
+            asked.Add(request.Method);
+
+            return true;
+        };
+
+        // The user opens the limits, which reads the settings again, and chooses another mode before the answer is there.
+        var opening = settings.ToggleCommand.ExecuteAsync(null);
+
+        settings.Permission = settings.Permissions[1];
+
+        asked.Should().Equal(HttpMethod.Get);
+
+        release.SetResult();
+        await opening;
+        await settings.ChooseCommand.ExecutionTask!;
+
+        settings.Permission!.Name.Should().Be("automatic");
+        asked.Should().Equal(HttpMethod.Get, HttpMethod.Get, HttpMethod.Get, HttpMethod.Patch);
+    });
+
+    [Fact]
     public Task Toggle_Should_ShowTheLimitsAsTheyAreNow() => Ui(async () =>
     {
         var settings = await settingsAsync();
@@ -228,7 +300,7 @@ public sealed class SessionSettingsViewModelTests : PresentationTest
     [Fact]
     public Task Settings_Should_SayThatTheServiceCannotBeReached() => Ui(async () =>
     {
-        SessionSettingsViewModel settings = new(UnreachableClient(), "session-1", Unreachable.Add);
+        SessionSettingsViewModel settings = new(UnreachableClient(), "session-1", new(), Unreachable.Add);
 
         await settings.LoadAsync();
 
@@ -247,8 +319,8 @@ public sealed class SessionSettingsViewModelTests : PresentationTest
     [Fact]
     public void Settings_Should_NeedAClientAndASession()
     {
-        var withoutClient = () => new SessionSettingsViewModel(null!, "session-1", Unreachable.Add);
-        var withoutSession = () => new SessionSettingsViewModel(UnreachableClient(), " ", Unreachable.Add);
+        var withoutClient = () => new SessionSettingsViewModel(null!, "session-1", new(), Unreachable.Add);
+        var withoutSession = () => new SessionSettingsViewModel(UnreachableClient(), " ", new(), Unreachable.Add);
 
         withoutClient.Should().Throw<ArgumentNullException>();
         withoutSession.Should().Throw<ArgumentException>();
@@ -264,6 +336,6 @@ public sealed class SessionSettingsViewModelTests : PresentationTest
         client ??= ClientOf(Host);
         session = (await client.OpenSessionAsync(new(Workspace), Token)).Id;
 
-        return new(client, session, Unreachable.Add);
+        return new(client, session, new(), Unreachable.Add);
     }
 }

@@ -481,14 +481,17 @@ public sealed class ShellViewModel : ObservableObject
 
     private void enter(ServiceConnection found)
     {
+        // A run works with the settings that the service has when it starts, so the messages wait for the changes of the settings before them.
+        RequestSequence requests = new();
+
         // What the user was writing when the connection was lost is not lost with it.
-        ChatViewModel followed = new(found.Client, message => lose(found, message)) { MessageText = chat?.MessageText ?? string.Empty };
+        ChatViewModel followed = new(found.Client, requests, message => lose(found, message)) { MessageText = chat?.MessageText ?? string.Empty };
 
         followed.PropertyChanged += (_, _) => notifyCommands();
         Chat = followed;
 
         // The price of the model decides whether the cost of a run can be limited, so the settings of the session are read again as well.
-        Settings = new(found.Client, message => lose(found, message), () => followed.Settings?.LoadAsync() ?? Task.CompletedTask);
+        Settings = new(found.Client, requests, message => lose(found, message), () => followed.Settings?.LoadAsync() ?? Task.CompletedTask);
         connection = found;
         _ = watchAsync(found);
     }

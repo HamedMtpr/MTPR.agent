@@ -336,6 +336,47 @@ public sealed class ShellViewModelTests : PresentationTest
     });
 
     [Fact]
+    public Task Send_Should_WaitForTheSettingsThatTheUserSavedBefore() => Ui(async () =>
+    {
+        TaskCompletionSource release = new();
+        LineHandler line = new() { Release = release.Task };
+        List<string> asked = [];
+
+        connector.Connections.Enqueue(() => ConnectionTo(Host, line: line));
+        Models.Enqueue(new ScriptedModel(Answer));
+
+        ShellViewModel shell = new(connector, folders, confirmation);
+
+        await shell.ConnectAsync();
+        await openAsync(shell, Workspace);
+
+        // The user saves another model and sends the message at once, while the settings are still on their way.
+        line.Holds = request =>
+        {
+            asked.Add($"{request.Method} {request.RequestUri!.AbsolutePath}");
+
+            return LineHandler.To("/provider")(request);
+        };
+        shell.Settings!.Model = "other";
+        shell.Chat!.MessageText = task;
+
+        var saving = shell.Settings.SaveCommand.ExecuteAsync(null);
+        var sending = shell.Chat.SendCommand.ExecuteAsync(null);
+
+        asked.Should().Equal("PUT /v1/service/provider");
+
+        release.SetResult();
+        await saving;
+        await sending;
+
+        asked.FindIndex(request => request.EndsWith("/runs", StringComparison.Ordinal)).Should()
+            .BeGreaterThan(asked.FindIndex(request => request == "PATCH /v1/settings"));
+
+        await UntilAsync(() => shell.Chat.Turns is [{ Outcome: not null }], "the end of the run");
+        await closeAsync(shell);
+    });
+
+    [Fact]
     public Task Open_Should_KeepTheSessionBefore_WhenAnotherClientWorksInIt() => Ui(async () =>
     {
         LineHandler line = new() { Holds = LineHandler.To("/events") };

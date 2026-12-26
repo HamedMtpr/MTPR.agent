@@ -414,7 +414,7 @@ public sealed class ChatViewTests
     {
         using QuietService service = new(limited);
         using AgentServiceClient client = new(new(ServiceProtocol.Version, new("http://127.0.0.1:9/"), "a-secret"), Events.OwnName, service);
-        await using ChatViewModel chat = new(client, _ => { });
+        await using ChatViewModel chat = new(client, new(), _ => { });
         ChatView view = new() { DataContext = chat };
         Window window = new()
         {

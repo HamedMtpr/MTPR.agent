@@ -125,6 +125,47 @@ public sealed class SettingsViewModelTests : PresentationTest
     });
 
     [Fact]
+    public Task Save_Should_KeepWhatAnotherClientChanges_WhileItIsOnItsWay() => Ui(async () =>
+    {
+        TaskCompletionSource leaving = new();
+        TaskCompletionSource release = new();
+        LineHandler line = new() { Release = release.Task };
+        var view = settingsOf(ClientOf(Host, line: line));
+
+        await view.LoadAsync();
+
+        // The other client changes a setting at the last moment: the application read everything that it reads before its own change.
+        line.Holds = request =>
+        {
+            if (request.Method == HttpMethod.Get || !LineHandler.To("/settings")(request))
+            {
+                return false;
+            }
+
+            leaving.TrySetResult();
+
+            return true;
+        };
+        view.Model = "other";
+        view.InputPrice = "0.14";
+        view.OutputPrice = "0.55";
+
+        var saving = view.SaveCommand.ExecuteAsync(null);
+
+        await leaving.Task.WaitAsync(LongestWait, Token);
+        await Other.ChangeSettingsAsync(
+            JsonNode.Parse("""{ "maxIterations": 7, "pricing": { "currency": "EUR" } }""")!.AsObject(),
+            Token);
+        release.SetResult();
+        await saving;
+
+        view.Problem.Should().BeNull();
+        (view.Model, view.InputPrice, view.OutputPrice, view.Currency).Should().Be(("other", "0.14", "0.55", "EUR"));
+        (await Other.GetSettingsAsync(Token)).Changes.ToJsonString().Should().Be(
+            """{"maxIterations":7,"pricing":{"currency":"EUR","models":{"other":{"inputPerMillionTokens":0.14,"outputPerMillionTokens":0.55}}},"model":"other"}""");
+    });
+
+    [Fact]
     public Task Save_Should_ShowWhatTheServiceRefused_AndChangeNothing() => Ui(async () =>
     {
         var view = settingsOf(ClientOf(Host));
@@ -484,6 +525,43 @@ public sealed class SettingsViewModelTests : PresentationTest
         (await Other.GetSettingsAsync(Token)).Changes["pricing"]!["models"]!.AsObject().Select(price => price.Key).Should().Equal("known-*");
     });
 
+    [Fact]
+    public Task Prices_Should_BeFoundAndReplaced_HoweverTheNameOfTheModelIsWritten() => Ui(async () =>
+    {
+        var view = settingsOf(ClientOf(Host));
+
+        // The file of the service writes the name of the model in one way, and another client wrote it in a second one.
+        await File.WriteAllTextAsync(
+            SettingsFile,
+            """{ "model": "scripted", "pricing": { "models": { "Scripted": { "inputPerMillionTokens": 1, "outputPerMillionTokens": 2 } } } }""",
+            Token);
+        await Other.ChangeSettingsAsync(
+            JsonNode.Parse("""{ "pricing": { "models": { "SCRIPTED": { "inputPerMillionTokens": 3, "outputPerMillionTokens": 4 } } } }""")!.AsObject(),
+            Token);
+        await view.LoadAsync();
+
+        view.Problem.Should().BeNull();
+        (view.InputPrice, view.OutputPrice).Should().Be(("3", "4"));
+
+        view.InputPrice = "0.14";
+        view.OutputPrice = "0.55";
+        await view.SaveCommand.ExecuteAsync(null);
+
+        view.Problem.Should().BeNull();
+        (view.InputPrice, view.OutputPrice).Should().Be(("0.14", "0.55"));
+        (await Other.GetSettingsAsync(Token)).Changes.ToJsonString().Should().Be(
+            """{"pricing":{"models":{"scripted":{"inputPerMillionTokens":0.14,"outputPerMillionTokens":0.55}}},"model":"scripted"}""");
+
+        // Without a price among the changes, the one of the file counts again.
+        view.InputPrice = "";
+        view.OutputPrice = "";
+        await view.SaveCommand.ExecuteAsync(null);
+
+        view.Problem.Should().BeNull();
+        (view.InputPrice, view.OutputPrice).Should().Be(("1", "2"));
+        (await Other.GetSettingsAsync(Token)).Changes.ToJsonString().Should().Be("""{"model":"scripted"}""");
+    });
+
     [Theory]
     [InlineData("0.14", "", "scripted", "The price of a model is two numbers with a decimal point, such as 0.14 and 0.55. Both fields are empty when the price is not known.")]
     [InlineData("0,14", "0.55", "scripted", "The price of a model is two numbers with a decimal point, such as 0.14 and 0.55. Both fields are empty when the price is not known.")]
@@ -540,8 +618,8 @@ public sealed class SettingsViewModelTests : PresentationTest
     [Fact]
     public void Settings_Should_NeedAClient_AndAnybodyWhoWantsToKnowThatTheyWereSaved()
     {
-        var withoutClient = () => new SettingsViewModel(null!, Unreachable.Add, () => Task.CompletedTask);
-        var withoutListener = () => new SettingsViewModel(UnreachableClient(), Unreachable.Add, null!);
+        var withoutClient = () => new SettingsViewModel(null!, new(), Unreachable.Add, () => Task.CompletedTask);
+        var withoutListener = () => new SettingsViewModel(UnreachableClient(), new(), Unreachable.Add, null!);
 
         withoutClient.Should().Throw<ArgumentNullException>();
         withoutListener.Should().Throw<ArgumentNullException>();
@@ -573,7 +651,7 @@ public sealed class SettingsViewModelTests : PresentationTest
     }
 
     private SettingsViewModel settingsOf(AgentServiceClient client) =>
-        new(client, Unreachable.Add, () =>
+        new(client, new(), Unreachable.Add, () =>
         {
             saved++;
 
