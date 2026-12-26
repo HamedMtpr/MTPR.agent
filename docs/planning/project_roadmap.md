@@ -900,7 +900,7 @@ Status: complete within the scope and accepted limitations below. All deliverabl
 
 #### Decisions
 
-Made on 2026-12-25, the first six before the start and the others during the implementation.
+Made on 2026-12-25, the first six before the start and the others during the implementation. The last two were made on 2026-12-26, after the review.
 
 - **What the model remembers**: the messages of the user, the answers of the agent and the last message with all its steps stay in full, and the results of the tools of the messages before are shortened. A conversation has a limit of 100,000 characters unless the settings name another one. After a change of the provider, of the model or of the form of the tool calls the conversation goes on with a digest of what was said, because another model cannot be given the steps of the former one.
 - **How a message ends**: a message that changed no file ends with its answer, and the UI says that nothing was changed. A message that changed files is complete after the build, the tests and the review, as a coding task is.
@@ -912,7 +912,9 @@ Made on 2026-12-25, the first six before the start and the others during the imp
 - **Automatic is a list of what runs without a question**: writing and editing files, builds, tests and the evaluation of a project. A tool that is added later asks until somebody decides about it. In no mode does a file tool write below `.git`.
 - **The permission mode and the limits belong to a session**, hold for the answer to one message, and end with the session. Every project gets its own in D3.
 - **The answer has the language of the message.** The instructions asked for the language of the user at first, and in the live round the model answered English messages in Chinese. They name the message now, and a scenario checks it with a message in English and one in Persian.
-- **Messages, reports of tool calls and settings of a session are additions within version 1 of the protocol.**
+- **Messages, reports of tool calls, settings of a session and changes of single settings are additions within version 1 of the protocol.**
+- **What the user chose before a message holds for that message.** The application sends a message when the service has every change of the settings before it, and keeps the message back when the service did not take one. A run never starts with a permission that the user took back before.
+- **A client changes single settings, and the service puts the changes of all clients together**, so that no client undoes what another one changed at the same moment.
 
 #### Scope and accepted limitations
 
@@ -925,6 +927,7 @@ Made on 2026-12-25, the first six before the start and the others during the imp
 7. **Limits** hold for one message and not for a conversation, whose cost the window shows.
 8. **The chat** selects text within one paragraph of an answer and copies the whole one, and shows code in one colour until the end of D3.
 9. **The live round** is one round with one model. How well another model works with a conversation is not known.
+10. **What another client changes** in the settings, the approval or the limits appears in the window when it reads them again: when the settings or the limits are opened, after a change in the window, and when the folder is opened again. A message works with what the service has.
 
 ### D3 — History And Tasks
 

@@ -8,7 +8,7 @@ The agent service runs the agent in a process of its own, on the machine that ha
 
 The protocol has the version `1`. Its paths start with `/v1/`, and the handshake and `GET /v1/service` name the version in the field `protocol`.
 
-Within a version the service may add paths, fields of a message and types of an event. A client ignores a field and an event type that it does not know. A change that a client of the version would misread, such as a field that is removed, renamed or given another meaning, comes with a new version and new paths, and the service names the version that it speaks.
+Within a version the service may add paths, methods of a path, fields of a message and types of an event. A client ignores a field and an event type that it does not know. A change that a client of the version would misread, such as a field that is removed, renamed or given another meaning, comes with a new version and new paths, and the service names the version that it speaks.
 
 ## Transport
 
@@ -79,12 +79,14 @@ A page in a browser cannot set the header `Authorization` with the `EventSource`
 | `POST /v1/service/check` | | `200` with a [check](#check) of the connection to the provider |
 | `GET /v1/settings` | | `200` with [settings](#settings) |
 | `PUT /v1/settings` | the changes, as a configuration file | `200` with [settings](#settings); `400` when the agent would refuse them |
+| `PATCH /v1/settings` | the settings to change among the changes, as a configuration file | `200` with [settings](#settings); `400` as for `PUT` |
 | `GET /v1/sessions` | | `200` with a list of [sessions](#session) |
 | `POST /v1/sessions` | [open session](#open-session) | `201` with the [session](#session) and its `Location`; `400`; `409` when the workspace is open, or its session is still being closed |
 | `GET /v1/sessions/{session}` | | `200` with the [session](#session); `404` |
 | `DELETE /v1/sessions/{session}` | | `204` once the run that worked has ended as cancelled; `404` |
 | `GET /v1/sessions/{session}/settings` | | `200` with the [settings](#settings-of-a-session) of the session; `404` |
 | `PUT /v1/sessions/{session}/settings` | the changes of the session, as a configuration file | `200` with the [settings](#settings-of-a-session) of the session; `400` when the agent would refuse them, or when a session cannot have them of its own; `404` |
+| `PATCH /v1/sessions/{session}/settings` | the settings to change among those of the session, as a configuration file | `200` with the [settings](#settings-of-a-session) of the session; `400` as for `PUT`; `404` |
 | `GET /v1/sessions/{session}/events` | | `200` with the [events](#events); `404` |
 | `POST /v1/sessions/{session}/runs` | [task](#task) | `201` with the [run](#run) and its `Location`; `400`; `409` when a run works |
 | `GET /v1/sessions/{session}/runs/{run}` | | `200` with the [run](#run); `404` |
@@ -172,7 +174,20 @@ The settings of the runs are configuration files of M12. A run reads them when i
 }
 ```
 
-`effective` is `null` and `problem` says why when the settings cannot be used; no run starts then. `PUT /v1/settings` replaces the changes as a whole: its body is an object in the form of a configuration file, and `{}` removes every change. The service keeps the changes in its data directory, so they outlive the service. Secrets are no settings: the key of the provider belongs to the [provider choice](#provider-choice), and the service never writes it to a file.
+`effective` is `null` and `problem` says why when the settings cannot be used; no run starts then. The service keeps the changes in its data directory, so they outlive the service. Secrets are no settings: the key of the provider belongs to the [provider choice](#provider-choice), and the service never writes it to a file.
+
+All clients share the changes. A client changes them in one of two ways, and the body of both is an object in the form of a configuration file:
+
+- **`PATCH /v1/settings` changes single settings.** What the body does not name stays as it is, also when another client changed it a moment before: the service applies the changes of its clients one after the other. A section is changed setting by setting, a single value and a list are replaced as a whole, and `null` takes a change back, so that the files decide about the setting again. This is the form of a [JSON Merge Patch](https://www.rfc-editor.org/rfc/rfc7396). A client that lets the user change settings sends what the user changed, and nothing else.
+- **`PUT /v1/settings` replaces the changes as a whole**, and `{}` removes every change. Nothing is left of what other clients changed.
+
+This body sets a limit, takes the change of `maxIterations` back and leaves every other change as it is:
+
+```json
+{ "maxIterations": null, "limits": { "maxToolCalls": 200 } }
+```
+
+Changes that are refused change nothing. The names of settings are read as in a file: the case of their letters counts, and a name that comes twice in a section is answered with `400`.
 
 ### Settings of a session
 
@@ -182,7 +197,7 @@ A session has the settings of the service. A client can give it a permission mod
 { "permissions": { "mode": "automatic" }, "limits": { "maxCost": 0.5, "maxDurationSeconds": 900 } }
 ```
 
-The body of the `PUT` replaces the changes of the session as a whole, and `{}` removes them. The answer has the form of the [settings](#settings): `files` are those of the service, `changes` are those of the session, and `effective` is what the next run of the session works with. Only `permissions.mode` and `limits` can be given; anything else, such as another model or a rule, belongs to the settings of the service and is answered with `400`. The changes last as long as the session and are written to no file. The audit log of a run records them with its start.
+`PATCH` changes single settings among those of the session, and `PUT` replaces them as a whole, in the way in which the two change the [settings of the service](#settings). After a `null` in a `PATCH`, or without the setting in a `PUT`, the setting of the service holds again. The answer has the form of the [settings](#settings): `files` are those of the service, `changes` are those of the session, and `effective` is what the next run of the session works with. Only `permissions.mode` and `limits` can be given; anything else, such as another model or a rule, belongs to the settings of the service and is answered with `400`. The changes last as long as the session and are written to no file. The audit log of a run records them with its start.
 
 | Mode | What the agent does |
 |---|---|
@@ -391,6 +406,7 @@ The run asks for one approval at a time, because it waits for the answer before 
 
 - A session runs one task at a time. A run that works makes another start `409`.
 - A run reads the settings when it starts, those of the service and those of its session, so a change of the settings takes effect with the next run.
+- Requests that are on their way at the same time reach the service in any order. A client that changes the settings and then starts a run waits for the answer to the change first, and starts no run when the change was refused: the run could otherwise work with the settings of before, such as a permission mode that the user took back.
 - `POST .../stop` asks the run to stop; it ends as cancelled at the next step of the agent. Stopping a run that ended changes nothing.
 - Closing a session stops its run and waits for its end.
 
@@ -435,6 +451,8 @@ await foreach (var happened in client.FollowAsync(session.Id, session.LastSequen
 ```
 
 A refusal of the service throws `AgentServiceException` with its status and the message of the service. A service that cannot be reached throws it without a status, and so does a client that is closed before the answer came. A request that its caller cancelled ends with `OperationCanceledException`.
+
+`UpdateSettingsAsync` and `UpdateSessionSettingsAsync` change single [settings](#settings) with a `PATCH`. `ChangeSettingsAsync` and `ChangeSessionSettingsAsync` replace the changes as a whole with a `PUT`.
 
 A client that has no service yet starts one with `AgentServiceProcess`, as the desktop application does. It starts the program of the service, reads the handshake from the first line of its output, and stops the service when it is disposed: it asks the service to stop, and ends the process when the service does not stop in time. A stop ends the runs of every client of the service, so the application asks `GetSessionsAsync` first what works there.
 
