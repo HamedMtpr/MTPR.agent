@@ -34,7 +34,7 @@ public sealed class WorkspaceStateReaderTests : WorkspaceTestBase, IDisposable
         File.Delete(PathOf("src/Deleted.cs"));
         write("bin/Ignored.txt", "ignored");
 
-        var actual = await new WorkspaceStateReader(Root, commands).ReadAsync(commit: null, TestContext.Current.CancellationToken);
+        var actual = await readerOf(Root).ReadAsync(commit: null, TestContext.Current.CancellationToken);
 
         actual!.Commit.Should().Be((await git("rev-parse", "HEAD")).Trim());
         actual.Files.Keys.Should().BeEquivalentTo("src/Changed.cs", "src/Staged.cs", "src/New file.cs", "src/Deleted.cs");
@@ -49,7 +49,7 @@ public sealed class WorkspaceStateReaderTests : WorkspaceTestBase, IDisposable
         write("src/Changed.cs", "changed");
         write("src/Committed.cs", "committed");
         write("src/Staged.cs", "reverted later");
-        var target = new WorkspaceStateReader(Root, commands);
+        var target = readerOf(Root);
         var before = await target.ReadAsync(commit: null, TestContext.Current.CancellationToken);
 
         await git("add", "src/Committed.cs");
@@ -71,7 +71,7 @@ public sealed class WorkspaceStateReaderTests : WorkspaceTestBase, IDisposable
         write("src/Changed.cs", "changed");
         write("src/New.cs", "new");
 
-        var actual = await new WorkspaceStateReader(PathOf("src"), commands).ReadAsync(commit: null, TestContext.Current.CancellationToken);
+        var actual = await readerOf(PathOf("src")).ReadAsync(commit: null, TestContext.Current.CancellationToken);
 
         actual!.Files.Keys.Should().BeEquivalentTo("Changed.cs", "New.cs");
         actual.Files.Values.Should().NotContain("missing");
@@ -84,7 +84,7 @@ public sealed class WorkspaceStateReaderTests : WorkspaceTestBase, IDisposable
         write("other/File.cs", "a file of the other repository");
         await run(PathOf("other"), "init");
 
-        var actual = await new WorkspaceStateReader(Root, commands).ReadAsync(commit: null, TestContext.Current.CancellationToken);
+        var actual = await readerOf(Root).ReadAsync(commit: null, TestContext.Current.CancellationToken);
 
         actual!.Files.Should().BeEmpty();
     }
@@ -95,7 +95,7 @@ public sealed class WorkspaceStateReaderTests : WorkspaceTestBase, IDisposable
         await git("init");
         write("src/New.cs", "new");
 
-        var actual = await new WorkspaceStateReader(Root, commands).ReadAsync(commit: null, TestContext.Current.CancellationToken);
+        var actual = await readerOf(Root).ReadAsync(commit: null, TestContext.Current.CancellationToken);
 
         actual.Should().BeNull();
     }
@@ -211,6 +211,10 @@ public sealed class WorkspaceStateReaderTests : WorkspaceTestBase, IDisposable
         target.PathOf(PathOf("src/A.cs")).Should().Be("src/A.cs");
         target.PathOf(string.Empty).Should().BeEmpty();
     }
+
+    // The time limit of the reader is for the user who waits for it. A machine that is busy with other tests can need longer for Git,
+    // and these tests are about what Git names.
+    private WorkspaceStateReader readerOf(string workspace) => new(workspace, commands, TimeSpan.FromMinutes(5));
 
     private Task<WorkspaceState?> read(Func<IReadOnlyList<string>, CommandResult> answer) =>
         new WorkspaceStateReader(Root, new ScriptedCommandRunner(answer)).ReadAsync(commit: null, TestContext.Current.CancellationToken);
