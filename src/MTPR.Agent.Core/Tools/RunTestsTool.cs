@@ -200,6 +200,26 @@ public sealed partial class RunTestsTool(
     }
 
     /// <inheritdoc />
+    protected override void CleanUp()
+    {
+        if (coverageDirectory is null)
+        {
+            return;
+        }
+
+        try
+        {
+            // The session holds what the task needs of the results, and those of a large solution take tens of megabytes for every run.
+            Directory.Delete(coverageDirectory, recursive: true);
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            // A run that did not get as far as its tests left none, and a program that a test started can still hold one of the files.
+            // Neither says anything about the tests.
+        }
+    }
+
+    /// <inheritdoc />
     protected override bool Record(string target, CommandResult result)
     {
         var count = countTests(result.Output);

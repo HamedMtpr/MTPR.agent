@@ -76,16 +76,23 @@ public abstract class DotnetCommandTool(
             return new(call.Id, ToolStatus.Denied, $"The user denied running 'dotnet {verb}'.");
         }
 
-        await PrepareAsync(arguments, cancellationToken);
-        var result = await commandRunner.RunAsync("dotnet", arguments, workspaceRoot, cancellationToken);
-        var succeeded = await RecordAsync(target, result, cancellationToken);
+        try
+        {
+            await PrepareAsync(arguments, cancellationToken);
+            var result = await commandRunner.RunAsync("dotnet", arguments, workspaceRoot, cancellationToken);
+            var succeeded = await RecordAsync(target, result, cancellationToken);
 
-        return AddDetails(
-            new(
-                call.Id,
-                succeeded ? ToolStatus.Succeeded : ToolStatus.Failed,
-                $"Exit code: {result.ExitCode}{Environment.NewLine}{Diagnose(result.Output)}"),
-            result.Output);
+            return AddDetails(
+                new(
+                    call.Id,
+                    succeeded ? ToolStatus.Succeeded : ToolStatus.Failed,
+                    $"Exit code: {result.ExitCode}{Environment.NewLine}{Diagnose(result.Output)}"),
+                result.Output);
+        }
+        finally
+        {
+            CleanUp();
+        }
     }
 
     /// <summary>Checks the arguments that only this command has, before the user is asked.</summary>
@@ -103,6 +110,11 @@ public abstract class DotnetCommandTool(
     /// <summary>Records the result, including any asynchronous verification evidence.</summary>
     protected virtual Task<bool> RecordAsync(string target, CommandResult result, CancellationToken cancellationToken) =>
         Task.FromResult(Record(target, result));
+
+    /// <summary>Removes what the command left outside of the workspace, also when it was stopped.</summary>
+    protected virtual void CleanUp()
+    {
+    }
 
     /// <summary>
     /// Stores the outcome so completion criteria can use it.

@@ -30,6 +30,7 @@ public sealed class RunTestsEvidenceTests : WorkspaceTestBase, IDisposable
     private readonly CodingSession session = new();
     private readonly RecordingApprovalService approval = new();
     private readonly List<IReadOnlyList<string>> commands = [];
+    private Action<string> whenResultsAreWritten = _ => { };
     private string? resultsDirectory;
 
     public new void Dispose()
@@ -220,6 +221,48 @@ public sealed class RunTestsEvidenceTests : WorkspaceTestBase, IDisposable
         session.Tests.Should().Be(VerificationState.NotRun);
     }
 
+    [Theory]
+    [InlineData("{}")]
+    [InlineData("""{ "filter": "FullyQualifiedName~Pays" }""")]
+    public async Task ExecuteAsync_Should_DeleteTheResultFiles_When_TheyAreRead(string arguments)
+    {
+        await execute(arguments, new CommandResult(1, failedOutput), withResultFiles: true, ("Shop.OrderTests.Pays", "Failed"));
+
+        session.TestRuns.Should().ContainSingle().Which.FailedTests.Should().Equal("Shop.OrderTests.Pays");
+        resultsDirectory.Should().NotBeNull();
+        Directory.Exists(resultsDirectory).Should().BeFalse();
+    }
+
+    [Fact]
+    public async Task ExecuteAsync_Should_DeleteTheResultFiles_When_TheRunIsStopped()
+    {
+        whenResultsAreWritten = _ => throw new OperationCanceledException();
+
+        var act = () => execute("{}", new CommandResult(0, passedOutput), withResultFiles: true, ("Shop.OrderTests.Pays", "Passed"));
+
+        await act.Should().ThrowAsync<OperationCanceledException>();
+        resultsDirectory.Should().NotBeNull();
+        Directory.Exists(resultsDirectory).Should().BeFalse();
+    }
+
+    [Fact]
+    public async Task ExecuteAsync_Should_EndAsTheTestsDid_When_AProgramStillHoldsAResultFile()
+    {
+        Assert.SkipUnless(OperatingSystem.IsWindows(), "Only Windows keeps a file that a program holds open.");
+
+        FileStream? held = null;
+        whenResultsAreWritten = directory =>
+            held = new(Path.Combine(directory, "coverage.log"), FileMode.Create, FileAccess.ReadWrite, FileShare.None);
+
+        var actual = await execute("{}", new CommandResult(0, passedOutput), withResultFiles: true, ("Shop.OrderTests.Pays", "Passed"));
+
+        File.Exists(held!.Name).Should().BeTrue();
+        await held.DisposeAsync();
+        actual.Status.Should().Be(ToolStatus.Succeeded);
+        session.Tests.Should().Be(VerificationState.Passed);
+        session.PassedTests.Should().BeEquivalentTo("Shop.OrderTests.Pays");
+    }
+
     [Fact]
     public async Task ExecuteAsync_Should_RunEveryTest_When_TheFilterIsBlank()
     {
@@ -248,6 +291,7 @@ public sealed class RunTestsEvidenceTests : WorkspaceTestBase, IDisposable
                 resultsDirectory = commandArguments[commandArguments.ToList().IndexOf("--results-directory") + 1];
                 Directory.CreateDirectory(resultsDirectory);
                 File.WriteAllText(Path.Combine(resultsDirectory, "run.trx"), TestResultFiles.Create(outcomes));
+                whenResultsAreWritten(resultsDirectory);
             }
 
             return Task.FromResult(result);
