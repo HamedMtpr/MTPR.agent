@@ -84,7 +84,7 @@ When a test run produced no coverage that is bound to it, coverage reports found
 
 ## Coverage evidence
 
-A test run started through `run_tests` collects coverage into a results directory of its own, so the reports of an earlier run cannot be mistaken for the current one.
+A test run started through `run_tests` collects coverage into a results directory of its own, so the reports of an earlier run cannot be mistaken for the current one. The directory lies outside of the workspace, among the temporary files, and is deleted when the run is over; the task keeps what was read from it.
 
 - Coverage is accepted only when the change input is identical before and after the run, and every test assembly that executed tests reports exactly one coverage attachment inside that directory.
 - The accepted reports are stored together with the change input of the run. A review uses them only when that input equals the input of the review and the tests passed.

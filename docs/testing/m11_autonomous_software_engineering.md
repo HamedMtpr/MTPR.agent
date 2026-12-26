@@ -36,6 +36,7 @@ How to run the tests and measure coverage is described in the [testing index](in
 
 - The result files of a test run give the names of the passed and of the failed tests. The files of several test projects are joined, a result without a name is skipped, and a file that cannot be read does not hide the others.
 - A directory without readable result files, and a directory that does not exist, give no names.
+- The result files are deleted when they are read, also those of a filtered run and of a run that is stopped. One that a program still holds open stays and changes nothing in the outcome.
 - A run before the first change is kept as a baseline. A run after a change is not one.
 - Without result files the failed tests are taken from the output. With result files a test is named as the test framework names it, with the arguments of a theory.
 - The names of the passed tests are those of the latest run.
