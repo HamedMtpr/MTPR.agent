@@ -255,17 +255,19 @@ public sealed class SessionRun
 
         try
         {
-            ended = await work(stopping);
+            // The audit log is complete before the end is known, so whoever reads it after the end reads all of it.
+            using (assembly)
+            {
+                ended = await work(stopping);
+            }
         }
         catch (Exception exception)
         {
             // The agent answers its failures with a result. What it throws instead, such as the continuation of a task that has
-            // no checkpoint, ends the run as failed, with the reason that the agent gave.
+            // no checkpoint, ends the run as failed, with the reason that the agent gave. An audit log that cannot be written or closed
+            // does the same: a run whose end nobody learns would keep its session busy for ever.
             ended = new(AgentStatus.Failed, exception.Message);
         }
-
-        // The audit log is complete before the end is known, so whoever reads it after the end reads all of it.
-        assembly.Dispose();
 
         // A run that failed before its agent began did not become a part of the conversation, and changed nothing.
         IReadOnlyList<string>? changed = conversation is null ? null : [.. conversation.Turns.Skip(answered).SelectMany(turn => turn.ChangedPaths)];

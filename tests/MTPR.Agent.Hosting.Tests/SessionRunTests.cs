@@ -1,5 +1,7 @@
+using System.Runtime.Versioning;
 using System.Text.Json;
 using MTPR.Agent.Core.Exceptions;
+using MTPR.Agent.Core.Models;
 using MTPR.Agent.Core.Models.Agents;
 using MTPR.Agent.Core.Options;
 using MTPR.Agent.Hosting.Tests.TestDoubles;
@@ -229,6 +231,42 @@ public sealed class SessionRunTests : HostingTest
         result.Status.Should().Be(AgentStatus.Failed);
         result.Summary.Should().Contain("missing");
         session.ActiveRun.Should().BeNull();
+    }
+
+    [Fact]
+    [SupportedOSPlatform("windows")]
+    public async Task Run_Should_EndAsFailed_WhenItsAuditLogCannotBeWritten_AndLetTheNextRunStart()
+    {
+        Assert.SkipUnless(OperatingSystem.IsWindows(), "Only Windows keeps a program from writing to a part of a file that another one locked.");
+
+        SessionHost host = new();
+        var session = host.Open(new() { Workspace = Workspace, Settings = ReadOnlySettings() });
+        FileStream? held = null;
+        Func<CancellationToken, Task<LanguageModelResponse>> answerAndHoldTheLog = _ =>
+        {
+            // Another program, such as a backup, holds the end of the audit log, where the next entry goes.
+            held = new(Directory.EnumerateFiles(AuditDirectory).Single(), FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
+            held.Lock(held.Length, 1 << 20);
+
+            return Task.FromResult(new LanguageModelResponse(answer, FinishReason.Stop, new TokenUsage(10, 5)));
+        };
+
+        var run = session.Start(SessionTask.Coding("What does the sample do?"), new ScriptedModel(answerAndHoldTheLog), client);
+        var result = await run.Completion.WaitAsync(longestRun, Token);
+
+        // The run says which file it could not write, and it ended for whoever waits for it.
+        result.Status.Should().Be(AgentStatus.Failed);
+        result.Summary.Should().Contain(held!.Name);
+        session.EventsAfter(0)[^1].Should().BeOfType<RunEndedEvent>().Which.Result.Should().BeSameAs(result);
+        session.ActiveRun.Should().BeNull();
+
+        await held.DisposeAsync();
+
+        // Nothing of the failure stays in the session: the next run has an audit log of its own.
+        var next = session.Start(SessionTask.Coding("What does the sample do?"), new ScriptedModel(answer), client);
+
+        (await next.Completion.WaitAsync(longestRun, Token)).Status.Should().Be(AgentStatus.Succeeded);
+        (await host.CloseAsync(session.Id).WaitAsync(longestRun, Token)).Should().BeTrue();
     }
 
     [Fact]
