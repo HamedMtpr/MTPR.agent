@@ -170,7 +170,9 @@ public sealed class SessionRunTests : HostingTest
         var session = host.Open(new() { Workspace = Workspace, Settings = new SessionSettings([inside], new Dictionary<string, string>()) });
         var act = () => session.Start(SessionTask.Coding("Greet Ada."), new ScriptedModel(answer), client);
 
-        act.Should().Throw<HostingException>().WithMessage("*lies inside the workspace*").WithInnerException<ArgumentException>();
+        act.Should().Throw<HostingException>()
+            .WithMessage($"The configuration file '{inside}' lies inside the workspace. * what the agent may do.")
+            .WithInnerException<ArgumentException>();
     }
 
     [Fact]
@@ -188,8 +190,26 @@ public sealed class SessionRunTests : HostingTest
 
         var act = () => session.Start(SessionTask.Coding("Greet Ada."), new ScriptedModel(answer), client);
 
-        act.Should().Throw<HostingException>().WithMessage("A cost limit needs the price of the model 'scripted'*").WithInnerException<ArgumentException>();
+        // The user gets the reason without the parameter of the method that gave it. Nothing began, so there is no log of it either.
+        act.Should().Throw<HostingException>()
+            .WithMessage("A cost limit needs the price of the model 'scripted', because a cost that is not known cannot be limited.")
+            .WithInnerException<ArgumentException>();
         session.ActiveRun.Should().BeNull();
+        Directory.EnumerateFiles(AuditDirectory).Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task Start_Should_RefuseCheckpointsInsideTheWorkspace_AndLeaveNoAuditLog()
+    {
+        await using SessionHost host = new();
+        var session = host.Open(new() { Workspace = Workspace, Settings = ReadOnlySettings(), CheckpointDirectory = Path.Combine(Workspace, "checkpoints") });
+
+        var act = () => session.Start(SessionTask.Engineering("Explain the sample."), new ScriptedModel(answer), client);
+
+        act.Should().Throw<HostingException>()
+            .WithMessage("The checkpoint directory must lie outside the workspace, because every file inside the workspace is part of the changes of a task.");
+        session.ActiveRun.Should().BeNull();
+        Directory.EnumerateFiles(AuditDirectory).Should().BeEmpty();
     }
 
     [Fact]

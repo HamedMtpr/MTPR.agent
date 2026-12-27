@@ -169,7 +169,7 @@ public sealed class SessionRun
         }
         catch (ArgumentException exception)
         {
-            throw new HostingException(exception.Message, exception);
+            throw refused(exception);
         }
 
         try
@@ -182,7 +182,7 @@ public sealed class SessionRun
             // is why it does not start, and whoever started it learns that.
             assembly.Dispose();
 
-            throw new HostingException(exception.Message, exception);
+            throw refused(exception);
         }
     }
 
@@ -190,6 +190,9 @@ public sealed class SessionRun
     /// Lets the run work, apart from the caller.
     /// </summary>
     internal void Begin() => _ = Task.Run(workAsync);
+
+    // The message of an exception about an argument ends with the name of a parameter, which says nothing to whoever starts a run.
+    private static HostingException refused(Exception reason) => new(reason.Message.Split(" (Parameter '")[0], reason);
 
     private static Func<CancellationToken, Task<AgentResult>> assemble(
         AgentAssembly assembly,
