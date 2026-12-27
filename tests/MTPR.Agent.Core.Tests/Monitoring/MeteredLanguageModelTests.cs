@@ -1,3 +1,4 @@
+using MTPR.Agent.Core.Abstractions.Auditing;
 using MTPR.Agent.Core.Exceptions;
 using MTPR.Agent.Core.Models;
 using MTPR.Agent.Core.Models.Agents;
@@ -54,6 +55,26 @@ public sealed class MeteredLanguageModelTests : UnitTest
         var act = () => model.CompleteAsync(request, TestContext.Current.CancellationToken);
 
         await act.Should().ThrowAsync<ResourceLimitException>().WithMessage("The run reached its limit of 100 tokens: it used 110.");
+        inner.Calls.Should().Be(1);
+    }
+
+    [Fact]
+    public async Task Members_Should_NotAskTheModel_When_AnEntryIsMissingInTheAuditLog()
+    {
+        var inner = new SequencedLanguageModel(new LanguageModelResponse("first", FinishReason.Stop, new TokenUsage(60, 50)));
+        var model = new MeteredLanguageModel(inner, create(auditLog: ThrowingAuditLog.AtTheFirst("model.called")));
+        var complete = () => model.CompleteAsync(request, TestContext.Current.CancellationToken);
+        var stream = async () =>
+        {
+            await foreach (var _ in model.StreamAsync(request, TestContext.Current.CancellationToken))
+            {
+            }
+        };
+
+        // The model answered the first call, and nobody could say later what that call used. No call follows it.
+        await complete.Should().ThrowAsync<IOException>().WithMessage("The audit log cannot be written.");
+        await complete.Should().ThrowAsync<IOException>().WithMessage("The audit log cannot be written.");
+        await stream.Should().ThrowAsync<IOException>().WithMessage("The audit log cannot be written.");
         inner.Calls.Should().Be(1);
     }
 
@@ -221,12 +242,12 @@ public sealed class MeteredLanguageModelTests : UnitTest
             return Task.FromException<LanguageModelResponse>(exception);
         };
 
-    private RunMonitor create(ResourceLimitOptions? limits = null) =>
+    private RunMonitor create(ResourceLimitOptions? limits = null, IAuditLog? auditLog = null) =>
         new(
             new SpyAgentLogger(),
             new ProductionOptions(
                 limits: limits,
                 pricing: new(new Dictionary<string, ModelPrice> { ["priced"] = new(1m, 2m) }),
-                auditLog: audit,
+                auditLog: auditLog ?? audit,
                 timeProvider: clock));
 }

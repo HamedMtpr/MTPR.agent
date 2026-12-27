@@ -13,6 +13,7 @@ internal sealed class MeteredLanguageModel(ILanguageModel inner, RunMonitor moni
 {
     /// <inheritdoc />
     /// <exception cref="ResourceLimitException">A limit of the runner is used up.</exception>
+    /// <exception cref="IOException">The audit log lacks an entry of the runner, or does not take the one of this call.</exception>
     public async Task<LanguageModelResponse> CompleteAsync(LanguageModelRequest request, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(request);
@@ -44,6 +45,7 @@ internal sealed class MeteredLanguageModel(ILanguageModel inner, RunMonitor moni
 
     /// <inheritdoc />
     /// <exception cref="ResourceLimitException">A limit of the runner is used up.</exception>
+    /// <exception cref="IOException">The audit log lacks an entry of the runner, or does not take the one of this call.</exception>
     /// <remarks>A stream reports no usage, so its tokens are estimated from the length of the text.</remarks>
     public async IAsyncEnumerable<LanguageModelChunk> StreamAsync(
         LanguageModelRequest request,

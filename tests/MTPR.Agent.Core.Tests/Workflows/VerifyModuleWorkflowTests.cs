@@ -182,6 +182,21 @@ public sealed class VerifyModuleWorkflowTests : WorkspaceTestBase
         commands.Commands.Should().ContainSingle();
     }
 
+    [Fact]
+    public async Task RunAsync_Should_EndAsFailed_When_TheCommandOfAStepCannotBeRecorded()
+    {
+        var commands = new ScriptedCommandRunner(arguments => new(0, arguments[0] == "test" ? passed : string.Empty));
+        var log = ThrowingAuditLog.AtTheFirst("command.executed");
+        var production = new ProductionOptions(new PermissionOptions(PermissionMode.Autonomous), auditLog: log);
+
+        var actual = await create(commands, production: production).RunAsync(WorkflowNames.VerifyModule, "Billing", TestContext.Current.CancellationToken);
+
+        actual.Status.Should().Be(AgentStatus.Failed);
+        actual.Summary.Should().Be("The workflow stopped because of an unexpected error: The audit log cannot be written.");
+        commands.Commands.Should().ContainSingle().Which.Should().StartWith("dotnet build");
+        log.Only("run.completed").Data["status"]!.GetValue<string>().Should().Be("Failed");
+    }
+
     [Theory]
     [InlineData("build", 1)]
     [InlineData("test", 2)]

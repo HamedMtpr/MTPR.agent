@@ -1,4 +1,5 @@
 using System.Text.Json;
+using MTPR.Agent.Core.Abstractions.Auditing;
 using MTPR.Agent.Core.Exceptions;
 using MTPR.Agent.Core.Models;
 using MTPR.Agent.Core.Models.Agents;
@@ -270,6 +271,26 @@ public sealed class RunMonitorTests : UnitTest, IDisposable
     }
 
     [Fact]
+    public void Ensure_Should_Throw_When_AnEntryIsMissingInTheAuditLog_AndTheEndOfTheRunIsStillWritten()
+    {
+        var log = ThrowingAuditLog.AtTheFirst("command.executed");
+        var watched = create(auditLog: log);
+        Action<RunMonitor>[] checks = [item => item.EnsureAudited(), item => item.EnsureModelCallAllowed(), item => item.EnsureToolCallAllowed()];
+
+        watched.AuditFailure.Should().BeNull();
+        checks.Should().AllSatisfy(check => watched.Invoking(check).Should().NotThrow());
+
+        var command = () => watched.CommandExecuted("git", ["status"], "/work/space", 0, TimeSpan.Zero);
+        var refused = command.Should().Throw<IOException>().Which;
+
+        watched.AuditFailure.Should().BeSameAs(refused);
+        checks.Should().AllSatisfy(check => watched.Invoking(check).Should().Throw<IOException>().WithMessage("The audit log cannot be written."));
+
+        watched.Complete(new(AgentStatus.Failed, "The audit log cannot be written."));
+        log.Kinds.Should().Equal("run.completed");
+    }
+
+    [Fact]
     public void Monitors_Should_HaveIdentifiersOfTheirOwn_AndTheClockOfTheOptions()
     {
         var other = create();
@@ -278,13 +299,13 @@ public sealed class RunMonitorTests : UnitTest, IDisposable
         monitor.TimeProvider.Should().BeSameAs(clock);
     }
 
-    private RunMonitor create(ResourceLimitOptions? limits = null) =>
+    private RunMonitor create(ResourceLimitOptions? limits = null, IAuditLog? auditLog = null) =>
         new(
             logger,
             new ProductionOptions(
                 limits: limits,
                 pricing: new(new Dictionary<string, ModelPrice> { ["priced"] = new(1m, 2m) }, "EUR"),
-                auditLog: audit,
+                auditLog: auditLog ?? audit,
                 secrets: new SecretRedactor([secret]),
                 telemetry: telemetry,
                 timeProvider: clock));

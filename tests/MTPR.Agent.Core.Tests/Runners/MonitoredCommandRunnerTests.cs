@@ -55,4 +55,21 @@ public sealed class MonitoredCommandRunnerTests : UnitTest
         audit.Only("command.executed").Data.ToJsonString().Should().Be(
             """{"program":"curl","arguments":"https://example.invalid","workingDirectory":"/work/space","exitCode":null,"durationMs":0}""");
     }
+
+    [Fact]
+    public async Task RunAsync_Should_StartNoCommand_AfterOneThatCouldNotBeRecorded()
+    {
+        var inner = new ScriptedCommandRunner(_ => new CommandResult(0, "ok"));
+        var log = ThrowingAuditLog.AtTheFirst("command.executed");
+        var runner = new MonitoredCommandRunner(inner, new(new SpyAgentLogger(), new ProductionOptions(auditLog: log, timeProvider: clock)));
+
+        var first = () => runner.RunAsync("git", ["fetch"], "/work/space", TestContext.Current.CancellationToken);
+        var second = () => runner.RunAsync("git", ["status"], "/work/space", TestContext.Current.CancellationToken);
+
+        // The first command ran and is missing in the log. The log would take the entry of the second one, which would look like the first command.
+        await first.Should().ThrowAsync<IOException>().WithMessage("The audit log cannot be written.");
+        await second.Should().ThrowAsync<IOException>().WithMessage("The audit log cannot be written.");
+        inner.Commands.Should().Equal("git fetch");
+        log.Kinds.Should().BeEmpty();
+    }
 }

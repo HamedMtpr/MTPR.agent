@@ -1,3 +1,4 @@
+using System.Text.Json.Nodes;
 using MTPR.Agent.Core.Abstractions;
 using MTPR.Agent.Core.Auditing;
 using MTPR.Agent.Core.Exceptions;
@@ -13,6 +14,7 @@ using MTPR.Agent.Core.Runners;
 using MTPR.Agent.Core.Security;
 using MTPR.Agent.Core.Tests.TestDoubles;
 using MTPR.Agent.Core.Tests.Tools;
+using Mtpr.TestUtilities;
 
 namespace MTPR.Agent.Core.Tests.Factories;
 
@@ -448,6 +450,81 @@ public sealed class ProductionRunnerFactoryTests : WorkspaceTestBase
     }
 
     [Fact]
+    public async Task RunAsync_Should_EndAsFailed_When_ACommandThatRanCannotBeRecorded()
+    {
+        var commands = new ScriptedCommandRunner(_ => new CommandResult(0, "On branch main"));
+        var model = new StubLanguageModel(respond(toolCall("git", """{"operation":"status"}""")), respond("never asked"));
+        var log = ThrowingAuditLog.AtTheFirst("command.executed");
+        var runner = createRunner(model, new ProductionOptions(auditLog: log), commands: commands);
+
+        var actual = await runner.RunAsync(new AgentTask("Show the status."), TestContext.Current.CancellationToken);
+
+        // The tool answered the failure as one of its own, and the log took every later entry. Nobody would have learned that a command is missing.
+        actual.Status.Should().Be(AgentStatus.Failed);
+        actual.Summary.Should().Be("The run stopped because of an unexpected error: The audit log cannot be written.");
+        commands.Commands.Should().ContainSingle();
+        model.RequestCount.Should().Be(1);
+        log.Only("tool.called").Data["status"]!.GetValue<string>().Should().Be("Failed");
+        log.Only("run.completed").Data["status"]!.GetValue<string>().Should().Be("Failed");
+        log.Only("run.completed").Data["summary"]!.GetValue<string>().Should().Be(actual.Summary);
+        logger.Events[^1].Message.Should().Be($"Failed: {actual.Summary}");
+    }
+
+    [Fact]
+    public async Task RunAsync_Should_NotWriteAFile_When_TheApprovalOfTheUserCannotBeRecorded()
+    {
+        var model = new StubLanguageModel(
+            respond(toolCall("write_file", """{"path":"notes.md","content":"# Notes"}""")),
+            respond("never asked"));
+        var runner = createRunner(model, new ProductionOptions(auditLog: ThrowingAuditLog.AtTheFirst("approval.answered")));
+
+        var actual = await runner.RunAsync(new AgentTask("Write the notes."), TestContext.Current.CancellationToken);
+
+        actual.Status.Should().Be(AgentStatus.Failed);
+        actual.Summary.Should().Be("The run stopped because of an unexpected error: The audit log cannot be written.");
+        approval.Requests.Should().ContainSingle();
+        File.Exists(Path.Combine(workspace, "notes.md")).Should().BeFalse();
+        model.RequestCount.Should().Be(1);
+    }
+
+    [Fact]
+    public async Task RunAsync_Should_NotBlameTheModel_When_ItsCallCannotBeRecorded()
+    {
+        var model = new StubLanguageModel(respond("Done."), respond("never asked"));
+        var runner = createRunner(model, new ProductionOptions(auditLog: ThrowingAuditLog.AtTheFirst("model.called")));
+
+        var actual = await runner.RunAsync(new AgentTask("Describe the workspace."), TestContext.Current.CancellationToken);
+
+        actual.Status.Should().Be(AgentStatus.Failed);
+        actual.Summary.Should().Be("The run stopped because of an unexpected error: The audit log cannot be written.");
+        model.RequestCount.Should().Be(1);
+    }
+
+    [Fact]
+    public async Task RunAsync_Should_EndAsFailed_When_AnEntryOfTheHostIsMissingInTheLogOfTheRun()
+    {
+        using var log = new FileAuditLog(PathOf("audit"));
+        var model = new StubLanguageModel(
+            respond(toolCall("write_file", """{"path":"notes.md","content":"# Notes"}""")),
+            respond("never asked"));
+        var runner = createRunner(model, new ProductionOptions(auditLog: log));
+
+        // While the user thinks about the change, the host writes an entry of its own, which the log does not take, and the host goes on.
+        approval.WhileWaiting = () =>
+        {
+            var write = () => log.Write(new(DateTimeOffset.UnixEpoch, "host", "settings.changed", new JsonObject { ["limit"] = double.NaN }));
+
+            write.Should().Throw<IOException>();
+        };
+
+        var actual = await runner.RunAsync(new AgentTask("Write the notes."), TestContext.Current.CancellationToken);
+
+        actual.Status.Should().Be(AgentStatus.Failed);
+        actual.Summary.Should().StartWith("The run stopped because of an unexpected error: The entry 'settings.changed' could not be written to the audit log: ");
+        model.RequestCount.Should().Be(1);
+    }
+
+    [Fact]
     public async Task RunAsync_Should_ReportTheCommandsOfARun()
     {
         var commands = new ScriptedCommandRunner(_ => new CommandResult(0, "On branch main"));
@@ -536,6 +613,31 @@ public sealed class ProductionRunnerFactoryTests : WorkspaceTestBase
         audit.Kinds.Should().ContainInOrder("event.TaskStarted", "approval.answered", "tool.called", "event.BaselineCompleted", "event.RunStarted", "run.completed");
         audit.Only("tool.called").Data["call"]!.GetValue<string>().Should().Be("baseline");
         logger.Events.Select(agentEvent => agentEvent.Kind).Should().StartWith([AgentEventKind.TaskStarted, AgentEventKind.BaselineCompleted, AgentEventKind.RunStarted]);
+    }
+
+    [Fact]
+    public async Task EngineeringTask_Should_NotStart_When_ACommandOfTheTestsBeforeItsFirstChangeCannotBeRecorded()
+    {
+        var commands = new ScriptedCommandRunner(command => new CommandResult(0, command[0] == "test" ? passedTests : string.Empty));
+        var model = new StubLanguageModel(respond("never asked"));
+        var runner = AgentRunnerFactory.CreateForEngineering(
+            model,
+            workspace,
+            commands,
+            new CommandAllowListPolicy(["git"]),
+            approval,
+            logger,
+            new AgentOptions("m", maxIterations: 1),
+            new EngineeringOptions(PathOf(Path.Combine("state", "tasks"))),
+            production: new ProductionOptions(auditLog: ThrowingAuditLog.AtTheFirst("command.executed")));
+
+        var act = () => runner.RunAsync(
+            new EngineeringTask("Rename Order to PurchaseOrder.", EngineeringTaskKind.Refactoring, "tests/Shop.Tests.csproj", "rename-order"),
+            TestContext.Current.CancellationToken);
+
+        // As for the first entry of a run: the loop did not begin, so there is no outcome that could say it.
+        await act.Should().ThrowAsync<IOException>().WithMessage("The audit log cannot be written.");
+        model.RequestCount.Should().Be(0);
     }
 
     private static LanguageModelResponse respond(string content) =>

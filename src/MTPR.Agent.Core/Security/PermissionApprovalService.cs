@@ -9,6 +9,7 @@ namespace MTPR.Agent.Core.Security;
 /// Answers the approval requests of the agent from the permissions, and asks the user only when the permissions say so.
 /// A request of the tool call that is running gets what was decided about that call.
 /// Every other request, such as the evaluation of a project for the completion check, is decided by its own name.
+/// Nothing is approved any more once an entry of the runner is missing in the audit log.
 /// </summary>
 internal sealed class PermissionApprovalService(
     IApprovalService user,
@@ -21,12 +22,15 @@ internal sealed class PermissionApprovalService(
         RequestApprovalAsync(action, details, [], cancellationToken);
 
     /// <inheritdoc />
+    /// <exception cref="IOException">The audit log lacks an entry of the runner, or does not take the answer.</exception>
     public async Task<bool> RequestApprovalAsync(
         string action,
         string details,
         IReadOnlyList<FileChange> changes,
         CancellationToken cancellationToken)
     {
+        monitor.EnsureAudited();
+
         var decision = scope.Current is { } call && call.Tool == action
             ? call.Decision
             : evaluator.Evaluate(action).Decision;

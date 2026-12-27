@@ -14,6 +14,7 @@ namespace MTPR.Agent.Core.Executors;
 /// Stands in front of every tool call of a runner. A call runs only when the budget of the runner allows another call
 /// and the permissions allow this one; a call that the permissions leave to the user is approved first.
 /// The result leaves without the secrets that the host knows and within the limit for one result, and the call is reported.
+/// A call during which the audit log did not take an entry has no result: the run ends there.
 /// </summary>
 internal sealed class GovernedToolExecutor(
     IToolExecutor inner,
@@ -30,6 +31,7 @@ internal sealed class GovernedToolExecutor(
 
     /// <inheritdoc />
     /// <exception cref="ResourceLimitException">A limit of the runner is used up.</exception>
+    /// <exception cref="IOException">An entry of the runner is missing in the audit log.</exception>
     public async Task<ToolResult> ExecuteAsync(ToolCall call, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(call);
@@ -49,6 +51,10 @@ internal sealed class GovernedToolExecutor(
 
         result = result with { Content = BoundedOutput.Shorten(redactor.Redact(result.Content), maxOutputCharacters) };
         monitor.ToolCalled(call, evaluation, result, monitor.TimeProvider.GetElapsedTime(started), registry.Find(call.Name) is ICompositeTool);
+
+        // A tool answers whatever goes wrong inside it with a failed result, also a command or an approval that the audit log did not take.
+        // The model could do nothing about that, and the run must not go on without the entry.
+        monitor.EnsureAudited();
 
         return result;
     }

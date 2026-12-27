@@ -61,6 +61,22 @@ public sealed class ConversationRunnerFactoryTests : WorkspaceTestBase
     }
 
     [Fact]
+    public async Task AMessage_Should_EndAsFailed_When_ACommandThatRanAfterItsAnswerCannotBeRecorded()
+    {
+        // After the answer, Git tells what the message left in the workspace. The conversation goes on without that when Git fails.
+        var log = new ThrowingAuditLog(entry => entry.Kind == "command.executed");
+
+        var actual = await send("What is in the workspace?", new StubLanguageModel(answer("The workspace is empty.")), new ProductionOptions(auditLog: log));
+
+        actual.Status.Should().Be(AgentStatus.Failed);
+        actual.Summary.Should().Be("The run stopped because of an unexpected error: The audit log cannot be written.");
+        log.Only("run.completed").Data["status"]!.GetValue<string>().Should().Be("Failed");
+
+        // The message has its answer, and the next message can refer to it.
+        conversation.Turns.Should().ContainSingle().Which.Answer.Should().Be("The workspace is empty.");
+    }
+
+    [Fact]
     public async Task AConversationWithoutALimit_Should_HaveTheDefaultOne()
     {
         await send(new('r', 80_000), new StubLanguageModel(answer("It is long.")));

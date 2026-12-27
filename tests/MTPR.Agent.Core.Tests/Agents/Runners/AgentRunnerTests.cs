@@ -431,23 +431,8 @@ public sealed class AgentRunnerTests : UnitTest
     [Fact]
     public async Task RunAsync_Should_AttachTheReportOfTheMonitor_AndLogIt()
     {
-        var report = new RunReport(
-            TimeSpan.FromSeconds(3),
-            1,
-            0,
-            TimeSpan.FromSeconds(2),
-            10,
-            5,
-            0.5m,
-            "USD",
-            0,
-            TimeSpan.Zero,
-            0,
-            TimeSpan.Zero,
-            [new ModelUsage("m", 1, 10, 5, false, 0.5m)],
-            []);
-        var monitor = Substitute.For<IRunMonitor>();
-        monitor.Complete(Arg.Any<AgentResult>()).Returns(report);
+        var report = createReport();
+        var monitor = createMonitor(report);
         var runner = createRunner(new StubTool("read_file"), new StubLanguageModel(respond("Done.")), monitor: monitor);
 
         var actual = await runner.RunAsync(new AgentTask("task"), CancellationToken.None);
@@ -457,6 +442,22 @@ public sealed class AgentRunnerTests : UnitTest
         logger.Events.TakeLast(2).Should().Equal(
             new AgentEvent(AgentEventKind.UsageReported, 1, report.Describe()),
             new AgentEvent(AgentEventKind.RunCompleted, 1, "Succeeded: Done."));
+    }
+
+    [Fact]
+    public async Task RunAsync_Should_EndAsFailed_When_AnEntryIsMissingOnceTheOutcomeIsStored()
+    {
+        // Storing the outcome is the last thing that a run does, and what goes wrong there does not change it. A missing entry does.
+        var report = createReport();
+        var monitor = createMonitor(report);
+        var journal = Substitute.For<IRunJournal>();
+        journal.When(item => item.RecordAsync(Arg.Any<IAgentTask>(), Arg.Any<AgentResult>(), Arg.Any<CancellationToken>()))
+            .Do(_ => monitor.AuditFailure.Returns(new IOException("The disk is full.")));
+        var runner = createRunner(new StubTool("read_file"), new StubLanguageModel(respond("Done.")), runJournal: journal, monitor: monitor);
+
+        var actual = await runner.RunAsync(new AgentTask("task"), CancellationToken.None);
+
+        actual.Should().Be(new AgentResult(AgentStatus.Failed, "The run stopped because of an unexpected error: The disk is full.", 1, report));
     }
 
     [Fact]
@@ -632,6 +633,32 @@ public sealed class AgentRunnerTests : UnitTest
 
     private static LanguageModelResponse respond(string content) =>
         new(content, FinishReason.Stop, new TokenUsage(1, 1));
+
+    private static RunReport createReport() =>
+        new(
+            TimeSpan.FromSeconds(3),
+            1,
+            0,
+            TimeSpan.FromSeconds(2),
+            10,
+            5,
+            0.5m,
+            "USD",
+            0,
+            TimeSpan.Zero,
+            0,
+            TimeSpan.Zero,
+            [new ModelUsage("m", 1, 10, 5, false, 0.5m)],
+            []);
+
+    private static IRunMonitor createMonitor(RunReport report)
+    {
+        var monitor = Substitute.For<IRunMonitor>();
+
+        monitor.Complete(Arg.Any<AgentResult>()).Returns(report);
+
+        return monitor;
+    }
 
     private AgentRunner createRunner(ITool tool, params LanguageModelResponse[] responses) =>
         createRunner(tool, new StubLanguageModel(responses));

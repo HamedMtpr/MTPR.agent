@@ -1,5 +1,6 @@
 using System.Text.Json;
 using MTPR.Agent.Core.Abstractions;
+using MTPR.Agent.Core.Abstractions.Auditing;
 using MTPR.Agent.Core.Exceptions;
 using MTPR.Agent.Core.Executors;
 using MTPR.Agent.Core.Models;
@@ -306,6 +307,49 @@ public sealed class GovernedToolExecutorTests : UnitTest
         await next.Should().ThrowAsync<ResourceLimitException>();
     }
 
+    [Fact]
+    public async Task ExecuteAsync_Should_EndTheRun_When_AnEntryOfTheCallIsMissing_ThatTheToolAnsweredAsAFailureOfItsOwn()
+    {
+        IApprovalService? approvals = null;
+        var executions = 0;
+        var tool = new DelegateTool(
+            "write_file",
+            async (toolCall, token) =>
+            {
+                executions++;
+                await approvals!.RequestApprovalAsync("write_file", "Write 5 characters to 'a.txt'.", token);
+
+                return new ToolResult(toolCall.Id, ToolStatus.Succeeded, "written");
+            },
+            pathSchema);
+        var log = ThrowingAuditLog.AtTheFirst("approval.answered");
+        var executor = create([tool], approvalsOf: service => approvals = service, auditLog: log);
+        var act = () => executor.ExecuteAsync(call("write_file", """{"path":"a.txt"}"""), TestContext.Current.CancellationToken);
+
+        // The executor inside answers whatever a tool throws with a failed result, which the model would read, and try the call again.
+        await act.Should().ThrowAsync<IOException>().WithMessage("The audit log cannot be written.");
+        await act.Should().ThrowAsync<IOException>().WithMessage("The audit log cannot be written.");
+
+        executions.Should().Be(1);
+        user.Requests.Should().ContainSingle();
+        log.Kinds.Should().Equal("tool.called");
+        log.Only("tool.called").Data["status"]!.GetValue<string>().Should().Be("Failed");
+    }
+
+    [Fact]
+    public async Task ExecuteAsync_Should_StartNoFurtherStepOfACompositeCall_After_OneThatCouldNotBeRecorded()
+    {
+        var second = new StubTool("list_directory", pathSchema);
+        var log = ThrowingAuditLog.AtTheFirst("tool.called");
+        var executor = create([new StubCompositeTool("verify", "read_file", "list_directory"), new StubTool("read_file", pathSchema), second], auditLog: log);
+
+        var act = () => executor.ExecuteAsync(call("verify", "{}") with { Steps = new Steps(executor, "call-1") }, TestContext.Current.CancellationToken);
+
+        await act.Should().ThrowAsync<IOException>().WithMessage("The audit log cannot be written.");
+        second.ExecutionCount.Should().Be(0);
+        log.Only("tool.called").Data["composite"]!.GetValue<bool>().Should().BeTrue("the entry of the step is the one that is missing");
+    }
+
     private GovernedToolExecutor create(
         IReadOnlyList<ITool> tools,
         PermissionMode mode = PermissionMode.Default,
@@ -313,12 +357,13 @@ public sealed class GovernedToolExecutorTests : UnitTest
         ResourceLimitOptions? limits = null,
         RecordingApprovalService? user = null,
         IReadOnlyList<string>? changingTools = null,
-        Action<IApprovalService>? approvalsOf = null)
+        Action<IApprovalService>? approvalsOf = null,
+        IAuditLog? auditLog = null)
     {
         var options = new ProductionOptions(
             new PermissionOptions(mode, rules),
             limits,
-            auditLog: audit,
+            auditLog: auditLog ?? audit,
             secrets: new SecretRedactor([secret]),
             timeProvider: clock);
         var monitor = new RunMonitor(logger, options);

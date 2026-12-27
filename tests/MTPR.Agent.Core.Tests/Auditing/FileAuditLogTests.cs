@@ -118,6 +118,41 @@ public sealed class FileAuditLogTests : WorkspaceTestBase
 
         act.Should().Throw<ObjectDisposedException>();
         log.LastHash.Should().Be(hash);
+
+        // Whoever writes to a closed log makes a mistake. The log itself lacks nothing of what happened while it was open.
+        log.Failure.Should().BeNull();
+    }
+
+    [Fact]
+    public async Task Write_Should_SayWhichEntryIsMissing_AndRememberTheFirstOne()
+    {
+        string path;
+        string lastHash;
+
+        using (var log = new FileAuditLog(Root))
+        {
+            path = log.FilePath;
+            log.Write(new(time, "run-1", "run.started", []));
+            log.Failure.Should().BeNull();
+
+            // JSON has no number for these values, so the entries can be written on no system.
+            var command = () => log.Write(new(time, "run-1", "command.executed", new JsonObject { ["exitCode"] = double.NaN }));
+            var tool = () => log.Write(new(time, "run-1", "tool.called", new JsonObject { ["durationMs"] = double.PositiveInfinity }));
+
+            var first = command.Should().Throw<IOException>().WithMessage("The entry 'command.executed' could not be written to the audit log: *").Which;
+            var second = tool.Should().Throw<IOException>().WithMessage("The entry 'tool.called' could not be written to the audit log: *").Which;
+
+            log.Write(new(time, "run-1", "run.completed", []));
+            lastHash = log.LastHash;
+
+            // The entries after the missing one are still written, and the log goes on saying that it lacks an entry.
+            log.Failure.Should().BeSameAs(first).And.NotBeSameAs(second);
+            first.InnerException.Should().BeOfType<ArgumentException>().Which.Message.Should().NotBeEmpty();
+            first.Message.Should().EndWith(first.InnerException!.Message);
+        }
+
+        (await AuditLogVerifier.VerifyAsync(path, null, TestContext.Current.CancellationToken))
+            .Should().Be(new AuditVerification(true, 2, lastHash, null, string.Empty));
     }
 
     [Fact]
@@ -139,7 +174,7 @@ public sealed class FileAuditLogTests : WorkspaceTestBase
             {
                 var act = () => log.Write(new(time, "run-1", "tool.called", []));
 
-                act.Should().Throw<IOException>();
+                act.Should().Throw<IOException>().Which.Should().BeSameAs(log.Failure);
                 log.LastHash.Should().Be(hash);
             }
 

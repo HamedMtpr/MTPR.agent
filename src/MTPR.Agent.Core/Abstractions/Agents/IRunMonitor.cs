@@ -9,6 +9,12 @@ namespace MTPR.Agent.Core.Abstractions.Agents;
 public interface IRunMonitor
 {
     /// <summary>
+    /// Gets why the first entry that is missing in the audit log of the runner could not be written; <see langword="null"/> while the log has
+    /// every entry. A run whose log lacks an entry has not succeeded, whatever it reached.
+    /// </summary>
+    Exception? AuditFailure { get; }
+
+    /// <summary>
     /// Records the end of a run.
     /// </summary>
     /// <param name="result">The outcome of the run.</param>

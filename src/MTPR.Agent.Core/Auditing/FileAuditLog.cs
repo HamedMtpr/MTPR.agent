@@ -58,26 +58,28 @@ public sealed class FileAuditLog : IAuditLog, IDisposable
     public string LastHash { get; private set; } = string.Empty;
 
     /// <inheritdoc />
+    public Exception? Failure { get; private set; }
+
+    /// <inheritdoc />
     public void Write(AuditEntry entry)
     {
         ArgumentNullException.ThrowIfNull(entry);
 
         lock (gate)
         {
-            var content = string.Create(
-                CultureInfo.InvariantCulture,
-                $"{{\"sequence\":{sequence + 1},\"time\":{text(entry.Time.UtcDateTime.ToString("O", CultureInfo.InvariantCulture))},\"run\":{text(entry.Run)},\"kind\":{text(entry.Kind)},\"data\":{entry.Data.ToJsonString(readable)},\"previous\":\"{LastHash}\"");
-            var hash = AuditHash.Of(content, key);
+            try
+            {
+                append(entry);
+            }
+            catch (Exception exception) when (exception is not ObjectDisposedException)
+            {
+                // Whoever reads that a run failed for this reason learns that it was the audit log, and which entry is missing in it.
+                IOException failure = new($"The entry '{entry.Kind}' could not be written to the audit log: {exception.Message}", exception);
 
-            // A write that failed may have left the beginning of its entry, such as on a disk that got full. The next entry takes its place.
-            stream.SetLength(end);
-            stream.Write(Encoding.UTF8.GetBytes($"{content}{AuditHash.Separator}{hash}{AuditHash.End}\n"));
-            stream.Flush(flushToDisk: true);
+                Failure ??= failure;
 
-            // The entry counts only when it is on the disk; a failed write leaves the chain where it was.
-            sequence++;
-            end = stream.Position;
-            LastHash = hash;
+                throw failure;
+            }
         }
     }
 
@@ -87,4 +89,22 @@ public sealed class FileAuditLog : IAuditLog, IDisposable
     public void Dispose() => stream.Dispose();
 
     private static string text(string value) => JsonSerializer.Serialize(value, readable);
+
+    private void append(AuditEntry entry)
+    {
+        var content = string.Create(
+            CultureInfo.InvariantCulture,
+            $"{{\"sequence\":{sequence + 1},\"time\":{text(entry.Time.UtcDateTime.ToString("O", CultureInfo.InvariantCulture))},\"run\":{text(entry.Run)},\"kind\":{text(entry.Kind)},\"data\":{entry.Data.ToJsonString(readable)},\"previous\":\"{LastHash}\"");
+        var hash = AuditHash.Of(content, key);
+
+        // A write that failed may have left the beginning of its entry, such as on a disk that got full. The next entry takes its place.
+        stream.SetLength(end);
+        stream.Write(Encoding.UTF8.GetBytes($"{content}{AuditHash.Separator}{hash}{AuditHash.End}\n"));
+        stream.Flush(flushToDisk: true);
+
+        // The entry counts only when it is on the disk; a failed write leaves the chain where it was.
+        sequence++;
+        end = stream.Position;
+        LastHash = hash;
+    }
 }

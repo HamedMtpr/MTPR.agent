@@ -1,3 +1,4 @@
+using MTPR.Agent.Core.Abstractions.Auditing;
 using MTPR.Agent.Core.Models.Security;
 using MTPR.Agent.Core.Monitoring;
 using MTPR.Agent.Core.Options;
@@ -158,6 +159,27 @@ public sealed class PermissionApprovalServiceTests : UnitTest
         audit.Only("approval.answered").Data["decidedBy"]!.GetValue<string>().Should().Be("user");
     }
 
+    [Theory]
+    [InlineData(PermissionDecision.Ask, 1)]
+    [InlineData(PermissionDecision.Allow, 0)]
+    public async Task RequestApprovalAsync_Should_ApproveNothing_AfterAnAnswerThatCouldNotBeRecorded(PermissionDecision decision, int questions)
+    {
+        var user = new RecordingApprovalService(approved: true);
+        var log = ThrowingAuditLog.AtTheFirst("approval.answered");
+        var service = create(user, PermissionMode.Default, log);
+        var act = () => service.RequestApprovalAsync("write_file", "Write 5 characters to 'a.txt'.", TestContext.Current.CancellationToken);
+
+        using (scope.Enter("write_file", decision))
+        {
+            await act.Should().ThrowAsync<IOException>().WithMessage("The audit log cannot be written.");
+            await act.Should().ThrowAsync<IOException>().WithMessage("The audit log cannot be written.");
+        }
+
+        // The user is not asked for something that will not happen whatever the answer is.
+        user.Requests.Should().HaveCount(questions);
+        log.Kinds.Should().BeEmpty();
+    }
+
     [Fact]
     public async Task Scope_Should_GiveTheRunningCallOnlyToItsOwnFlow_AndRestoreTheCallBefore()
     {
@@ -216,7 +238,10 @@ public sealed class PermissionApprovalServiceTests : UnitTest
     }
 
     private PermissionApprovalService create(RecordingApprovalService user, PermissionMode mode, params PermissionRule[] rules) =>
-        new(user, evaluator(mode, rules), scope, new RunMonitor(new SpyAgentLogger(), new ProductionOptions(auditLog: audit)));
+        create(user, mode, audit, rules);
+
+    private PermissionApprovalService create(RecordingApprovalService user, PermissionMode mode, IAuditLog auditLog, params PermissionRule[] rules) =>
+        new(user, evaluator(mode, rules), scope, new RunMonitor(new SpyAgentLogger(), new ProductionOptions(auditLog: auditLog)));
 
     private static PermissionEvaluator evaluator(PermissionMode mode, params PermissionRule[] rules) =>
         new(new PermissionOptions(mode, rules), Path.GetTempPath(), new HashSet<string>());

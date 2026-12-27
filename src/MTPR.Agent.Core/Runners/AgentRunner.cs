@@ -18,7 +18,7 @@ namespace MTPR.Agent.Core.Runners;
 /// When a context builder is given, its context for the task is appended to the instructions of every run.
 /// When a run journal is given, it receives the outcome of every run.
 /// When a checkpointer is given, it saves the state of the task after every iteration and at the end of the run.
-/// When a monitor is given, the outcome of a run carries the report of what the runner used.
+/// When a monitor is given, the outcome of a run carries the report of what the runner used, and a run whose audit log lacks an entry fails.
 /// When a conversation is given, every run answers one message of it: it starts with what the messages before it left.
 /// A run always ends with an outcome: a failure inside the loop ends it as failed, and a limit that is used up ends it as stopped by the limit.
 /// The model calls the tools in the text protocol of the agent or in the native form of its provider, as the options say. In the native form
@@ -63,7 +63,7 @@ public sealed class AgentRunner(
         logger.Log(new(AgentEventKind.RunStarted, 0, task.Description));
 
         var state = await startAsync(task, cancellationToken);
-        var outcome = await runLoopAsync(state, task, cancellationToken);
+        var outcome = audited(await runLoopAsync(state, task, cancellationToken));
 
         if (conversation is not null)
         {
@@ -71,14 +71,20 @@ public sealed class AgentRunner(
             await conversation.KeepAsync(task, state, outcome, CancellationToken.None);
         }
 
-        var result = report(state, outcome);
+        var result = report(state, audited(outcome));
 
         log(state, AgentEventKind.RunCompleted, $"{result.Status}: {result.Summary}");
         await checkpointAsync(state, task, result);
         await recordAsync(state, task, result);
 
-        return result;
+        return audited(result);
     }
+
+    // The tools, the criteria, the reviewer and the conversation answer for themselves what goes wrong inside them, and with it an entry that
+    // the audit log did not take. So the outcome looks at the log once more after each of them: a run whose log lacks an entry has not
+    // succeeded, whatever it reached.
+    private AgentResult audited(AgentResult result) =>
+        monitor?.AuditFailure is { } failure ? result with { Status = AgentStatus.Failed, Summary = stoppedBy(failure) } : result;
 
     // A message of a conversation goes on where the messages before it ended. Every other run, and the first message, starts with the task alone.
     private async Task<AgentExecutionState> startAsync(IAgentTask task, CancellationToken cancellationToken)
@@ -199,9 +205,11 @@ public sealed class AgentRunner(
         catch (Exception exception)
         {
             // Whatever went wrong, the run ends with an outcome, so that the state of the task is saved and the task can be continued.
-            return finish(state, AgentStatus.Failed, $"The run stopped because of an unexpected error: {exception.Message}");
+            return finish(state, AgentStatus.Failed, stoppedBy(exception));
         }
     }
+
+    private static string stoppedBy(Exception exception) => $"The run stopped because of an unexpected error: {exception.Message}";
 
     private async Task<AgentResult?> runIterationAsync(AgentExecutionState state, CancellationToken cancellationToken)
     {

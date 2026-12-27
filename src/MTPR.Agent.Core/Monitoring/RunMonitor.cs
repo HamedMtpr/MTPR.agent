@@ -58,6 +58,9 @@ internal sealed class RunMonitor : IAgentLogger, IRunMonitor
     public TimeProvider TimeProvider => timeProvider;
 
     /// <inheritdoc />
+    public Exception? AuditFailure => trail.Failure;
+
+    /// <inheritdoc />
     public void Log(AgentEvent agentEvent)
     {
         // Whoever shows the run while it works reads the counts here and does not count the events: a composite call has the events of a call
@@ -81,11 +84,24 @@ internal sealed class RunMonitor : IAgentLogger, IRunMonitor
     /// </summary>
     public void Report(AgentEventKind kind, string message, ToolCallReport? call = null) => Log(new(kind, iteration, message) { Call = call });
 
-    /// <exception cref="ResourceLimitException">A limit of the runner is used up.</exception>
-    public void EnsureModelCallAllowed() => budget.EnsureModelCallAllowed();
+    /// <exception cref="IOException">An entry of the runner is missing in the audit log, so it does nothing more.</exception>
+    public void EnsureAudited() => trail.EnsureComplete();
 
+    /// <exception cref="IOException">An entry of the runner is missing in the audit log.</exception>
     /// <exception cref="ResourceLimitException">A limit of the runner is used up.</exception>
-    public void EnsureToolCallAllowed() => budget.EnsureToolCallAllowed();
+    public void EnsureModelCallAllowed()
+    {
+        EnsureAudited();
+        budget.EnsureModelCallAllowed();
+    }
+
+    /// <exception cref="IOException">An entry of the runner is missing in the audit log.</exception>
+    /// <exception cref="ResourceLimitException">A limit of the runner is used up.</exception>
+    public void EnsureToolCallAllowed()
+    {
+        EnsureAudited();
+        budget.EnsureToolCallAllowed();
+    }
 
     /// <param name="model">The model that answered.</param>
     /// <param name="usage">The tokens of the call.</param>
