@@ -1,14 +1,18 @@
 using System.Globalization;
+using MTPR.Agent.Core.Paths;
 
 namespace MTPR.Agent.Hosting;
 
 /// <summary>
 /// Opens sessions on workspaces and keeps them until they are closed. It has no user interface and no network:
 /// the agent service is a transport on top of it, and the evaluation runner and the tests use it directly.
-/// A workspace has one session at a time: a session that is being closed keeps its workspace until its run has ended.
+/// A workspace has one session at a time, whatever path leads to it: a session that is being closed keeps its workspace until its run has ended.
+/// The host alone decides which paths lead to one workspace, so whoever wants the session of a workspace asks the host for it.
 /// </summary>
 public sealed class SessionHost : IAsyncDisposable
 {
+    // Sessions open one after the other, so that of two requests for one workspace the second one finds the session of the first.
+    private readonly Lock opening = new();
     private readonly Lock gate = new();
     private readonly List<Session> sessions = [];
 
@@ -58,48 +62,18 @@ public sealed class SessionHost : IAsyncDisposable
     /// <returns>The session.</returns>
     /// <exception cref="HostingException">The workspace does not exist, a session of the host is open on it or is being closed,
     /// or the host is disposed.</exception>
-    public Session Open(SessionOptions sessionOptions)
-    {
-        ArgumentNullException.ThrowIfNull(sessionOptions);
-        ArgumentException.ThrowIfNullOrWhiteSpace(sessionOptions.Workspace);
-        ArgumentNullException.ThrowIfNull(sessionOptions.Settings);
+    public Session Open(SessionOptions sessionOptions) => open(sessionOptions, join: false).Session;
 
-        var workspace = Path.TrimEndingDirectorySeparator(Path.GetFullPath(sessionOptions.Workspace));
-
-        if (!Directory.Exists(workspace))
-        {
-            throw new HostingException($"The workspace '{workspace}' does not exist.");
-        }
-
-        lock (gate)
-        {
-            if (disposed)
-            {
-                throw new HostingException(HostingProblem.Conflict, "The session host is closed, so it opens no session any more.");
-            }
-
-            // Two sessions in one workspace would change the same files. The comparison ignores case, as the file systems of Windows and macOS do.
-            if (sessions.Find(session => sameWorkspace(session, workspace)) is { } open)
-            {
-                throw new HostingException(HostingProblem.Conflict, $"The workspace '{workspace}' is open in the session '{open.Id}'.");
-            }
-
-            if (closing.Find(session => sameWorkspace(session, workspace)) is { } leaving)
-            {
-                throw new HostingException(
-                    HostingProblem.Conflict,
-                    $"The workspace '{workspace}' is still used by the session '{leaving.Id}', which is being closed. Its run ends at its next step.");
-            }
-
-            opened++;
-
-            Session created = new(string.Create(CultureInfo.InvariantCulture, $"session-{opened}"), workspace, sessionOptions, options);
-
-            sessions.Add(created);
-
-            return created;
-        }
-    }
+    /// <summary>
+    /// Gets the open session of a workspace, or opens one when the workspace has none. Both happen as one step: whoever asks at the same time
+    /// gets the same session.
+    /// </summary>
+    /// <param name="sessionOptions">
+    /// The workspace, the settings of the runs, the knowledge and the checkpoints. A session that is open keeps what it was opened with.
+    /// </param>
+    /// <returns>The session, and whether it was opened now.</returns>
+    /// <exception cref="HostingException">The workspace does not exist, its session is being closed, or the host is disposed.</exception>
+    public (Session Session, bool Opened) OpenOrJoin(SessionOptions sessionOptions) => open(sessionOptions, join: true);
 
     /// <summary>
     /// Finds an open session.
@@ -112,6 +86,21 @@ public sealed class SessionHost : IAsyncDisposable
         {
             return sessions.Find(session => session.Id == id);
         }
+    }
+
+    /// <summary>
+    /// Finds the open session of a workspace.
+    /// </summary>
+    /// <param name="workspace">A path of the workspace.</param>
+    /// <returns>The session, or <see langword="null"/> when no session is open on the workspace.</returns>
+    public Session? FindByWorkspace(string workspace)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(workspace);
+
+        var path = fullPathOf(workspace);
+        var identity = DirectoryIdentity.Of(path);
+
+        return Sessions.FirstOrDefault(session => session.WorksIn(path, identity));
     }
 
     /// <summary>
@@ -164,7 +153,68 @@ public sealed class SessionHost : IAsyncDisposable
         }
     }
 
-    private static bool sameWorkspace(Session session, string workspace) => string.Equals(session.Workspace, workspace, StringComparison.OrdinalIgnoreCase);
+    private static string fullPathOf(string workspace) => Path.TrimEndingDirectorySeparator(Path.GetFullPath(workspace));
+
+    private (Session Session, bool Opened) open(SessionOptions sessionOptions, bool join)
+    {
+        ArgumentNullException.ThrowIfNull(sessionOptions);
+        ArgumentException.ThrowIfNullOrWhiteSpace(sessionOptions.Workspace);
+        ArgumentNullException.ThrowIfNull(sessionOptions.Settings);
+
+        var workspace = fullPathOf(sessionOptions.Workspace);
+
+        if (!Directory.Exists(workspace))
+        {
+            throw new HostingException($"The workspace '{workspace}' does not exist.");
+        }
+
+        var identity = DirectoryIdentity.Of(workspace);
+
+        lock (opening)
+        {
+            List<Session> known;
+
+            lock (gate)
+            {
+                known = [.. sessions, .. closing];
+            }
+
+            // The file system is asked while the gate is open, so that nobody who only reads the sessions waits for a drive. No session opens
+            // meanwhile, but the one that is found can be closed, so it is looked up again afterwards.
+            var holder = known.Find(session => session.WorksIn(workspace, identity));
+
+            lock (gate)
+            {
+                if (disposed)
+                {
+                    throw new HostingException(HostingProblem.Conflict, "The session host is closed, so it opens no session any more.");
+                }
+
+                // Two sessions in one workspace would change the same files.
+                if (sessions.Find(session => session == holder) is { } working)
+                {
+                    return join
+                        ? (working, false)
+                        : throw new HostingException(HostingProblem.Conflict, $"The workspace '{workspace}' is open in the session '{working.Id}'.");
+                }
+
+                if (closing.Find(session => session == holder) is { } leaving)
+                {
+                    throw new HostingException(
+                        HostingProblem.Conflict,
+                        $"The workspace '{workspace}' is still used by the session '{leaving.Id}', which is being closed. Its run ends at its next step.");
+                }
+
+                opened++;
+
+                Session created = new(string.Create(CultureInfo.InvariantCulture, $"session-{opened}"), workspace, identity, sessionOptions, options);
+
+                sessions.Add(created);
+
+                return (created, true);
+            }
+        }
+    }
 
     private async Task closeAsync(Session session)
     {

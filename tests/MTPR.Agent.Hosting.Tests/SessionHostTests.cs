@@ -1,6 +1,8 @@
+using System.Text.Json.Nodes;
 using MTPR.Agent.Core.Models;
 using MTPR.Agent.Core.Models.Agents;
 using MTPR.Agent.Hosting.Tests.TestDoubles;
+using Mtpr.TestUtilities;
 
 namespace MTPR.Agent.Hosting.Tests;
 
@@ -40,7 +42,7 @@ public sealed class SessionHostTests : HostingTest
     public async Task Open_Should_OpenOneSessionForAWorkspace()
     {
         await using SessionHost host = new();
-        var other = Directory.CreateDirectory(Path.Combine(Root, "other")).FullName;
+        var other = create("other");
 
         var first = host.Open(optionsFor(Workspace));
         var second = host.Open(optionsFor(other));
@@ -56,11 +58,112 @@ public sealed class SessionHostTests : HostingTest
         host.Find("session-2").Should().BeSameAs(second);
         host.Find("session-9").Should().BeNull();
 
-        // Two sessions in one workspace would change the same files, however the path of the workspace is written.
-        var again = () => host.Open(optionsFor(Workspace + Path.DirectorySeparatorChar));
+        // Two sessions in one workspace would change the same files.
+        var again = () => host.Open(optionsFor(Workspace));
 
         again.Should().Throw<HostingException>().WithMessage($"The workspace '{Path.GetFullPath(Workspace)}' is open in the session 'session-1'.")
             .Which.Problem.Should().Be(HostingProblem.Conflict);
+    }
+
+    [Fact]
+    public async Task Host_Should_KnowAWorkspace_WhateverPathLeadsToIt()
+    {
+        await using SessionHost host = new();
+        var link = Path.Combine(Root, "link");
+        await DirectoryLink.CreateAsync(link, Workspace, Token);
+        var session = host.Open(optionsFor(Workspace));
+        string[] paths =
+        [
+            Workspace,
+            Workspace + Path.DirectorySeparatorChar,
+            Path.Combine(Workspace, "."),
+            Path.Combine(Root, "other", "..", "workspace"),
+            link,
+        ];
+
+        foreach (var path in paths)
+        {
+            var again = () => host.Open(optionsFor(path));
+
+            again.Should().Throw<HostingException>(path).Which.Message.Should().EndWith("is open in the session 'session-1'.");
+            host.OpenOrJoin(optionsFor(path)).Should().Be((session, false), path);
+            host.FindByWorkspace(path).Should().BeSameAs(session, path);
+        }
+
+        host.Sessions.Should().Equal(session);
+        host.FindByWorkspace(Root).Should().BeNull();
+        host.FindByWorkspace(Path.Combine(Root, "missing")).Should().BeNull();
+    }
+
+    [Fact]
+    public async Task Host_Should_FollowTheFileSystem_ForAPathInAnotherCase()
+    {
+        await using SessionHost host = new();
+        var session = host.Open(optionsFor(Workspace));
+        var other = Path.Combine(Root, "WORKSPACE");
+
+        // The path leads to the workspace where the file system finds the directory by it. Elsewhere no directory has the path.
+        (host.FindByWorkspace(other) == session).Should().Be(Directory.Exists(other));
+    }
+
+    [Fact]
+    public async Task Host_Should_TellTwoWorkspacesApart_WhosePathsDifferOnlyInTheirCase()
+    {
+        await using SessionHost host = new();
+        var (upper, lower) = await TestDirectory.CreateTwinsAsync(Path.Combine(Root, "twins"), Token);
+
+        var first = host.Open(optionsFor(upper));
+        var second = host.Open(optionsFor(lower));
+        first.ChangeSettings(new() { ["limits"] = new JsonObject { ["maxToolCalls"] = 7 } });
+
+        first.Workspace.Should().Be(upper);
+        second.Workspace.Should().Be(lower);
+        host.OpenOrJoin(optionsFor(upper)).Should().Be((first, false));
+        host.OpenOrJoin(optionsFor(lower)).Should().Be((second, false));
+        host.FindByWorkspace(upper).Should().BeSameAs(first);
+        host.FindByWorkspace(lower).Should().BeSameAs(second);
+        second.OwnSettings.Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task Host_Should_FollowALink_ThatLeadsElsewhereSinceTheSessionWasOpened()
+    {
+        await using SessionHost host = new();
+        var before = create("before");
+        var link = Path.Combine(Root, "link");
+        await DirectoryLink.CreateAsync(link, before, Token);
+        var session = host.Open(optionsFor(link));
+
+        DirectoryLink.Delete(link);
+        await DirectoryLink.CreateAsync(link, Workspace, Token);
+
+        // The runs of the session work where the link leads now, so the directory before has no session any more.
+        host.FindByWorkspace(link).Should().BeSameAs(session);
+        host.FindByWorkspace(before).Should().BeNull();
+        host.OpenOrJoin(optionsFor(before)).Opened.Should().BeTrue();
+    }
+
+    [Fact]
+    public async Task OpenOrJoin_Should_OpenOneSession_ForEverybodyWhoAsksAtTheSameTime()
+    {
+        const int clients = 8;
+        await using SessionHost host = new();
+        using Barrier start = new(clients);
+        var asking = Enumerable.Range(0, clients).Select(_ => Task.Factory.StartNew(ask, Token, TaskCreationOptions.LongRunning, TaskScheduler.Default));
+
+        var answers = await Task.WhenAll(asking);
+
+        var session = host.Sessions.Should().ContainSingle().Subject;
+        answers.Should().OnlyContain(answer => answer.Session == session).And.ContainSingle(answer => answer.Opened);
+
+        (Session Session, bool Opened) ask()
+        {
+            var options = optionsFor(Workspace);
+
+            start.SignalAndWait(Token);
+
+            return host.OpenOrJoin(options);
+        }
     }
 
     [Fact]
@@ -69,9 +172,12 @@ public sealed class SessionHostTests : HostingTest
         await using SessionHost host = new();
         var missing = Path.Combine(Root, "missing");
 
-        var act = () => host.Open(optionsFor(missing));
+        Action[] acts = [() => host.Open(optionsFor(missing)), () => host.OpenOrJoin(optionsFor(missing))];
 
-        act.Should().Throw<HostingException>().WithMessage($"The workspace '{missing}' does not exist.").Which.Problem.Should().Be(HostingProblem.Invalid);
+        foreach (var act in acts)
+        {
+            act.Should().Throw<HostingException>().WithMessage($"The workspace '{missing}' does not exist.").Which.Problem.Should().Be(HostingProblem.Invalid);
+        }
     }
 
     [Fact]
@@ -82,10 +188,12 @@ public sealed class SessionHostTests : HostingTest
         var withoutOptions = () => host.Open(null!);
         var withoutWorkspace = () => host.Open(new() { Workspace = " ", Settings = ReadOnlySettings() });
         var withoutSettings = () => host.Open(new() { Workspace = Workspace, Settings = null! });
+        var withoutPath = () => host.FindByWorkspace(" ");
 
         withoutOptions.Should().Throw<ArgumentNullException>();
         withoutWorkspace.Should().Throw<ArgumentException>();
         withoutSettings.Should().Throw<ArgumentNullException>();
+        withoutPath.Should().Throw<ArgumentException>();
     }
 
     [Fact]
@@ -134,14 +242,20 @@ public sealed class SessionHostTests : HostingTest
 
         var closing = host.CloseAsync(session.Id);
 
-        // The stopped run ends at its next step, which the model holds back. Until then a second session would change the same files.
-        var again = () => host.Open(optionsFor(Workspace));
+        // The stopped run ends at its next step, which the model holds back. Until then a second session would change the same files,
+        // and the session that is being closed takes nobody any more.
+        Action[] again = [() => host.Open(optionsFor(Workspace)), () => host.OpenOrJoin(optionsFor(Workspace))];
 
-        again.Should().Throw<HostingException>()
-            .WithMessage($"The workspace '{Path.GetFullPath(Workspace)}' is still used by the session 'session-1', which is being closed.*")
-            .Which.Problem.Should().Be(HostingProblem.Conflict);
+        foreach (var act in again)
+        {
+            act.Should().Throw<HostingException>()
+                .WithMessage($"The workspace '{Path.GetFullPath(Workspace)}' is still used by the session 'session-1', which is being closed.*")
+                .Which.Problem.Should().Be(HostingProblem.Conflict);
+        }
+
         host.Sessions.Should().BeEmpty();
         host.Find(session.Id).Should().BeNull();
+        host.FindByWorkspace(Workspace).Should().BeNull();
         closing.IsCompleted.Should().BeFalse();
 
         release.SetResult();
@@ -156,7 +270,7 @@ public sealed class SessionHostTests : HostingTest
     {
         SessionHost host = new();
         var (session, called, release) = startHeldRun(host);
-        var other = Directory.CreateDirectory(Path.Combine(Root, "other")).FullName;
+        var other = create("other");
 
         await called.Task.WaitAsync(longest, Token);
 
@@ -175,6 +289,8 @@ public sealed class SessionHostTests : HostingTest
         session.Runs.Single().Result!.Status.Should().Be(AgentStatus.Cancelled);
         session.EventsAfter(0)[^1].Should().BeOfType<RunEndedEvent>();
     }
+
+    private string create(string name) => Directory.CreateDirectory(Path.Combine(Root, name)).FullName;
 
     private SessionOptions optionsFor(string workspace) => new() { Workspace = workspace, Settings = ReadOnlySettings() };
 

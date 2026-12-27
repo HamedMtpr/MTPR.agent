@@ -3,6 +3,7 @@ using System.Text.Json.Nodes;
 using MTPR.Agent.Core.Abstractions;
 using MTPR.Agent.Core.Configuration;
 using MTPR.Agent.Core.Exceptions;
+using MTPR.Agent.Core.Paths;
 
 namespace MTPR.Agent.Hosting;
 
@@ -16,6 +17,7 @@ public sealed class Session
 {
     private readonly Lock gate = new();
     private readonly List<SessionRun> runs = [];
+    private readonly string directory;
     private readonly SessionOptions options;
     private readonly SessionHostOptions hostOptions;
     private readonly SessionEventLog log;
@@ -24,10 +26,11 @@ public sealed class Session
     private SessionRun? active;
     private bool closed;
 
-    internal Session(string id, string workspace, SessionOptions options, SessionHostOptions hostOptions)
+    internal Session(string id, string workspace, string directory, SessionOptions options, SessionHostOptions hostOptions)
     {
         Id = id;
         Workspace = workspace;
+        this.directory = directory;
         this.options = options;
         this.hostOptions = hostOptions;
         log = new(hostOptions.TimeProvider);
@@ -39,7 +42,7 @@ public sealed class Session
     public string Id { get; }
 
     /// <summary>
-    /// Gets the full path of the workspace.
+    /// Gets the full path of the workspace, as it was written when the session was opened.
     /// </summary>
     public string Workspace { get; }
 
@@ -220,6 +223,18 @@ public sealed class Session
     public IAsyncEnumerable<SessionEvent> ReadEventsAsync(long sequence, CancellationToken cancellationToken) => log.ReadAsync(sequence, cancellationToken);
 
     /// <summary>
+    /// Determines whether a directory is the workspace of the session.
+    /// </summary>
+    /// <remarks>
+    /// The workspace is where its path leads now: since the session was opened, a link can have got another target, and a directory a name in
+    /// another case. The path is followed only when it can lead to the directory at all, so that nobody waits for the drive of another workspace.
+    /// </remarks>
+    /// <param name="path">The full path by which somebody asks for the directory.</param>
+    /// <param name="identity">The identity of the directory.</param>
+    internal bool WorksIn(string path, string identity) =>
+        (alike(Workspace, path) || alike(directory, identity)) && DirectoryIdentity.Of(Workspace) == identity;
+
+    /// <summary>
     /// Takes note that the active run ended, so that the next one can start, and publishes its end.
     /// </summary>
     /// <param name="publish">Adds the end of the run to the events.</param>
@@ -256,6 +271,8 @@ public sealed class Session
 
         log.Complete();
     }
+
+    private static bool alike(string first, string second) => first.Equals(second, StringComparison.OrdinalIgnoreCase);
 
     private static IEnumerable<string> sharedSettings(KeyValuePair<string, JsonNode?> section) =>
         section.Key switch
