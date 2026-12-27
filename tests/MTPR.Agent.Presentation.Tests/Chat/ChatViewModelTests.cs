@@ -140,6 +140,42 @@ public sealed class ChatViewModelTests : PresentationTest
     });
 
     [Fact]
+    public Task Send_Should_BeLeftToTheUser_WhenTheRunEndedDuringWhichTheNextMessageWasWritten() => Ui(async () =>
+    {
+        await askBeforeWritingAsync();
+        Models.Enqueue(new ScriptedModel(writeNotes, Answer));
+        Models.Enqueue(new ScriptedModel(Answer));
+
+        var session = await Other.OpenSessionAsync(new(Workspace), Token);
+
+        await using var chat = ChatOf(ClientOf(Host));
+
+        await chat.AttachAsync(session);
+        chat.MessageText = "Write a note.";
+        await chat.SendCommand.ExecuteAsync(null);
+        await UntilAsync(() => chat.Approvals.Count == 1, "the request for approval");
+
+        chat.MessageText = "And in Persian?";
+
+        chat.SendCommand.CanExecute(null).Should().BeFalse();
+
+        await chat.Approvals[0].DenyCommand.ExecuteAsync(null);
+        await UntilAsync(() => outcomeOf(chat) is not null, "the end of the run");
+
+        // The message stays in its field, because the answer can change what the user wants to say next.
+        chat.MessageText.Should().Be("And in Persian?");
+        chat.IsRunning.Should().BeFalse();
+        chat.SendCommand.CanExecute(null).Should().BeTrue();
+        (await Other.GetSessionAsync(session.Id, Token)).Runs.Should().ContainSingle();
+
+        await chat.SendCommand.ExecuteAsync(null);
+        await UntilAsync(() => chat.Turns.Count == 2 && outcomeOf(chat) is not null, "the answer to the next message");
+
+        chat.MessageText.Should().BeEmpty();
+        chat.Turns.Select(turn => turn.Text).Should().Equal("Write a note.", "And in Persian?");
+    });
+
+    [Fact]
     public Task Send_Should_WaitForTheModeThatTheUserChoseBefore_SoThatTheRunAsks() => Ui(async () =>
     {
         TaskCompletionSource release = new();
