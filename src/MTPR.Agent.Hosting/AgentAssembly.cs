@@ -53,11 +53,12 @@ internal sealed class AgentAssembly : IDisposable
     /// <param name="timeProvider">The clock of the entries that the session host writes.</param>
     /// <returns>The assembly, which the caller disposes to close the audit log.</returns>
     /// <exception cref="ArgumentException">A configuration file lies inside the workspace.</exception>
+    /// <exception cref="HostingException">The audit log cannot be opened in the directory that the settings name.</exception>
     public static AgentAssembly Start(AgentConfiguration configuration, string workspace, TimeProvider timeProvider)
     {
         // The sandbox refuses a configuration file inside the workspace before the audit log is opened.
         var sandbox = configuration.CreateSandboxOptions(workspace);
-        var auditLog = configuration.AuditDirectory is { } directory ? new FileAuditLog(directory, key: configuration.GetAuditKey()) : null;
+        var auditLog = configuration.AuditDirectory is { } directory ? openLog(directory, configuration.GetAuditKey()) : null;
 
         return new(configuration, workspace, sandbox, auditLog, timeProvider);
     }
@@ -127,4 +128,18 @@ internal sealed class AgentAssembly : IDisposable
     /// Closes the audit log.
     /// </summary>
     public void Dispose() => auditLog?.Dispose();
+
+    private static FileAuditLog openLog(string directory, byte[]? key)
+    {
+        try
+        {
+            return new(directory, key: key);
+        }
+        catch (Exception exception)
+        {
+            // A drive that is not there, a right that is missing, a file in the place of the directory: whatever it is, only somebody who knows
+            // the directory can repair it.
+            throw new HostingException($"The audit log cannot be opened in '{directory}'. {exception.Message}", exception);
+        }
+    }
 }

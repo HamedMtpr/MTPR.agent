@@ -210,6 +210,29 @@ public sealed class RunTests : ServiceTest
     }
 
     [Fact]
+    public async Task Start_Should_NameTheDirectory_WhenTheAuditLogCannotBeOpened_AndRunOnceItCan()
+    {
+        var audit = Path.Combine(DataDirectory, "audit");
+
+        // A file lies where the directory of the audit logs belongs.
+        await File.WriteAllTextAsync(audit, "Not a directory.", Token);
+        Models.Enqueue(new ScriptedModel(Answer));
+
+        var session = await OpenAsync();
+        var act = () => Client.StartRunAsync(session.Id, TaskRequest.Message("What does the sample do?"), Token);
+
+        (await act.Should().ThrowAsync<AgentServiceException>()).WithMessage($"The audit log cannot be opened in '{audit}'. *")
+            .Which.Status.Should().Be(HttpStatusCode.BadRequest);
+        (await Client.GetSessionAsync(session.Id, Token)).Runs.Should().BeEmpty();
+
+        File.Delete(audit);
+        Models.Enqueue(new ScriptedModel(Answer));
+
+        (await act()).Id.Should().Be("run-1");
+        (await EventsUntilEndAsync(session.Id))[^1].Result!.Status.Should().Be("succeeded");
+    }
+
+    [Fact]
     public async Task Runs_Should_BeFoundOnlyInTheirSession()
     {
         var session = await OpenAsync();

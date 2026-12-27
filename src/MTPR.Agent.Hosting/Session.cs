@@ -151,7 +151,7 @@ public sealed class Session
     /// </param>
     /// <returns>The run.</returns>
     /// <exception cref="HostingException">The session is closed or runs a task already, it keeps no checkpoints for an engineering task,
-    /// or the settings of the run cannot be used.</exception>
+    /// or the settings of the run cannot be used, such as a directory in which no audit log can be written.</exception>
     public SessionRun Start(SessionTask task, ILanguageModel? model, string client, string service = "")
     {
         ArgumentNullException.ThrowIfNull(task);

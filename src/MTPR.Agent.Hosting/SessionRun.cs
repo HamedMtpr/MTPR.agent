@@ -158,7 +158,7 @@ public sealed class SessionRun
     /// <summary>
     /// Assembles a run. Nothing of it works yet.
     /// </summary>
-    /// <exception cref="HostingException">The agent cannot be assembled with the settings of the run.</exception>
+    /// <exception cref="HostingException">The agent cannot be assembled with the settings of the run, or its audit log cannot be written.</exception>
     internal static SessionRun Create(Session session, RunStart start, SessionOptions options, SessionHostOptions hostOptions, SessionEventLog log)
     {
         AgentAssembly assembly;
@@ -176,8 +176,10 @@ public sealed class SessionRun
         {
             return new(session, start, options, hostOptions, log, assembly);
         }
-        catch (ArgumentException exception)
+        catch (Exception exception)
         {
+            // Nothing of the run works yet. Whatever keeps it from being assembled, such as an audit log that does not take its first entry,
+            // is why it does not start, and whoever started it learns that.
             assembly.Dispose();
 
             throw new HostingException(exception.Message, exception);

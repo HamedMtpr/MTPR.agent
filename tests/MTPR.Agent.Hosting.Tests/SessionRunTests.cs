@@ -193,6 +193,60 @@ public sealed class SessionRunTests : HostingTest
     }
 
     [Fact]
+    public async Task Start_Should_NameTheDirectory_WhenTheAuditLogCannotBeOpened_AndRunOnceItCan()
+    {
+        await using SessionHost host = new();
+        var session = host.Open(new() { Workspace = Workspace, Settings = ReadOnlySettings() });
+
+        // A file lies where the directory of the audit logs belongs.
+        await File.WriteAllTextAsync(AuditDirectory, "Not a directory.", Token);
+
+        var act = () => session.Start(SessionTask.Coding("What does the sample do?"), new ScriptedModel(answer), client);
+
+        var refused = act.Should().Throw<HostingException>().WithMessage($"The audit log cannot be opened in '{AuditDirectory}'. *").Which;
+
+        refused.InnerException.Should().BeAssignableTo<IOException>();
+        refused.Problem.Should().Be(HostingProblem.Invalid);
+        session.Runs.Should().BeEmpty();
+        session.ActiveRun.Should().BeNull();
+        session.LastSequence.Should().Be(0);
+
+        File.Delete(AuditDirectory);
+
+        var run = act();
+
+        run.Id.Should().Be("run-1");
+        (await run.Completion.WaitAsync(longestRun, Token)).Status.Should().Be(AgentStatus.Succeeded);
+    }
+
+    [Fact]
+    [SupportedOSPlatform("windows")]
+    public async Task Start_Should_SayWhy_WhenTheAuditLogDoesNotTakeItsFirstEntry_AndCloseTheLog()
+    {
+        Assert.SkipUnless(OperatingSystem.IsWindows(), "Only Windows keeps a program from writing to a part of a file that another one locked.");
+
+        FileStream? held = null;
+
+        // The host reads the clock for the first entry, when the log is open already.
+        await using SessionHost host = new(new() { TimeProvider = new ObservedTimeProvider(() => held ??= holdTheAuditLog()) });
+        var session = host.Open(new() { Workspace = Workspace, Settings = ReadOnlySettings() });
+
+        var act = () => session.Start(SessionTask.Coding("What does the sample do?"), new ScriptedModel(answer), client);
+
+        act.Should().Throw<HostingException>().WithInnerException<IOException>().Which.Message.Should().Contain(held!.Name);
+        session.Runs.Should().BeEmpty();
+        session.ActiveRun.Should().BeNull();
+        session.LastSequence.Should().Be(0);
+
+        await held.DisposeAsync();
+
+        // Windows deletes no file that somebody holds open, so the log of the run that did not start is closed.
+        File.Delete(held.Name);
+
+        (await act().Completion.WaitAsync(longestRun, Token)).Status.Should().Be(AgentStatus.Succeeded);
+    }
+
+    [Fact]
     public async Task Start_Should_RefuseAnEngineeringTask_WhenTheSessionKeepsNoCheckpoints()
     {
         await using SessionHost host = new();
@@ -242,16 +296,14 @@ public sealed class SessionRunTests : HostingTest
         SessionHost host = new();
         var session = host.Open(new() { Workspace = Workspace, Settings = ReadOnlySettings() });
         FileStream? held = null;
-        Func<CancellationToken, Task<LanguageModelResponse>> answerAndHoldTheLog = _ =>
+        Func<CancellationToken, Task<LanguageModelResponse>> holdTheLogAndAnswer = _ =>
         {
-            // Another program, such as a backup, holds the end of the audit log, where the next entry goes.
-            held = new(Directory.EnumerateFiles(AuditDirectory).Single(), FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
-            held.Lock(held.Length, 1 << 20);
+            held = holdTheAuditLog();
 
             return Task.FromResult(new LanguageModelResponse(answer, FinishReason.Stop, new TokenUsage(10, 5)));
         };
 
-        var run = session.Start(SessionTask.Coding("What does the sample do?"), new ScriptedModel(answerAndHoldTheLog), client);
+        var run = session.Start(SessionTask.Coding("What does the sample do?"), new ScriptedModel(holdTheLogAndAnswer), client);
         var result = await run.Completion.WaitAsync(longestRun, Token);
 
         // The run says which file it could not write, and it ended for whoever waits for it.
@@ -360,6 +412,19 @@ public sealed class SessionRunTests : HostingTest
         withoutApproval.Should().Throw<ArgumentException>();
         withoutAnswerer.Should().Throw<ArgumentException>();
         run.Answer("run-1-approval-1", approved: true, client).Should().Be(ApprovalAnswerOutcome.NotFound);
+    }
+
+    /// <summary>
+    /// Does what another program, such as a backup, may do to the audit log of a run: it reads the file, and holds its end, where the next entry goes.
+    /// </summary>
+    [SupportedOSPlatform("windows")]
+    private FileStream holdTheAuditLog()
+    {
+        FileStream held = new(Directory.EnumerateFiles(AuditDirectory).Single(), FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
+
+        held.Lock(held.Length, 1 << 20);
+
+        return held;
     }
 
     private static async Task<ApprovalRequest> firstRequestAsync(Session session)
