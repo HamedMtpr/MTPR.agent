@@ -165,6 +165,38 @@ public sealed class SessionSettingsTests : ServiceTest
     }
 
     [Fact]
+    public async Task Settings_Should_SayThatTheCostCannotBeLimited_WhenTheModelHasNoPriceAnyMore_AndTakeOtherChanges()
+    {
+        const string problem = "A cost limit needs the price of the model 'another', because a cost that is not known cannot be limited.";
+
+        var session = await OpenAsync();
+
+        await Client.ChangeSettingsAsync(objectOf("""{ "pricing": { "models": { "scripted": { "inputPerMillionTokens": 1, "outputPerMillionTokens": 2 } } } }"""), Token);
+
+        (await Client.UpdateSessionSettingsAsync(session.Id, objectOf("""{ "limits": { "maxCost": 0.5 } }"""), Token)).Problem.Should().BeNull();
+
+        // The settings of the service name a model whose price nobody entered.
+        await Client.UpdateSettingsAsync(objectOf("""{ "model": "another" }"""), Token);
+
+        var actual = await Client.GetSessionSettingsAsync(session.Id, Token);
+
+        actual.Problem.Should().Be(problem);
+        actual.Effective!["limits"]!["maxCost"]!.GetValue<decimal>().Should().Be(0.5m);
+        (await Client.GetSettingsAsync(Token)).Problem.Should().BeNull("the service limits nothing");
+
+        var changed = await Client.UpdateSessionSettingsAsync(session.Id, objectOf("""{ "permissions": { "mode": "automatic" } }"""), Token);
+
+        changed.Changes.ToJsonString().Should().Be("""{"limits":{"maxCost":0.5},"permissions":{"mode":"automatic"}}""");
+        changed.Problem.Should().Be(problem);
+        modeOf(changed).Should().Be("automatic");
+
+        var unlimited = await Client.UpdateSessionSettingsAsync(session.Id, objectOf("""{ "limits": { "maxCost": null } }"""), Token);
+
+        unlimited.Changes.ToJsonString().Should().Be("""{"permissions":{"mode":"automatic"}}""");
+        unlimited.Problem.Should().BeNull();
+    }
+
+    [Fact]
     public async Task Settings_Should_BeReadWhole_WhileAClientChangesThoseOfTheService()
     {
         var session = await OpenAsync();

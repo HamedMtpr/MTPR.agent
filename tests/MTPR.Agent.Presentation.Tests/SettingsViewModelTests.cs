@@ -450,6 +450,30 @@ public sealed class SettingsViewModelTests : PresentationTest
     });
 
     [Fact]
+    public Task Settings_Should_SayThatTheCostCannotBeLimited_UntilTheUserEntersThePrice() => Ui(async () =>
+    {
+        var view = settingsOf(ClientOf(Host));
+
+        await Other.ChangeSettingsAsync(JsonNode.Parse("""{ "limits": { "maxCost": 1 } }""")!.AsObject(), Token);
+        await view.LoadAsync();
+
+        view.SettingsProblem.Should().Be("A cost limit needs the price of the model 'scripted', because a cost that is not known cannot be limited.");
+
+        Models.Enqueue(new ScriptedModel("ok"));
+        await view.TestCommand.ExecuteAsync(null);
+        view.InputPrice = "0.14";
+        view.OutputPrice = "0.55";
+        await view.SaveCommand.ExecuteAsync(null);
+
+        view.Problem.Should().BeNull();
+        view.SettingsProblem.Should().BeNull();
+
+        // A price is no part of the connection, so what the test found stays.
+        view.Reached.Should().BeTrue();
+        view.Finding.Should().StartWith("The model 'scripted' answered.");
+    });
+
+    [Fact]
     public Task Provider_Should_KeepTheChoiceOfTheUser_WhenTheListShowsNoneForAMoment() => Ui(async () =>
     {
         var view = settingsOf(ClientOf(Host));

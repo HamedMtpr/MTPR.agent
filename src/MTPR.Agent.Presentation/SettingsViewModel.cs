@@ -29,6 +29,7 @@ public sealed class SettingsViewModel : ServiceViewModel
     private string outputPrice = string.Empty;
     private string currency = string.Empty;
     private string? settingsProblem;
+    private string? unusable;
     private string? notice;
     private string? finding;
     private bool? reached;
@@ -196,12 +197,13 @@ public sealed class SettingsViewModel : ServiceViewModel
     }
 
     /// <summary>
-    /// Gets why the settings of the runs cannot be used, such as a model that is not named; <see langword="null"/> when they can.
+    /// Gets why no run starts with the settings of the runs, such as a model that is not named, or a limit of the cost without the price
+    /// of the model; <see langword="null"/> when nothing is wrong with them.
     /// </summary>
     public string? SettingsProblem
     {
         get => settingsProblem;
-        private set => change(ref settingsProblem, value);
+        private set => SetProperty(ref settingsProblem, value);
     }
 
     /// <summary>
@@ -266,6 +268,9 @@ public sealed class SettingsViewModel : ServiceViewModel
         Currency = SettingsJson.CurrencyOf(effective);
         showPrice();
         SettingsProblem = settings.Problem;
+
+        // A test of the connection says as well why the settings cannot be used, so what it found goes with the reason. A price is no part of it.
+        change(ref unusable, settings.Effective is null ? settings.Problem : null, nameof(SettingsProblem));
         savedRevision = revision;
     }
 

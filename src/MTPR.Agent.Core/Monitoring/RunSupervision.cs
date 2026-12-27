@@ -60,11 +60,9 @@ internal sealed class RunSupervision
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(workspaceRoot);
 
-        if (options.Limits.MaxCost is not null && options.Pricing.Find(agentOptions.Model) is null)
+        if (options.Limits.CostProblem(options.Pricing, agentOptions.Model) is { } problem)
         {
-            throw new ArgumentException(
-                $"A cost limit needs the price of the model '{agentOptions.Model}', because a cost that is not known cannot be limited.",
-                nameof(options));
+            throw new ArgumentException(problem, nameof(options));
         }
 
         if (options.AuditLog is FileAuditLog file && RepositoryPath.IsInside(workspaceRoot, file.FilePath))

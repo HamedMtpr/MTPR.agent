@@ -130,6 +130,43 @@ public sealed class SessionSettingsViewModelTests : PresentationTest
     });
 
     [Fact]
+    public Task Settings_Should_SayThatTheCostCannotBeLimited_WhenTheModelHasNoPriceAnyMore_AndTakeAnotherMode() => Ui(async () =>
+    {
+        const string problem = "A cost limit needs the price of the model 'another', because a cost that is not known cannot be limited.";
+
+        var settings = await settingsAsync();
+
+        await Other.ChangeSettingsAsync(JsonNode.Parse(prices)!.AsObject(), Token);
+        await settings.LoadAsync();
+        settings.Limits[0].Text = "0.5";
+        await settings.ApplyCommand.ExecuteAsync(null);
+
+        settings.SettingsProblem.Should().BeNull();
+
+        // The settings of the service name a model whose price nobody entered.
+        await Other.UpdateSettingsAsync(new() { ["model"] = "another" }, Token);
+        await settings.LoadAsync();
+
+        settings.SettingsProblem.Should().Be(problem);
+        settings.Summary.Should().Be("0.5 USD");
+
+        // The user reads that no message can be answered, and changes what has nothing to do with it all the same.
+        settings.Permission = settings.Permissions[1];
+        await settings.ChooseCommand.ExecutionTask!;
+
+        settings.Problem.Should().BeNull();
+        settings.Permission.Title.Should().Be("Automatic");
+        settings.SettingsProblem.Should().Be(problem);
+
+        settings.Limits[0].Text = "";
+        await settings.ApplyCommand.ExecuteAsync(null);
+
+        settings.Problem.Should().BeNull();
+        settings.SettingsProblem.Should().BeNull();
+        settings.Summary.Should().Be("No limits");
+    });
+
+    [Fact]
     public Task Limits_Should_ShowThoseOfTheService_WhileTheSessionHasNoneOfItsOwn() => Ui(async () =>
     {
         var settings = await settingsAsync();

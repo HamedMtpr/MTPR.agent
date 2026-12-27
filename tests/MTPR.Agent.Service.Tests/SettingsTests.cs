@@ -175,5 +175,38 @@ public sealed class SettingsTests : ServiceTest
         refused.Message.Should().StartWith("The configuration of the agent is not valid.");
     }
 
+    [Fact]
+    public async Task Settings_Should_SayThatTheCostCannotBeLimited_UntilTheModelHasAPrice()
+    {
+        const string problem = "A cost limit needs the price of the model 'scripted', because a cost that is not known cannot be limited.";
+
+        var limited = await Client.UpdateSettingsAsync(objectOf("""{ "limits": { "maxCost": 1 } }"""), Token);
+
+        // Every setting can be used, so they are in effect. Only a run could not keep the limit.
+        limited.Problem.Should().Be(problem);
+        limited.Effective!["limits"]!["maxCost"]!.GetValue<int>().Should().Be(1);
+        (await Client.GetSettingsAsync(Token)).Problem.Should().Be(problem);
+        (await Client.GetServiceAsync(Token)).Model.Should().Be("scripted");
+
+        Models.Enqueue(new ScriptedModel(Answer));
+
+        var session = await OpenAsync();
+        var start = () => Client.StartRunAsync(session.Id, TaskRequest.Coding("Greet Ada."), Token);
+
+        (await start.Should().ThrowAsync<AgentServiceException>()).WithMessage(problem + "*").Which.Status.Should().Be(HttpStatusCode.BadRequest);
+
+        var priced = await Client.UpdateSettingsAsync(
+            objectOf("""{ "pricing": { "models": { "scripted": { "inputPerMillionTokens": 1, "outputPerMillionTokens": 2 } } } }"""),
+            Token);
+
+        priced.Problem.Should().BeNull();
+        priced.Effective!["limits"]!["maxCost"]!.GetValue<int>().Should().Be(1);
+
+        Models.Enqueue(new ScriptedModel(Answer));
+
+        (await start()).Id.Should().Be("run-1");
+        (await EventsUntilEndAsync(session.Id))[^1].Result!.Status.Should().Be("succeeded");
+    }
+
     private static JsonObject objectOf(string json) => JsonNode.Parse(json)!.AsObject();
 }

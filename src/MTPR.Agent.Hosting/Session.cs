@@ -265,6 +265,8 @@ public sealed class Session
             _ => [section.Key],
         };
 
+    private static JsonNode? costLimitOf(JsonObject settings) => settings["limits"]?["maxCost"];
+
     /// <summary>
     /// Changes the settings that the session has of its own, and keeps the ones before when the new ones are refused.
     /// </summary>
@@ -283,11 +285,11 @@ public sealed class Session
                 throw new HostingException($"A session has a permission mode and limits of its own, but not '{shared}'.");
             }
 
-            // A run would refuse to start for the same reason; whoever sets the limit learns it at once.
-            if (configuration.Limits.MaxCost is not null && configuration.Pricing.Find(configuration.Agent.Model) is null)
+            // A run would refuse to start for the same reason, so whoever limits the cost learns it at once. A limit that was there before
+            // keeps nobody from changing another setting: the price of the model can be gone since somebody set it.
+            if (costLimitOf(changed) is { } limit && !JsonNode.DeepEquals(limit, costLimitOf(own)) && configuration.CostLimitProblem is { } problem)
             {
-                throw new HostingException(
-                    $"A cost limit needs the price of the model '{configuration.Agent.Model}', because a cost that is not known cannot be limited.");
+                throw new HostingException(problem);
             }
 
             own = changed;

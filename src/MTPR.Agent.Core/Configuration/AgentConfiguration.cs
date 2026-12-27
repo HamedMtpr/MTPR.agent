@@ -84,6 +84,12 @@ public sealed class AgentConfiguration
     public IReadOnlyList<string> Sources { get; }
 
     /// <summary>
+    /// Gets why no run starts with these settings, although each one of them can be used: they limit the cost, and nobody gave the price of the model.
+    /// <see langword="null"/> when they do not limit the cost, or when the price is known.
+    /// </summary>
+    public string? CostLimitProblem => Limits.CostProblem(Pricing, Agent.Model);
+
+    /// <summary>
     /// Gets the secret that the audit log calculates its hashes with, read from the environment variable that the configuration names.
     /// </summary>
     /// <returns>The key, or <see langword="null"/> when the configuration names no variable.</returns>

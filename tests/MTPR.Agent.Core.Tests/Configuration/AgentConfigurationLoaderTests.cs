@@ -370,6 +370,19 @@ public sealed class AgentConfigurationLoaderTests : WorkspaceTestBase
         actual.ReplaceLineEndings("\n").Should().Be("{\n  \"model\": \"gpt-4o-mini\",\n  \"limits\": {\n    \"maxCost\": 3\n  }\n}");
     }
 
+    [Theory]
+    [InlineData("""{ "model": "m" }""", null)]
+    [InlineData("""{ "model": "m", "limits": { "maxCost": 1 }, "pricing": { "models": { "m*": { "inputPerMillionTokens": 1, "outputPerMillionTokens": 2 } } } }""", null)]
+    [InlineData(
+        """{ "model": "m", "limits": { "maxCost": 1 }, "pricing": { "models": { "other": { "inputPerMillionTokens": 1, "outputPerMillionTokens": 2 } } } }""",
+        "A cost limit needs the price of the model 'm', because a cost that is not known cannot be limited.")]
+    public void CostLimitProblem_Should_SayWhyTheCostCannotBeLimited_When_TheModelHasNoPrice(string json, string? expected)
+    {
+        var file = write("agent.json", json);
+
+        AgentConfigurationLoader.Load([file], noEnvironment).CostLimitProblem.Should().Be(expected);
+    }
+
     [Fact]
     public void CreateProductionOptions_Should_CombineTheSettingsWithWhatTheHostGives()
     {

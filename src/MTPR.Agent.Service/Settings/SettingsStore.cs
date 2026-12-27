@@ -70,7 +70,7 @@ internal sealed class SettingsStore : ISessionSettings
         {
             var (configuration, problem) = Load();
 
-            return new(started, readChanges(), effectOf(configuration), problem);
+            return describe(readChanges(), configuration, problem);
         }
     }
 
@@ -83,11 +83,11 @@ internal sealed class SettingsStore : ISessionSettings
     {
         try
         {
-            return new(started, session.OwnSettings, effectOf(session.ReadConfiguration()), null);
+            return describe(session.OwnSettings, session.ReadConfiguration(), null);
         }
         catch (HostingException exception)
         {
-            return new(started, session.OwnSettings, null, exception.Message);
+            return describe(session.OwnSettings, null, exception.Message);
         }
     }
 
@@ -162,6 +162,9 @@ internal sealed class SettingsStore : ISessionSettings
 
     private JsonObject readChanges() => JsonNode.Parse(File.ReadAllText(changes))!.AsObject();
 
-    private static JsonObject? effectOf(AgentConfiguration? configuration) =>
-        configuration is null ? null : JsonNode.Parse(configuration.Describe())!.AsObject();
+    // Settings that can be used have a problem as well when they limit a cost that nobody can know: they are in effect, and no run starts with them.
+    private SettingsInfo describe(JsonObject changed, AgentConfiguration? configuration, string? problem) =>
+        configuration is null
+            ? new(started, changed, null, problem)
+            : new(started, changed, JsonNode.Parse(configuration.Describe())!.AsObject(), configuration.CostLimitProblem);
 }

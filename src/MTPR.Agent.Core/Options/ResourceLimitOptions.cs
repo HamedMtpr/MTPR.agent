@@ -74,6 +74,17 @@ public sealed class ResourceLimitOptions
         MaxToolOutputCharacters = positive(maxToolOutputCharacters, nameof(maxToolOutputCharacters));
     }
 
+    /// <summary>
+    /// Says why no run can keep the limit on the cost: nobody gave the price of its model, so what the run costs is not known.
+    /// </summary>
+    /// <param name="pricing">The prices of the models.</param>
+    /// <param name="model">The identifier of the model of the run.</param>
+    /// <returns>The reason, or <see langword="null"/> when the cost is not limited or the price is known.</returns>
+    internal string? CostProblem(PricingOptions pricing, string model) =>
+        MaxCost is not null && pricing.Find(model) is null
+            ? $"A cost limit needs the price of the model '{model}', because a cost that is not known cannot be limited."
+            : null;
+
     private static T? positive<T>(T? value, string name)
         where T : struct, INumberBase<T>
     {
