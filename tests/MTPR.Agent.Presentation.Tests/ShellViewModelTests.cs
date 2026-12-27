@@ -2,6 +2,7 @@ using System.Text.Json.Nodes;
 using MTPR.Agent.Client;
 using MTPR.Agent.Presentation.Services;
 using MTPR.Agent.Presentation.Tests.TestDoubles;
+using Mtpr.TestUtilities;
 
 namespace MTPR.Agent.Presentation.Tests;
 
@@ -303,6 +304,98 @@ public sealed class ShellViewModelTests : PresentationTest
 
         // Nothing was said in the second folder, so its session is closed.
         (await Other.GetSessionsAsync(Token)).Should().ContainSingle().Which.Workspace.Should().Be(Workspace);
+
+        await closeAsync(shell);
+    });
+
+    [Fact]
+    public Task Open_Should_TellTwoFoldersApart_WhosePathsDifferOnlyInTheirCase() => Ui(async () =>
+    {
+        var (upper, lower) = await TestDirectory.CreateTwinsAsync(Path.Combine(Root, "twins"), Token);
+
+        connector.Connections.Enqueue(() => ConnectionTo(Host));
+        Models.Enqueue(new ScriptedModel(Answer));
+
+        ShellViewModel shell = new(connector, folders, confirmation);
+
+        await shell.ConnectAsync();
+        await openAsync(shell, upper);
+
+        // The first folder gets a mode of the permissions, a limit and a conversation.
+        var settings = shell.Chat!.Settings!;
+
+        settings.Permission = settings.Permissions[1];
+        await settings.ChooseCommand.ExecutionTask!;
+        settings.Limits[3].Text = "7";
+        await settings.ApplyCommand.ExecuteAsync(null);
+        shell.Chat.MessageText = task;
+        await shell.Chat.SendCommand.ExecuteAsync(null);
+        await UntilAsync(() => shell.Chat.Turns is [{ Outcome: not null }], "the answer");
+
+        // The second one is another repository, so it has nothing of the first.
+        await openAsync(shell, lower);
+
+        shell.Problem.Should().BeNull();
+        shell.WorkspacePath.Should().Be(lower);
+        shell.Chat.Workspace.Should().Be(lower);
+        shell.Chat.Turns.Should().BeEmpty();
+        shell.Chat.Settings!.Permission!.Title.Should().Be("Read only");
+        shell.Chat.Settings.Summary.Should().Be("No limits");
+        (await Other.GetSessionsAsync(Token)).Select(session => session.Workspace).Should().Equal(upper, lower);
+
+        // The first one is as the user left it.
+        await openAsync(shell, upper);
+        await UntilAsync(() => shell.Chat.Turns is [{ Outcome: not null }], "the conversation of the first folder");
+
+        shell.WorkspacePath.Should().Be(upper);
+        shell.Chat.Turns[0].Text.Should().Be(task);
+        shell.Chat.Settings.Permission!.Title.Should().Be("Automatic");
+        shell.Chat.Settings.Summary.Should().Be("7 tool calls");
+
+        await closeAsync(shell);
+    });
+
+    [Fact]
+    public Task Open_Should_FollowTheSessionThatIsOpenOnTheFolder_WhateverPathLeadsToIt() => Ui(async () =>
+    {
+        var link = Path.Combine(Root, "link");
+        var second = folder("second");
+
+        await DirectoryLink.CreateAsync(link, Workspace, Token);
+        connector.Connections.Enqueue(() => ConnectionTo(Host));
+
+        ShellViewModel shell = new(connector, folders, confirmation);
+
+        await shell.ConnectAsync();
+        await openAsync(shell, Workspace);
+
+        var own = (await Other.GetSessionsAsync(Token)).Single();
+
+        // The folder is open already, so the application stays in its session, and shows the path that the session was opened with.
+        await openAsync(shell, link);
+
+        shell.Problem.Should().BeNull();
+        shell.WorkspacePath.Should().Be(Workspace);
+        shell.Chat!.Workspace.Should().Be(Workspace);
+        (await Other.GetSessionsAsync(Token)).Should().ContainSingle().Which.Id.Should().Be(own.Id);
+
+        // It is still the session of the application, so it is closed for another folder.
+        await openAsync(shell, second);
+
+        (await Other.GetSessionsAsync(Token)).Should().ContainSingle().Which.Workspace.Should().Be(second);
+
+        // The session that another client has on the folder is followed as well, and stays open when the application leaves it.
+        var other = await Other.OpenSessionAsync(new(Workspace), Token);
+
+        await openAsync(shell, link);
+
+        shell.Problem.Should().BeNull();
+        shell.Chat.Workspace.Should().Be(Workspace);
+        (await Other.GetSessionsAsync(Token)).Should().ContainSingle().Which.Id.Should().Be(other.Id);
+
+        await openAsync(shell, second);
+
+        (await Other.GetSessionsAsync(Token)).Select(session => session.Workspace).Should().Equal(Workspace, second);
 
         await closeAsync(shell);
     });

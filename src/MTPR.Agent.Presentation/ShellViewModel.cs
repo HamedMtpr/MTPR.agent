@@ -423,10 +423,9 @@ public sealed class ShellViewModel : ObservableObject
 
         try
         {
-            // A workspace has one session in a service, so a session that is open on it already is the one to follow.
-            var open = (await client.GetSessionsAsync(CancellationToken.None))
-                .FirstOrDefault(session => string.Equals(session.Workspace, path, StringComparison.OrdinalIgnoreCase));
-            var session = open ?? await client.OpenSessionAsync(new(path), CancellationToken.None);
+            // A workspace has one session in a service, so a session that is open on it already is the one to follow. Two paths that look
+            // alike can lead to two folders, and two different ones to a single folder, so the service finds the session and not the application.
+            var (session, opened) = await client.JoinSessionAsync(new(path), CancellationToken.None);
 
             if (ownSession is { } previous && previous != session.Id)
             {
@@ -434,7 +433,7 @@ public sealed class ShellViewModel : ObservableObject
                 await closeAsync(client, previous);
             }
 
-            ownSession = open is null || ownSession == session.Id ? session.Id : null;
+            ownSession = opened || ownSession == session.Id ? session.Id : null;
             lastWorkspace = session.Workspace;
             WorkspacePath = session.Workspace;
             await view.AttachAsync(session);
