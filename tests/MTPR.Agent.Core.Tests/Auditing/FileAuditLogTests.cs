@@ -1,3 +1,4 @@
+using System.Runtime.Versioning;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using MTPR.Agent.Core.Auditing;
@@ -120,6 +121,80 @@ public sealed class FileAuditLogTests : WorkspaceTestBase
     }
 
     [Fact]
+    [SupportedOSPlatform("windows")]
+    public async Task Write_Should_Throw_When_TheDiskRefusesAnEntry_AndNotWriteThatEntryLater()
+    {
+        Assert.SkipUnless(OperatingSystem.IsWindows(), "Only Windows keeps a program from writing to a part of a file that another one locked.");
+
+        string path;
+        string lastHash;
+
+        using (var log = new FileAuditLog(Root))
+        {
+            path = log.FilePath;
+            log.Write(new(time, "run-1", "run.started", []));
+            var hash = log.LastHash;
+
+            await using (var held = holdTheEndOf(path))
+            {
+                var act = () => log.Write(new(time, "run-1", "tool.called", []));
+
+                act.Should().Throw<IOException>();
+                log.LastHash.Should().Be(hash);
+            }
+
+            log.Write(new(time, "run-1", "run.completed", []));
+            lastHash = log.LastHash;
+        }
+
+        var lines = await File.ReadAllLinesAsync(path, TestContext.Current.CancellationToken);
+
+        lines.Select(line => JsonElement.Parse(line).GetProperty("kind").GetString()).Should().Equal("run.started", "run.completed");
+        (await AuditLogVerifier.VerifyAsync(path, null, TestContext.Current.CancellationToken))
+            .Should().Be(new AuditVerification(true, 2, lastHash, null, string.Empty));
+    }
+
+    [Fact]
+    [SupportedOSPlatform("windows")]
+    public async Task Dispose_Should_CloseTheLog_When_TheDiskStillRefusesItsLastEntry()
+    {
+        Assert.SkipUnless(OperatingSystem.IsWindows(), "Only Windows keeps a program from writing to a part of a file that another one locked.");
+
+        var log = new FileAuditLog(Root);
+
+        log.Write(new(time, "run-1", "run.started", []));
+
+        await using (var held = holdTheEndOf(log.FilePath))
+        {
+            var refused = () => log.Write(new(time, "run-1", "tool.called", []));
+            var close = log.Dispose;
+
+            refused.Should().Throw<IOException>();
+            close.Should().NotThrow();
+        }
+
+        (await AuditLogVerifier.VerifyAsync(log.FilePath, null, TestContext.Current.CancellationToken))
+            .Should().Be(new AuditVerification(true, 1, log.LastHash, null, string.Empty));
+    }
+
+    [Fact]
+    public async Task Write_Should_TakeAwayThePartOfAnEntry_ThatAFailedWriteLeft()
+    {
+        Assert.SkipWhen(OperatingSystem.IsWindows(), "Windows lets nobody else write to the file of an open log.");
+
+        using var log = new FileAuditLog(Root);
+
+        log.Write(new(time, "run-1", "run.started", []));
+
+        // A disk that gets full takes the beginning of an entry. The next entry is a shorter one, so it does not cover what is left.
+        await File.AppendAllTextAsync(log.FilePath, $"{{\"sequence\":2,\"data\":\"{new string('x', 2000)}", TestContext.Current.CancellationToken);
+        log.Write(new(time, "run-1", "run.completed", []));
+
+        (await AuditLogVerifier.VerifyAsync(log.FilePath, null, TestContext.Current.CancellationToken))
+            .Should().Be(new AuditVerification(true, 2, log.LastHash, null, string.Empty));
+    }
+
+    [Fact]
     public void Members_Should_Throw_When_AnArgumentIsMissing()
     {
         using var log = new FileAuditLog(Root);
@@ -138,5 +213,18 @@ public sealed class FileAuditLogTests : WorkspaceTestBase
 
         act.Should().NotThrow();
         NullAuditLog.Instance.Should().BeSameAs(NullAuditLog.Instance);
+    }
+
+    /// <summary>
+    /// Does what another program, such as a backup, may do to a log that is still being written: it reads the file, and holds its end while it does.
+    /// </summary>
+    [SupportedOSPlatform("windows")]
+    private static FileStream holdTheEndOf(string path)
+    {
+        FileStream held = new(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
+
+        held.Lock(held.Length, 1 << 20);
+
+        return held;
     }
 }

@@ -21,6 +21,7 @@ public sealed class FileAuditLog : IAuditLog, IDisposable
     private readonly FileStream stream;
     private readonly byte[]? key;
     private long sequence;
+    private long end;
 
     /// <summary>
     /// Creates a new log file in a directory. The directory is created when it does not exist.
@@ -39,7 +40,9 @@ public sealed class FileAuditLog : IAuditLog, IDisposable
 
         Directory.CreateDirectory(directory);
         FilePath = Path.Combine(Path.GetFullPath(directory), $"audit-{created}-{Guid.NewGuid():N}.jsonl");
-        stream = new(FilePath, FileMode.CreateNew, FileAccess.Write, FileShare.Read);
+
+        // Without a buffer: what the disk refused is not kept, so neither the next entry nor the closing of the log writes it later.
+        stream = new(FilePath, FileMode.CreateNew, FileAccess.Write, FileShare.Read, bufferSize: 0);
         this.key = key;
     }
 
@@ -66,11 +69,14 @@ public sealed class FileAuditLog : IAuditLog, IDisposable
                 $"{{\"sequence\":{sequence + 1},\"time\":{text(entry.Time.UtcDateTime.ToString("O", CultureInfo.InvariantCulture))},\"run\":{text(entry.Run)},\"kind\":{text(entry.Kind)},\"data\":{entry.Data.ToJsonString(readable)},\"previous\":\"{LastHash}\"");
             var hash = AuditHash.Of(content, key);
 
+            // A write that failed may have left the beginning of its entry, such as on a disk that got full. The next entry takes its place.
+            stream.SetLength(end);
             stream.Write(Encoding.UTF8.GetBytes($"{content}{AuditHash.Separator}{hash}{AuditHash.End}\n"));
             stream.Flush(flushToDisk: true);
 
             // The entry counts only when it is on the disk; a failed write leaves the chain where it was.
             sequence++;
+            end = stream.Position;
             LastHash = hash;
         }
     }
