@@ -177,7 +177,7 @@ The agent does not isolate a process by itself. It offers the place where a host
 
 - **Checked between steps.** The limits on duration, calls, tokens and cost are checked before every model call and every tool call. What is running at that moment is not interrupted: the command has its own time limit, and a model call has the time limit of its provider.
 - **A limit is an outcome.** A run that used up a limit ends with a status of its own and a summary that names the limit and what was used. It is not a failure of the agent.
-- **A cost limit needs a price.** A host that limits the cost has to give the price of the model of the run. A cost that is not known cannot be limited, so the runner is not created.
+- **A cost limit needs a price.** A host that limits the cost has to give the price of the model of the run. A cost that is not known cannot be limited, so the runner is not created. `AgentConfiguration.CostLimitProblem` says so before, for a host that shows its settings.
 - **A budget belongs to a runner.** The model calls of every part of the agent count, not only the calls of the loop: the independent reviewer of M7 is a model call like any other.
 - **Continuing after a limit.** The state of an engineering task is saved with the outcome. A new runner continues the task with a new budget, as after the iteration limit in M11.
 

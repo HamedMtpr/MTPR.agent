@@ -174,7 +174,7 @@ The settings of the runs are configuration files of M12. A run reads them when i
 }
 ```
 
-`effective` is `null` and `problem` says why when the settings cannot be used; no run starts then. The service keeps the changes in its data directory, so they outlive the service. Secrets are no settings: the key of the provider belongs to the [provider choice](#provider-choice), and the service never writes it to a file.
+`effective` is `null` and `problem` says why when the settings cannot be used; no run starts then. No run starts either when the settings limit the cost and nobody gave the price of the model: `problem` says so beside the settings in effect, and every other setting can still be changed. The service keeps the changes in its data directory, so they outlive the service. Secrets are no settings: the key of the provider belongs to the [provider choice](#provider-choice), and the service never writes it to a file.
 
 All clients share the changes. A client changes them in one of two ways, and the body of both is an object in the form of a configuration file:
 
@@ -207,7 +207,7 @@ A session has the settings of the service. A client can give it a permission mod
 | `readOnly` | It reads, and changes and runs nothing |
 | `autonomous` | It asks for nothing |
 
-The rules of the settings apply in every mode, and the [operations guide of M12](../operations/m12_production_readiness.md) describes the modes and the limits in full. A limit counts for one run, and the answer to a message is one run. A limit of the cost needs the price of the model in the settings of the service; without it such a limit is answered with `400`.
+The rules of the settings apply in every mode, and the [operations guide of M12](../operations/m12_production_readiness.md) describes the modes and the limits in full. A limit counts for one run, and the answer to a message is one run. A limit of the cost needs the price of the model in the settings of the service; without it a change that sets such a limit is answered with `400`. When the price is gone after the limit was set, for instance because another model was chosen, `problem` names it, and every other change is taken as before.
 
 ### Open session
 

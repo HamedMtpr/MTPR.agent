@@ -146,6 +146,7 @@ How to run the tests and measure coverage is described in the [testing index](in
 - A later file replaces single settings of an earlier one: a section is merged setting by setting, and a list is replaced as a whole. A file that does not exist is skipped.
 - Environment variables replace single settings, whatever the case of their names. The configuration works without any file when the environment names the model, and it reads the environment of the process when none is given.
 - The settings in effect can be shown, and the key of the audit log is handed out as a copy.
+- Settings that limit the cost of a model without a price can be read, and say why no run starts with them. With the price of the model, or without the limit, they say nothing.
 - The production options combine the settings with the audit log, the instruments and the clock that the host gives.
 - A configuration file inside the workspace is rejected when the sandbox or the production options for that workspace are created, and accepted for another workspace. A missing workspace is rejected.
 - A missing model is reported with the way to set it.

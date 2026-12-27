@@ -55,7 +55,7 @@ The settings of the runs are the configuration files of M12. A run reads them wh
 2. The files of `--settings`, in their order.
 3. `settings.json` in the data directory: the changes that clients made through the protocol, which outlive the service. `MTPR.Agent.Cli settings --change <file>` replaces them, and a file with `{}` removes them.
 
-A later file replaces single settings of an earlier one, and the environment variables `MTPR_AGENT_*` replace single settings of all of them, as in M12. A configuration file that lies inside a workspace is refused, as in M12. A change that the agent would refuse is not kept. When the settings cannot be used, the service still starts: `MTPR.Agent.Cli status` says that there is no model, `MTPR.Agent.Cli settings` says why, and no run starts until they are fixed.
+A later file replaces single settings of an earlier one, and the environment variables `MTPR_AGENT_*` replace single settings of all of them, as in M12. A configuration file that lies inside a workspace is refused, as in M12. A change that the agent would refuse is not kept. When the settings cannot be used, the service still starts: `MTPR.Agent.Cli status` says that there is no model, `MTPR.Agent.Cli settings` says why, and no run starts until they are fixed. It also says when a limit of the cost keeps every run from starting because the price of the model is missing.
 
 ### The provider
 

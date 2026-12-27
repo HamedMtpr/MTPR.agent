@@ -44,6 +44,7 @@
 - A run whose audit log cannot be written any more ends as failed, and its session takes the next task. Since M15 such a run never ended when its log could not be closed either, for instance on a full disk: the session stayed busy, and closing it waited for ever.
 - An entry that the disk refused is not written to the audit log later, and the next entry takes the place of what a failed write left. Since M12 such an entry was written together with the next one or when the log was closed, so the log named a step that the agent did not take, and two entries with one number broke its chain.
 - A run does not start when its audit log cannot be opened or written, and the answer names the directory or the file and the reason. Since M15 the service answered with `500` and without a reason, and a log that did not take its first entry stayed open.
+- The settings of the service say why no run starts when they limit the cost of a model without a price. Since M15 only the start of a run said so.
 - A failed call that left its file as it was no longer takes the evidence of the build and the tests from the task.
 - A reply of the model that holds a call in another form beside calls that the agent reads no longer loses that call in silence: the model is told that it was not executed, and its markup is not shown as the words of the model.
 - `--all --replay <directory>` of the evaluation runs the scenarios that the directory holds recordings of, and names the others. It ran every scenario of the catalog before, and those without a recording failed.
