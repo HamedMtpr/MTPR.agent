@@ -1,5 +1,5 @@
 using MTPR.Agent.Core.Scanners;
-using MTPR.Agent.Core.Tests.TestDoubles;
+using Mtpr.TestUtilities;
 
 namespace MTPR.Agent.Core.Tests.Repositories;
 

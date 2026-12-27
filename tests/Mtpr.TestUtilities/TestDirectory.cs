@@ -10,6 +10,36 @@ public static class TestDirectory
     private static readonly TimeSpan pause = TimeSpan.FromMilliseconds(100);
 
     /// <summary>
+    /// Creates two directories, <c>Project</c> and <c>project</c>, whose paths differ in nothing but the case of a letter. Where the file system
+    /// takes both names for one directory, the test that asks for them is skipped.
+    /// </summary>
+    /// <remarks>
+    /// The file system is asked, and not the operating system: Linux tells such names apart, macOS does so on some drives,
+    /// and Windows in the directories in which somebody turned it on, which is what this does for the directory of the two.
+    /// </remarks>
+    /// <param name="parent">The directory that the two get; it does not exist yet.</param>
+    /// <param name="cancellationToken">Ends the waiting for the directories.</param>
+    /// <returns>The full paths of the two directories.</returns>
+    public static async Task<(string Upper, string Lower)> CreateTwinsAsync(string parent, CancellationToken cancellationToken)
+    {
+        Directory.CreateDirectory(parent);
+
+        if (OperatingSystem.IsWindows())
+        {
+            // A drive that cannot do this refuses it, and then the second name finds the first directory below.
+            await SystemProgram.RunAsync("fsutil.exe", ["file", "setCaseSensitiveInfo", parent, "enable"], cancellationToken);
+        }
+
+        var upper = Directory.CreateDirectory(Path.Combine(parent, "Project")).FullName;
+        var lower = Path.Combine(parent, "project");
+
+        Assert.SkipWhen(Directory.Exists(lower), "The file system of the temporary directory takes two names that differ only in their case for one.");
+        Directory.CreateDirectory(lower);
+
+        return (upper, lower);
+    }
+
+    /// <summary>
     /// Removes a directory of a test with everything in it.
     /// </summary>
     /// <remarks>

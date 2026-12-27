@@ -1,7 +1,7 @@
 using MTPR.Agent.Core.Models;
 using MTPR.Agent.Core.Policies;
-using MTPR.Agent.Core.Tests.TestDoubles;
 using MTPR.Agent.Core.Tools;
+using Mtpr.TestUtilities;
 
 namespace MTPR.Agent.Core.Tests.Tools;
 
