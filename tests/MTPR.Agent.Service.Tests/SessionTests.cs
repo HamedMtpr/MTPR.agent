@@ -1,8 +1,10 @@
 using System.Net;
 using System.Net.Http.Json;
+using System.Text.Json.Nodes;
 using MTPR.Agent.Client;
 using MTPR.Agent.Core.Models;
 using MTPR.Agent.Service.Tests.TestDoubles;
+using Mtpr.TestUtilities;
 
 namespace MTPR.Agent.Service.Tests;
 
@@ -46,6 +48,90 @@ public sealed class SessionTests : ServiceTest
     }
 
     [Fact]
+    public async Task Join_Should_OpenASession_AndAnswerWithItFromThenOn()
+    {
+        using var http = RawClient();
+        OpenSessionRequest request = new(Workspace) { Join = true };
+
+        using var opened = await http.PostAsJsonAsync("v1/sessions", request, ServiceProtocol.Json, Token);
+        using var joined = await http.PostAsJsonAsync("v1/sessions", request, ServiceProtocol.Json, Token);
+
+        opened.StatusCode.Should().Be(HttpStatusCode.Created);
+        opened.Headers.Location!.OriginalString.Should().Be("/v1/sessions/session-1");
+        joined.StatusCode.Should().Be(HttpStatusCode.OK);
+        joined.Headers.Location.Should().BeNull();
+        (await joined.Content.ReadFromJsonAsync<SessionInfo>(ServiceProtocol.Json, Token)).Should().BeEquivalentTo(new SessionInfo("session-1", Workspace, null, 0, []));
+
+        var missing = () => Client.JoinSessionAsync(new(Path.Combine(Root, "missing")), Token);
+
+        (await missing.Should().ThrowAsync<AgentServiceException>()).Which.Status.Should().Be(HttpStatusCode.BadRequest);
+    }
+
+    [Fact]
+    public async Task Join_Should_LeaveASessionWithWhatItWasOpenedWith()
+    {
+        Models.Enqueue(new ScriptedModel());
+        await OpenAsync();
+
+        var (session, opened) = await Client.JoinSessionAsync(new(Workspace, Checkpoints: Path.Combine(Root, "checkpoints")), Token);
+        var start = () => Client.StartRunAsync(session.Id, TaskRequest.Engineering("Explain the sample."), Token);
+
+        opened.Should().BeFalse();
+        await start.Should().ThrowAsync<AgentServiceException>().WithMessage("The session 'session-1' keeps no checkpoints, so it cannot run an engineering task.");
+    }
+
+    [Fact]
+    public async Task Service_Should_FindTheSessionOfAWorkspace_WhateverPathLeadsToIt()
+    {
+        // The characters of the name have a meaning in an address.
+        var workspace = Directory.CreateDirectory(Path.Combine(Root, "a b+c&d#e%41 é")).FullName;
+        var link = Path.Combine(Root, "link");
+        await DirectoryLink.CreateAsync(link, workspace, Token);
+
+        (await Client.FindSessionAsync(workspace, Token)).Should().BeNull();
+
+        var session = await Client.OpenSessionAsync(new(workspace), Token);
+
+        foreach (var path in (string[])[workspace, workspace + Path.DirectorySeparatorChar, Path.Combine(workspace, ".."), Path.Combine(workspace, "..", "link"), link])
+        {
+            var expected = path.EndsWith("..", StringComparison.Ordinal) ? null : session;
+
+            (await Client.FindSessionAsync(path, Token)).Should().BeEquivalentTo(expected, path);
+        }
+
+        (await Client.JoinSessionAsync(new(link), Token)).Should().BeEquivalentTo((session, false));
+
+        var again = () => Client.OpenSessionAsync(new(link), Token);
+
+        (await again.Should().ThrowAsync<AgentServiceException>()).Which.Status.Should().Be(HttpStatusCode.Conflict);
+
+        await Client.CloseSessionAsync(session.Id, Token);
+
+        (await Client.FindSessionAsync(workspace, Token)).Should().BeNull();
+    }
+
+    [Fact]
+    public async Task Workspaces_Should_HaveAConversationAndSettingsOfTheirOwn_WhenTheirPathsDifferOnlyInTheirCase()
+    {
+        var (upper, lower) = await TestDirectory.CreateTwinsAsync(Path.Combine(Root, "twins"), Token);
+        JsonObject settings = new() { ["permissions"] = new JsonObject { ["mode"] = "automatic" }, ["limits"] = new JsonObject { ["maxToolCalls"] = 7 } };
+        Models.Enqueue(new ScriptedModel(Answer));
+
+        var (first, _) = await Client.JoinSessionAsync(new(upper), Token);
+        await Client.UpdateSessionSettingsAsync(first.Id, settings, Token);
+        await Client.StartRunAsync(first.Id, TaskRequest.Message("What does the sample do?"), Token);
+        await EventsUntilEndAsync(first.Id);
+
+        var (second, opened) = await Client.JoinSessionAsync(new(lower), Token);
+
+        opened.Should().BeTrue();
+        second.Should().BeEquivalentTo(new SessionInfo("session-2", lower, null, 0, []));
+        (await Client.GetSessionSettingsAsync(second.Id, Token)).Changes.Should().BeEmpty();
+        (await Client.FindSessionAsync(upper, Token))!.Runs.Should().ContainSingle();
+        (await Client.FindSessionAsync(lower, Token))!.Id.Should().Be("session-2");
+    }
+
+    [Fact]
     public async Task Open_Should_TakeOnlyFullPaths()
     {
         // The service and its client can have different current directories, so a relative path could name another directory than the user meant.
@@ -53,10 +139,15 @@ public sealed class SessionTests : ServiceTest
         var documentation = () => Client.OpenSessionAsync(new(Workspace, new KnowledgeRequest(["docs"])), Token);
         var memory = () => Client.OpenSessionAsync(new(Workspace, new KnowledgeRequest([], "memory.json")), Token);
         var checkpoints = () => Client.OpenSessionAsync(new(Workspace, Checkpoints: "checkpoints"), Token);
+        var session = () => Client.FindSessionAsync("workspace", Token);
 
-        (await workspace.Should().ThrowAsync<AgentServiceException>())
-            .WithMessage("The workspace 'workspace' is not given as a full path on the machine of the service.")
-            .Which.Status.Should().Be(HttpStatusCode.BadRequest);
+        foreach (var act in (Func<Task>[])[workspace, session])
+        {
+            (await act.Should().ThrowAsync<AgentServiceException>())
+                .WithMessage("The workspace 'workspace' is not given as a full path on the machine of the service.")
+                .Which.Status.Should().Be(HttpStatusCode.BadRequest);
+        }
+
         (await documentation.Should().ThrowAsync<AgentServiceException>()).WithMessage("The directory of the documentation 'docs' *");
         (await memory.Should().ThrowAsync<AgentServiceException>()).WithMessage("The memory file 'memory.json' *");
         (await checkpoints.Should().ThrowAsync<AgentServiceException>()).WithMessage("The checkpoint directory 'checkpoints' *");
@@ -155,10 +246,16 @@ public sealed class SessionTests : ServiceTest
 
         // The session is gone from the list, and its run has not ended yet: a second session on the workspace would change the same files.
         var again = () => OpenAsync();
+        var join = () => Client.JoinSessionAsync(new(Workspace), Token);
 
-        (await again.Should().ThrowAsync<AgentServiceException>())
-            .WithMessage($"The workspace '{Path.GetFullPath(Workspace)}' is still used by the session 'session-1', which is being closed.*")
-            .Which.Status.Should().Be(HttpStatusCode.Conflict);
+        foreach (var act in (Func<Task>[])[again, join])
+        {
+            (await act.Should().ThrowAsync<AgentServiceException>())
+                .WithMessage($"The workspace '{Path.GetFullPath(Workspace)}' is still used by the session 'session-1', which is being closed.*")
+                .Which.Status.Should().Be(HttpStatusCode.Conflict);
+        }
+
+        (await Client.FindSessionAsync(Workspace, Token)).Should().BeNull();
         closing.IsCompleted.Should().BeFalse();
 
         release.SetResult();
@@ -168,10 +265,14 @@ public sealed class SessionTests : ServiceTest
     }
 
     [Fact]
-    public async Task Client_Should_NeedANameForASession()
+    public async Task Client_Should_NeedANameForASession_AndAPathForAWorkspace()
     {
         var get = () => Client.GetSessionAsync(" ", Token);
+        var find = () => Client.FindSessionAsync(" ", Token);
+        var join = () => Client.JoinSessionAsync(null!, Token);
 
         await get.Should().ThrowAsync<ArgumentException>();
+        await find.Should().ThrowAsync<ArgumentException>();
+        await join.Should().ThrowAsync<ArgumentNullException>();
     }
 }

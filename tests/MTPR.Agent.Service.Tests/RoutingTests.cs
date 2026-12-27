@@ -1,4 +1,5 @@
 using System.Net;
+using System.Net.Http.Json;
 using System.Text;
 using MTPR.Agent.Client;
 
@@ -11,6 +12,7 @@ public sealed class RoutingTests : ServiceTest
     [InlineData("v2/service")]
     [InlineData("v1")]
     [InlineData("v1/unknown")]
+    [InlineData("v1/workspace/session")]
     [InlineData("v1/sessions/session-1/unknown")]
     [InlineData("v1/sessions/session-1/runs/run-1/approvals")]
     [InlineData("v1/sessions/session-1/runs/run-1/approvals/a/b")]
@@ -30,6 +32,7 @@ public sealed class RoutingTests : ServiceTest
     [InlineData("GET", "v1/service/provider")]
     [InlineData("GET", "v1/service/check")]
     [InlineData("DELETE", "v1/settings")]
+    [InlineData("POST", "v1/workspace")]
     [InlineData("PUT", "v1/sessions")]
     [InlineData("POST", "v1/sessions/session-1")]
     [InlineData("POST", "v1/sessions/session-1/settings")]
@@ -62,6 +65,20 @@ public sealed class RoutingTests : ServiceTest
 
         response.StatusCode.Should().Be(HttpStatusCode.BadRequest);
         (await response.Content.ReadAsStringAsync(Token)).Should().Contain(message);
+    }
+
+    [Theory]
+    [InlineData("v1/workspace", "")]
+    [InlineData("v1/workspace?path=", "")]
+    [InlineData("v1/workspace?path=workspace", "workspace")]
+    public async Task Service_Should_RefuseAWorkspaceWithoutAFullPath(string path, string named)
+    {
+        using var http = RawClient();
+        using var response = await http.GetAsync(path, Token);
+        var refused = await response.Content.ReadFromJsonAsync<ErrorInfo>(ServiceProtocol.Json, Token);
+
+        response.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        refused!.Error.Should().Be($"The workspace '{named}' is not given as a full path on the machine of the service.");
     }
 
     [Theory]

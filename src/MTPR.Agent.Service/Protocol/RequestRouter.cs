@@ -91,6 +91,7 @@ internal sealed partial class RequestRouter(
                 "PATCH" => updateSettingsAsync(context),
                 _ => notAllowed(),
             },
+            ["v1", "workspace"] => only(method, HttpMethods.Get, () => writeAsync(context, StatusCodes.Status200OK, workspaceOf(context.Request))),
             ["v1", "sessions"] => method switch
             {
                 "GET" => writeAsync(context, StatusCodes.Status200OK, sessions.Sessions.Select(ProtocolMapper.SessionOf).ToList()),
@@ -204,19 +205,30 @@ internal sealed partial class RequestRouter(
         await writeAsync(context, StatusCodes.Status200OK, settings.Describe(session));
     }
 
+    // Only the service knows which paths lead to one directory, so a client asks it for the session of a workspace.
+    private WorkspaceInfo workspaceOf(HttpRequest request) =>
+        new(sessions.FindByWorkspace(fullPathOf(request.Query["path"].ToString(), "workspace")) is { } session ? ProtocolMapper.SessionOf(session) : null);
+
     private async Task openAsync(HttpContext context)
     {
         var request = await readAsync<OpenSessionRequest>(context);
-        var session = sessions.Open(new()
+        SessionOptions options = new()
         {
             Workspace = fullPathOf(request.Workspace, "workspace"),
             Settings = settings,
             Knowledge = request.Knowledge is { } knowledge ? knowledgeOf(knowledge) : null,
             CheckpointDirectory = request.Checkpoints is { } checkpoints ? fullPathOf(checkpoints, "checkpoint directory") : null,
-        });
+        };
 
-        context.Response.Headers.Location = "/v1/sessions/" + session.Id;
-        await writeAsync(context, StatusCodes.Status201Created, ProtocolMapper.SessionOf(session));
+        // A client that does not ask to join a session learns that the workspace has one, and does not get the conversation of somebody else.
+        var (session, opened) = request.Join ? sessions.OpenOrJoin(options) : (sessions.Open(options), true);
+
+        if (opened)
+        {
+            context.Response.Headers.Location = "/v1/sessions/" + session.Id;
+        }
+
+        await writeAsync(context, opened ? StatusCodes.Status201Created : StatusCodes.Status200OK, ProtocolMapper.SessionOf(session));
     }
 
     private async Task closeAsync(HttpContext context, string session)

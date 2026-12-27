@@ -89,6 +89,15 @@ public sealed class ProtocolMapperTests : UnitTest
         JsonSerializer.Serialize(TaskRequest.Message("Hello?"), ServiceProtocol.Json).Should().NotContain("newConversation");
     }
 
+    [Fact]
+    public void Request_Should_SayInItsJsonThatItJoinsASession_OnlyWhenItDoes()
+    {
+        OpenSessionRequest request = new("/work/sample");
+
+        JsonSerializer.Serialize(request with { Join = true }, ServiceProtocol.Json).Should().Contain("\"join\":true");
+        JsonSerializer.Serialize(request, ServiceProtocol.Json).Should().NotContain("join");
+    }
+
     private static string oneLine(string json) => json.ReplaceLineEndings(string.Empty);
 
     private static string jsonOf(SessionEvent happened) => JsonSerializer.Serialize(ProtocolMapper.EventOf(happened), ServiceProtocol.Json);

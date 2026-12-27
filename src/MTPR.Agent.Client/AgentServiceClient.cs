@@ -134,11 +134,42 @@ public sealed class AgentServiceClient : IDisposable
     /// <summary>
     /// Opens a session on a workspace.
     /// </summary>
+    /// <exception cref="AgentServiceException">A session is open on the workspace or is being closed (409), or the workspace does not exist (400).</exception>
     public Task<SessionInfo> OpenSessionAsync(OpenSessionRequest request, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(request);
 
         return sendAsync<SessionInfo>(HttpMethod.Post, "v1/sessions", request, cancellationToken);
+    }
+
+    /// <summary>
+    /// Gets the open session of a workspace, or opens one when the workspace has none. The service finds the workspace, so the client compares
+    /// no paths: it neither knows whether two of them lead to one directory, nor whether a session opens between its question and its request.
+    /// </summary>
+    /// <param name="request">The workspace, and what a session is opened with. A session that is open keeps what it was opened with.</param>
+    /// <param name="cancellationToken">Cancels the request.</param>
+    /// <returns>The session, and whether the request opened it.</returns>
+    /// <exception cref="AgentServiceException">The session of the workspace is being closed (409), or the workspace does not exist (400).</exception>
+    public async Task<(SessionInfo Session, bool Opened)> JoinSessionAsync(OpenSessionRequest request, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+
+        using var response = await sendAsync(HttpMethod.Post, "v1/sessions", request with { Join = true }, cancellationToken);
+
+        return (await readAsync<SessionInfo>(response, cancellationToken), response.StatusCode == HttpStatusCode.Created);
+    }
+
+    /// <summary>
+    /// Finds the open session of a workspace.
+    /// </summary>
+    /// <param name="workspace">A full path of the workspace on the machine of the service. It need not be the one that the session was opened with.</param>
+    /// <param name="cancellationToken">Cancels the request.</param>
+    /// <returns>The session, or <see langword="null"/> when none is open on the workspace.</returns>
+    public async Task<SessionInfo?> FindSessionAsync(string workspace, CancellationToken cancellationToken)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(workspace);
+
+        return (await sendAsync<WorkspaceInfo>(HttpMethod.Get, "v1/workspace?path=" + Uri.EscapeDataString(workspace), null, cancellationToken)).Session;
     }
 
     /// <summary>
@@ -354,7 +385,7 @@ public sealed class AgentServiceClient : IDisposable
     {
         using var response = await sendAsync(method, path, body, cancellationToken);
 
-        return (await response.Content.ReadFromJsonAsync<T>(ServiceProtocol.Json, cancellationToken))!;
+        return await readAsync<T>(response, cancellationToken);
     }
 
     private async Task<HttpResponseMessage> sendAsync(HttpMethod method, string path, object? body, CancellationToken cancellationToken)
@@ -386,6 +417,9 @@ public sealed class AgentServiceClient : IDisposable
 
         return response;
     }
+
+    private static async Task<T> readAsync<T>(HttpResponseMessage response, CancellationToken cancellationToken) =>
+        (await response.Content.ReadFromJsonAsync<T>(ServiceProtocol.Json, cancellationToken))!;
 
     private static async Task ensureSuccessAsync(HttpResponseMessage response, CancellationToken cancellationToken)
     {
