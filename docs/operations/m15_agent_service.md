@@ -161,7 +161,7 @@ Options of `run`:
 
 | Option | Meaning |
 |---|---|
-| `--workspace <directory>` | The workspace; the current directory by default. A session that is open on it already takes the run. |
+| `--workspace <directory>` | The workspace; the current directory by default. A session that is open on it already takes the run, whatever path it was opened with. |
 | `--kind <kind>` | Runs an engineering task of this kind: `general`, `feature`, `refactoring`, `bugFix`, `regressionFix`, `testGeneration`, `migration` or `dependencyUpgrade`. Without it, `--target` or `--id`, the task is a coding task. |
 | `--target <project>` | The project or solution with which an engineering task is verified |
 | `--id <identifier>` | The identifier of an engineering task |
@@ -173,6 +173,7 @@ Options of `run`:
 
 Options of `attach`: `--session <session>`, `--workspace <directory>` and `--approve`. Without `--session` it follows the session of the workspace, which is the current directory unless named; when no workspace is named and the current directory has no session, it follows the only open session.
 
+- **The workspace.** Every path of a directory leads to its one session: with a separator at the end, with `..`, through a link, and in another case of its letters where the file system finds the directory by it. Where the file system tells the cases apart, as Linux usually does, `Shop` and `shop` are two workspaces, each with a session of its own.
 - **Answers.** With `--approve ask` the client asks `[y/N]` and reads a line: `y` or `yes` approves, anything else denies. A line answers only the request that was asked when the user began it. When another client answers first, or nobody answers in time, the line that the user writes then is not used, also when the run asks the next request meanwhile: the client says so and asks about the next request again. When the input ends, the client says so, and every request is denied.
 - **Ctrl+C** asks the service to stop the run that `message`, `run` or `attach` follows, and the client shows how the run ended. To leave a run working, close the console instead, and follow the run again later with `attach`.
 - **Exit codes.** `0` when the command was done and its run succeeded, `1` when the command could not be done, such as when no service runs or the service refused it, `2` when it cannot be understood, and `3` when its run ended without success: failed, stopped or at a limit.
@@ -205,7 +206,7 @@ The deployment that GapGPT hosts in Iran, `gapgpt/deepseek-v4.1-flash`, answered
 | `The session 'session-1' runs 'run-1'. A session runs one task at a time.` | Wait for the run, follow it with `attach`, or stop it with Ctrl+C in `attach`. |
 | `The endpoint file '...' of the agent service cannot be read.` | Another program holds the file, or it belongs to another user. The message names the reason. |
 | `The audit log cannot be opened in '...'.` | The service cannot write into this directory, and no run starts without its audit log. The message names the reason. Repair it, or name another directory in the setting `audit.directory`. |
-| `Run run-1 ended: failed after ...`, and the line below it names a file `audit-....jsonl` | The audit log cannot be written any more, for example because the disk is full, and the agent does nothing that it cannot record. Repair it and start the next run; the session goes on. |
+| `Run run-1 ended: failed after ...`, and below it `The entry '...' could not be written to the audit log: ...` | The disk is full, for example, and the agent does nothing more once an entry is missing in its record. The step that the entry names can have been taken, so look at the workspace, as the [monitoring guide](../monitoring/m12_production_readiness.md#when-the-log-cannot-be-written) describes. Repair the cause and start the next run; the session goes on. |
 
 | What the service says when it does not start | What to do |
 |---|---|
@@ -219,5 +220,6 @@ The deployment that GapGPT hosts in Iran, `gapgpt/deepseek-v4.1-flash`, answered
 - The service serves one user on one machine. Several users, a service that is hosted for others, and access over a network are not part of M15.
 - The key of the provider lies in an environment variable; the secure store of the operating system follows later.
 - The sessions and their events live in the memory of the service. When the service stops, its sessions are closed; an engineering task is continued in a new session from its checkpoint.
+- A directory that is reached through two mounts counts as two workspaces, such as a drive letter for a directory of the network. The same holds when a link gets another target while a session is open through it, and the new target is then opened by its own path. Two sessions can change the same files in these cases, so open such a directory by one path.
 - The events of a session are kept while it is open, so a session with very many runs holds all their events until it is closed.
 - Version 1 serves no page, so a UI in the browser is not yet possible, and the desktop application of the next track is its first graphical client.
