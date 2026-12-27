@@ -174,3 +174,5 @@ A log is verified by the host, with the verification that the agent provides, or
 ### When the log cannot be written
 
 The agent does not work without its audit log. When an entry cannot be written, the run stops and no further model call or tool call is started. The host gets the error of the log, or a failed run that names it.
+
+The entry is not written later either, neither with the next entry nor when the log is closed, because the step that it announced did not happen. When a part of it reached the disk, the next entry takes its place. When no entry follows, the log ends with this part, and the verification says that the line is not a complete entry.

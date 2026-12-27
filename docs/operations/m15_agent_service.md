@@ -204,6 +204,8 @@ The deployment that GapGPT hosts in Iran, `gapgpt/deepseek-v4.1-flash`, answered
 | `The session 'session-1' keeps no checkpoints, so it cannot run an engineering task.` | The session of the workspace was opened without `--checkpoints`. Close it and run the engineering task with `--checkpoints`. |
 | `The session 'session-1' runs 'run-1'. A session runs one task at a time.` | Wait for the run, follow it with `attach`, or stop it with Ctrl+C in `attach`. |
 | `The endpoint file '...' of the agent service cannot be read.` | Another program holds the file, or it belongs to another user. The message names the reason. |
+| `The audit log cannot be opened in '...'.` | The service cannot write into this directory, and no run starts without its audit log. The message names the reason. Repair it, or name another directory in the setting `audit.directory`. |
+| `Run run-1 ended: failed after ...`, and the line below it names a file `audit-....jsonl` | The audit log cannot be written any more, for example because the disk is full, and the agent does nothing that it cannot record. Repair it and start the next run; the session goes on. |
 
 | What the service says when it does not start | What to do |
 |---|---|

@@ -174,4 +174,6 @@ The provider simulator of M13 answers in place of a provider, as in D1, so no ke
 | Files below a '.git' directory are changed only by the Git tool. | Nothing. No permission mode lets a file tool write there |
 | The conversation goes on with a digest of its ... earlier message(s), because ... | The model knows the messages and the answers, and no steps any more. Say again what matters, or go on |
 | Resource limit reached after ... iterations | The line below it names the limit. Raise it under **Limits**, or go on with a smaller step |
+| The audit log cannot be opened in '...'. ... | Nothing ran, because the agent does nothing that it cannot record. The words after the directory say what is wrong with it. Repair it, or name another directory in the setting `audit.directory`, and send the message again |
+| Failed after ... iterations, and the answer names a file `audit-....jsonl` | The audit log cannot be written any more, for instance because the disk is full. Repair it and send the next message. It tells the model that nobody verified what this run changed |
 | Something about the connection or the service | See the [troubleshooting of D1](d1_desktop_shell.md#troubleshooting) |

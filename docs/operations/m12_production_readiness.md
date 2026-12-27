@@ -233,7 +233,7 @@ With a launcher the environment that the sandbox prepares belongs to the launche
 | `A cost limit needs the price of the model '…'` | `limits.maxCost` is set without a price | Add the model to `pricing.models` |
 | `The audit log must lie outside the workspace` or `The configuration file '…' lies inside the workspace` | A file of the host lies where the agent could change it | Move it out of the workspace |
 | `The run stopped because of an unexpected error: …` | Something outside the task failed, such as a full disk | Remove the cause, and continue the task |
-| The host reports that the audit log cannot be written | The directory is not writable, or the disk is full | Repair it. The agent does not work without its audit log |
+| `The audit log cannot be opened in '…'. …`, or a run fails with the name of a file `audit-….jsonl` | The directory is not writable, or the disk is full | Repair it. The agent does not work without its audit log |
 
 ## Routine work
 

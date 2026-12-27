@@ -61,7 +61,7 @@ A page in a browser cannot set the header `Authorization` with the `EventSource`
 
 | Status | Meaning |
 |---|---|
-| `400` | The request cannot be understood, or the agent cannot do it: a body that cannot be read, a path that is not full, a workspace that does not exist, a task that the agent refuses, settings that the agent refuses, a provider that the agent does not have, an address, a key or a variable that the service cannot use |
+| `400` | The request cannot be understood, or the agent cannot do it: a body that cannot be read, a path that is not full, a workspace that does not exist, a task that the agent refuses, settings that the agent refuses, a provider that the agent does not have, an address, a key or a variable that the service cannot use, an audit log that cannot be opened or written when a run starts |
 | `401` | The request lacks the secret |
 | `403` | The request does not come from a program of the user |
 | `404` | The path does not exist, or names a session, a run or a request for approval that does not exist |

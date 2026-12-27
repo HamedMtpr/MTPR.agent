@@ -118,6 +118,7 @@ How to run the tests and measure coverage is described in the [testing index](in
 - A log creates its directory and a file of its own. It writes one line per entry, with the number of the entry, the hash of the entry before it and the hash of its own content, and every entry is on the disk when the call returns.
 - Entries that are written at the same time form one chain.
 - A write to a closed log fails and leaves the chain where it was. A log that records nothing accepts every entry.
+- An entry that the disk refuses fails for its caller, and nothing writes it later: neither the next entry, nor the closing of the log, which succeeds also while the disk still refuses it. When a failed write left the beginning of its entry, the next entry takes the place of it. The log is in order after each of these. An entry is refused in the tests on Windows, where another program can hold a part of a file, and the beginning of one is left in those on the other systems.
 - A log is verified as it was written, also while it is still being written, and an empty log is in order.
 - The verification names the first line that is not in order: a changed entry, a removed entry, an entry of another log with the right number, a line that is no entry, a line whose end was replaced, an entry that was cut off, and an entry with a fitting hash that the log did not write.
 - A log that was written with a key is verified only with that key, and an entry that was rewritten without the key is noticed.
