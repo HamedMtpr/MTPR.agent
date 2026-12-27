@@ -84,9 +84,34 @@ public sealed class FileAuditLog : IAuditLog, IDisposable
     }
 
     /// <summary>
-    /// Closes the log file.
+    /// Closes the log file. What a failed write left of its entry is removed first, so that the file ends with its last complete entry.
+    /// A file without an entry is removed as a whole: it says nothing, and it is what a run leaves that did not start.
     /// </summary>
-    public void Dispose() => stream.Dispose();
+    public void Dispose()
+    {
+        lock (gate)
+        {
+            try
+            {
+                stream.SetLength(end);
+                stream.Dispose();
+
+                if (end == 0)
+                {
+                    File.Delete(FilePath);
+                }
+            }
+            catch (Exception)
+            {
+                // The log is closed already, another program holds the empty file, or the disk that refused an entry refuses this as well.
+                // The verification of the log then names the incomplete line at its end, and every entry before it still counts.
+            }
+            finally
+            {
+                stream.Dispose();
+            }
+        }
+    }
 
     private static string text(string value) => JsonSerializer.Serialize(value, readable);
 

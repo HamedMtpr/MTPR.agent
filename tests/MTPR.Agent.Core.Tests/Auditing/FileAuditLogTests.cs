@@ -124,6 +124,44 @@ public sealed class FileAuditLogTests : WorkspaceTestBase
     }
 
     [Fact]
+    public void Dispose_Should_DoNothing_When_TheLogIsClosedAlready()
+    {
+        var log = new FileAuditLog(Root);
+
+        log.Dispose();
+        var act = log.Dispose;
+
+        act.Should().NotThrow();
+    }
+
+    [Fact]
+    public void Dispose_Should_LeaveNoFile_When_TheLogHasNoEntry()
+    {
+        var log = new FileAuditLog(Root);
+        var act = () => log.Write(new(time, "run-1", "run.started", new JsonObject { ["number"] = double.NaN }));
+
+        act.Should().Throw<IOException>();
+        File.Exists(log.FilePath).Should().BeTrue();
+        log.Dispose();
+
+        File.Exists(log.FilePath).Should().BeFalse();
+    }
+
+    [Fact]
+    public async Task Dispose_Should_NotFail_When_SomebodyReadsTheEmptyFile()
+    {
+        var log = new FileAuditLog(Root);
+
+        await using var reader = new FileStream(log.FilePath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
+        var close = log.Dispose;
+
+        close.Should().NotThrow();
+
+        // Windows keeps a file that another program holds open, and the other systems remove its name at once.
+        File.Exists(log.FilePath).Should().Be(OperatingSystem.IsWindows());
+    }
+
+    [Fact]
     public async Task Write_Should_SayWhichEntryIsMissing_AndRememberTheFirstOne()
     {
         string path;
@@ -227,6 +265,23 @@ public sealed class FileAuditLogTests : WorkspaceTestBase
 
         (await AuditLogVerifier.VerifyAsync(log.FilePath, null, TestContext.Current.CancellationToken))
             .Should().Be(new AuditVerification(true, 2, log.LastHash, null, string.Empty));
+    }
+
+    [Fact]
+    public async Task Dispose_Should_TakeAwayThePartOfAnEntry_ThatAFailedWriteLeft()
+    {
+        Assert.SkipWhen(OperatingSystem.IsWindows(), "Windows lets nobody else write to the file of an open log.");
+
+        var log = new FileAuditLog(Root);
+
+        log.Write(new(time, "run-1", "run.started", []));
+
+        // No entry follows the one that the disk took only in part, such as when the run stops at it.
+        await File.AppendAllTextAsync(log.FilePath, "{\"sequence\":2,\"data\":\"xxx", TestContext.Current.CancellationToken);
+        log.Dispose();
+
+        (await AuditLogVerifier.VerifyAsync(log.FilePath, null, TestContext.Current.CancellationToken))
+            .Should().Be(new AuditVerification(true, 1, log.LastHash, null, string.Empty));
     }
 
     [Fact]
