@@ -65,6 +65,8 @@
         </ToggleButton>
         <Button Grid.Column="1" Name="Copy" Content="Copy" Click="onCopy" ToolTip.Tip="Copies the answer, as the model wrote it" />
       </Grid>
+      <TextBlock Name="CopyProblem" Text="The answer was not copied. Another program may hold the clipboard at this moment. Try again."
+                 Classes="problem" TextWrapping="Wrap" HorizontalAlignment="Right" IsVisible="False" />
       <StackPanel Name="OutcomeDetails" Margin="19,2,0,0" Spacing="8" IsVisible="{Binding #OutcomeOpener.IsChecked}">
         <ItemsControl Name="ChangedFiles" ItemsSource="{Binding Outcome.ChangedFiles}" IsVisible="{Binding Outcome.ChangedFiles.Count}">
           <ItemsControl.ItemTemplate>

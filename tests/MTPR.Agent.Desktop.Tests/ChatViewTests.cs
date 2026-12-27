@@ -1,5 +1,6 @@
 using System.Net;
 using System.Net.Http.Json;
+using System.Runtime.InteropServices;
 using System.Text.Json.Nodes;
 using Avalonia;
 using Avalonia.Controls;
@@ -17,6 +18,7 @@ using MTPR.Agent.Desktop.Views;
 using MTPR.Agent.Presentation;
 using MTPR.Agent.Presentation.Chat;
 using MTPR.Agent.Presentation.Tests.TestDoubles;
+using NSubstitute.ExceptionExtensions;
 using Icon = Avalonia.Controls.Shapes.Path;
 
 namespace MTPR.Agent.Desktop.Tests;
@@ -377,6 +379,76 @@ public sealed class ChatViewTests
             message.Text.Should().Be($"The first line{message.NewLine}The second line");
         });
 
+    [AvaloniaFact]
+    public Task Copy_Should_SayThatNothingWasCopied_WhenAnotherProgramHoldsTheClipboard() =>
+        inWindowAsync("copying", 900, 520, async (window, view, chat) =>
+        {
+            work(chat);
+            finish(chat);
+            persian(chat);
+
+            var conversation = view.Find<ScrollViewer>("Conversation");
+            var turn = view.All<TurnView>()[0];
+            var copy = turn.Find<Button>("Copy");
+            var clipboard = Substitute.For<IClipboard>();
+
+            clipboard.SetDataAsync(Arg.Any<IAsyncDataTransfer>()).ThrowsAsync(clipboardIsHeld());
+
+            // The button is the last thing in sight, so what appears below it needs to come into sight.
+            conversation.Offset += new Vector(0, window.AreaOf(copy).Bottom - window.AreaOf(conversation).Bottom);
+            turn.All<TextBlock>("CopyProblem").Should().BeEmpty();
+
+            await turn.CopyAsync(clipboard);
+
+            var problem = turn.All<TextBlock>("CopyProblem").Should().ContainSingle().Subject;
+
+            problem.Text.Should().Be("The answer was not copied. Another program may hold the clipboard at this moment. Try again.");
+            problem.Classes.Should().Contain("problem");
+            window.AreaOf(conversation).Contains(window.AreaOf(problem)).Should().BeTrue();
+            window.AreaOf(view.Find<Button>("ToEnd")).Intersects(window.AreaOf(problem)).Should().BeFalse();
+            window.Capture("copying");
+
+            // The clipboard is free again, and the same button copies the answer.
+            window.Click(copy);
+
+            (await window.Clipboard!.TryGetTextAsync()).Should().Be(answer);
+            turn.All<TextBlock>("CopyProblem").Should().BeEmpty();
+        });
+
+    [AvaloniaFact]
+    public Task Copy_Should_SayNothingOfAnAttemptThatFailed_OnceTheUserTriesAgainOrTheAnswerWasCopied() =>
+        inWindowAsync("copying-again", 900, 520, async (window, view, chat) =>
+        {
+            work(chat);
+            finish(chat);
+
+            TaskCompletionSource[] attempts = [new(), new(), new()];
+            var turn = view.All<TurnView>().Single();
+            var clipboard = Substitute.For<IClipboard>();
+
+            clipboard.SetDataAsync(Arg.Any<IAsyncDataTransfer>()).Returns(attempts[0].Task, attempts[1].Task, attempts[2].Task);
+
+            var first = turn.CopyAsync(clipboard);
+
+            attempts[0].SetException(clipboardIsHeld());
+            await first;
+            turn.All<TextBlock>("CopyProblem").Should().ContainSingle();
+
+            // The user clicks twice now, and only the last click finds the clipboard free.
+            var second = turn.CopyAsync(clipboard);
+            var third = turn.CopyAsync(clipboard);
+
+            turn.All<TextBlock>("CopyProblem").Should().BeEmpty();
+
+            attempts[1].SetException(clipboardIsHeld());
+            await second;
+            turn.All<TextBlock>("CopyProblem").Should().ContainSingle();
+
+            attempts[2].SetResult();
+            await third;
+            turn.All<TextBlock>("CopyProblem").Should().BeEmpty();
+        });
+
     [AvaloniaTheory]
     [InlineData("wide", 1180, 2, false)]
     [InlineData("smallest", 820, 2, false)]
@@ -430,6 +502,9 @@ public sealed class ChatViewTests
             await test(window, view, chat);
         });
     }
+
+    // What Windows says about a clipboard that another program holds.
+    private static Exception clipboardIsHeld() => Marshal.GetExceptionForHR(unchecked((int)0x800401D0))!;
 
     private static string lineOf(ToolCallView call) =>
         $"{call.All<Icon>("State")[0].Classes.Single(state => state is "working" or "done" or "failed")}: {call.All<ToggleButton>("Opener")[0].TextOf().Replace("\n", ", ")}";
