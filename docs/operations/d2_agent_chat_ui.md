@@ -54,7 +54,7 @@ While the agent works, every step appears below the message. **12 steps** closes
 - **What the model writes between its calls** is shown as text.
 - **Red lines** are what the user should know about: a denied call, a call of the model that was tried again, a warning, a limit that was reached.
 
-At the bottom, while the run works, stand what the agent does at this moment and the counts of the run. They are the counts of the agent, as in D1. When it ended, the status, the changed files, the cost and the usage stand below its answer. **Copy** copies the answer as the model wrote it.
+At the bottom, while the run works, stand what the agent does at this moment and the counts of the run. They are the counts of the agent, as in D1. When it ended, the status, the changed files, the cost and the usage stand below its answer. **Copy** copies the answer as the model wrote it. When another program holds the clipboard at this moment, the window says below the button that the answer was not copied.
 
 ## Approving changes
 
@@ -176,4 +176,5 @@ The provider simulator of M13 answers in place of a provider, as in D1, so no ke
 | Resource limit reached after ... iterations | The line below it names the limit. Raise it under **Limits**, or go on with a smaller step |
 | The audit log cannot be opened in '...'. ... | Nothing ran, because the agent does nothing that it cannot record. The words after the directory say what is wrong with it. Repair it, or name another directory in the setting `audit.directory`, and send the message again |
 | Failed after ... iterations, and the answer names a file `audit-....jsonl` | The audit log cannot be written any more, for instance because the disk is full. Repair it and send the next message. It tells the model that nobody verified what this run changed |
+| The answer was not copied. Another program may hold the clipboard at this moment. Try again. | Click **Copy** again. When that does not help, close the program that holds the clipboard, such as a clipboard manager or a remote desktop |
 | Something about the connection or the service | See the [troubleshooting of D1](d1_desktop_shell.md#troubleshooting) |

@@ -88,7 +88,7 @@ A library for Markdown would have brought more than the chat needs, HTML and pic
 
 ## The views
 
-The views hold no decision, as in D1. `ChatView` puts the turns, the approvals and the field for the message together, and its code does what only a view can: it keeps the end of the conversation in sight as long as the user has not scrolled up, sends with Enter, and gives the approvals no more than a bit over half of the height, so that a long difference scrolls and the two answers stay in sight. `FormattedTextView` builds the controls of an answer in code, because a table and the parts of a line have no fixed number. The colours lie in `App.axaml` for the light and the dark theme.
+The views hold no decision, as in D1. `ChatView` puts the turns, the approvals and the field for the message together, and its code does what only a view can: it keeps the end of the conversation in sight as long as the user has not scrolled up, sends with Enter, and gives the approvals no more than a bit over half of the height, so that a long difference scrolls and the two answers stay in sight. `FormattedTextView` builds the controls of an answer in code, because a table and the parts of a line have no fixed number. `TurnView` copies an answer, and says below the button when the clipboard did not take it: another program can hold the clipboard, and an error that no view catches ends the application. The colours lie in `App.axaml` for the light and the dark theme.
 
 ## The evaluation
 
