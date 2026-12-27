@@ -249,10 +249,8 @@ internal static class CliCommandLine
         EventPrinter printer = new(output);
 
         // A workspace has one session, so a session that is open on it already takes the run.
-        var session = (await client.GetSessionsAsync(CancellationToken.None)).FirstOrDefault(open => sameWorkspace(open.Workspace, workspace));
-        var opened = session is null;
+        var (session, opened) = await client.JoinSessionAsync(new(workspace, knowledge, checkpoints), CancellationToken.None);
 
-        session ??= await client.OpenSessionAsync(new(workspace, knowledge, checkpoints), CancellationToken.None);
         printer.Session(session, opened);
 
         var run = await client.StartRunAsync(session.Id, task, CancellationToken.None);
@@ -266,8 +264,7 @@ internal static class CliCommandLine
         var mode = modeOf(arguments);
 
         using var client = connect(arguments, environment);
-        var sessions = await client.GetSessionsAsync(CancellationToken.None);
-        var session = sessionOf(sessions, arguments, environment);
+        var session = await findSessionAsync(client, arguments, environment);
         EventPrinter printer = new(output);
 
         printer.Session(session, opened: false);
@@ -406,27 +403,32 @@ internal static class CliCommandLine
             var other => throw new UsageException($"The option --approve takes ask, yes or no, not '{other}'."),
         };
 
-    private static SessionInfo sessionOf(IReadOnlyList<SessionInfo> sessions, Arguments arguments, CliEnvironment environment)
+    private static async Task<SessionInfo> findSessionAsync(AgentServiceClient client, Arguments arguments, CliEnvironment environment)
     {
         if (arguments.Value("--session") is { } id)
         {
-            return sessions.FirstOrDefault(session => session.Id == id) ?? throw new CommandException($"The agent service has no open session '{id}'.");
+            return (await client.GetSessionsAsync(CancellationToken.None)).FirstOrDefault(session => session.Id == id)
+                ?? throw new CommandException($"The agent service has no open session '{id}'.");
         }
 
         var workspace = workspaceOf(arguments, environment);
 
-        if (sessions.FirstOrDefault(session => sameWorkspace(session.Workspace, workspace)) is { } found)
+        if (await client.FindSessionAsync(workspace, CancellationToken.None) is { } found)
         {
             return found;
         }
 
-        return (sessions.Count, arguments.Value("--workspace")) switch
+        if (arguments.Value("--workspace") is not null)
         {
-            (1, null) => sessions[0],
-            (_, null) => throw new CommandException(
-                $"No session of the agent service is open on '{workspace}', and it has {sessions.Count} open sessions. Name one with --session or --workspace."),
-            _ => throw new CommandException($"No session of the agent service is open on '{workspace}'."),
-        };
+            throw new CommandException($"No session of the agent service is open on '{workspace}'.");
+        }
+
+        var sessions = await client.GetSessionsAsync(CancellationToken.None);
+
+        return sessions.Count == 1
+            ? sessions[0]
+            : throw new CommandException(
+                $"No session of the agent service is open on '{workspace}', and it has {sessions.Count} open sessions. Name one with --session or --workspace.");
     }
 
     private static AgentServiceClient connect(Arguments arguments, CliEnvironment environment)
@@ -479,9 +481,6 @@ internal static class CliCommandLine
 
     private static string workspaceOf(Arguments arguments, CliEnvironment environment) =>
         Path.TrimEndingDirectorySeparator(fullPath(arguments.Value("--workspace") ?? ".", environment));
-
-    // The service compares workspaces without regard to case, as the file systems of Windows and macOS do.
-    private static bool sameWorkspace(string open, string workspace) => string.Equals(open, workspace, StringComparison.OrdinalIgnoreCase);
 
     private static string fullPath(string path, CliEnvironment environment) => Path.GetFullPath(path, environment.CurrentDirectory);
 

@@ -1,6 +1,7 @@
 using MTPR.Agent.Cli.CommandLine;
 using MTPR.Agent.Cli.Tests.TestDoubles;
 using MTPR.Agent.Client;
+using Mtpr.TestUtilities;
 
 namespace MTPR.Agent.Cli.Tests;
 
@@ -104,6 +105,35 @@ public sealed class RunCommandTests : CliTest
         actual.ExitCode.Should().Be(CliCommandLine.Succeeded, actual.Error);
         actual.Output.Should().StartWith($"Session session-1 on '{Workspace}'.");
         (await Other.GetSessionsAsync(Token)).Should().ContainSingle();
+    }
+
+    [Fact]
+    public async Task Run_Should_UseTheSessionThatIsOpenOnTheWorkspace_WhenALinkLeadsToIt()
+    {
+        await DirectoryLink.CreateAsync(Path.Combine(Root, "link"), Workspace, Token);
+        await Other.OpenSessionAsync(new(Workspace), Token);
+        Models.Enqueue(new ScriptedModel(Answer));
+
+        var actual = await CliAsync(["run", "--workspace", "../link", "What does the sample do?"]);
+
+        actual.ExitCode.Should().Be(CliCommandLine.Succeeded, actual.Error);
+        actual.Output.Should().StartWith($"Session session-1 on '{Workspace}'.");
+        (await Other.GetSessionsAsync(Token)).Should().ContainSingle();
+    }
+
+    [Fact]
+    public async Task Run_Should_OpenASessionOfItsOwn_WhenThePathOfTheOpenOneDiffersOnlyInItsCase()
+    {
+        var (upper, lower) = await TestDirectory.CreateTwinsAsync(Path.Combine(Root, "twins"), Token);
+
+        await Other.OpenSessionAsync(new(upper), Token);
+        Models.Enqueue(new ScriptedModel(Answer));
+
+        var actual = await CliAsync(["run", "--workspace", lower, "What does the sample do?"]);
+
+        actual.ExitCode.Should().Be(CliCommandLine.Succeeded, actual.Error);
+        actual.Output.Should().StartWith($"Session session-2 opened on '{lower}'.");
+        (await Other.GetSessionAsync("session-1", Token)).Runs.Should().BeEmpty();
     }
 
     [Fact]

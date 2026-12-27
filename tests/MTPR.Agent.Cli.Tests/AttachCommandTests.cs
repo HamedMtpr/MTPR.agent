@@ -1,6 +1,7 @@
 using MTPR.Agent.Cli.CommandLine;
 using MTPR.Agent.Cli.Tests.TestDoubles;
 using MTPR.Agent.Client;
+using Mtpr.TestUtilities;
 
 namespace MTPR.Agent.Cli.Tests;
 
@@ -79,6 +80,31 @@ public sealed class AttachCommandTests : CliTest
 
         actual.ExitCode.Should().Be(CliCommandLine.Succeeded, actual.Error);
         actual.Output.Should().Contain("Run run-1 ended: succeeded").And.Contain(Answer);
+    }
+
+    [Fact]
+    public async Task Attach_Should_FindTheSessionOfTheWorkspace_WhenALinkLeadsToIt()
+    {
+        await DirectoryLink.CreateAsync(Path.Combine(Root, "link"), Workspace, Token);
+        await Other.OpenSessionAsync(new(Workspace), Token);
+
+        var actual = await CliAsync(["attach", "--workspace", "../link"]);
+
+        actual.ExitCode.Should().Be(CliCommandLine.Succeeded, actual.Error);
+        actual.Output.Should().StartWith($"Session session-1 on '{Workspace}'.");
+    }
+
+    [Fact]
+    public async Task Attach_Should_NotTakeTheSessionOfAWorkspace_WhosePathDiffersOnlyInItsCase()
+    {
+        var (upper, lower) = await TestDirectory.CreateTwinsAsync(Path.Combine(Root, "twins"), Token);
+
+        await Other.OpenSessionAsync(new(upper), Token);
+
+        var actual = await CliAsync(["attach", "--workspace", lower]);
+
+        actual.ExitCode.Should().Be(CliCommandLine.Failed);
+        actual.Error.Should().StartWith($"No session of the agent service is open on '{lower}'.");
     }
 
     [Fact]
