@@ -199,6 +199,18 @@ public sealed class ProviderTests : ServiceTest
     }
 
     [Theory]
+    [InlineData("https://models.example/v1", "https://models.example/v1/")]
+    [InlineData(" HTTP://127.0.0.1:8113/v1/ ", "http://127.0.0.1:8113/v1/")]
+    public async Task ChangeProvider_Should_TakeAnAddressOnHttpAndOnHttps(string address, string expected)
+    {
+        var client = ClientOf(await StartAsync(OptionsOf("address") with { Address = null }));
+
+        var actual = await client.ChangeProviderAsync(new("openai-compatible", address), Token);
+
+        actual.Address.Should().Be(expected);
+    }
+
+    [Theory]
     [InlineData("mistral", null, null, null, "The provider 'mistral' is not known. The providers are gapgpt, openai, openai-compatible, local, anthropic, google.")]
     [InlineData("local", "ftp://example.com", null, null, "The address 'ftp://example.com' is no address of a service on HTTP or HTTPS.")]
     [InlineData("local", "no address", null, null, "The address 'no address' is no address of a service on HTTP or HTTPS.")]
