@@ -22,6 +22,8 @@ Open the folder of a repository, write a message into the field at the bottom, a
 
 What happens in the session comes from the service, so the window shows also what another client does there: a message of the console client appears with the name `console`, and a task that is no message says that it is no part of the conversation. When the folder is opened again, the whole chat of the session is there again, as long as its service runs.
 
+Every folder has a conversation, an approval and limits of its own. Two folders whose paths differ only in the case of a letter are two, where the file system tells them apart as Linux usually does. A link to a folder leads to the session of that folder.
+
 ### Text from right to left
 
 A message or an answer in Persian, Arabic or Hebrew reads from right to left, paragraph by paragraph. Code, paths and differences in it read from left to right.
@@ -175,6 +177,6 @@ The provider simulator of M13 answers in place of a provider, as in D1, so no ke
 | The conversation goes on with a digest of its ... earlier message(s), because ... | The model knows the messages and the answers, and no steps any more. Say again what matters, or go on |
 | Resource limit reached after ... iterations | The line below it names the limit. Raise it under **Limits**, or go on with a smaller step |
 | The audit log cannot be opened in '...'. ... | Nothing ran, because the agent does nothing that it cannot record. The words after the directory say what is wrong with it. Repair it, or name another directory in the setting `audit.directory`, and send the message again |
-| Failed after ... iterations, and the answer names a file `audit-....jsonl` | The audit log cannot be written any more, for instance because the disk is full. Repair it and send the next message. It tells the model that nobody verified what this run changed |
+| Failed after ... iterations, and the answer says: The entry '...' could not be written to the audit log: ... | The disk is full, for instance. The run failed, whatever it reached, because its log lacks a step that may have been taken, such as a command. Look at the folder, repair the cause and send the next message. It tells the model that nobody verified what this run changed |
 | The answer was not copied. Another program may hold the clipboard at this moment. Try again. | Click **Copy** again. When that does not help, close the program that holds the clipboard, such as a clipboard manager or a remote desktop |
 | Something about the connection or the service | See the [troubleshooting of D1](d1_desktop_shell.md#troubleshooting) |

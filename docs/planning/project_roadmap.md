@@ -493,7 +493,7 @@ The host reads the settings of the agent from files outside the workspace and fr
 
 7. **Error recovery**: a model call is tried again with growing waits when it failed for a passing reason, and the wait that a provider asks for is used. A stream is not retried, and there is no second model to fall back to. A failure of the model call or inside the loop ends the run as failed instead of leaving it as an exception.
 
-8. **Audit log**: one file per start of the host, outside the workspace, with one entry per line that carries the hash of the entry before. A changed, removed or inserted entry is found by the verification. Without a key the chain can be rewritten by whoever can rewrite the whole file, and a log that was cut off at its end is noticed only by a host that kept the hash of its last entry. The log records calls with shortened arguments, not the content of files or the conversation. When it cannot be written, the run stops.
+8. **Audit log**: one file per start of the host, outside the workspace, with one entry per line that carries the hash of the entry before. A changed, removed or inserted entry is found by the verification. Without a key the chain can be rewritten by whoever can rewrite the whole file, and a log that was cut off at its end is noticed only by a host that kept the hash of its last entry. The log records calls with shortened arguments, not the content of files or the conversation. When it cannot be written, the run stops, and it has failed, whatever it reached.
 
 9. **Secrets**: the values that the host names, or the values of its environment variables whose names look like the names of secrets, are removed from tool results, from the execution log and from the audit log. A secret in another form, and a secret that the host does not know, are not recognized.
 
@@ -900,7 +900,7 @@ Status: complete within the scope and accepted limitations below. All deliverabl
 
 #### Decisions
 
-Made on 2026-12-25, the first six before the start and the others during the implementation. The last two were made on 2026-12-26, after the review.
+Made on 2026-12-25, the first six before the start and the others during the implementation. The last three were made after the reviews, two on 2026-12-26 and the last one on 2026-12-27.
 
 - **What the model remembers**: the messages of the user, the answers of the agent and the last message with all its steps stay in full, and the results of the tools of the messages before are shortened. A conversation has a limit of 100,000 characters unless the settings name another one. After a change of the provider, of the model or of the form of the tool calls the conversation goes on with a digest of what was said, because another model cannot be given the steps of the former one.
 - **How a message ends**: a message that changed no file ends with its answer, and the UI says that nothing was changed. A message that changed files is complete after the build, the tests and the review, as a coding task is.
@@ -915,6 +915,7 @@ Made on 2026-12-25, the first six before the start and the others during the imp
 - **Messages, reports of tool calls, settings of a session and changes of single settings are additions within version 1 of the protocol.**
 - **What the user chose before a message holds for that message.** The application sends a message when the service has every change of the settings before it, and keeps the message back when the service did not take one. A run never starts with a permission that the user took back before.
 - **A client changes single settings, and the service puts the changes of all clients together**, so that no client undoes what another one changed at the same moment.
+- **The service decides which paths are one folder**, and asks the file system for it. A conversation, a permission mode and limits belong to a folder and not to the text of its path, so no client compares paths: it asks the service for the session of a folder. Two folders whose paths differ only in the case of a letter have a session each where the file system tells them apart.
 
 #### Scope and accepted limitations
 
@@ -928,6 +929,7 @@ Made on 2026-12-25, the first six before the start and the others during the imp
 8. **The chat** selects text within one paragraph of an answer and copies the whole one, and shows code in one colour until the end of D3.
 9. **The live round** is one round with one model. How well another model works with a conversation is not known.
 10. **What another client changes** in the settings, the approval or the limits appears in the window when it reads them again: when the settings or the limits are opened, after a change in the window, and when the folder is opened again. A message works with what the service has.
+11. **A folder with two mounts**, such as a drive letter for a directory of the network, counts as two folders with a session each. It is opened by one path.
 
 ### D3 — History And Tasks
 

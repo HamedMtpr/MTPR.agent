@@ -63,7 +63,7 @@ A variable that holds a key must be set where the application is started, becaus
 
 Write the full path of the folder into the field **Repository** and press **Open**, or press **Browse...** and choose the folder. The service opens the folder as a workspace, and the runs work in it.
 
-- A workspace has one session in a service. A folder that another client has open already, such as the console client, is followed and not opened again, with everything that was said and done in it.
+- A workspace has one session in a service. A folder that another client has open already, such as the console client, is followed and not opened again, with everything that was said and done in it. This holds for every path that leads to the folder, also through a link, and the window then shows the path with which the folder was opened first.
 - Opening another folder leaves the session of the folder before open, so its conversation is there again when that folder is opened again. Only a session in which nothing was said is closed. No other folder is opened while the window shows a run that works.
 - A session in a service that goes on after the application stays open. `MTPR.Agent.Cli close <session>` closes it.
 
