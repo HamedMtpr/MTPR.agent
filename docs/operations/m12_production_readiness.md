@@ -233,11 +233,12 @@ With a launcher the environment that the sandbox prepares belongs to the launche
 | `A cost limit needs the price of the model '…'` | `limits.maxCost` is set without a price | Add the model to `pricing.models` |
 | `The audit log must lie outside the workspace` or `The configuration file '…' lies inside the workspace` | A file of the host lies where the agent could change it | Move it out of the workspace |
 | `The run stopped because of an unexpected error: …` | Something outside the task failed, such as a full disk | Remove the cause, and continue the task |
-| `The audit log cannot be opened in '…'. …`, or a run fails with the name of a file `audit-….jsonl` | The directory is not writable, or the disk is full | Repair it. The agent does not work without its audit log |
+| `The audit log cannot be opened in '…'. …` | The directory is not writable | Repair it. The agent does not work without its audit log |
+| `The entry '…' could not be written to the audit log: …` | The disk is full, or the file cannot be reached any more | Look at the workspace first: an entry such as `command.executed` is written after its step, so the step was taken. Then repair the cause, and continue the task |
 
 ## Routine work
 
-- **Audit logs.** Every start of the host writes a new file into the audit directory. The files are never deleted by the agent; archive and delete them by the rules of the organization. How to verify a file is described in the [monitoring guide](../monitoring/m12_production_readiness.md).
+- **Audit logs.** Every start of the host writes a new file into the audit directory; only a start that was refused before its first entry leaves none. The files are never deleted by the agent; archive and delete them by the rules of the organization. How to verify a file is described in the [monitoring guide](../monitoring/m12_production_readiness.md).
 - **The key of the audit log.** Keep it where the agent cannot read it back from a file, and do not change it while old logs still have to be verified: a log is verified with the key that it was written with.
 - **Prices.** Update the prices when the provider changes them. The agent does not check them.
 - **Rules.** After changing the rules, start one run and look at the decisions in the audit log before leaving the agent alone.

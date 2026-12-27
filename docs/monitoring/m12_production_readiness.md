@@ -173,6 +173,10 @@ A log is verified by the host, with the verification that the agent provides, or
 
 ### When the log cannot be written
 
-The agent does not work without its audit log. When an entry cannot be written, the run stops and no further model call or tool call is started. The host gets the error of the log, or a failed run that names it.
+The agent does not work without its audit log. When an entry cannot be written, the run starts no further model call, tool call or command and approves nothing any more. It ends as `Failed`, whatever it reached by then, and its outcome names the first entry that is missing and the reason, such as `The entry 'command.executed' could not be written to the audit log: …`. When the entry is missing before the loop of the agent begins, such as the start of the run or a command of the tests before the first change of an engineering task, the host gets this error in place of an outcome.
 
-The entry is not written later either, neither with the next entry nor when the log is closed, because the step that it announced did not happen. When a part of it reached the disk, the next entry takes its place. When no entry follows, the log ends with this part, and the verification says that the line is not a complete entry.
+What a missing entry says about its step depends on its kind. The events that start a model call or a tool call are written before the call, so without them the call did not happen. The other entries are written after their step: a model call that was answered, a command that ended, an approval that was given and a tool call that ended have happened, and only the outcome of the run says so. Look at the workspace before the task goes on.
+
+The entry is not written later either, neither with the next entry nor when the log is closed, so the log never names a step at another place than the one where it happened. When a part of the entry reached the disk, the next entry takes its place, and when none follows, the closing of the log takes the part away. Only a disk that refuses this as well keeps it: the verification then says that the last line is not a complete entry, and every entry before it still counts.
+
+A log that is closed without an entry leaves no file. This is what is left of a run that was refused before it started, for example because of its settings.

@@ -118,7 +118,8 @@ How to run the tests and measure coverage is described in the [testing index](in
 - A log creates its directory and a file of its own. It writes one line per entry, with the number of the entry, the hash of the entry before it and the hash of its own content, and every entry is on the disk when the call returns.
 - Entries that are written at the same time form one chain.
 - A write to a closed log fails and leaves the chain where it was. A log that records nothing accepts every entry.
-- An entry that the disk refuses fails for its caller, and nothing writes it later: neither the next entry, nor the closing of the log, which succeeds also while the disk still refuses it. When a failed write left the beginning of its entry, the next entry takes the place of it. The log is in order after each of these. An entry is refused in the tests on Windows, where another program can hold a part of a file, and the beginning of one is left in those on the other systems.
+- An entry that the disk refuses fails for its caller with the kind of the entry and the reason, and nothing writes it later: neither the next entry, nor the closing of the log, which succeeds also while the disk still refuses it. The log remembers why the first missing entry is missing, also when it takes every later one. When a failed write left the beginning of its entry, the next entry takes the place of it, and when none follows, the closing of the log removes it. The log is in order after each of these. An entry is refused in the tests on Windows, where another program can hold a part of a file, and the beginning of one is left in those on the other systems. On every system an entry with a number that JSON does not know is refused.
+- A log without an entry leaves no file when it is closed. Closing it does not fail while another program reads the file, and closing it twice does nothing more.
 - A log is verified as it was written, also while it is still being written, and an empty log is in order.
 - The verification names the first line that is not in order: a changed entry, a removed entry, an entry of another log with the right number, a line that is no entry, a line whose end was replaced, an entry that was cut off, and an entry with a fitting hash that the log did not write.
 - A log that was written with a key is verified only with that key, and an entry that was rewritten without the key is noticed.
@@ -136,6 +137,7 @@ How to run the tests and measure coverage is described in the [testing index](in
 - A model call, a failed model call, a retry, a tool call, an approval, a command and the end of a run are each counted, written to the audit log and published as measurements. A model without a price is recorded without a cost.
 - The measurements are published under the name of the agent: runs by status with their duration, model calls with their tokens, their cost and their duration, failures and retries, tool calls with their duration and the decision about them, and commands with their duration. Without a price no cost is published, and released instruments publish nothing.
 - A command is reported with its exit code and its duration. A command that was not allowed to start is reported without an exit code.
+- After an entry that the log did not take, no model is asked, no tool runs, no command starts, nothing is approved and nobody is asked for it, and a composite call takes no further step. It makes no difference whether the log takes the later entries, whether it remembers its failures itself, and whether the run or its host wrote the entry. The end of the run is still written.
 - Every runner has an identifier of its own.
 
 ## Configuration
@@ -161,6 +163,7 @@ How to run the tests and measure coverage is described in the [testing index](in
 - A run that is cancelled during a model call ends as cancelled.
 - A refused model call and a refused tool call end the run as stopped by a limit, with an event that names the limit.
 - An unexpected error inside the loop ends the run as failed, and the outcome is still saved and remembered.
+- A run whose audit log lacks an entry ends as failed, also when the entry goes missing after the answer or while the outcome is stored.
 - A tool call that is cancelled by something other than the run fails the run and is not taken for a cancellation.
 - With a monitor the outcome carries the report, and the report is logged before the end of the run.
 - A tool passes on that a limit of the run is used up, instead of reporting a failed call.
@@ -179,7 +182,7 @@ How to run the tests and measure coverage is described in the [testing index](in
 - **A tool result stays within its limit**, with its beginning and its end.
 - **A model call that fails for a passing reason is tried again**, and a failure that will happen again ends the run at once.
 - **The secrets that the host knows reach neither the model nor the logs.**
-- **A run that cannot be audited does not go on.** With a log that cannot be written the model is not called, and a tool whose start cannot be recorded does not run.
+- **A run that cannot be audited does not go on.** With a log that cannot be written the model is not called, and a tool whose start cannot be recorded does not run. When a command, an approval, a model call or an entry of the host cannot be recorded, the run ends as failed and names the entry, although the tool answers the failure as one of its own and the log takes every later entry; a change whose approval cannot be recorded is not made. A command that cannot be recorded in the tests before the first change keeps an engineering task from starting. A message whose last command cannot be recorded ends as failed as well, and the next message still knows its answer.
 - **The commands of a run are reported**, and a Git call that only reads counts as reading.
 - **A cost limit needs a price for the model**, and an audit log inside the workspace is rejected.
 - **An engineering task is watched from the tests before its first change**: they are approved, counted and audited as a tool call of the task.
