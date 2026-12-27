@@ -18,7 +18,7 @@ Open the folder of a repository, write a message into the field at the bottom, a
 - **A message works with what was chosen before it**: the approval, the limits and the settings, also when it is sent right after the choice. It waits until the service has them. When the service refuses them or cannot be reached, the message is not sent: it stays in its field, and the window says why.
 - **New conversation** lets the next message start a conversation in which the agent knows nothing of the messages above. The messages of before stay in the window.
 - **Stop** ends the run as cancelled at the next step of the agent. The files that it changed stay changed, and the next message tells the model that nobody verified them.
-- One run works in a session at a time. The next message can be written while a run works, and is sent when it ended.
+- One run works in a session at a time. The next message can be written while a run works. It stays in its field and is not sent by itself: send it when the run ended.
 
 What happens in the session comes from the service, so the window shows also what another client does there: a message of the console client appears with the name `console`, and a task that is no message says that it is no part of the conversation. When the folder is opened again, the whole chat of the session is there again, as long as its service runs.
 
