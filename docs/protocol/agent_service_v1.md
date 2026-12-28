@@ -64,7 +64,7 @@ A page in a browser cannot set the header `Authorization` with the `EventSource`
 | `400` | The request cannot be understood, or the agent cannot do it: a body that cannot be read, a path that is not full or that no file can have, a workspace that does not exist or whose link leads nowhere, a task that the agent refuses, settings that the agent refuses, a provider that the agent does not have, an address, a key or a variable that the service cannot use, an audit log that cannot be opened or written when a run starts |
 | `401` | The request lacks the secret |
 | `403` | The request does not come from a program of the user |
-| `404` | The path does not exist, or names a session, a run or a request for approval that does not exist |
+| `404` | The path does not exist, or names a provider, a session, a run or a request for approval that does not exist |
 | `405` | The path does not take requests of this method |
 | `409` | The request conflicts with the state: a workspace that has a session already or whose session is still being closed, a session that runs a task already, a session that is closed, a service that stops, a request for approval that was decided |
 
@@ -76,6 +76,7 @@ A page in a browser cannot set the header `Authorization` with the `EventSource`
 | `POST /v1/service/stop` | | `202`; the service closes its sessions and stops |
 | `GET /v1/service/providers` | | `200` with a list of [providers](#providers) |
 | `PUT /v1/service/provider` | [provider choice](#provider-choice) | `200` with [service](#service); `400` when the service cannot use the choice, which then changes nothing |
+| `PUT /v1/service/providers/{provider}/key` | [key](#key-of-a-provider) | `200` with [service](#service); `400` when the service cannot use the key or the variable, which then changes nothing; `404` |
 | `POST /v1/service/check` | | `200` with a [check](#check) of the connection to the provider |
 | `GET /v1/settings` | | `200` with [settings](#settings) |
 | `PUT /v1/settings` | the changes, as a configuration file | `200` with [settings](#settings); `400` when the agent would refuse them |
@@ -144,6 +145,18 @@ The provider that the runs call from now on; a run that works keeps the provider
 A choice names `key` or `keyVariable`, not both. With neither, the key of the provider stays what it is: the service keeps the key of every provider that it was given until it stops, so a client that changes only the address sends no key again, and the key of one provider is never sent to another one.
 
 The service keeps the provider, the address and the name of the variable in `provider.json` of its data directory, and never a key. A service that is started without `--provider`, `--address` and `--key-variable` calls the provider of that file, and `gapgpt` when no client chose one; a service that is started with one of the three calls what its options say. A variable that holds no key any more at the next start leaves the provider without a key: `keySet` is `false`, and `keyVariable` still names it.
+
+### Key of a provider
+
+```json
+{ "key": null, "keyVariable": "GAPGPT_API_KEY" }
+```
+
+The key of the provider that the path names, which need not be the one that the runs call. A request names `key` or `keyVariable`, not both, with the meaning that they have in a [provider choice](#provider-choice), so an empty key removes the key of the provider. With neither, the request would change nothing, and is answered with `400`.
+
+The provider that the runs call and its address stay what they are, also when another client chose them a moment before. A provider choice names them as well, so a client that sent one for the sake of the key alone would put back what it had read before. A client therefore sends a provider choice when the user chose a provider or an address, and this request when the user only entered a key or removed it.
+
+A key belongs to its provider, and the service sends it to the address that the provider has when a run starts. The answer describes the provider that the runs call, so it does not say whether another one has a key. The name of a variable is kept in `provider.json` only for the provider that the runs call, together with the provider and its address. For another provider the service holds the key that the variable has at this moment, until it stops.
 
 ### Check
 
@@ -495,7 +508,7 @@ A refusal of the service throws `AgentServiceException` with its status and the 
 
 `ReleaseSessionAsync` gives up a session that the client opened, and says whether it is closed now: the service closes it when [nobody used it](#release-of-a-session). `CloseSessionAsync` closes a session whoever uses it, and its run ends as cancelled.
 
-`UpdateSettingsAsync` and `UpdateSessionSettingsAsync` change single [settings](#settings) with a `PATCH`. `ChangeSettingsAsync` and `ChangeSessionSettingsAsync` replace the changes as a whole with a `PUT`.
+`UpdateSettingsAsync` and `UpdateSessionSettingsAsync` change single [settings](#settings) with a `PATCH`. `ChangeSettingsAsync` and `ChangeSessionSettingsAsync` replace the changes as a whole with a `PUT`. `ChangeProviderAsync` chooses the [provider](#provider-choice) that the runs call and its address, and `ChangeKeyAsync` changes only the [key of a provider](#key-of-a-provider).
 
 A client that has no service yet starts one with `AgentServiceProcess`, as the desktop application does. It starts the program of the service, reads the handshake from the first line of its output, and stops the service when it is disposed: it asks the service to stop, and ends the process when the service does not stop in time. A stop ends the runs of every client of the service, so the application asks `GetSessionsAsync` first what works there.
 
