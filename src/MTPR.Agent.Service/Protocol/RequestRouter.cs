@@ -342,10 +342,20 @@ internal sealed partial class RequestRouter(
             knowledge.MemoryFile is { } memory ? fullPathOf(memory, "memory file") : null);
 
     // The service and its client can have different current directories, so a path is given in full.
-    private static string fullPathOf(string path, string what) =>
-        Path.IsPathFullyQualified(path)
-            ? Path.GetFullPath(path)
-            : throw new ProtocolException(StatusCodes.Status400BadRequest, $"The {what} '{path}' is not given as a full path on the machine of the service.");
+    private static string fullPathOf(string path, string what)
+    {
+        try
+        {
+            return Path.IsPathFullyQualified(path)
+                ? Path.GetFullPath(path)
+                : throw new ProtocolException(StatusCodes.Status400BadRequest, $"The {what} '{path}' is not given as a full path on the machine of the service.");
+        }
+        catch (Exception exception) when (exception is ArgumentException or IOException)
+        {
+            // The path holds the character NUL or is too long, or null stands for it in a list, which the reading of the JSON lets through.
+            throw new ProtocolException(StatusCodes.Status400BadRequest, $"No file and no directory can have the path that is given for the {what}.");
+        }
+    }
 
     private static long numberOf(StringValues value) =>
         value.Count == 0

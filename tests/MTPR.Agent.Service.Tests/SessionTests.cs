@@ -47,6 +47,33 @@ public sealed class SessionTests : ServiceTest
         (await missing.Should().ThrowAsync<AgentServiceException>()).Which.Status.Should().Be(HttpStatusCode.BadRequest);
     }
 
+    [Theory]
+    [InlineData("gone")]
+    [InlineData("gone/project")]
+    public async Task Open_Should_RefuseALink_WhoseDirectoryIsGone(string name)
+    {
+        var target = Path.GetFullPath(Path.Combine(Root, name));
+        var link = Path.Combine(Root, "link");
+        await DirectoryLink.CreateAsync(link, target, Token);
+
+        try
+        {
+            foreach (var act in (Func<Task>[])[() => Client.OpenSessionAsync(new(link), Token), () => Client.JoinSessionAsync(new(link), Token)])
+            {
+                (await act.Should().ThrowAsync<AgentServiceException>())
+                    .WithMessage($"The workspace '{link}' is a link to '{target}', where no directory exists.")
+                    .Which.Status.Should().Be(HttpStatusCode.BadRequest);
+            }
+
+            // Nobody works there, which is no mistake of whoever asks.
+            (await Client.FindSessionAsync(link, Token)).Should().BeNull();
+        }
+        finally
+        {
+            DirectoryLink.Delete(link);
+        }
+    }
+
     [Fact]
     public async Task Join_Should_OpenASession_AndAnswerWithItFromThenOn()
     {
@@ -151,6 +178,35 @@ public sealed class SessionTests : ServiceTest
         (await documentation.Should().ThrowAsync<AgentServiceException>()).WithMessage("The directory of the documentation 'docs' *");
         (await memory.Should().ThrowAsync<AgentServiceException>()).WithMessage("The memory file 'memory.json' *");
         (await checkpoints.Should().ThrowAsync<AgentServiceException>()).WithMessage("The checkpoint directory 'checkpoints' *");
+        (await Client.GetSessionsAsync(Token)).Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task Open_Should_RefuseAPathThatNoFileCanHave()
+    {
+        var path = Path.Combine(Root, "a\0b");
+        (string What, Func<Task> Act)[] cases =
+        [
+            ("workspace", () => Client.OpenSessionAsync(new(path), Token)),
+            ("workspace", () => Client.JoinSessionAsync(new(path), Token)),
+            ("workspace", () => Client.FindSessionAsync(path, Token)),
+            ("directory of the documentation", () => Client.OpenSessionAsync(new(Workspace, new KnowledgeRequest([path])), Token)),
+            ("directory of the documentation", () => Client.OpenSessionAsync(new(Workspace, new KnowledgeRequest([null!])), Token)),
+            ("memory file", () => Client.OpenSessionAsync(new(Workspace, new KnowledgeRequest([], path)), Token)),
+            ("checkpoint directory", () => Client.OpenSessionAsync(new(Workspace, Checkpoints: path), Token)),
+        ];
+
+        foreach (var (what, act) in cases)
+        {
+            (await act.Should().ThrowAsync<AgentServiceException>())
+                .WithMessage($"No file and no directory can have the path that is given for the {what}.")
+                .Which.Status.Should().Be(HttpStatusCode.BadRequest);
+        }
+
+        // Windows refuses a path of this length, and on the other systems no directory has such a name.
+        var tooLong = () => Client.OpenSessionAsync(new(Path.Combine(Root, new string('a', 40_000))), Token);
+
+        (await tooLong.Should().ThrowAsync<AgentServiceException>()).Which.Status.Should().Be(HttpStatusCode.BadRequest);
         (await Client.GetSessionsAsync(Token)).Should().BeEmpty();
     }
 
