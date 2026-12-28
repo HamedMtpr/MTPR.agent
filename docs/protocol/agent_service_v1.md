@@ -85,6 +85,7 @@ A page in a browser cannot set the header `Authorization` with the `EventSource`
 | `GET /v1/workspace?path=<path>` | | `200` with the session of the [workspace](#workspace), when it has one; `400` for a path that is not full or that no file can have |
 | `GET /v1/sessions/{session}` | | `200` with the [session](#session); `404` |
 | `DELETE /v1/sessions/{session}` | | `204` once the run that worked has ended as cancelled; `404` |
+| `POST /v1/sessions/{session}/release` | | `200` with `{"closed":true}` when nobody used the session, which is closed then, or with `{"closed":false}` when it [stays open](#release-of-a-session); `404` |
 | `GET /v1/sessions/{session}/settings` | | `200` with the [settings](#settings-of-a-session) of the session; `404` |
 | `PUT /v1/sessions/{session}/settings` | the changes of the session, as a configuration file | `200` with the [settings](#settings-of-a-session) of the session; `400` when the agent would refuse them, or when a session cannot have them of its own; `404` |
 | `PATCH /v1/sessions/{session}/settings` | the settings to change among those of the session, as a configuration file | `200` with the [settings](#settings-of-a-session) of the session; `400` as for `PUT`; `404` |
@@ -246,6 +247,25 @@ A link leads to the directory that it names at the moment of the request; when i
 ```
 
 `workspace` is the full path as it was written when the session was opened, and not always the one by which a client asked for it. `runs` holds every [run](#run) of the session, the first one first. `lastSequence` is the number of its last event.
+
+### Release of a session
+
+```json
+{ "closed": false }
+```
+
+A client that opened a session and does not need it any more gives it up with `POST /v1/sessions/{session}/release`. The service closes the session only when nobody used it, so that nothing of another client gets lost:
+
+| The session | What the service does | `closed` |
+|---|---|---|
+| No run was started in it, and it has no [settings of its own](#settings-of-a-session) | It closes the session, and the workspace is free | `true` |
+| A run works in it, whichever client started it | The run goes on, and the session stays open | `false` |
+| Its runs ended | The session stays open with its conversation, for the next message | `false` |
+| A client gave it a permission mode or limits of its own | The session stays open with them, also when no run was started | `false` |
+
+The service decides this in one step with the closing. A run that another client starts at the same moment, or a change of the settings of the session, either comes first, and the session stays open, or it comes later and is refused with `409` or `404`. A client that reads the session first and closes it with a second request does not have this certainty: a run that starts between the two would be stopped.
+
+`DELETE` closes a session whoever uses it, and stops its run. It is for a user who asks for exactly that, as with the command `close` of the console client. A service of an earlier version does not know the release and answers it with `404`. It closes nothing then, and the session stays open until somebody closes it or the service stops.
 
 ### Task
 
@@ -426,7 +446,8 @@ The run asks for one approval at a time, because it waits for the answer before 
 - A run reads the settings when it starts, those of the service and those of its session, so a change of the settings takes effect with the next run.
 - Requests that are on their way at the same time reach the service in any order. A client that changes the settings and then starts a run waits for the answer to the change first, and starts no run when the change was refused: the run could otherwise work with the settings of before, such as a permission mode that the user took back.
 - `POST .../stop` asks the run to stop; it ends as cancelled at the next step of the agent. Stopping a run that ended changes nothing.
-- Closing a session stops its run and waits for its end.
+- Closing a session with `DELETE` stops its run and waits for its end. A [release](#release-of-a-session) stops no run: a session in which one works stays open.
+- A session that is closed takes no run and no change of its settings. Such a request is answered with `404`, and with `409` when the session was closed while the request was on its way.
 
 ## A session with curl
 
@@ -471,6 +492,8 @@ await foreach (var happened in client.FollowAsync(session.Id, session.LastSequen
 A refusal of the service throws `AgentServiceException` with its status and the message of the service. A service that cannot be reached throws it without a status, and so does a client that is closed before the answer came. A request that its caller cancelled ends with `OperationCanceledException`.
 
 `JoinSessionAsync` gets the session that is open on a [workspace](#workspace), or opens one, and says which of the two happened. `FindSessionAsync` only looks for it, and `OpenSessionAsync` fails when the workspace has one.
+
+`ReleaseSessionAsync` gives up a session that the client opened, and says whether it is closed now: the service closes it when [nobody used it](#release-of-a-session). `CloseSessionAsync` closes a session whoever uses it, and its run ends as cancelled.
 
 `UpdateSettingsAsync` and `UpdateSessionSettingsAsync` change single [settings](#settings) with a `PATCH`. `ChangeSettingsAsync` and `ChangeSessionSettingsAsync` replace the changes as a whole with a `PUT`.
 
