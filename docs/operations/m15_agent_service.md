@@ -150,7 +150,7 @@ A request shows the change that it is about, and a yes holds for exactly this ch
 | `run <task>` | Starts a task that knows nothing of the runs before it, and shows its run in the same way. |
 | `attach` | Follows the latest run of a session again, from its start, with what happened while no client followed it. |
 | `sessions` | Shows the open sessions and their runs. |
-| `close <session>` | Closes a session; a run that works in it ends as cancelled. |
+| `close <session>` | Closes a session, whoever uses it; a run that works in it ends as cancelled, also when another client started it. |
 | `settings` | Shows the settings of the runs; `--change <file>` replaces the changes with the settings of a file. With `--session <session>` both are about the permission mode and the limits that a session has of its own. |
 | `status` | Shows the version, the provider, whether a key is set, the model, how long a request for approval waits, and the open sessions. |
 | `stop` | Asks the service to stop. |
