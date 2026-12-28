@@ -172,12 +172,91 @@ public sealed class SessionHostTests : HostingTest
         await using SessionHost host = new();
         var missing = Path.Combine(Root, "missing");
 
-        Action[] acts = [() => host.Open(optionsFor(missing)), () => host.OpenOrJoin(optionsFor(missing))];
+        assertRefused(host, missing, $"The workspace '{missing}' does not exist.");
+    }
 
-        foreach (var act in acts)
+    [Theory]
+    [InlineData("gone")]
+    [InlineData("gone/project")]
+    public async Task Open_Should_SayWhereALinkLeads_When_NoDirectoryIsThere(string name)
+    {
+        await using SessionHost host = new();
+        var target = Path.GetFullPath(Path.Combine(Root, name));
+        var link = Path.Combine(Root, "link");
+        var below = Path.Combine(link, "src");
+        await DirectoryLink.CreateAsync(link, target, Token);
+
+        try
         {
-            act.Should().Throw<HostingException>().WithMessage($"The workspace '{missing}' does not exist.").Which.Problem.Should().Be(HostingProblem.Invalid);
+            assertRefused(host, link, $"The workspace '{link}' is a link to '{target}', where no directory exists.");
+            assertRefused(host, below, $"The workspace '{below}' does not exist.");
         }
+        finally
+        {
+            DirectoryLink.Delete(link);
+        }
+    }
+
+    [Fact]
+    public async Task Open_Should_SayWhy_When_TheLinksOfAWorkspaceLeadInACircle()
+    {
+        await using SessionHost host = new();
+        var first = Path.Combine(Root, "first");
+        var second = Path.Combine(Root, "second");
+        await DirectoryLink.CreateAsync(first, second, Token);
+        await DirectoryLink.CreateAsync(second, first, Token);
+
+        try
+        {
+            assertRefused(host, first, $"The workspace '{first}' cannot be opened. *").InnerException.Should().BeAssignableTo<IOException>();
+        }
+        finally
+        {
+            DirectoryLink.Delete(first);
+            DirectoryLink.Delete(second);
+        }
+    }
+
+    [Fact]
+    public async Task Host_Should_FindASession_WhoseWorkspaceIsGone()
+    {
+        await using SessionHost host = new();
+        var target = create("target");
+        var link = Path.Combine(Root, "link");
+        await DirectoryLink.CreateAsync(link, target, Token);
+        var session = host.Open(optionsFor(link));
+
+        Directory.Delete(target);
+
+        try
+        {
+            // Whoever wants to close the session finds it by the path that it was opened with.
+            host.FindByWorkspace(link).Should().BeSameAs(session);
+            (await host.CloseAsync(session.Id)).Should().BeTrue();
+        }
+        finally
+        {
+            DirectoryLink.Delete(link);
+        }
+    }
+
+    [Fact]
+    public async Task Host_Should_KnowAWorkspaceOnAShare_ThroughALink()
+    {
+        await using SessionHost host = new();
+        var share = TestDirectory.OnShare(Root);
+        await DirectoryLink.CreateAsync(Path.Combine(Root, "link"), Workspace, Token);
+
+        var session = host.Open(optionsFor(Path.Combine(share, "link")));
+
+        foreach (var path in (string[])[Path.Combine(share, "link"), Path.Combine(share, "workspace")])
+        {
+            host.OpenOrJoin(optionsFor(path)).Should().Be((session, false), path);
+            host.FindByWorkspace(path).Should().BeSameAs(session, path);
+        }
+
+        // The drive behind the share is another place, like every directory that a machine shows under two names of drives.
+        host.FindByWorkspace(Workspace).Should().BeNull();
     }
 
     [Fact]
@@ -293,6 +372,22 @@ public sealed class SessionHostTests : HostingTest
     private string create(string name) => Directory.CreateDirectory(Path.Combine(Root, name)).FullName;
 
     private SessionOptions optionsFor(string workspace) => new() { Workspace = workspace, Settings = ReadOnlySettings() };
+
+    // No way to open a session takes the workspace, and nobody finds one that is not open.
+    private HostingException assertRefused(SessionHost host, string workspace, string message)
+    {
+        var open = () => host.Open(optionsFor(workspace));
+        var join = () => host.OpenOrJoin(optionsFor(workspace));
+
+        join.Should().Throw<HostingException>().WithMessage(message).Which.Problem.Should().Be(HostingProblem.Invalid);
+        host.FindByWorkspace(workspace).Should().BeNull();
+
+        var refused = open.Should().Throw<HostingException>().WithMessage(message).Which;
+
+        refused.Problem.Should().Be(HostingProblem.Invalid);
+
+        return refused;
+    }
 
     /// <summary>
     /// Opens a session on the workspace and starts a run whose model holds its answer back until the test releases it,

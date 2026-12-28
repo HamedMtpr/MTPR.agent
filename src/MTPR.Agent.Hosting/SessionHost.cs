@@ -60,7 +60,7 @@ public sealed class SessionHost : IAsyncDisposable
     /// </summary>
     /// <param name="sessionOptions">The workspace, the settings of the runs, the knowledge and the checkpoints.</param>
     /// <returns>The session.</returns>
-    /// <exception cref="HostingException">The workspace does not exist, a session of the host is open on it or is being closed,
+    /// <exception cref="HostingException">The workspace does not exist or cannot be opened, a session of the host is open on it or is being closed,
     /// or the host is disposed.</exception>
     public Session Open(SessionOptions sessionOptions) => open(sessionOptions, join: false).Session;
 
@@ -72,7 +72,7 @@ public sealed class SessionHost : IAsyncDisposable
     /// The workspace, the settings of the runs, the knowledge and the checkpoints. A session that is open keeps what it was opened with.
     /// </param>
     /// <returns>The session, and whether it was opened now.</returns>
-    /// <exception cref="HostingException">The workspace does not exist, its session is being closed, or the host is disposed.</exception>
+    /// <exception cref="HostingException">The workspace does not exist or cannot be opened, its session is being closed, or the host is disposed.</exception>
     public (Session Session, bool Opened) OpenOrJoin(SessionOptions sessionOptions) => open(sessionOptions, join: true);
 
     /// <summary>
@@ -155,6 +155,22 @@ public sealed class SessionHost : IAsyncDisposable
 
     private static string fullPathOf(string workspace) => Path.TrimEndingDirectorySeparator(Path.GetFullPath(workspace));
 
+    // A link is there also when its target is gone, so the user learns where it leads.
+    private static string identityOf(string workspace)
+    {
+        try
+        {
+            return DirectoryIdentity.Find(workspace) ?? throw new HostingException(
+                new DirectoryInfo(workspace).LinkTarget is { } target
+                    ? $"The workspace '{workspace}' is a link to '{target}', where no directory exists."
+                    : $"The workspace '{workspace}' does not exist.");
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            throw new HostingException($"The workspace '{workspace}' cannot be opened. {exception.Message}", exception);
+        }
+    }
+
     private (Session Session, bool Opened) open(SessionOptions sessionOptions, bool join)
     {
         ArgumentNullException.ThrowIfNull(sessionOptions);
@@ -162,13 +178,7 @@ public sealed class SessionHost : IAsyncDisposable
         ArgumentNullException.ThrowIfNull(sessionOptions.Settings);
 
         var workspace = fullPathOf(sessionOptions.Workspace);
-
-        if (!Directory.Exists(workspace))
-        {
-            throw new HostingException($"The workspace '{workspace}' does not exist.");
-        }
-
-        var identity = DirectoryIdentity.Of(workspace);
+        var identity = identityOf(workspace);
 
         lock (opening)
         {

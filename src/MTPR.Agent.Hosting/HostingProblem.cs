@@ -6,7 +6,7 @@ namespace MTPR.Agent.Hosting;
 public enum HostingProblem
 {
     /// <summary>
-    /// What was asked cannot be done as it was asked: a workspace that does not exist, settings that cannot be used,
+    /// What was asked cannot be done as it was asked: a workspace that does not exist or cannot be opened, settings that cannot be used,
     /// or a task that the session cannot run.
     /// </summary>
     Invalid,
