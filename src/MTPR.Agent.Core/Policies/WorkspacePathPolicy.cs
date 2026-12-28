@@ -35,7 +35,7 @@ public sealed class WorkspacePathPolicy(string root) : IPathPolicy
         }
 
         // A link can lead anywhere, so the place that the path really names has to lie inside the workspace as well.
-        if (!RepositoryPath.IsInside(PhysicalPath.Resolve(rootPath), PhysicalPath.Resolve(full)))
+        if (!PhysicalPath.IsInside(rootPath, full))
         {
             throw new PolicyViolationException($"Path '{path}' leads outside the workspace through a link.");
         }

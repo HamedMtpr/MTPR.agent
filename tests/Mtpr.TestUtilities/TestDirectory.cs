@@ -40,6 +40,23 @@ public static class TestDirectory
     }
 
     /// <summary>
+    /// Gets the path of a directory on the share that Windows keeps for each drive, so that a test meets a directory of the network without
+    /// a second machine. Where the user may not open that share, and on the other systems, the test that asks for it is skipped.
+    /// </summary>
+    /// <param name="path">The full path of a directory on a drive of this machine.</param>
+    /// <returns>The full path of the same directory on the share.</returns>
+    public static string OnShare(string path)
+    {
+        Assert.SkipUnless(OperatingSystem.IsWindows(), "Only Windows keeps a share for each drive.");
+
+        var shared = @"\\localhost\" + path.Replace(':', '$');
+
+        Assert.SkipUnless(Directory.Exists(shared), $"The user may not open '{shared}', which is a share for administrators.");
+
+        return shared;
+    }
+
+    /// <summary>
     /// Removes a directory of a test with everything in it.
     /// </summary>
     /// <remarks>
