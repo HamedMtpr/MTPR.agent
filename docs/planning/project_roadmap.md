@@ -929,7 +929,7 @@ Made on 2026-12-25, the first six before the start and the others during the imp
 8. **The chat** selects text within one paragraph of an answer and copies the whole one, and shows code in one colour until the end of D3.
 9. **The live round** is one round with one model. How well another model works with a conversation is not known.
 10. **What another client changes** in the settings, the approval or the limits appears in the window when it reads them again: when the settings or the limits are opened, after a change in the window, and when the folder is opened again. A message works with what the service has.
-11. **A folder with two mounts**, such as a drive letter for a directory of the network, counts as two folders with a session each. It is opened by one path.
+11. **A folder with two mounts**, such as a drive letter for a directory of the network, counts as two folders with a session each, and so does a folder to which a link on a share of Windows leads outside of the share. It is opened by one path.
 
 ### D3 — History And Tasks
 
