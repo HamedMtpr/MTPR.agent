@@ -900,7 +900,7 @@ Status: complete within the scope and accepted limitations below. All deliverabl
 
 #### Decisions
 
-Made on 2026-12-25, the first six before the start and the others during the implementation. The last three were made after the reviews, two on 2026-12-26 and the last one on 2026-12-27.
+Made on 2026-12-25, the first six before the start and the others during the implementation. The last four were made after the reviews, two on 2026-12-26, one on 2026-12-27 and the last one on 2026-12-28.
 
 - **What the model remembers**: the messages of the user, the answers of the agent and the last message with all its steps stay in full, and the results of the tools of the messages before are shortened. A conversation has a limit of 100,000 characters unless the settings name another one. After a change of the provider, of the model or of the form of the tool calls the conversation goes on with a digest of what was said, because another model cannot be given the steps of the former one.
 - **How a message ends**: a message that changed no file ends with its answer, and the UI says that nothing was changed. A message that changed files is complete after the build, the tests and the review, as a coding task is.
@@ -916,6 +916,7 @@ Made on 2026-12-25, the first six before the start and the others during the imp
 - **What the user chose before a message holds for that message.** The application sends a message when the service has every change of the settings before it, and keeps the message back when the service did not take one. A run never starts with a permission that the user took back before.
 - **A client changes single settings, and the service puts the changes of all clients together**, so that no client undoes what another one changed at the same moment.
 - **The service decides which paths are one folder**, and asks the file system for it. A conversation, a permission mode and limits belong to a folder and not to the text of its path, so no client compares paths: it asks the service for the session of a folder. Two folders whose paths differ only in the case of a letter have a session each where the file system tells them apart.
+- **The service decides whether a session is still needed.** The clients share the session of a folder, and none of them knows what the others do at this moment. An application that leaves a folder says only that, and the service closes the session when nobody used it, in one step, so that no run of another client starts in between and is lost. A permission mode and limits of the session count as a use as well, because they end with it. A user who closes a session by its name still ends the run that works in it.
 
 #### Scope and accepted limitations
 
