@@ -111,7 +111,7 @@ public sealed class Session
     /// They take effect with the next run.
     /// </summary>
     /// <param name="settings">The settings, in the form of a configuration file; an empty object lets the session work with the settings of its host again.</param>
-    /// <exception cref="HostingException">The settings cannot be used, or they contain something that a session cannot have of its own.</exception>
+    /// <exception cref="HostingException">The session is closed, the settings cannot be used, or they contain something that a session cannot have of its own.</exception>
     public void ChangeSettings(JsonObject settings)
     {
         ArgumentNullException.ThrowIfNull(settings);
@@ -127,7 +127,8 @@ public sealed class Session
     /// The changes, in the form of a configuration file; <c>null</c> in the place of a value removes the setting, so that the one of the host
     /// holds again.
     /// </param>
-    /// <exception cref="HostingException">The settings cannot be used with the changes, or they contain something that a session cannot have of its own.</exception>
+    /// <exception cref="HostingException">The session is closed, the settings cannot be used with the changes, or they contain something that a session
+    /// cannot have of its own.</exception>
     public void UpdateSettings(JsonObject changes)
     {
         ArgumentNullException.ThrowIfNull(changes);
@@ -176,10 +177,7 @@ public sealed class Session
 
         lock (gate)
         {
-            if (closed)
-            {
-                throw new HostingException(HostingProblem.Conflict, $"The session '{Id}' is closed.");
-            }
+            ensureOpen();
 
             if (active is { } busy)
             {
@@ -293,6 +291,8 @@ public sealed class Session
         // Nobody else changes the settings between the reading of the ones before and the keeping of the new ones.
         lock (gate)
         {
+            ensureOpen();
+
             var changed = next(own);
             var configuration = read(changed);
 
@@ -310,6 +310,15 @@ public sealed class Session
             }
 
             own = changed;
+        }
+    }
+
+    // Whoever calls this holds the gate, so the session does not close before the caller is done.
+    private void ensureOpen()
+    {
+        if (closed)
+        {
+            throw new HostingException(HostingProblem.Conflict, $"The session '{Id}' is closed.");
         }
     }
 

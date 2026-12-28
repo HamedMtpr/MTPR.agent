@@ -290,9 +290,18 @@ public sealed class SessionHostTests : HostingTest
         host.Find(session.Id).Should().BeNull();
         host.Open(optionsFor(Workspace)).Id.Should().Be("session-2");
 
-        var start = () => session.Start(SessionTask.Coding("Greet Ada."), new ScriptedModel(), "tests");
+        // Nothing works in the session any more, so it does not take what would get lost without a word either.
+        Action[] late =
+        [
+            () => session.Start(SessionTask.Coding("Greet Ada."), new ScriptedModel(), "tests"),
+            () => session.ChangeSettings([]),
+            () => session.UpdateSettings([]),
+        ];
 
-        start.Should().Throw<HostingException>().WithMessage("The session 'session-1' is closed.").Which.Problem.Should().Be(HostingProblem.Conflict);
+        foreach (var act in late)
+        {
+            act.Should().Throw<HostingException>().WithMessage("The session 'session-1' is closed.").Which.Problem.Should().Be(HostingProblem.Conflict);
+        }
     }
 
     [Fact]
