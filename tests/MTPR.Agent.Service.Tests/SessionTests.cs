@@ -271,6 +271,80 @@ public sealed class SessionTests : ServiceTest
     }
 
     [Fact]
+    public async Task Release_Should_CloseASessionThatNobodyUsed()
+    {
+        var session = await OpenAsync();
+        using var http = RawClient();
+        using var response = await http.PostAsync($"v1/sessions/{session.Id}/release", null, Token);
+
+        response.StatusCode.Should().Be(HttpStatusCode.OK);
+        (await response.Content.ReadAsStringAsync(Token)).Should().Be("""{"closed":true}""");
+        (await Client.GetSessionsAsync(Token)).Should().BeEmpty();
+
+        // Whoever still has the session learns that it is gone, and opens another one.
+        Func<Task>[] late =
+        [
+            () => Client.StartRunAsync(session.Id, TaskRequest.Message("What does the sample do?"), Token),
+            () => Client.UpdateSessionSettingsAsync(session.Id, [], Token),
+            () => Client.ReleaseSessionAsync(session.Id, Token),
+        ];
+
+        foreach (var act in late)
+        {
+            (await act.Should().ThrowAsync<AgentServiceException>()).WithMessage("The agent service has no open session 'session-1'.")
+                .Which.Status.Should().Be(HttpStatusCode.NotFound);
+        }
+
+        var (next, opened) = await Client.JoinSessionAsync(new(Workspace), Token);
+
+        opened.Should().BeTrue();
+        next.Id.Should().Be("session-2");
+        (await Client.ReleaseSessionAsync(next.Id, Token)).Should().BeTrue();
+    }
+
+    [Fact]
+    public async Task Release_Should_LeaveASessionOpen_InWhichAnotherClientStartedARun()
+    {
+        TaskCompletionSource<LanguageModelResponse> answer = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        Func<CancellationToken, Task<LanguageModelResponse>> held = answer.Task.WaitAsync;
+        Models.Enqueue(new ScriptedModel(held));
+
+        var session = await OpenAsync();
+        var other = ClientOf(Host, "other");
+        var run = await other.StartRunAsync(session.Id, TaskRequest.Message("What does the sample do?"), Token);
+
+        (await Client.ReleaseSessionAsync(session.Id, Token)).Should().BeFalse();
+
+        // The run of the other client works on, and its conversation is there after its end as well.
+        answer.SetResult(new(Answer, FinishReason.Stop, new TokenUsage(10, 5)));
+
+        var end = (await EventsUntilEndAsync(session.Id, client: other))[^1];
+
+        end.Run.Should().Be(run.Id);
+        end.Result!.Status.Should().Be("succeeded");
+        (await Client.ReleaseSessionAsync(session.Id, Token)).Should().BeFalse();
+        (await Client.GetSessionAsync(session.Id, Token)).Runs.Should().ContainSingle().Which.Id.Should().Be(run.Id);
+    }
+
+    [Fact]
+    public async Task Release_Should_LeaveASessionOpen_WithTheSettingsThatSomebodyChoseForIt()
+    {
+        var session = await OpenAsync();
+
+        await Client.UpdateSessionSettingsAsync(session.Id, mode("automatic"), Token);
+
+        (await Client.ReleaseSessionAsync(session.Id, Token)).Should().BeFalse();
+        (await Client.GetSessionSettingsAsync(session.Id, Token)).Changes.ToJsonString().Should().Be("""{"permissions":{"mode":"automatic"}}""");
+
+        // A session with the settings of the service again has nothing that would be lost.
+        await Client.UpdateSessionSettingsAsync(session.Id, mode(null), Token);
+
+        (await Client.ReleaseSessionAsync(session.Id, Token)).Should().BeTrue();
+
+        static JsonObject mode(string? value) => new() { ["permissions"] = new JsonObject { ["mode"] = value } };
+    }
+
+    [Fact]
     public async Task Open_Should_Conflict_WhileTheSessionOfTheWorkspaceIsBeingClosed()
     {
         TaskCompletionSource called = new(TaskCreationOptions.RunContinuationsAsynchronously);

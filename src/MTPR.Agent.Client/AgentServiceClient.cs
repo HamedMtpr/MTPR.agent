@@ -232,12 +232,26 @@ public sealed class AgentServiceClient : IDisposable
     }
 
     /// <summary>
-    /// Closes a session. Its run, when one works, ends as cancelled.
+    /// Closes a session, whoever uses it. Its run, when one works, ends as cancelled. <see cref="ReleaseSessionAsync"/> closes a session only when
+    /// nobody used it.
     /// </summary>
     public async Task CloseSessionAsync(string session, CancellationToken cancellationToken)
     {
         using var response = await sendAsync(HttpMethod.Delete, pathOf(session), null, cancellationToken);
     }
+
+    /// <summary>
+    /// Gives up a session that the client opened and does not need any more. The service closes it when nobody used it: no run was started in it,
+    /// and it has no settings of its own. A session that somebody used stays open, and a run that works in it goes on. The service decides this
+    /// as one step, so no run is lost that another client starts at the same time.
+    /// </summary>
+    /// <param name="session">The session.</param>
+    /// <param name="cancellationToken">Cancels the request.</param>
+    /// <returns>Whether the session is closed now.</returns>
+    /// <exception cref="AgentServiceException">No open session has the identifier (404). A service of an earlier version does not know the request,
+    /// answers it in the same way, and closes nothing.</exception>
+    public async Task<bool> ReleaseSessionAsync(string session, CancellationToken cancellationToken) =>
+        (await sendAsync<ReleaseInfo>(HttpMethod.Post, pathOf(session) + "/release", null, cancellationToken)).Closed;
 
     /// <summary>
     /// Starts a run in a session.

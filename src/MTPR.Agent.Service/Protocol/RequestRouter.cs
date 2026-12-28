@@ -104,6 +104,7 @@ internal sealed partial class RequestRouter(
                 "DELETE" => closeAsync(context, session),
                 _ => notAllowed(),
             },
+            ["v1", "sessions", var session, "release"] => only(method, HttpMethods.Post, () => releaseAsync(context, session)),
             ["v1", "sessions", var session, "settings"] => method switch
             {
                 "GET" => writeAsync(context, StatusCodes.Status200OK, settings.Describe(sessionOf(session))),
@@ -240,6 +241,10 @@ internal sealed partial class RequestRouter(
 
         context.Response.StatusCode = StatusCodes.Status204NoContent;
     }
+
+    // A client that asked first whether a session is used, and closed it afterwards, would stop a run that starts between the two requests.
+    private Task releaseAsync(HttpContext context, string session) =>
+        writeAsync(context, StatusCodes.Status200OK, new ReleaseInfo(sessions.Release(session) ?? throw notFound(session)));
 
     private async Task startAsync(HttpContext context, Session session, string client)
     {

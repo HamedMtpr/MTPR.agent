@@ -35,6 +35,7 @@ public sealed class RoutingTests : ServiceTest
     [InlineData("POST", "v1/workspace")]
     [InlineData("PUT", "v1/sessions")]
     [InlineData("POST", "v1/sessions/session-1")]
+    [InlineData("GET", "v1/sessions/session-1/release")]
     [InlineData("POST", "v1/sessions/session-1/settings")]
     [InlineData("POST", "v1/sessions/session-1/events")]
     [InlineData("GET", "v1/sessions/session-1/runs")]
