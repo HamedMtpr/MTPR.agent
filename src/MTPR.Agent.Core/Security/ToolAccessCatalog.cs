@@ -136,7 +136,16 @@ internal static class ToolAccessCatalog
 
         try
         {
-            var place = RelativePath(PhysicalPath.Resolve(workspaceRoot), PhysicalPath.Resolve(Path.GetFullPath(Path.Combine(workspaceRoot, path))));
+            var full = Path.GetFullPath(Path.Combine(workspaceRoot, path));
+
+            // Every tool refuses a path outside of the workspace for its name, so nobody looks there for links before that. On Windows the look
+            // alone would sign the user in to the server that the path names.
+            if (!RepositoryPath.IsInside(workspaceRoot, full))
+            {
+                return [named];
+            }
+
+            var place = RelativePath(PhysicalPath.Resolve(workspaceRoot), PhysicalPath.Resolve(full));
 
             return place == named ? [named] : [named, place];
         }
@@ -162,9 +171,9 @@ internal static class ToolAccessCatalog
         {
             full = Path.GetFullPath(Path.Combine(workspaceRoot, path));
         }
-        catch (ArgumentException)
+        catch (Exception exception) when (exception is ArgumentException or PathTooLongException)
         {
-            // A path with characters that no path can have names no file, so no rule for a path describes it.
+            // A path that no file can have names no file, so no rule for a path describes it.
             return string.Empty;
         }
 

@@ -111,8 +111,7 @@ public sealed class ToolAccessCatalogTests : UnitTest
 
         var actual = ToolAccessCatalog.SubjectsOf("read_file", arguments(JsonSerializer.Serialize(new Dictionary<string, string> { ["path"] = outside })), root);
 
-        // On macOS the directory of temporary files is reached through a link, so the place behind the link follows there.
-        actual.Values.Should().StartWith(outside.Replace('\\', '/'));
+        actual.Values.Should().Equal(outside.Replace('\\', '/'));
     }
 
     [Fact]

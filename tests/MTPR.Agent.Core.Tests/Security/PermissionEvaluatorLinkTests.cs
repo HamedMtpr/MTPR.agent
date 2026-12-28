@@ -1,8 +1,10 @@
 using System.Text.Json;
+using MTPR.Agent.Core.Exceptions;
 using MTPR.Agent.Core.Models;
 using MTPR.Agent.Core.Models.Security;
 using MTPR.Agent.Core.Options;
 using MTPR.Agent.Core.Paths;
+using MTPR.Agent.Core.Policies;
 using MTPR.Agent.Core.Security;
 using MTPR.Agent.Core.Tests.Tools;
 using Mtpr.TestUtilities;
@@ -82,6 +84,27 @@ public sealed class PermissionEvaluatorLinkTests : WorkspaceTestBase
             DirectoryLink.Delete(first);
             DirectoryLink.Delete(second);
         }
+    }
+
+    [Fact]
+    public async Task Evaluate_Should_CompareOnlyTheName_OfAPathOutsideTheWorkspace()
+    {
+        // The tools refuse the path for its name, wherever its link leads. Before that nobody asks a server or a drive that a model names.
+        var workspace = PathOf("workspace");
+        var link = PathOf("link");
+        Directory.CreateDirectory(Path.Combine(workspace, "secrets"));
+        await DirectoryLink.CreateAsync(link, Path.Combine(workspace, "secrets"), TestContext.Current.CancellationToken);
+        var outside = Path.Combine(link, "key.txt");
+        PermissionOptions options = new(PermissionMode.Default, [PermissionRule.ForAccess(ToolAccess.Read, PermissionDecision.Deny, "secrets/**")]);
+        PermissionEvaluator target = new(options, workspace, new HashSet<string>());
+
+        var refused = () => new WorkspacePathPolicy(workspace).Resolve(outside);
+
+        target.Evaluate(callFor(outside)).Decision.Should().Be(PermissionDecision.Allow);
+        refused.Should().Throw<PolicyViolationException>().WithMessage($"Path '{outside}' is outside the workspace.");
+        target.Evaluate(callFor("secrets/key.txt")).Decision.Should().Be(PermissionDecision.Deny);
+
+        static ToolCall callFor(string path) => CreateCall("read_file", JsonSerializer.Serialize(new Dictionary<string, string> { ["path"] = path }));
     }
 
     // The link 'docs/shared' leads to another directory of the same workspace.

@@ -237,6 +237,9 @@ public sealed class PermissionEvaluatorTests : UnitTest
         target.Evaluate(call("read_file", """{"path":7}""")).Decision.Should().Be(PermissionDecision.Allow);
         target.Evaluate(call("read_file", "[]")).Decision.Should().Be(PermissionDecision.Allow);
         target.Evaluate(call("read_file", """{"path":"a\u0000b"}""")).Decision.Should().Be(PermissionDecision.Allow);
+
+        // Windows refuses a path that is longer than 32,767 characters, and the tool says so to the model.
+        target.Evaluate(call("read_file", $$"""{"path":"{{new string('a', 40_000)}}"}""")).Decision.Should().Be(PermissionDecision.Allow);
     }
 
     [Fact]
