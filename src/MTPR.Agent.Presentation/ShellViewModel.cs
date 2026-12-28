@@ -29,7 +29,7 @@ public sealed class ShellViewModel : ObservableObject
     private string workspacePath = string.Empty;
     private string? problem;
 
-    // The session that the application opened itself, which it closes when the user opens another workspace.
+    // The session that the application opened itself, which it gives up when the user opens another workspace.
     private string? ownSession;
 
     // The workspace of the connection before, which is opened again after the application connected again.
@@ -426,17 +426,21 @@ public sealed class ShellViewModel : ObservableObject
             // A workspace has one session in a service, so a session that is open on it already is the one to follow. Two paths that look
             // alike can lead to two folders, and two different ones to a single folder, so the service finds the session and not the application.
             var (session, opened) = await client.JoinSessionAsync(new(path), CancellationToken.None);
+            var previous = ownSession;
 
-            if (ownSession is { } previous && previous != session.Id)
-            {
-                await view.DetachAsync();
-                await closeAsync(client, previous);
-            }
-
-            ownSession = opened || ownSession == session.Id ? session.Id : null;
+            ownSession = opened || previous == session.Id ? session.Id : null;
             lastWorkspace = session.Workspace;
             WorkspacePath = session.Workspace;
+
+            // The settings of the session are read after every change that the user made before, so what was chosen for the previous session is
+            // with the service by the time that the application gives that session up.
             await view.AttachAsync(session);
+
+            // The user can have opened the same folder again, or have gone back to the previous one meanwhile.
+            if (previous is not null && previous != view.Session)
+            {
+                await releaseAsync(client, previous);
+            }
         }
         catch (AgentServiceException exception)
         {
@@ -450,16 +454,13 @@ public sealed class ShellViewModel : ObservableObject
         }
     }
 
-    private static async Task closeAsync(AgentServiceClient client, string session)
+    private static async Task releaseAsync(AgentServiceClient client, string session)
     {
         try
         {
-            // Closing a session ends its conversation, which the user finds again when the folder is opened another time. So only a session
-            // is closed in which nothing was said, and nothing is said in it at this moment by another client either.
-            if ((await client.GetSessionAsync(session, CancellationToken.None)).Runs.Count == 0)
-            {
-                await client.CloseSessionAsync(session, CancellationToken.None);
-            }
+            // The user finds the conversation of a session again when the folder is opened another time, so only a session that nobody used is
+            // closed. Another client can start a run in it at this very moment, so the service decides about that, in one step with the closing.
+            await client.ReleaseSessionAsync(session, CancellationToken.None);
         }
         catch (AgentServiceException)
         {

@@ -208,6 +208,11 @@ public sealed class ChatViewModel : ServiceViewModel, IAsyncDisposable
     }
 
     /// <summary>
+    /// Gets the identifier of the session that the chat follows; <see langword="null"/> while it follows none.
+    /// </summary>
+    internal string? Session => session;
+
+    /// <summary>
     /// Gets the most messages that the chat shows; the oldest ones of a longer session are left out.
     /// </summary>
     internal int MaxTurns { get; init; } = 100;

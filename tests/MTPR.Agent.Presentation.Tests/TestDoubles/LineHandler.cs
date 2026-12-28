@@ -22,6 +22,12 @@ public sealed class LineHandler() : DelegatingHandler(new SocketsHttpHandler())
     public Predicate<HttpRequestMessage> Cuts { get; set; } = _ => false;
 
     /// <summary>
+    /// Gets or sets where a request leads. A service answers a path that it does not know as one of an earlier version answers a request that
+    /// was added later, so a test that leads a request there shows how the application gets on with such a service.
+    /// </summary>
+    public Func<Uri, Uri> Leads { get; set; } = address => address;
+
+    /// <summary>
     /// Chooses the requests to a path, whatever session they belong to.
     /// </summary>
     /// <param name="end">The end of the path, such as <c>/events</c>.</param>
@@ -38,6 +44,8 @@ public sealed class LineHandler() : DelegatingHandler(new SocketsHttpHandler())
         {
             throw new HttpRequestException("No connection could be made.");
         }
+
+        request.RequestUri = Leads(request.RequestUri!);
 
         return await base.SendAsync(request, cancellationToken);
     }

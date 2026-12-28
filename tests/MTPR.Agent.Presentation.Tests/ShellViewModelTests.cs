@@ -501,6 +501,155 @@ public sealed class ShellViewModelTests : PresentationTest
     });
 
     [Fact]
+    public Task Open_Should_KeepTheSessionBefore_WhenAnotherClientStartsARunBeforeItIsClosed() => Ui(async () =>
+    {
+        TaskCompletionSource asked = new();
+        TaskCompletionSource release = new();
+        LineHandler line = new() { Release = release.Task };
+        var second = folder("second");
+
+        connector.Connections.Enqueue(() => ConnectionTo(Host, line: line));
+        Models.Enqueue(new ScriptedModel(ScriptedModel.Forever));
+
+        ShellViewModel shell = new(connector, folders, confirmation);
+
+        await shell.ConnectAsync();
+        await openAsync(shell, Workspace);
+
+        var session = (await Other.GetSessionsAsync(Token)).Single();
+
+        // The application asks for the end of the session in which nothing was said, and the request is still on its way.
+        line.Holds = request =>
+        {
+            if (request.Method == HttpMethod.Get || !request.RequestUri!.AbsolutePath.StartsWith($"/v1/sessions/{session.Id}", StringComparison.Ordinal))
+            {
+                return false;
+            }
+
+            asked.SetResult();
+
+            return true;
+        };
+
+        var opening = openAsync(shell, second);
+
+        await asked.Task.WaitAsync(LongestWait, Token);
+
+        // Another client starts a run in the session at this moment, and then the request arrives.
+        await Other.StartRunAsync(session.Id, TaskRequest.Coding(task), Token);
+        release.SetResult();
+        await opening;
+
+        (await Other.GetSessionAsync(session.Id, Token)).ActiveRun.Should().Be("run-1");
+        shell.Problem.Should().BeNull();
+        shell.WorkspacePath.Should().Be(second);
+        shell.Chat!.Workspace.Should().Be(second);
+
+        (await closeAsync(shell, true)).Should().BeTrue();
+
+        confirmation.Questions.Should().Equal(closingQuestion($"run-1 of console in {Workspace}"));
+    });
+
+    [Fact]
+    public Task Open_Should_KeepTheSessionBefore_WhenTheUserChoseSettingsForIt() => Ui(async () =>
+    {
+        TaskCompletionSource release = new();
+        LineHandler line = new() { Holds = request => request.Method == HttpMethod.Patch, Release = release.Task };
+        var second = folder("second");
+
+        connector.Connections.Enqueue(() => ConnectionTo(Host, line: line));
+
+        ShellViewModel shell = new(connector, folders, confirmation);
+
+        await shell.ConnectAsync();
+        await openAsync(shell, Workspace);
+
+        // The user chooses a mode of the permissions and opens another folder at once, while the choice is still on its way.
+        shell.Chat!.Settings!.Permission = shell.Chat.Settings.Permissions[1];
+
+        var opening = openAsync(shell, second);
+
+        await UntilAsync(() => shell.Chat.Workspace == second, "the second folder");
+        release.SetResult();
+        await opening;
+
+        // The choice would end with its session, so the session stays open although nothing was said in it.
+        shell.Problem.Should().BeNull();
+        (await Other.GetSessionsAsync(Token)).Select(session => session.Workspace).Should().Equal(Workspace, second);
+
+        await openAsync(shell, Workspace);
+
+        shell.Problem.Should().BeNull();
+        shell.Chat.Settings.Permission!.Title.Should().Be("Automatic");
+        (await Other.GetSessionsAsync(Token)).Should().ContainSingle().Which.Workspace.Should().Be(Workspace);
+
+        await closeAsync(shell);
+    });
+
+    [Fact]
+    public Task Open_Should_KeepTheSessionBefore_WhenTheUserWentBackToItMeanwhile() => Ui(async () =>
+    {
+        TaskCompletionSource release = new();
+        LineHandler line = new() { Release = release.Task };
+        var second = folder("second");
+
+        connector.Connections.Enqueue(() => ConnectionTo(Host, line: line));
+
+        ShellViewModel shell = new(connector, folders, confirmation);
+
+        await shell.ConnectAsync();
+        await openAsync(shell, Workspace);
+
+        var first = (await Other.GetSessionsAsync(Token)).Single();
+
+        // The settings of the second folder are still on their way when the user goes back to the first one.
+        line.Holds = LineHandler.To("/settings");
+
+        var opening = openAsync(shell, second);
+
+        await UntilAsync(() => shell.Chat!.Workspace == second, "the second folder");
+        folders.Folder = Workspace;
+
+        var goingBack = shell.BrowseCommand.ExecuteAsync(null);
+
+        await UntilAsync(() => shell.Chat!.Workspace == Workspace, "the first folder again");
+        release.SetResult();
+        await opening;
+        await goingBack;
+
+        // Nobody used either session, and only the one is closed that the application does not show any more.
+        shell.Problem.Should().BeNull();
+        shell.WorkspacePath.Should().Be(Workspace);
+        shell.Chat!.Workspace.Should().Be(Workspace);
+        (await Other.GetSessionsAsync(Token)).Should().ContainSingle().Which.Id.Should().Be(first.Id);
+
+        await closeAsync(shell);
+    });
+
+    [Fact]
+    public Task Open_Should_LeaveTheSessionBeforeOpen_WhenAServiceOfAnEarlierVersionCannotDecideAboutIt() => Ui(async () =>
+    {
+        var second = folder("second");
+        LineHandler line = new() { Leads = address => address.AbsolutePath.EndsWith("/release", StringComparison.Ordinal) ? new(address, "/v1/unknown") : address };
+
+        connector.Connections.Enqueue(() => ConnectionTo(Host, line: line));
+
+        ShellViewModel shell = new(connector, folders, confirmation);
+
+        await shell.ConnectAsync();
+        await openAsync(shell, Workspace);
+        await openAsync(shell, second);
+
+        // The folder is opened without a word about it. The empty session ends with the service.
+        shell.Problem.Should().BeNull();
+        shell.IsConnected.Should().BeTrue();
+        shell.Chat!.Workspace.Should().Be(second);
+        (await Other.GetSessionsAsync(Token)).Select(session => session.Workspace).Should().Equal(Workspace, second);
+
+        await closeAsync(shell);
+    });
+
+    [Fact]
     public Task Browse_Should_OpenNothing_WhenTheServiceEndedWhileTheUserLookedForTheFolder() => Ui(async () =>
     {
         TaskCompletionSource ended = new();
