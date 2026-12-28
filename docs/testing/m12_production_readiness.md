@@ -6,7 +6,7 @@
 
 The scenarios below describe what the tests of this milestone establish. They are written at four levels:
 
-- **Rule scenarios** check one rule on a tool call, a budget, a log or a configuration that the test supplies, with a clock that the test sets. Rules about files run on a temporary directory, with links where a rule is about links.
+- **Rule scenarios** check one rule on a tool call, a budget, a log or a configuration that the test supplies, with a clock that the test sets. Rules about files run on a temporary directory, with links where a rule is about links. On Windows the share that the system keeps for each drive stands for a directory of the network. Only an administrator may open it, and the tests that need it are skipped for another user.
 - **Integration scenarios** start real commands under the conditions of the sandbox, and send requests to a model provider that the test answers.
 - **Composition scenarios** run the agent as it is assembled in production with the production options. The model and the commands are scripted.
 - **End-to-end scenarios** run the agent the way a host runs it for real: the configuration is read from files and from the environment, the commands start in the sandbox, and the audit log is a file. The compiler, the test runner and Git are real. Only the model is scripted.
@@ -18,8 +18,12 @@ How to run the tests and measure coverage is described in the [testing index](in
 - A path through a link that leads out of the workspace is rejected, also when the link itself is named, and the message says that a link leads outside.
 - A link that stays inside the workspace is accepted, and the path is returned as it was named.
 - The paths of a workspace that is itself reached through a link are accepted.
+- A workspace on a share is confined like every other one: a link that stays inside is accepted, and one that leads out is rejected.
 - A link to a file outside the workspace is rejected, whether its target exists or not.
-- The links of a path are replaced by their targets one after the other, also a link to a file and a link whose target does not exist.
+- The links of a path are replaced by their targets one after the other, also a link to a file and a link whose target does not exist. A link on a share leads to a place on this share.
+- A link that steps back behind another link leads to the file that the system reads, on Linux and macOS, directly and through a chain of links. When this file lies outside the workspace the path is rejected, although the text of the link stays inside.
+- Links that lead in a circle end with an error, also when the path grows on the way. 63 links are followed, and no more.
+- A link whose place has no other name counts as a drive of its own: a directory that holds the link does not hold what lies behind it, and the place behind the link holds what lies there.
 - A path that names a stream is rejected on Windows, for a file and for a directory, and names a file of its own on other systems. A path with a null character is rejected everywhere, and the message shows the character.
 - The search for text does not follow a link to a directory, neither one that leads out of the workspace nor one that stays inside, and it does not read a link to a file. What a link names inside the workspace is found once, at its own place. A search that is told to start at a link names the files behind it by their own place, and asks for them by this name whether it may read them.
 - The walk over the files of the repository lists neither a linked directory nor a linked file.
@@ -31,7 +35,7 @@ How to run the tests and measure coverage is described in the [testing index](in
 - Every built-in tool has its kind of access. A tool of an extension that says that it changes files writes; any other tool that is not built in is a tool of an extension.
 - The Git operations that only read are told from the ones that change. A Git call without a readable operation counts as a change.
 - Only the built-in calls that change or execute ask the user by themselves.
-- The subject of a file tool is its path relative to the workspace root, written in one form whatever the separators are. A move has both of its paths, and a path outside the workspace stays absolute. A path with a link on its way has the place behind the link as a second subject. When the links lead in a circle, the path is compared as it is named.
+- The subject of a file tool is its path relative to the workspace root, written in one form whatever the separators are. A move has both of its paths. A path with a link on its way has the place behind the link as a second subject. A path outside the workspace stays absolute, and it is the only subject, wherever a link on its way leads. When the links lead in a circle, the path is compared as it is named.
 - A path that cannot be a path names no file. The subject of a command is its command line, and the subject of Git is its operation. Other calls have no subject.
 
 ## Patterns
@@ -53,7 +57,7 @@ How to run the tests and measure coverage is described in the [testing index](in
 - A file tool that writes below the data of the repository is denied whatever the rules say, also as the destination of a move, through a link, and by a name with characters without a width. Reading there, the Git tool and files with similar names are left to the rules, also a Persian name with such a character.
 - A rule that restricts a directory holds for a call that reaches it through a link, and a rule that allows a directory does not allow a link in it that leads out of what the rule describes.
 - An approval request that belongs to no tool call is decided by its name. A request under a name that is not known is asked for in the default modes, denied in the read-only mode and approved in the autonomous mode, although a tool call with that name would run.
-- Arguments that are not what a tool expects do not make the decision fail.
+- Arguments that are not what a tool expects do not make the decision fail, and neither does a path that is longer than the system allows.
 - Reading a file follows the rules for reading.
 - The options keep the mode and the rules in their order, use the default mode without rules, and reject a mode that is not known and a missing rule. A rule describes itself in a few words, and two rules that say the same are equal.
 
