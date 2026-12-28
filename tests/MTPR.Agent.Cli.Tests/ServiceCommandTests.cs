@@ -53,6 +53,34 @@ public sealed class ServiceCommandTests : CliTest
     }
 
     [Fact]
+    public async Task Close_Should_StopTheRunThatWorksInTheSession()
+    {
+        Models.Enqueue(new ScriptedModel(ScriptedModel.Forever));
+
+        var session = await Other.OpenSessionAsync(new(Workspace), Token);
+
+        await Other.StartRunAsync(session.Id, TaskRequest.Coding("Greet Ada."), Token);
+
+        // The other client follows the run already, so it sees how the run ends.
+        await using var events = Other.FollowAsync(session.Id, 0, Token).GetAsyncEnumerator(Token);
+
+        (await events.MoveNextAsync()).Should().BeTrue();
+
+        // The user names the session that is to be closed, so it is closed although somebody works in it.
+        var closed = await CliAsync(["close", session.Id]);
+        var last = events.Current;
+
+        while (await events.MoveNextAsync())
+        {
+            last = events.Current;
+        }
+
+        closed.ExitCode.Should().Be(CliCommandLine.Succeeded, closed.Error);
+        last.Result!.Status.Should().Be("cancelled");
+        (await Other.GetSessionsAsync(Token)).Should().BeEmpty();
+    }
+
+    [Fact]
     public async Task Settings_Should_ShowTheSettings_AndChangeThem()
     {
         var shown = await CliAsync(["settings"]);
