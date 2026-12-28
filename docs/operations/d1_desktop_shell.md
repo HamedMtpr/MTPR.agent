@@ -75,16 +75,17 @@ Write the full path of the folder into the field **Repository** and press **Open
 
 | Field | Meaning |
 |---|---|
-| Provider | `gapgpt`, `openai`, `openai-compatible`, `local`, `anthropic` or `google`. Another provider sets the address back to its own and empties the two key fields |
+| Provider | `gapgpt`, `openai`, `openai-compatible`, `local`, `anthropic` or `google`. Another provider sets the address back to its own and empties the two key fields. The provider that the runs call gets back the address and the variable that the service has for it |
 | Address | The address of the service of the provider, of a local server such as Ollama, or of the provider simulator |
 | Model | The name of the model, as the provider names it. An empty field leaves the model as it is |
 | Key | A key to set or to replace. It is sent to the service once and never shown again; the line below says whether a key is set, and for a provider that is chosen and not saved yet the service says it after the settings are saved. The service holds it in its memory until it stops and writes it nowhere, so it is entered again after the service was started again |
 | Environment variable with the key | The name of a variable of the service that holds the key, in place of a key. The service keeps the name and reads the variable at every start. The value has at least 8 characters, and the name contains a word such as `KEY`, `TOKEN` or `SECRET` |
 | Price of the model | What a million tokens of the input and of the output cost, in the currency of the settings, which is US dollars unless they name another one. With it the application shows what a run cost, and a limit of the cost can be set. The price belongs to the model that is named, so every model has its own. Two empty fields remove it |
 
-- **Save** sends the settings to the service. The runs that start from then on use them; a run that works keeps what it started with. A key that is entered counts before a variable. With both fields empty the key stays what it is.
+- **Save** sends what you changed to the service. The runs that start from then on use it; a run that works keeps what it started with. A key that is entered counts before a variable. With both fields empty the key stays what it is.
+- **What you did not change is not sent.** Another client can change the settings while the window shows them, and what it changed stays. After the saving the window shows what the service has, and says so when the provider, its address or the model was changed elsewhere. The provider and its address are one setting, and so are the two prices of a model. When two clients change the same setting, the last change counts.
 - **Save and test** saves, and then sends one short request to the model and says what came back: that the model answered, that the key was refused or is missing, that the address or the model is not known, that the service of the provider cannot be reached, or that no answer came in 30 seconds. A provider that charges for its answers charges for this one as well. What came back counts for the settings that were tested: it disappears as soon as one of them changes, and a test during which they change shows no result and says why. The price is no part of the connection and changes nothing about it.
-- **Remove key** makes the service forget the key of the provider, and the name of its variable.
+- **Remove key** makes the service forget the key of the provider, and the name of its variable. It changes nothing else, and what is not saved yet stays in the other fields.
 
 The way to approve and the limits of a session are chosen below the field for the message, as the [guide of D2](d2_agent_chat_ui.md#approving-changes) describes. The other settings of M12, such as the rules of the permissions, are set in a configuration file that the option `--settings` names, or with `MTPR.Agent.Cli settings --change <file>`, and the window keeps them when it saves.
 
