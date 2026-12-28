@@ -40,6 +40,77 @@ public sealed class DirectoryIdentityTests : WorkspaceTestBase
     }
 
     [Fact]
+    public async Task Of_Should_BeTheOneOfTheTarget_ForALinkOnAShare()
+    {
+        var share = TestDirectory.OnShare(Root);
+        create("target", "project");
+        await DirectoryLink.CreateAsync(PathOf("link"), PathOf("target"), token);
+
+        foreach (var name in (string[])["", "project"])
+        {
+            DirectoryIdentity.Of(Path.Combine(share, "link", name)).Should().Be(DirectoryIdentity.Of(Path.Combine(share, "target", name)), name);
+        }
+    }
+
+    [Theory]
+    [InlineData("gone")]
+    [InlineData("gone/project")]
+    public async Task Find_Should_FindNothing_BehindALinkWhoseTargetIsGone(string target)
+    {
+        var link = PathOf("link");
+        await DirectoryLink.CreateAsync(link, Path.GetFullPath(PathOf(target)), token);
+
+        try
+        {
+            // Windows says of the link that it is a directory.
+            foreach (var path in (string[])[link, Path.Combine(link, "src")])
+            {
+                DirectoryIdentity.Find(path).Should().BeNull(path);
+                DirectoryIdentity.Of(path).Should().Be(path);
+            }
+        }
+        finally
+        {
+            DirectoryLink.Delete(link);
+        }
+    }
+
+    [Fact]
+    public async Task Find_Should_Throw_When_TheLinksLeadInACircle()
+    {
+        var first = PathOf("first");
+        var second = PathOf("second");
+        await DirectoryLink.CreateAsync(first, second, token);
+        await DirectoryLink.CreateAsync(second, first, token);
+
+        try
+        {
+            var act = () => DirectoryIdentity.Find(first);
+
+            act.Should().Throw<IOException>();
+            DirectoryIdentity.Of(first).Should().Be(first);
+            DirectoryIdentity.Of(second).Should().Be(second);
+        }
+        finally
+        {
+            DirectoryLink.Delete(first);
+            DirectoryLink.Delete(second);
+        }
+    }
+
+    [Fact]
+    public void Find_Should_FindDirectoriesOnly()
+    {
+        var directory = create("project");
+        var file = Path.Combine(directory, "App.cs");
+        File.WriteAllText(file, "content");
+
+        DirectoryIdentity.Find(directory).Should().Be(DirectoryIdentity.Of(directory));
+        DirectoryIdentity.Find(file).Should().BeNull();
+        DirectoryIdentity.Find(PathOf("missing")).Should().BeNull();
+    }
+
+    [Fact]
     public async Task Of_Should_TellTwoDirectoriesApart_WhoseNamesDifferOnlyInTheirCase()
     {
         var (upper, lower) = await TestDirectory.CreateTwinsAsync(PathOf("twins"), token);

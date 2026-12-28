@@ -10,7 +10,8 @@ namespace MTPR.Agent.Core.Paths;
 /// <remarks>
 /// The answer is that of the file system and not a rule of the operating system: macOS has drives of both kinds, and on Windows and Linux
 /// even a single directory can differ from the others of its drive. A directory that is mounted at two places counts as two: a drive letter
-/// for a directory of the network or of another drive, and a mount that shows a directory once more.
+/// for a directory of the network or of another drive, and a mount that shows a directory once more. So does one that a link on a share leads to
+/// outside of the share: Windows knows it only by the name of the link.
 /// </remarks>
 public static class DirectoryIdentity
 {
@@ -22,15 +23,40 @@ public static class DirectoryIdentity
     /// </summary>
     /// <param name="path">A path of the directory.</param>
     /// <returns>
-    /// A text that is the same for two paths, letter by letter, when they name one directory. For a directory that does not exist it is
+    /// A text that is the same for two paths, letter by letter, when they name one directory. For a path that leads to no directory it is
     /// the full path as it is written.
     /// </returns>
     public static string Of(string path)
     {
-        var full = Path.TrimEndingDirectorySeparator(Path.GetFullPath(path));
+        var full = fullPathOf(path);
 
-        return Directory.Exists(full) ? asKept(PhysicalPath.Resolve(full)) : full;
+        try
+        {
+            return Find(full) ?? full;
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            // Nobody gets to a directory by this path, so the path alone tells it from the others.
+            return full;
+        }
     }
+
+    /// <summary>
+    /// Finds a directory, and tells why nobody gets to it.
+    /// </summary>
+    /// <param name="path">A path of the directory.</param>
+    /// <returns>The identity of the directory, or <see langword="null"/> when the path leads to no directory.</returns>
+    /// <exception cref="IOException">The links of the path lead in a circle, or the drive cannot be read.</exception>
+    /// <exception cref="UnauthorizedAccessException">The user may not follow a link of the path.</exception>
+    public static string? Find(string path)
+    {
+        var place = PhysicalPath.Resolve(fullPathOf(path));
+
+        // Windows takes a link for a directory also when its target is gone, so it is asked for the place behind the link.
+        return Directory.Exists(place) ? asKept(place) : null;
+    }
+
+    private static string fullPathOf(string path) => Path.TrimEndingDirectorySeparator(Path.GetFullPath(path));
 
     private static string asKept(string path)
     {
