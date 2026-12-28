@@ -10,11 +10,84 @@ public sealed class SettingsViewModelTests : PresentationTest
 {
     private const string key = "sk-a-key-that-the-user-entered";
     private const string unknownKey = "The service says whether it has a key for this provider after the settings are saved.";
+    private const string done = "The settings are saved. The runs that start from now on use them.";
+    private const string changedElsewhere = done + " The provider, its address or the model was changed elsewhere meanwhile. What is shown now is what the runs use.";
 
     private static readonly Dictionary<string, string> variables = new() { ["PROVIDER_API_KEY"] = "sk-the-key-in-a-variable" };
 
     // How often the settings were saved.
     private int saved;
+
+    /// <summary>
+    /// Gets what a user changes, and the requests that change it in the service.
+    /// </summary>
+    public static TheoryData<string[], string[]> Edits => new()
+    {
+        { [], [] },
+        { [nameof(SettingsViewModel.Model)], ["""PATCH /v1/settings {"model":"another"}"""] },
+        {
+            [nameof(SettingsViewModel.InputPrice), nameof(SettingsViewModel.OutputPrice)],
+            ["""PATCH /v1/settings {"pricing":{"models":{"scripted":{"inputPerMillionTokens":0.14,"outputPerMillionTokens":0.55}}}}"""]
+        },
+        {
+            [nameof(SettingsViewModel.Model), nameof(SettingsViewModel.InputPrice), nameof(SettingsViewModel.OutputPrice)],
+            ["""PATCH /v1/settings {"model":"another","pricing":{"models":{"another":{"inputPerMillionTokens":0.14,"outputPerMillionTokens":0.55}}}}"""]
+        },
+        {
+            [nameof(SettingsViewModel.Provider)],
+            ["""PUT /v1/service/provider {"provider":"local","address":"http://localhost:11434/v1/","key":null,"keyVariable":null}"""]
+        },
+        {
+            [nameof(SettingsViewModel.Provider), nameof(SettingsViewModel.KeyVariable)],
+            ["""PUT /v1/service/provider {"provider":"local","address":"http://localhost:11434/v1/","key":null,"keyVariable":"PROVIDER_API_KEY"}"""]
+        },
+        {
+            [nameof(SettingsViewModel.Address)],
+            ["""PUT /v1/service/provider {"provider":"gapgpt","address":"http://127.0.0.1:8113/gapgpt/v1/","key":null,"keyVariable":null}"""]
+        },
+        {
+            [nameof(SettingsViewModel.Address), nameof(SettingsViewModel.Key)],
+            ["""PUT /v1/service/provider {"provider":"gapgpt","address":"http://127.0.0.1:8113/gapgpt/v1/","key":"sk-a-key-that-the-user-entered","keyVariable":null}"""]
+        },
+        {
+            [nameof(SettingsViewModel.Key)],
+            ["""PUT /v1/service/providers/gapgpt/key {"key":"sk-a-key-that-the-user-entered","keyVariable":null}"""]
+        },
+        {
+            [nameof(SettingsViewModel.KeyVariable), nameof(SettingsViewModel.Model)],
+            [
+                """PUT /v1/service/providers/gapgpt/key {"key":null,"keyVariable":"PROVIDER_API_KEY"}""",
+                """PATCH /v1/settings {"model":"another"}""",
+            ]
+        },
+    };
+
+    /// <summary>
+    /// Gets what a user changes, and the settings of the runs afterwards, when another client changed the same ones and others before.
+    /// </summary>
+    public static TheoryData<string[], string> EditsAfterAnotherClient => new()
+    {
+        {
+            [],
+            """{"model":"chosen-elsewhere","maxIterations":7,"pricing":{"currency":"EUR","models":{"scripted":{"inputPerMillionTokens":1,"outputPerMillionTokens":2}}}}"""
+        },
+        {
+            [nameof(SettingsViewModel.Model)],
+            """{"model":"another","maxIterations":7,"pricing":{"currency":"EUR","models":{"scripted":{"inputPerMillionTokens":1,"outputPerMillionTokens":2}}}}"""
+        },
+        {
+            [nameof(SettingsViewModel.InputPrice), nameof(SettingsViewModel.OutputPrice)],
+            """{"model":"chosen-elsewhere","maxIterations":7,"pricing":{"currency":"EUR","models":{"scripted":{"inputPerMillionTokens":0.14,"outputPerMillionTokens":0.55}}}}"""
+        },
+        {
+            [nameof(SettingsViewModel.Key)],
+            """{"model":"chosen-elsewhere","maxIterations":7,"pricing":{"currency":"EUR","models":{"scripted":{"inputPerMillionTokens":1,"outputPerMillionTokens":2}}}}"""
+        },
+        {
+            [nameof(SettingsViewModel.KeyVariable)],
+            """{"model":"chosen-elsewhere","maxIterations":7,"pricing":{"currency":"EUR","models":{"scripted":{"inputPerMillionTokens":1,"outputPerMillionTokens":2}}}}"""
+        },
+    };
 
     [Fact]
     public Task Load_Should_ShowTheProviderTheAddressTheModelAndWhetherAKeyIsSet() => Ui(async () =>
@@ -109,7 +182,7 @@ public sealed class SettingsViewModelTests : PresentationTest
         view.Model.Should().Be("scripted");
         (await client.GetSettingsAsync(Token)).Changes.ToJsonString().Should().Be("""{"maxIterations":7}""");
 
-        // The variable is sent again with the next change, which the service takes as the same choice.
+        // The service reads the variable already, so the next change does not name it again, and the key stays.
         view.Model = "other";
         await view.SaveCommand.ExecuteAsync(null);
 
@@ -163,6 +236,288 @@ public sealed class SettingsViewModelTests : PresentationTest
         (view.Model, view.InputPrice, view.OutputPrice, view.Currency).Should().Be(("other", "0.14", "0.55", "EUR"));
         (await Other.GetSettingsAsync(Token)).Changes.ToJsonString().Should().Be(
             """{"maxIterations":7,"pricing":{"currency":"EUR","models":{"other":{"inputPerMillionTokens":0.14,"outputPerMillionTokens":0.55}}},"model":"other"}""");
+    });
+
+    [Theory]
+    [MemberData(nameof(Edits))]
+    public Task Save_Should_SendWhatTheUserChanged_AndNothingElse(string[] edited, string[] expected) => Ui(async () =>
+    {
+        var host = await StartAsync(OptionsOf("edited") with { Environment = variables });
+        LineHandler line = new();
+        var view = settingsOf(ClientOf(host, line: line));
+
+        await view.LoadAsync();
+
+        foreach (var setting in edited)
+        {
+            change(view, setting);
+        }
+
+        await view.SaveCommand.ExecuteAsync(null);
+
+        view.Problem.Should().BeNull();
+        view.Notice.Should().Be(done);
+        line.Changes.Should().Equal(expected);
+
+        // The service has what is shown now, so the same settings are no change any more.
+        line.Changes.Clear();
+        await view.SaveCommand.ExecuteAsync(null);
+
+        view.Problem.Should().BeNull();
+        view.Notice.Should().Be(done);
+        line.Changes.Should().BeEmpty();
+        saved.Should().Be(2);
+    });
+
+    [Fact]
+    public Task Save_Should_KeepTheModelThatAnotherClientChose_WhenOnlyItsPriceWasEdited() => Ui(async () =>
+    {
+        var view = settingsOf(ClientOf(Host));
+
+        await view.LoadAsync();
+
+        view.InputPrice = "0.14";
+        view.OutputPrice = "0.55";
+        await Other.UpdateSettingsAsync(new() { ["model"] = "other" }, Token);
+        await view.SaveCommand.ExecuteAsync(null);
+
+        view.Problem.Should().BeNull();
+        (await Other.GetSettingsAsync(Token)).Changes.ToJsonString().Should().Be(
+            """{"model":"other","pricing":{"models":{"scripted":{"inputPerMillionTokens":0.14,"outputPerMillionTokens":0.55}}}}""");
+
+        // The application shows the choice of the other client, whose model has no price yet, and says why it shows another model than before.
+        (view.Model, view.InputPrice, view.OutputPrice).Should().Be(("other", "", ""));
+        view.Notice.Should().Be(changedElsewhere);
+    });
+
+    [Theory]
+    [MemberData(nameof(EditsAfterAnotherClient))]
+    public Task Save_Should_KeepWhatAnotherClientChanged_WhereTheUserChangedNothing(string[] edited, string expected) => Ui(async () =>
+    {
+        var host = await StartAsync(OptionsOf("shared") with { Environment = variables });
+        var other = ClientOf(host, "console");
+        var view = settingsOf(ClientOf(host));
+
+        await view.LoadAsync();
+
+        foreach (var setting in edited)
+        {
+            change(view, setting);
+        }
+
+        // Another client changes everything that the application shows, and more than that, after the application read it.
+        await other.ChangeProviderAsync(new("local", "http://127.0.0.1:8114/local/v1/", Key: "sk-a-key-of-another-client"), Token);
+        await other.ChangeSettingsAsync(
+            JsonNode.Parse(
+                """
+                {
+                  "model": "chosen-elsewhere",
+                  "maxIterations": 7,
+                  "pricing": { "currency": "EUR", "models": { "scripted": { "inputPerMillionTokens": 1, "outputPerMillionTokens": 2 } } }
+                }
+                """)!.AsObject(),
+            Token);
+        await view.SaveCommand.ExecuteAsync(null);
+
+        view.Problem.Should().BeNull();
+
+        var service = await other.GetServiceAsync(Token);
+
+        (service.Provider, service.Address, service.KeySet).Should().Be(("local", "http://127.0.0.1:8114/local/v1/", true));
+        service.KeyVariable.Should().BeNull();
+        (await other.GetSettingsAsync(Token)).Changes.ToJsonString().Should().Be(expected);
+
+        // The application shows what the runs use now, and says why it is not what it showed before.
+        (view.Provider!.Name, view.Address, view.Currency).Should().Be(("local", "http://127.0.0.1:8114/local/v1/", "EUR"));
+        view.Model.Should().Be(service.Model);
+        (view.Key, view.KeyVariable, view.KeyState).Should().Be(("", "", "A key is set."));
+        view.Notice.Should().Be(changedElsewhere);
+
+        // A key belongs to the provider that the user entered it for, whichever the runs call now.
+        var entered = edited.Contains(nameof(SettingsViewModel.Key)) || edited.Contains(nameof(SettingsViewModel.KeyVariable));
+
+        (await other.ChangeProviderAsync(new("gapgpt"), Token)).KeySet.Should().Be(entered);
+    });
+
+    [Fact]
+    public Task Save_Should_NotSendAgainWhatTheServiceTook_WhenItRefusedTheRest() => Ui(async () =>
+    {
+        LineHandler line = new();
+        var view = settingsOf(ClientOf(Host, line: line));
+
+        await view.LoadAsync();
+
+        // Somebody writes a setting into the configuration file that the agent refuses, so the service takes the provider and no other setting.
+        await File.WriteAllTextAsync(SettingsFile, """{ "model": "scripted", "maxIterations": -1 }""", Token);
+        view.Address = "http://127.0.0.1:8113/gapgpt/v1/";
+        view.Key = key;
+        view.Model = "another";
+        await view.SaveCommand.ExecuteAsync(null);
+
+        view.Problem.Should().Contain("maxIterations");
+        view.Notice.Should().BeNull();
+        (view.Address, view.Key, view.KeyState, view.Model).Should().Be(("http://127.0.0.1:8113/gapgpt/v1/", "", "A key is set.", "another"));
+
+        // The file is repaired, and another client chooses another provider before the user saves the rest.
+        await File.WriteAllTextAsync(SettingsFile, """{ "model": "scripted" }""", Token);
+        await Other.ChangeProviderAsync(new("local"), Token);
+        line.Changes.Clear();
+        await view.SaveCommand.ExecuteAsync(null);
+
+        view.Problem.Should().BeNull();
+        view.Notice.Should().Be(changedElsewhere);
+        line.Changes.Should().Equal("""PATCH /v1/settings {"model":"another"}""");
+        (view.Provider!.Name, view.Model).Should().Be(("local", "another"));
+    });
+
+    [Fact]
+    public Task Save_Should_SendTheChoiceOfTheUser_WhenTheServiceCouldNotDescribeItselfBefore() => Ui(async () =>
+    {
+        LineHandler line = new() { Cuts = LineHandler.To("/service") };
+        var view = settingsOf(ClientOf(Host, line: line));
+
+        await view.LoadAsync();
+
+        view.Problem.Should().Be("The agent service cannot be reached.");
+        view.Provider.Should().BeNull();
+
+        line.Cuts = _ => false;
+        view.Provider = view.Providers.Single(provider => provider.Name == "local");
+        await view.RemoveKeyCommand.ExecuteAsync(null);
+        await view.SaveCommand.ExecuteAsync(null);
+
+        // The model is shown for the first time, so it is no other one than before.
+        view.Problem.Should().BeNull();
+        view.Notice.Should().Be(done);
+        (view.Provider!.Name, view.Address, view.Model).Should().Be(("local", "http://localhost:11434/v1/", "scripted"));
+        line.Changes.Should().Equal(
+            """PUT /v1/service/providers/local/key {"key":"","keyVariable":null}""",
+            """PUT /v1/service/provider {"provider":"local","address":"http://localhost:11434/v1/","key":null,"keyVariable":null}""");
+    });
+
+    [Fact]
+    public Task Save_Should_NotAskForTheVariableAgain_WhenItHoldsNoKeyAnyMore() => Ui(async () =>
+    {
+        var options = OptionsOf("emptied") with { Address = null, Environment = variables };
+        var first = await StartAsync(options);
+
+        await ClientOf(first).ChangeProviderAsync(new("gapgpt", KeyVariable: "PROVIDER_API_KEY"), Token);
+        await first.DisposeAsync();
+
+        // The service starts again on a computer whose variable is gone, and says that it would read the key from there.
+        LineHandler line = new();
+        var view = settingsOf(ClientOf(await StartAsync(options with { Environment = new Dictionary<string, string>() }), line: line));
+
+        await view.LoadAsync();
+
+        view.KeyVariable.Should().Be("PROVIDER_API_KEY");
+        view.KeyState.Should().Be("No key is set. The service reads it from its environment variable PROVIDER_API_KEY.");
+
+        // The user did not touch the variable, so the service does not refuse the model because of it.
+        view.Model = "another";
+        await view.SaveCommand.ExecuteAsync(null);
+
+        view.Problem.Should().BeNull();
+        view.Notice.Should().Be(done);
+        line.Changes.Should().Equal("""PATCH /v1/settings {"model":"another"}""");
+    });
+
+    [Fact]
+    public Task RemoveKey_Should_ChangeNothingButTheKey() => Ui(async () =>
+    {
+        var view = settingsOf(ClientOf(Host));
+
+        await Other.ChangeProviderAsync(new("gapgpt", "http://127.0.0.1:9/gapgpt/v1/", Key: key), Token);
+        await view.LoadAsync();
+
+        view.KeyState.Should().Be("A key is set.");
+
+        // The user changed other settings that are not saved yet, and another client gave the provider another address.
+        view.Model = "another";
+        view.InputPrice = "0.14";
+        await Other.ChangeProviderAsync(new("gapgpt", "http://127.0.0.1:8114/gapgpt/v1/"), Token);
+        await view.RemoveKeyCommand.ExecuteAsync(null);
+
+        view.Problem.Should().BeNull();
+
+        var service = await Other.GetServiceAsync(Token);
+
+        (service.Address, service.KeySet, service.Model).Should().Be(("http://127.0.0.1:8114/gapgpt/v1/", false, "scripted"));
+
+        // What the user did not save yet is still there.
+        (view.Address, view.Model, view.InputPrice).Should().Be(("http://127.0.0.1:9/gapgpt/v1/", "another", "0.14"));
+        view.KeyState.Should().Be("No key is set.");
+        view.Notice.Should().Be("The service holds no key for the provider any more.");
+
+        // The address that is shown is the one before, and the user did not write it, so it is not saved with the rest.
+        view.OutputPrice = "0.55";
+        await view.SaveCommand.ExecuteAsync(null);
+
+        view.Problem.Should().BeNull();
+        view.Notice.Should().Be(changedElsewhere);
+        (view.Address, view.Model, view.InputPrice, view.OutputPrice).Should().Be(("http://127.0.0.1:8114/gapgpt/v1/", "another", "0.14", "0.55"));
+        (await Other.GetServiceAsync(Token)).Address.Should().Be("http://127.0.0.1:8114/gapgpt/v1/");
+    });
+
+    [Fact]
+    public Task RemoveKey_Should_BeAboutTheProviderThatWasShown_WhenTheUserChoosesAnotherOneMeanwhile() => Ui(async () =>
+    {
+        TaskCompletionSource release = new();
+        LineHandler line = new() { Holds = request => request.Method != HttpMethod.Get, Release = release.Task };
+        var view = settingsOf(ClientOf(Host, line: line));
+
+        await Other.ChangeProviderAsync(new("gapgpt", "http://127.0.0.1:9/gapgpt/v1/", Key: key), Token);
+        await view.LoadAsync();
+
+        var shown = view.Provider;
+        var removing = view.RemoveKeyCommand.ExecuteAsync(null);
+
+        view.Provider = view.Providers.Single(provider => provider.Name == "openai");
+        view.Key = "sk-a-key-of-the-other-provider";
+        release.SetResult();
+        await removing;
+
+        // What the user enters for the other provider is not saved yet, and has nothing to do with the key that was removed.
+        view.Problem.Should().BeNull();
+        (view.Provider!.Name, view.Key, view.KeyState).Should().Be(("openai", "sk-a-key-of-the-other-provider", unknownKey));
+
+        view.Provider = shown;
+
+        view.KeyState.Should().Be("No key is set.");
+
+        var service = await Other.GetServiceAsync(Token);
+
+        (service.Provider, service.KeySet).Should().Be(("gapgpt", false));
+    });
+
+    [Fact]
+    public Task Provider_Should_ShowWhatTheServiceHasForIt_WhenTheUserComesBackToIt() => Ui(async () =>
+    {
+        var host = await StartAsync(OptionsOf("back") with { Environment = variables });
+        LineHandler line = new();
+        var client = ClientOf(host, line: line);
+        var view = settingsOf(client);
+
+        await ClientOf(host, "console").ChangeProviderAsync(new("gapgpt", "http://127.0.0.1:8113/gapgpt/v1/", KeyVariable: "PROVIDER_API_KEY"), Token);
+        await view.LoadAsync();
+
+        var called = view.Provider;
+
+        view.Provider = view.Providers.Single(provider => provider.Name == "local");
+
+        (view.Address, view.KeyVariable, view.KeyState).Should().Be(("http://localhost:11434/v1/", "", unknownKey));
+
+        view.Provider = called;
+
+        (view.Address, view.KeyVariable).Should().Be(("http://127.0.0.1:8113/gapgpt/v1/", "PROVIDER_API_KEY"));
+        view.KeyState.Should().Be("A key is set. The service reads it from its environment variable PROVIDER_API_KEY.");
+
+        // Nothing was changed after all, so the provider does not get back the address that it has by default.
+        await view.SaveCommand.ExecuteAsync(null);
+
+        view.Problem.Should().BeNull();
+        line.Changes.Should().BeEmpty();
+        view.Address.Should().Be("http://127.0.0.1:8113/gapgpt/v1/");
     });
 
     [Fact]
@@ -574,7 +929,7 @@ public sealed class SettingsViewModelTests : PresentationTest
         view.Problem.Should().BeNull();
         (view.InputPrice, view.OutputPrice).Should().Be(("0.14", "0.55"));
         (await Other.GetSettingsAsync(Token)).Changes.ToJsonString().Should().Be(
-            """{"pricing":{"models":{"scripted":{"inputPerMillionTokens":0.14,"outputPerMillionTokens":0.55}}},"model":"scripted"}""");
+            """{"pricing":{"models":{"scripted":{"inputPerMillionTokens":0.14,"outputPerMillionTokens":0.55}}}}""");
 
         // Without a price among the changes, the one of the file counts again.
         view.InputPrice = "";
@@ -583,7 +938,29 @@ public sealed class SettingsViewModelTests : PresentationTest
 
         view.Problem.Should().BeNull();
         (view.InputPrice, view.OutputPrice).Should().Be(("1", "2"));
-        (await Other.GetSettingsAsync(Token)).Changes.ToJsonString().Should().Be("""{"model":"scripted"}""");
+        (await Other.GetSettingsAsync(Token)).Changes.ToJsonString().Should().Be("{}");
+    });
+
+    [Fact]
+    public Task Prices_Should_BeSavedForTheModelThatIsNamed_AlsoWhenTheyAreThoseOfTheModelBefore() => Ui(async () =>
+    {
+        var view = settingsOf(ClientOf(Host));
+
+        await Other.ChangeSettingsAsync(
+            JsonNode.Parse("""{ "pricing": { "models": { "scripted": { "inputPerMillionTokens": 3, "outputPerMillionTokens": 4 } } } }""")!.AsObject(),
+            Token);
+        await view.LoadAsync();
+
+        // The user writes a price first and names its model then, and corrects the price at last, which is the one of the model before now.
+        view.InputPrice = "5";
+        view.Model = "other";
+        view.InputPrice = "3";
+        await view.SaveCommand.ExecuteAsync(null);
+
+        view.Problem.Should().BeNull();
+        (view.Model, view.InputPrice, view.OutputPrice).Should().Be(("other", "3", "4"));
+        (await Other.GetSettingsAsync(Token)).Changes["pricing"]!["models"]!["other"]!.ToJsonString().Should().Be(
+            """{"inputPerMillionTokens":3,"outputPerMillionTokens":4}""");
     });
 
     [Theory]
@@ -664,6 +1041,12 @@ public sealed class SettingsViewModelTests : PresentationTest
                 break;
             case nameof(SettingsViewModel.Model):
                 view.Model = "another";
+                break;
+            case nameof(SettingsViewModel.InputPrice):
+                view.InputPrice = "0.14";
+                break;
+            case nameof(SettingsViewModel.OutputPrice):
+                view.OutputPrice = "0.55";
                 break;
             case nameof(SettingsViewModel.Key):
                 view.Key = key;

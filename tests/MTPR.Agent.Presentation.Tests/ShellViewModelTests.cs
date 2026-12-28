@@ -448,7 +448,7 @@ public sealed class ShellViewModelTests : PresentationTest
         {
             asked.Add($"{request.Method} {request.RequestUri!.AbsolutePath}");
 
-            return LineHandler.To("/provider")(request);
+            return request.Method == HttpMethod.Patch;
         };
         shell.Settings!.Model = "other";
         shell.Chat!.MessageText = task;
@@ -456,14 +456,15 @@ public sealed class ShellViewModelTests : PresentationTest
         var saving = shell.Settings.SaveCommand.ExecuteAsync(null);
         var sending = shell.Chat.SendCommand.ExecuteAsync(null);
 
-        asked.Should().Equal("PUT /v1/service/provider");
+        asked.Should().Equal("PATCH /v1/settings");
 
         release.SetResult();
         await saving;
         await sending;
 
-        asked.FindIndex(request => request.EndsWith("/runs", StringComparison.Ordinal)).Should()
-            .BeGreaterThan(asked.FindIndex(request => request == "PATCH /v1/settings"));
+        // The application reads the settings again after the service took them, and the message leaves only then.
+        asked.Should().Contain("GET /v1/settings");
+        asked.FindIndex(request => request.EndsWith("/runs", StringComparison.Ordinal)).Should().BeGreaterThan(asked.IndexOf("GET /v1/settings"));
 
         await UntilAsync(() => shell.Chat.Turns is [{ Outcome: not null }], "the end of the run");
         await closeAsync(shell);

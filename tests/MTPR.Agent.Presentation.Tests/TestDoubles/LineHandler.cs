@@ -28,6 +28,11 @@ public sealed class LineHandler() : DelegatingHandler(new SocketsHttpHandler())
     public Func<Uri, Uri> Leads { get; set; } = address => address;
 
     /// <summary>
+    /// Gets the requests that change something in the service, in the order in which the application sent them: the method, the path and the body.
+    /// </summary>
+    public List<string> Changes { get; } = [];
+
+    /// <summary>
     /// Chooses the requests to a path, whatever session they belong to.
     /// </summary>
     /// <param name="end">The end of the path, such as <c>/events</c>.</param>
@@ -35,6 +40,13 @@ public sealed class LineHandler() : DelegatingHandler(new SocketsHttpHandler())
 
     protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
     {
+        if (request.Method != HttpMethod.Get)
+        {
+            var body = await (request.Content?.ReadAsStringAsync(cancellationToken) ?? Task.FromResult(string.Empty));
+
+            Changes.Add($"{request.Method} {request.RequestUri!.AbsolutePath} {body}".TrimEnd());
+        }
+
         if (Holds(request))
         {
             await Release.WaitAsync(cancellationToken);

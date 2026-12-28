@@ -9,8 +9,10 @@ namespace MTPR.Agent.Presentation;
 /// <summary>
 /// The settings that a user needs before the first run: the provider that the runs call, the address of its service or of a local server,
 /// its key, the model, and the price of its tokens, without which the cost of a run is not known. The service keeps them, so the application
-/// holds no setting and no key of its own. It sends only what is shown here, so the other settings of the runs stay, also when another client
-/// changes them at the same time. The key is sent to the service once and never comes back; the service says only whether it has one.
+/// holds no setting and no key of its own. It sends only what the user changed, compared with what the service said last, so everything else
+/// stays as it is, also when another client changed it after the application read it. The provider and its address are one choice, and
+/// a key and a price are sent with the name of the provider and of the model that they are for, so neither reaches another one.
+/// The key is sent to the service once and never comes back; the service says only whether it has one.
 /// A test sends one short request to the model and says what came back. What it found counts for the settings that it tested and for no
 /// others, so it goes as soon as one of them changes.
 /// </summary>
@@ -34,11 +36,12 @@ public sealed class SettingsViewModel : ServiceViewModel
     private string? finding;
     private bool? reached;
 
-    // What the service said about itself last: the provider that its runs call, and whether it has a key for that provider.
+    // What the service said about itself last: the provider that its runs call, its address, and whether it has a key for that provider.
     private ServiceInfo? service;
 
-    // The settings that the runs read, and the texts of the prices that come from them. Other texts are what the user wrote.
+    // The settings that the runs read, and the model and the texts of its prices that come from them. What is shown otherwise is what the user wrote.
     private JsonObject effective = [];
+    private string knownModel = string.Empty;
     private (string Input, string Output) knownPrice = (string.Empty, string.Empty);
 
     // Counts the changes of the settings that are shown, and holds the count at which they were the ones of the service.
@@ -91,7 +94,8 @@ public sealed class SettingsViewModel : ServiceViewModel
     }
 
     /// <summary>
-    /// Gets or sets the provider that the runs call. Another provider has another address and another key, so both are set back.
+    /// Gets or sets the provider that the runs call. Another provider has another address and another key, so both are set back: to what the
+    /// service has for the provider that its runs call, and to the address of the provider itself for the others.
     /// </summary>
     public ProviderInfo? Provider
     {
@@ -104,10 +108,7 @@ public sealed class SettingsViewModel : ServiceViewModel
                 return;
             }
 
-            Address = value.Address;
-            Key = string.Empty;
-            KeyVariable = string.Empty;
-            KeyState = stateOfKey(value);
+            showConnection();
             SaveCommand.NotifyCanExecuteChanged();
             TestCommand.NotifyCanExecuteChanged();
             RemoveKeyCommand.NotifyCanExecuteChanged();
@@ -251,20 +252,18 @@ public sealed class SettingsViewModel : ServiceViewModel
             await showAsync();
         });
 
+    // What the service said about the provider that is chosen here; nothing when its runs call another one, or when it said nothing yet.
+    private ServiceInfo? known => service?.Provider == provider!.Name ? service : null;
+
     private async Task showAsync()
     {
         var found = await client.GetServiceAsync(CancellationToken.None);
         var settings = await client.GetSettingsAsync(CancellationToken.None);
-        var called = Providers.First(known => known.Name == found.Provider);
 
-        service = found;
+        showProvider(found);
         effective = settings.Effective ?? settings.Changes;
-        Provider = called;
-        Address = found.Address;
-        Model = found.Model ?? string.Empty;
-        Key = string.Empty;
-        KeyVariable = found.KeyVariable ?? string.Empty;
-        KeyState = stateOfKey(called);
+        knownModel = SettingsJson.TextOf(settings.Effective, "model") ?? string.Empty;
+        Model = knownModel;
         Currency = SettingsJson.CurrencyOf(effective);
         showPrice();
         SettingsProblem = settings.Problem;
@@ -274,13 +273,32 @@ public sealed class SettingsViewModel : ServiceViewModel
         savedRevision = revision;
     }
 
+    private void showProvider(ServiceInfo found)
+    {
+        service = found;
+        Provider = Providers.First(candidate => candidate.Name == found.Provider);
+        showConnection();
+    }
+
+    private void showConnection()
+    {
+        Address = known?.Address ?? provider!.Address;
+        Key = string.Empty;
+        KeyVariable = known?.KeyVariable ?? string.Empty;
+        KeyState = stateOfKey();
+    }
+
     private void showPrice()
     {
-        knownPrice = SettingsJson.PriceOf(effective, Model.Trim()) is { } price
-            ? (NumberText.Of(price.Input), NumberText.Of(price.Output))
-            : (string.Empty, string.Empty);
+        knownPrice = priceOf(Model.Trim());
         (InputPrice, OutputPrice) = knownPrice;
     }
+
+    /// <returns>The texts of the price that a model has in the settings of the runs; empty ones when no price is known.</returns>
+    private (string Input, string Output) priceOf(string named) =>
+        SettingsJson.PriceOf(effective, named) is { } price
+            ? (NumberText.Of(price.Input), NumberText.Of(price.Output))
+            : (string.Empty, string.Empty);
 
     private bool arePricesEdited() => (inputPrice, outputPrice) != knownPrice;
 
@@ -337,62 +355,102 @@ public sealed class SettingsViewModel : ServiceViewModel
         return true;
     }
 
-    private string stateOfKey(ProviderInfo chosen)
+    private string stateOfKey()
     {
         // The service holds a key for every provider that got one, and it says it only about the provider that its runs call.
-        if (chosen.Name != service?.Provider)
+        if (known is not { } called)
         {
             return "The service says whether it has a key for this provider after the settings are saved.";
         }
 
-        return (service.KeySet ? "A key is set." : "No key is set.")
-            + (service.KeyVariable is { } variable ? $" The service reads it from its environment variable {variable}." : string.Empty);
+        return (called.KeySet ? "A key is set." : "No key is set.")
+            + (called.KeyVariable is { } variable ? $" The service reads it from its environment variable {variable}." : string.Empty);
+    }
+
+    /// <returns>The key or the variable that the user entered; <see langword="null"/> when the service keeps the key that it has.</returns>
+    private KeyRequest? enteredKey()
+    {
+        var entered = Key.Trim();
+        var variable = KeyVariable.Trim();
+
+        // A key that the user entered counts before a variable.
+        if (entered.Length > 0)
+        {
+            return new(Key: entered);
+        }
+
+        // The variable that the service reads already is shown as well, and is nothing that the user entered.
+        return variable.Length > 0 && variable != known?.KeyVariable ? new(KeyVariable: variable) : null;
     }
 
     private async Task<bool> saveAsync()
     {
-        var edited = arePricesEdited();
+        var before = service;
+        var modelBefore = knownModel;
+        var owner = Provider!.Name;
+        var named = Model.Trim();
+        var secret = enteredKey();
         (decimal Input, decimal Output)? price = null;
+
+        // The provider and its address are one choice. Another client can have made one meanwhile, so the application sends it only when the user did.
+        var called = Address.Trim() == known?.Address ? null : new ProviderRequest(owner, Address, secret?.Key, secret?.KeyVariable);
+
+        // The model is left as it is when the user names none. The prices are compared with those of the model that is named, because the user
+        // can write them before the name.
+        var isModelEdited = named.Length > 0 && named != knownModel;
+        var isPriceEdited = (InputPrice, OutputPrice) != priceOf(named);
 
         Notice = null;
 
         // What the service cannot take is said before anything is sent, so that no half of the settings is saved.
-        if (edited && readPrice(out price) is { } wrong)
+        if (isPriceEdited && readPrice(out price) is { } wrong)
         {
             Problem = wrong;
 
             return false;
         }
 
-        // A key that the user entered counts before a variable. Without either, the service keeps the key that it has.
-        var entered = Key.Trim();
-        var variable = KeyVariable.Trim();
-        var named = Model.Trim();
-        ProviderRequest called = new(
-            Provider!.Name,
-            Address,
-            entered.Length > 0 ? entered : null,
-            entered.Length == 0 && variable.Length > 0 ? variable : null);
-
         var done = await ChangeAsync(async () =>
         {
-            await client.ChangeProviderAsync(called, CancellationToken.None);
-
-            // The model is one of the settings of the runs, which the service keeps apart from the provider.
-            if (named.Length > 0)
+            // What the service took is shown at once, so it is not sent again when the service refuses what comes after it.
+            if (called is not null)
             {
-                JsonObject changes = new() { ["model"] = named };
+                showProvider(await client.ChangeProviderAsync(called, CancellationToken.None));
+            }
+            else if (secret is not null)
+            {
+                showProvider(await client.ChangeKeyAsync(owner, secret, CancellationToken.None));
+            }
 
-                if (edited)
-                {
-                    SettingsJson.ChangePrice(changes, (await client.GetSettingsAsync(CancellationToken.None)).Changes, named, price);
-                }
+            // The model and the prices are settings of the runs, which the service keeps apart from the provider.
+            JsonObject changes = [];
 
+            if (isModelEdited)
+            {
+                changes["model"] = named;
+            }
+
+            if (isPriceEdited)
+            {
+                SettingsJson.ChangePrice(changes, (await client.GetSettingsAsync(CancellationToken.None)).Changes, named, price);
+            }
+
+            if (changes.Count > 0)
+            {
                 await client.UpdateSettingsAsync(changes, CancellationToken.None);
             }
 
             await showAsync();
-            Notice = "The settings are saved. The runs that start from now on use them.";
+
+            // What the user left as it was can show something else now, because another client changed it.
+            var isChangedElsewhere = before is not null
+                && ((called is null && (service!.Provider, service.Address) != (before.Provider, before.Address))
+                    || (!isModelEdited && knownModel != modelBefore));
+
+            Notice = "The settings are saved. The runs that start from now on use them."
+                + (isChangedElsewhere
+                    ? " The provider, its address or the model was changed elsewhere meanwhile. What is shown now is what the runs use."
+                    : string.Empty);
         });
 
         // What depends on the settings reads them in its own turn, so it is told after this one.
@@ -435,14 +493,28 @@ public sealed class SettingsViewModel : ServiceViewModel
 
     private Task<bool> removeKeyAsync()
     {
-        ProviderRequest called = new(Provider!.Name, Address, Key: string.Empty);
+        var owner = Provider!.Name;
 
         Notice = null;
 
         return ChangeAsync(async () =>
         {
-            await client.ChangeProviderAsync(called, CancellationToken.None);
-            await showAsync();
+            await client.ChangeKeyAsync(owner, new(Key: string.Empty), CancellationToken.None);
+
+            // Only the key is another one now. What else the service has to say is shown with the next reading, and what the user wrote stays.
+            if (service?.Provider == owner)
+            {
+                service = service with { KeySet = false, KeyVariable = null };
+            }
+
+            // The user can choose another provider while the request is on its way, and what is shown then is about the key of that one.
+            if (Provider!.Name == owner)
+            {
+                Key = string.Empty;
+                KeyVariable = string.Empty;
+                KeyState = stateOfKey();
+            }
+
             Notice = "The service holds no key for the provider any more.";
         });
     }
