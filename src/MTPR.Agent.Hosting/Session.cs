@@ -270,6 +270,34 @@ public sealed class Session
         log.Complete();
     }
 
+    /// <summary>
+    /// Closes the session when nobody used it: no run was started in it, and it has no settings of its own. Otherwise its conversation, or
+    /// what somebody chose for it, would be lost, and the session stays open.
+    /// </summary>
+    /// <returns>Whether the session is closed now.</returns>
+    internal bool CloseIfUnused()
+    {
+        // Runs start and settings change under the same gate. Whatever came first is seen here, and whatever comes later is refused.
+        lock (gate)
+        {
+            if (closed)
+            {
+                return true;
+            }
+
+            if (runs.Count > 0 || own.Count > 0)
+            {
+                return false;
+            }
+
+            closed = true;
+        }
+
+        log.Complete();
+
+        return true;
+    }
+
     private static bool alike(string first, string second) => first.Equals(second, StringComparison.OrdinalIgnoreCase);
 
     private static IEnumerable<string> sharedSettings(KeyValuePair<string, JsonNode?> section) =>

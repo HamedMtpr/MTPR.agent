@@ -131,6 +131,35 @@ public sealed class SessionHost : IAsyncDisposable
     }
 
     /// <summary>
+    /// Gives a session up for somebody who opened it and does not need it any more. It is closed when nobody used it: no run was started in it,
+    /// and it has no settings of its own. A session that somebody used stays open, and a run that works in it goes on. Both are decided as one
+    /// step with what others do in the session at the same time: a run either starts in a session that stays open, or it is refused.
+    /// </summary>
+    /// <param name="id">The identifier of the session.</param>
+    /// <returns>Whether the session is closed now, or <see langword="null"/> when no open session has the identifier.</returns>
+    public bool? Release(string id)
+    {
+        if (Find(id) is not { } session)
+        {
+            return null;
+        }
+
+        // The session decides while the gate of the host is open: it waits for a run that starts there at this moment and reads its settings
+        // from a drive, and nobody else has to wait for that.
+        if (!session.CloseIfUnused())
+        {
+            return false;
+        }
+
+        lock (gate)
+        {
+            sessions.Remove(session);
+        }
+
+        return true;
+    }
+
+    /// <summary>
     /// Closes every session, also those that are being closed already, and opens none any more.
     /// </summary>
     /// <returns>A task that completes when every run stopped.</returns>
