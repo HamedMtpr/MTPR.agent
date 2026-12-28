@@ -243,6 +243,180 @@ public sealed class ProviderTests : ServiceTest
         await act.Should().ThrowAsync<ArgumentNullException>();
     }
 
+    [Fact]
+    public async Task ChangeKey_Should_LeaveTheProviderAndItsAddress_AndShowAndWriteTheKeyNowhere()
+    {
+        await using var provider = await FakeProvider.StartAsync(Answer);
+        var host = await StartAsync(OptionsOf("key") with { Address = null, Models = null });
+        var client = ClientOf(host);
+        var before = await client.ChangeProviderAsync(new("openai-compatible", provider.Address.ToString()), Token);
+
+        before.KeySet.Should().BeFalse();
+
+        var changed = await client.ChangeKeyAsync("openai-compatible", new(Key: $"  {sent}\n"), Token);
+
+        changed.Should().Be(before with { KeySet = true });
+        (await client.GetServiceAsync(Token)).Should().Be(changed);
+
+        var session = await client.OpenSessionAsync(new(Workspace), Token);
+
+        await client.StartRunAsync(session.Id, TaskRequest.Coding("What does the sample do?"), Token);
+        await EventsUntilEndAsync(session.Id, client: client);
+
+        provider.Authorizations.Should().NotBeEmpty().And.AllBe("Bearer " + sent);
+
+        using (var http = RawClient(host.Handshake))
+        {
+            (await http.GetStringAsync("v1/service", Token)).Should().NotContain(sent);
+        }
+
+        await host.DisposeAsync();
+
+        Directory.EnumerateFiles(Path.Combine(Root, "key"), "*", SearchOption.AllDirectories)
+            .Select(File.ReadAllText)
+            .Should().NotBeEmpty().And.NotContain(content => content.Contains(sent, StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task ChangeKey_Should_BeAboutTheProviderThatItNames_WhicheverTheRunsCall()
+    {
+        var client = ClientOf(await StartAsync(OptionsOf("other-key") with { Address = null, Environment = variables }));
+        var before = await client.ChangeProviderAsync(new("local", "http://127.0.0.1:8113/local/v1/"), Token);
+
+        // The runs go on with their provider, which has no key, and the service speaks about that one only.
+        (await client.ChangeKeyAsync("gapgpt", new(Key: sent), Token)).Should().Be(before);
+        (await client.ChangeKeyAsync("openai", new(KeyVariable: "PROVIDER_API_KEY"), Token)).Should().Be(before);
+
+        (await client.ChangeProviderAsync(new("gapgpt"), Token)).KeySet.Should().BeTrue();
+
+        // The name of a variable is kept with the provider that the runs call. For another one the service holds what the variable held.
+        var chosen = await client.ChangeProviderAsync(new("openai"), Token);
+
+        chosen.KeySet.Should().BeTrue();
+        chosen.KeyVariable.Should().BeNull();
+
+        (await client.ChangeKeyAsync("gapgpt", new(Key: string.Empty), Token)).Should().Be(chosen);
+        (await client.ChangeProviderAsync(new("gapgpt"), Token)).KeySet.Should().BeFalse();
+        (await client.ChangeProviderAsync(new("openai"), Token)).KeySet.Should().BeTrue();
+    }
+
+    [Fact]
+    public async Task ChangeKey_Should_KeepTheNameOfAVariable_UntilAClientReplacesOrRemovesTheKey()
+    {
+        var options = OptionsOf("key-variable") with { Address = null, Environment = variables };
+        var first = await StartAsync(options);
+        var without = await ClientOf(first).ChangeProviderAsync(new("local", "http://127.0.0.1:8113/local/v1/"), Token);
+        var named = await ClientOf(first).ChangeKeyAsync("local", new(KeyVariable: "PROVIDER_API_KEY"), Token);
+
+        named.Should().Be(without with { KeySet = true, KeyVariable = "PROVIDER_API_KEY" });
+
+        await first.DisposeAsync();
+
+        File.ReadAllText(Path.Combine(Root, "key-variable", "provider.json")).Should().Contain("PROVIDER_API_KEY").And.NotContain(inVariable);
+
+        var second = await StartAsync(options);
+
+        (await ClientOf(second).GetServiceAsync(Token)).Should().Be(named);
+
+        // A key takes the place of the variable, so the service does not read it from there when it starts the next time.
+        (await ClientOf(second).ChangeKeyAsync("local", new(Key: sent), Token)).Should().Be(without with { KeySet = true });
+
+        await second.DisposeAsync();
+
+        var client = ClientOf(await StartAsync(options));
+
+        (await client.GetServiceAsync(Token)).Should().Be(without);
+
+        // Removing the key removes the name of the variable as well.
+        (await client.ChangeKeyAsync("local", new(KeyVariable: "PROVIDER_API_KEY"), Token)).Should().Be(named);
+        (await client.ChangeKeyAsync("local", new(Key: " "), Token)).Should().Be(without);
+    }
+
+    [Fact]
+    public async Task ChangeKey_Should_KeepTheChoiceOfAClient_WhenTheServiceWasStartedWithAProvider()
+    {
+        var options = OptionsOf("key-at-start") with { Address = null };
+        var first = await StartAsync(options);
+
+        await ClientOf(first).ChangeProviderAsync(new("local"), Token);
+        await first.DisposeAsync();
+
+        var second = await StartAsync(options with { Provider = "anthropic" });
+
+        (await ClientOf(second).ChangeKeyAsync("anthropic", new(Key: sent), Token)).KeySet.Should().BeTrue();
+
+        await second.DisposeAsync();
+
+        // A key is no choice of a provider, so a service that starts without one calls the one that the client chose.
+        (await ClientOf(await StartAsync(options)).GetServiceAsync(Token)).Provider.Should().Be("local");
+    }
+
+    [Fact]
+    public async Task ChangeKey_Should_KeepWhatAnotherClientChanges_WhenTheyChangeAtOnce()
+    {
+        var host = await StartAsync(OptionsOf("at-once") with { Address = null });
+        var client = ClientOf(host);
+        var other = ClientOf(host, "console");
+
+        for (var port = 8101; port <= 8120; port++)
+        {
+            var address = $"http://127.0.0.1:{port}/gapgpt/v1/";
+
+            await client.ChangeKeyAsync("gapgpt", new(Key: string.Empty), Token);
+            await Task.WhenAll(client.ChangeKeyAsync("gapgpt", new(Key: sent), Token), other.ChangeProviderAsync(new("gapgpt", address), Token));
+
+            var service = await client.GetServiceAsync(Token);
+
+            service.Address.Should().Be(address);
+            service.KeySet.Should().BeTrue();
+        }
+    }
+
+    [Theory]
+    [InlineData(sent, "PROVIDER_API_KEY", "A request names the key of a provider or the environment variable that holds it, not both.")]
+    [InlineData(null, null, "A request names the key of a provider or the environment variable that holds it.")]
+    [InlineData(null, "MISSING_KEY", "The environment variable 'MISSING_KEY' does not hold a key that the agent would keep to itself: *")]
+    [InlineData(null, "SHORT_KEY", "The environment variable 'SHORT_KEY' does not hold a key *")]
+    [InlineData("short", null, "A key has at least 8 characters. The agent could not keep a shorter one out of what it sends and records.")]
+    [InlineData("sk-a key with spaces", null, "A key consists of letters, digits and signs of ASCII, without spaces and line breaks.")]
+    public async Task ChangeKey_Should_RefuseWhatTheServiceCannotUse_AndKeepTheKeyBefore(string? key, string? variable, string message)
+    {
+        var client = ClientOf(await StartAsync(OptionsOf("refused-key") with { Address = null, Environment = variables }));
+        var before = await client.ChangeProviderAsync(new("openai", KeyVariable: "PROVIDER_API_KEY"), Token);
+
+        var act = () => client.ChangeKeyAsync("openai", new(key, variable), Token);
+
+        var refused = (await act.Should().ThrowAsync<AgentServiceException>()).Which;
+
+        refused.Status.Should().Be(HttpStatusCode.BadRequest);
+        refused.Message.Should().Match(message);
+        (await client.GetServiceAsync(Token)).Should().Be(before);
+    }
+
+    [Theory]
+    [InlineData("mistral")]
+    [InlineData("GapGPT")]
+    [InlineData("a/b")]
+    public async Task ChangeKey_Should_NeedAProviderThatTheServiceKnows(string provider)
+    {
+        var act = () => Client.ChangeKeyAsync(provider, new(Key: sent), Token);
+
+        var refused = (await act.Should().ThrowAsync<AgentServiceException>()).Which;
+
+        refused.Status.Should().Be(HttpStatusCode.NotFound);
+        refused.Message.Should().Be($"The provider '{provider}' is not known. The providers are gapgpt, openai, openai-compatible, local, anthropic, google.");
+    }
+
+    [Fact]
+    public async Task ChangeKey_Should_NeedAProviderAndARequest()
+    {
+        var withoutProvider = () => Client.ChangeKeyAsync(" ", new(Key: sent), Token);
+        var withoutRequest = () => Client.ChangeKeyAsync("gapgpt", null!, Token);
+
+        await withoutProvider.Should().ThrowAsync<ArgumentException>();
+        await withoutRequest.Should().ThrowAsync<ArgumentNullException>();
+    }
+
     [Theory]
     [InlineData("not json")]
     [InlineData("null")]

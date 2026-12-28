@@ -11,13 +11,16 @@ namespace MTPR.Agent.Service.Settings;
 /// The provider that the runs of a service call: its name, its address and its key. A service that is started with a provider, an address
 /// or a key calls that provider. A service that is started without them calls the provider that a client chose before, which lies in the
 /// data directory, and the first provider of the agent when no client chose one. A client changes the choice while the service runs,
-/// for the runs that start from then on. A key that a client sends is held in the memory of the service until it stops, and is written
-/// nowhere; a client can name an environment variable of the service that holds the key instead, and the name of the variable is kept.
+/// for the runs that start from then on, or only the key of a provider, which leaves the choice as it is. A key that a client sends is held
+/// in the memory of the service until it stops, and is written nowhere; a client can name an environment variable of the service that holds
+/// the key instead, and the name of the variable is kept.
 /// </summary>
 internal sealed class ProviderStore : IDisposable
 {
     // The runs learn a key that a client sent as the value of a variable with this beginning, whose name says that its value is a secret.
     private const string keyVariablePrefix = "MTPR_SERVICE_KEY_";
+
+    private const string bothNamed = "A request names the key of a provider or the environment variable that holds it, not both.";
 
     private readonly Lock gate = new();
     private readonly string file;
@@ -108,14 +111,14 @@ internal sealed class ProviderStore : IDisposable
     /// <exception cref="ProtocolException">The provider is not known, or the address, the key or the variable cannot be used.</exception>
     public ProviderState Change(ProviderRequest request)
     {
-        if (!ProviderCatalog.Names.Contains(request.Provider, StringComparer.Ordinal))
+        if (!isKnown(request.Provider))
         {
-            throw refused($"The provider '{request.Provider}' is not known. The providers are {string.Join(", ", ProviderCatalog.Names)}.");
+            throw refused(notKnown(request.Provider));
         }
 
         if (request.Key is not null && request.KeyVariable is not null)
         {
-            throw refused("A request names the key of a provider or the environment variable that holds it, not both.");
+            throw refused(bothNamed);
         }
 
         var address = string.IsNullOrWhiteSpace(request.Address)
@@ -124,36 +127,48 @@ internal sealed class ProviderStore : IDisposable
 
         lock (gate)
         {
-            // Without a key and without a variable the key of the provider stays what it is. A variable belongs to the provider that it was named for.
-            var variable = request.Provider == choice.Provider ? choice.KeyVariable : null;
-            var key = keys.GetValueOrDefault(request.Provider);
+            var (key, variable) = keyAfter(request.Provider, request.Key, request.KeyVariable);
 
-            if (request.KeyVariable is { } named)
+            keep(new(request.Provider, address, variable));
+            hold(request.Provider, key);
+
+            return describe();
+        }
+    }
+
+    /// <summary>
+    /// Changes the key of a provider, and neither the provider that the runs call nor its address. A client that only has a key to give
+    /// need not know what the runs call, which another client can change at the same time.
+    /// </summary>
+    /// <param name="provider">The provider that the key belongs to. The runs need not call it.</param>
+    /// <param name="request">The key, or the environment variable that holds it.</param>
+    /// <returns>The provider that the runs call.</returns>
+    /// <exception cref="ProtocolException">The provider is not known, or the key or the variable cannot be used.</exception>
+    public ProviderState ChangeKey(string provider, KeyRequest request)
+    {
+        if (!isKnown(provider))
+        {
+            throw new ProtocolException(StatusCodes.Status404NotFound, notKnown(provider));
+        }
+
+        // One of the two says what the key is from now on. A request with neither would change nothing and look as if it had.
+        if ((request.Key is null) == (request.KeyVariable is null))
+        {
+            throw refused(request.Key is null ? "A request names the key of a provider or the environment variable that holds it." : bothNamed);
+        }
+
+        lock (gate)
+        {
+            var (key, variable) = keyAfter(provider, request.Key, request.KeyVariable);
+
+            // The variable is kept with the choice. Without another variable nothing of the choice changes, so it is not written: a service that
+            // was started with a provider would otherwise put it in the place of the one that a client chose before.
+            if (provider == choice.Provider && variable != choice.KeyVariable)
             {
-                key = ProviderKey.InVariable(named, environment) ?? throw refused(ProviderKey.ProblemOfVariable(named));
-                variable = named;
-            }
-            else if (request.Key?.Trim() is { } sent)
-            {
-                // An empty key removes the key of the provider.
-                key = sent.Length == 0 ? null : ProviderKey.ProblemOf(sent) is { } problem ? throw refused(problem) : sent;
-                variable = null;
+                keep(choice with { KeyVariable = variable });
             }
 
-            // The choice is written before it takes effect, so a choice that cannot be kept changes nothing.
-            Choice next = new(request.Provider, address, variable);
-
-            File.WriteAllText(file, JsonSerializer.Serialize(new StoredChoice(next.Provider, next.Address.ToString(), next.KeyVariable), ServiceProtocol.Json));
-            choice = next;
-
-            if (key is null)
-            {
-                keys.Remove(request.Provider);
-            }
-            else
-            {
-                keys[request.Provider] = key;
-            }
+            hold(provider, key);
 
             return describe();
         }
@@ -207,9 +222,61 @@ internal sealed class ProviderStore : IDisposable
         }
     }
 
+    private static bool isKnown(string provider) => ProviderCatalog.Names.Contains(provider, StringComparer.Ordinal);
+
+    private static string notKnown(string provider) =>
+        $"The provider '{provider}' is not known. The providers are {string.Join(", ", ProviderCatalog.Names)}.";
+
     private static ProtocolException refused(string message) => new(StatusCodes.Status400BadRequest, message);
 
     private ProviderState describe() => new(choice.Provider, choice.Address.ToString(), keys.ContainsKey(choice.Provider), choice.KeyVariable);
+
+    /// <returns>
+    /// The key that a provider has after a request, or <see langword="null"/> when it has none, and the variable that holds it. Without a key
+    /// and without a variable in the request, the key stays what it is.
+    /// </returns>
+    private (string? Key, string? Variable) keyAfter(string provider, string? sent, string? named)
+    {
+        if (named is not null)
+        {
+            return (ProviderKey.InVariable(named, environment) ?? throw refused(ProviderKey.ProblemOfVariable(named)), named);
+        }
+
+        if (sent is null)
+        {
+            // A variable belongs to the provider that it was named for.
+            return (keys.GetValueOrDefault(provider), provider == choice.Provider ? choice.KeyVariable : null);
+        }
+
+        var key = sent.Trim();
+
+        // An empty key removes the key of the provider.
+        if (key.Length == 0)
+        {
+            return (null, null);
+        }
+
+        return ProviderKey.ProblemOf(key) is { } problem ? throw refused(problem) : (key, null);
+    }
+
+    // The choice is written before it takes effect, so a choice that cannot be kept changes nothing.
+    private void keep(Choice next)
+    {
+        File.WriteAllText(file, JsonSerializer.Serialize(new StoredChoice(next.Provider, next.Address.ToString(), next.KeyVariable), ServiceProtocol.Json));
+        choice = next;
+    }
+
+    private void hold(string provider, string? key)
+    {
+        if (key is null)
+        {
+            keys.Remove(provider);
+        }
+        else
+        {
+            keys[provider] = key;
+        }
+    }
 
     /// <returns>The choice that a client made before, or <see langword="null"/> when none lies in the data directory that can be used.</returns>
     private Choice? read()
@@ -232,7 +299,7 @@ internal sealed class ProviderStore : IDisposable
         }
 
         return stored is not null
-            && ProviderCatalog.Names.Contains(stored.Provider, StringComparer.Ordinal)
+            && isKnown(stored.Provider)
             && ProviderAddress.Parse(stored.Address) is { } address
                 ? new(stored.Provider, address, stored.KeyVariable)
                 : null;

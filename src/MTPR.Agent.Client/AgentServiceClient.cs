@@ -86,6 +86,23 @@ public sealed class AgentServiceClient : IDisposable
     }
 
     /// <summary>
+    /// Changes the key of a provider. The provider that the runs call and its address stay what they are, also when another client changed them
+    /// a moment before.
+    /// </summary>
+    /// <param name="provider">The name of the provider that the key belongs to. The runs need not call it.</param>
+    /// <param name="request">The key, or the environment variable of the service that holds it.</param>
+    /// <param name="cancellationToken">Cancels the request.</param>
+    /// <returns>What the service says about itself after the change, and so about the provider that its runs call.</returns>
+    /// <exception cref="AgentServiceException">The service does not know the provider (404), or it cannot use the key or the variable (400).</exception>
+    public Task<ServiceInfo> ChangeKeyAsync(string provider, KeyRequest request, CancellationToken cancellationToken)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(provider);
+        ArgumentNullException.ThrowIfNull(request);
+
+        return sendAsync<ServiceInfo>(HttpMethod.Put, $"v1/service/providers/{Uri.EscapeDataString(provider)}/key", request, cancellationToken);
+    }
+
+    /// <summary>
     /// Checks the connection to the provider: the service sends one short request to the model of its settings, with its key.
     /// A provider that charges for its answers charges for this one as well.
     /// </summary>

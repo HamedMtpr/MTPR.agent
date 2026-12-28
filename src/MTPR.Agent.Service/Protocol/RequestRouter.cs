@@ -82,6 +82,7 @@ internal sealed partial class RequestRouter(
             ["v1", "service"] => only(method, HttpMethods.Get, () => writeAsync(context, StatusCodes.Status200OK, describe())),
             ["v1", "service", "stop"] => only(method, HttpMethods.Post, () => stopAsync(context)),
             ["v1", "service", "providers"] => only(method, HttpMethods.Get, () => writeAsync(context, StatusCodes.Status200OK, known)),
+            ["v1", "service", "providers", var provider, "key"] => only(method, HttpMethods.Put, () => changeKeyAsync(context, provider)),
             ["v1", "service", "provider"] => only(method, HttpMethods.Put, () => changeProviderAsync(context)),
             ["v1", "service", "check"] => only(method, HttpMethods.Post, () => checkAsync(context)),
             ["v1", "settings"] => method switch
@@ -165,6 +166,13 @@ internal sealed partial class RequestRouter(
     private async Task changeProviderAsync(HttpContext context)
     {
         providers.Change(await readAsync<ProviderRequest>(context));
+
+        await writeAsync(context, StatusCodes.Status200OK, describe());
+    }
+
+    private async Task changeKeyAsync(HttpContext context, string provider)
+    {
+        providers.ChangeKey(provider, await readAsync<KeyRequest>(context));
 
         await writeAsync(context, StatusCodes.Status200OK, describe());
     }
