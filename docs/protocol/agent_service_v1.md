@@ -56,12 +56,12 @@ A page in a browser cannot set the header `Authorization` with the `EventSource`
 - Names are in camel case, and so are the values of an enumeration: `succeeded`, `resourceLimitReached`, `bugFix`, `toolCompleted`.
 - A message without a value that it needs, or with `null` where it needs a value, is answered with `400`. A field that a message does not need may be left out.
 - Times are ISO 8601 with their offset, such as `2026-12-16T18:42:06.1234567+00:00`.
-- A path is a full path on the machine of the service. The service and its client can have different current directories, so a relative path is refused.
+- A path is a full path on the machine of the service. The service and its client can have different current directories, so a relative path is refused. So is a path that no file can have, such as one with the character NUL.
 - A refusal has the body `{"error":"<what is wrong, in words for the user>"}`.
 
 | Status | Meaning |
 |---|---|
-| `400` | The request cannot be understood, or the agent cannot do it: a body that cannot be read, a path that is not full, a workspace that does not exist, a task that the agent refuses, settings that the agent refuses, a provider that the agent does not have, an address, a key or a variable that the service cannot use, an audit log that cannot be opened or written when a run starts |
+| `400` | The request cannot be understood, or the agent cannot do it: a body that cannot be read, a path that is not full or that no file can have, a workspace that does not exist or whose link leads nowhere, a task that the agent refuses, settings that the agent refuses, a provider that the agent does not have, an address, a key or a variable that the service cannot use, an audit log that cannot be opened or written when a run starts |
 | `401` | The request lacks the secret |
 | `403` | The request does not come from a program of the user |
 | `404` | The path does not exist, or names a session, a run or a request for approval that does not exist |
@@ -82,7 +82,7 @@ A page in a browser cannot set the header `Authorization` with the `EventSource`
 | `PATCH /v1/settings` | the settings to change among the changes, as a configuration file | `200` with [settings](#settings); `400` as for `PUT` |
 | `GET /v1/sessions` | | `200` with a list of [sessions](#session) |
 | `POST /v1/sessions` | [open session](#open-session) | `201` with the [session](#session) and its `Location`; `200` with the session that is open on the workspace, when the request joins it; `400`; `409` when the workspace has a session that the request does not join, or its session is still being closed |
-| `GET /v1/workspace?path=<path>` | | `200` with the session of the [workspace](#workspace), when it has one; `400` for a path that is not full |
+| `GET /v1/workspace?path=<path>` | | `200` with the session of the [workspace](#workspace), when it has one; `400` for a path that is not full or that no file can have |
 | `GET /v1/sessions/{session}` | | `200` with the [session](#session); `404` |
 | `DELETE /v1/sessions/{session}` | | `204` once the run that worked has ended as cancelled; `404` |
 | `GET /v1/sessions/{session}/settings` | | `200` with the [settings](#settings-of-a-session) of the session; `404` |
@@ -233,11 +233,11 @@ Without `join`, a workspace that has a session is answered with `409`, so no cli
 { "session": { "id": "session-1", "workspace": "/home/dev/repo", "activeRun": null, "lastSequence": 41, "runs": [ ... ] } }
 ```
 
-`session` is the [session](#session) that is open on the directory of the path, and `null` when there is none, also when the directory does not exist. The path is escaped as a value in a URL is: `GET /v1/workspace?path=%2Fhome%2Fdev%2Frepo`.
+`session` is the [session](#session) that is open on the directory of the path, and `null` when there is none, also when the path leads to no directory. A session whose directory went away since it was opened is still found by the path with which it was opened, so that a client can close it. The path is escaped as a value in a URL is: `GET /v1/workspace?path=%2Fhome%2Fdev%2Frepo`.
 
 A directory has many paths, and each of them leads to its one session: with a separator at the end, with `.` and `..`, through a link, and in any case of its letters where the file system does not tell them apart. Where the file system does, two paths that differ only in the case of a letter are two workspaces, each with a session, a conversation, a permission mode and limits of its own. Which of the two holds is a property of the directory and not of the operating system: Linux usually tells the cases apart, macOS and Windows usually do not, and each of them has directories that differ. So a client compares no paths. It asks the service, with `join` or with this request.
 
-A link leads to the directory that it names at the moment of the request; when it got another target since a session was opened through it, only the link leads to that session, and the path of the new target does not. A directory that is reached through two mounts counts as two: a drive letter for a directory of the network or of another drive, a share of the machine itself, and a mount that shows a directory once more.
+A link leads to the directory that it names at the moment of the request; when it got another target since a session was opened through it, only the link leads to that session, and the path of the new target does not. A directory that is reached through two mounts counts as two: a drive letter for a directory of the network or of another drive, a share of the machine itself, and a mount that shows a directory once more. So does a directory to which a link on a share of Windows leads outside of the share.
 
 ### Session
 

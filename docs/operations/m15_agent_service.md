@@ -202,6 +202,8 @@ The deployment that GapGPT hosts in Iran, `gapgpt/deepseek-v4.1-flash`, answered
 | `No agent service runs: the endpoint file '...' does not exist.` | Start the service, or name its endpoint file with `--endpoint-file`. |
 | `The agent service cannot be reached.` | The service stopped without removing its endpoint file, for example when its process was killed. Start it again. |
 | `The request needs the secret of the agent service.` | The endpoint file belongs to an earlier start of the service. Start the service again; it writes a new file. |
+| `The workspace '...' is a link to '...', where no directory exists.` | The directory was moved or deleted, or its drive is not connected. Connect the drive, or let the link name the directory again. |
+| `The workspace '...' cannot be opened. ...` | The message names the reason: the links of the path lead in a circle, for example, or the user may not follow one of them. |
 | `The session 'session-1' keeps no checkpoints, so it cannot run an engineering task.` | The session of the workspace was opened without `--checkpoints`. Close it and run the engineering task with `--checkpoints`. |
 | `The session 'session-1' runs 'run-1'. A session runs one task at a time.` | Wait for the run, follow it with `attach`, or stop it with Ctrl+C in `attach`. |
 | `The endpoint file '...' of the agent service cannot be read.` | Another program holds the file, or it belongs to another user. The message names the reason. |
@@ -220,6 +222,6 @@ The deployment that GapGPT hosts in Iran, `gapgpt/deepseek-v4.1-flash`, answered
 - The service serves one user on one machine. Several users, a service that is hosted for others, and access over a network are not part of M15.
 - The key of the provider lies in an environment variable; the secure store of the operating system follows later.
 - The sessions and their events live in the memory of the service. When the service stops, its sessions are closed; an engineering task is continued in a new session from its checkpoint.
-- A directory that is reached through two mounts counts as two workspaces, such as a drive letter for a directory of the network. The same holds when a link gets another target while a session is open through it, and the new target is then opened by its own path. Two sessions can change the same files in these cases, so open such a directory by one path.
+- A directory that is reached through two mounts counts as two workspaces, such as a drive letter for a directory of the network. So does a directory to which a link on a share of Windows leads outside of the share. The same holds when a link gets another target while a session is open through it, and the new target is then opened by its own path. Two sessions can change the same files in these cases, so open such a directory by one path.
 - The events of a session are kept while it is open, so a session with very many runs holds all their events until it is closed.
 - Version 1 serves no page, so a UI in the browser is not yet possible, and the desktop application of the next track is its first graphical client.
