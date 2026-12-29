@@ -52,7 +52,7 @@ public sealed class CheckTests : ServiceTest
     [Fact]
     public async Task Check_Should_SayWhatTheServiceOfTheProviderRefused_WithoutTheKey()
     {
-        await using var provider = await FakeProvider.StartAsync(401, $$$"""{"error":{"message":"Incorrect API key provided: {{{key}}}."}}""");
+        await using var provider = await FakeProvider.StartRefusingAsync(key);
         var client = ClientOf(await StartAsync(OptionsOf("refused") with { Models = null }));
 
         await client.ChangeProviderAsync(new("openai", provider.Address.ToString(), Key: key), Token);
@@ -69,23 +69,18 @@ public sealed class CheckTests : ServiceTest
     [InlineData("")]
     public async Task Check_Should_KeepTheKeyOfItsRequestToItself_WhenAClientReplacesOrRemovesItMeanwhile(string next)
     {
-        var client = ClientOf(await StartAsync(OptionsOf("replaced") with { Key = key }));
-        var before = await client.GetServiceAsync(Token);
-        Func<CancellationToken, Task<LanguageModelResponse>> refuses = async _ =>
-        {
-            await client.ChangeKeyAsync("gapgpt", new(Key: next), Token);
+        await using var provider = await FakeProvider.StartRefusingAsync(key);
+        var client = ClientOf(await StartAsync(OptionsOf("replaced") with { Models = null }));
+        var before = await client.ChangeProviderAsync(new("openai", provider.Address.ToString(), Key: key), Token);
 
-            throw new LanguageModelException($"Incorrect API key provided: {key}.", 401);
-        };
-
-        Models.Enqueue(new ScriptedModel(refuses));
+        provider.Meanwhile = () => client.ChangeKeyAsync("openai", new(Key: next), Token);
 
         var actual = await client.CheckProviderAsync(Token);
 
         // The service holds the key no more, and it is a secret as before.
         actual.KeySet.Should().BeTrue();
         actual.KeyRevision.Should().NotBeNull().And.Be(before.KeyRevision);
-        actual.Finding.Should().Be("The service of the provider refused the key. Incorrect API key provided: [secret removed].");
+        actual.Finding.Should().Be("The service of the provider refused the key. OpenAI request failed with status 401: Incorrect API key provided: [secret removed].");
         (await client.GetServiceAsync(Token)).KeyRevision.Should().NotBe(before.KeyRevision);
     }
 

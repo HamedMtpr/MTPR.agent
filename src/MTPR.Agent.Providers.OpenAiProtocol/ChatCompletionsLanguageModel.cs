@@ -121,7 +121,8 @@ public abstract class ChatCompletionsLanguageModel(HttpClient httpClient)
     }
 
     /// <summary>
-    /// Adds the authorization information required by the provider to the request.
+    /// Adds the authorization information required by the provider to the request. The key in the <c>Authorization</c> header is kept out of
+    /// what the service says about a failure.
     /// </summary>
     /// <param name="request">The outgoing HTTP request.</param>
     protected abstract void ApplyAuthorization(HttpRequestMessage request);
@@ -157,7 +158,7 @@ public abstract class ChatCompletionsLanguageModel(HttpClient httpClient)
 
         using (httpResponse)
         {
-            throw await LanguageModelException.FromResponseAsync(ProviderName, httpResponse, cancellationToken);
+            throw await LanguageModelException.FromResponseAsync(ProviderName, httpResponse, httpRequest.Headers.Authorization?.Parameter, cancellationToken);
         }
     }
 

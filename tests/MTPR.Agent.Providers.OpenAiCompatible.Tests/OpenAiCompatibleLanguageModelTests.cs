@@ -156,6 +156,26 @@ public sealed class OpenAiCompatibleLanguageModelTests : UnitTest
         exception.Which.StatusCode.Should().Be(401);
     }
 
+    [Theory]
+    [InlineData("sk-of-the-server", "Invalid token: sk-of-the-server", "Invalid token: [secret removed]")]
+    [InlineData("", "Send a token, such as sk-of-the-server", "Send a token, such as sk-of-the-server")]
+    public async Task CompleteAsync_Should_KeepItsKeyToItself_When_TheServerRepeatsIt(
+        string apiKey,
+        string said,
+        string expected)
+    {
+        var model = createModel(
+            createHandler(HttpStatusCode.Unauthorized, $$"""{ "error": "{{said}}" }"""),
+            apiKey);
+
+        var actual = () =>
+            model.CompleteAsync(createRequest(), TestContext.Current.CancellationToken);
+
+        var exception =
+            await actual.Should().ThrowAsync<LanguageModelException>();
+        exception.Which.Message.Should().Be($"OpenAI-compatible request failed with status 401: {expected}");
+    }
+
     [Fact]
     public async Task CompleteAsync_Should_Throw_When_ResponseHasNoChoices()
     {

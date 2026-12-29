@@ -154,7 +154,7 @@ public sealed class GoogleLanguageModel(HttpClient httpClient,
 
         using (httpResponse)
         {
-            throw await LanguageModelException.FromResponseAsync(providerName, httpResponse, cancellationToken, retryDelayOf);
+            throw await LanguageModelException.FromResponseAsync(providerName, httpResponse, options.ApiKey, cancellationToken, retryDelayOf);
         }
     }
 

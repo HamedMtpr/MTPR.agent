@@ -5,6 +5,7 @@ namespace MTPR.Agent.Core.Security;
 /// <summary>
 /// Removes the secrets that the host knows from text before the text leaves the agent:
 /// before a tool result is sent to the model, and before anything is written to the execution log or the audit log.
+/// The key of a provider is removed from what its service says about a failure as well.
 /// </summary>
 public sealed class SecretRedactor
 {

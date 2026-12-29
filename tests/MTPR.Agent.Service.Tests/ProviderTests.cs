@@ -537,6 +537,64 @@ public sealed class ProviderTests : ServiceTest
             .Should().NotBeEmpty().And.NotContain(content => content.Contains(sent, StringComparison.Ordinal));
     }
 
+    [Fact]
+    public async Task Run_Should_KeepAKeyThatItsProviderRepeats_OutOfItsOutcome_AndOutOfWhatTheNextProviderGets()
+    {
+        await using var refusing = await FakeProvider.StartRefusingAsync(sent);
+        await using var next = await FakeProvider.StartAsync(Answer);
+        var client = ClientOf(await StartAsync(OptionsOf("repeated") with { Address = null, Models = null }));
+
+        await client.ChangeProviderAsync(new("openai-compatible", refusing.Address.ToString(), Key: sent), Token);
+
+        var session = await client.OpenSessionAsync(new(Workspace), Token);
+        var run = await client.StartRunAsync(session.Id, TaskRequest.Message("What does the sample do?"), Token);
+        var ended = (await EventsUntilEndAsync(session.Id, client: client))[^1];
+
+        refusing.Authorizations.Should().Equal("Bearer " + sent);
+        ended.Result!.Status.Should().Be("failed");
+        ended.Result.Summary.Should().Contain("Incorrect API key provided: [secret removed].").And.NotContain(sent);
+        (await client.GetRunAsync(session.Id, run.Id, Token)).Result!.Summary.Should().Be(ended.Result.Summary);
+
+        // The conversation goes on with another provider, which is told how the message before ended.
+        await client.ChangeProviderAsync(new("openai", next.Address.ToString(), Key: sentLater), Token);
+        await client.StartRunAsync(session.Id, TaskRequest.Message("And now?"), Token);
+        await EventsUntilEndAsync(session.Id, ended.Sequence, client);
+
+        next.Bodies.Should().ContainSingle().Which.Should().Contain("Incorrect API key provided: [secret removed].").And.NotContain(sent);
+    }
+
+    [Fact]
+    public async Task Run_Should_WriteAKeyThatItsProviderRepeatsNowhere_AlsoWhenAClientReplacesItMeanwhile()
+    {
+        var written = Path.Combine(Root, "written");
+        var knowledge = Path.Combine(written, "knowledge");
+        var memory = Path.Combine(written, "memory.json");
+        var checkpoints = Path.Combine(written, "checkpoints");
+
+        Directory.CreateDirectory(knowledge);
+
+        await using var refusing = await FakeProvider.StartRefusingAsync(sent);
+        var host = await StartAsync(OptionsOf(Path.Combine("written", "data")) with { Address = null, Models = null });
+        var client = ClientOf(host);
+
+        await client.ChangeProviderAsync(new("openai-compatible", refusing.Address.ToString(), Key: sent), Token);
+
+        refusing.Meanwhile = () => client.ChangeKeyAsync("openai-compatible", new(Key: sentLater), Token);
+
+        var session = await client.OpenSessionAsync(new(Workspace, new([knowledge], memory), checkpoints), Token);
+
+        await client.StartRunAsync(session.Id, TaskRequest.Engineering("Greet Ada."), Token);
+        await EventsUntilEndAsync(session.Id, client: client);
+        await host.DisposeAsync();
+
+        // The memory and the checkpoint keep how the task ended.
+        File.ReadAllText(memory).Should().Contain("Incorrect API key provided: [secret removed].");
+        File.ReadAllText(Directory.EnumerateFiles(checkpoints).Single()).Should().Contain("Incorrect API key provided: [secret removed].");
+        Directory.EnumerateFiles(written, "*", SearchOption.AllDirectories)
+            .Select(File.ReadAllText)
+            .Should().NotContain(content => content.Contains(sent, StringComparison.Ordinal));
+    }
+
     // A key has another revision after every start of a service, and with every other key, so it is left out where all the rest is compared.
     private static ServiceInfo withoutRevision(ServiceInfo service) => service with { KeyRevision = null };
 }

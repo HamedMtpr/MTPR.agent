@@ -258,7 +258,7 @@ internal sealed partial class RequestRouter(
     private async Task startAsync(HttpContext context, Session session, string client)
     {
         var task = taskOf(await readAsync<TaskRequest>(context));
-        var (model, service, _, _) = models();
+        var (model, service, _) = models();
         var run = session.Start(task, model, client, service);
 
         context.Response.Headers.Location = $"/v1/sessions/{session.Id}/runs/{run.Id}";

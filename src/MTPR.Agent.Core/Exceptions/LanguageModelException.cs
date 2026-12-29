@@ -1,5 +1,6 @@
 using System.Text.Json;
 using MTPR.Agent.Core.Builders;
+using MTPR.Agent.Core.Security;
 
 namespace MTPR.Agent.Core.Exceptions;
 
@@ -85,6 +86,11 @@ public sealed class LanguageModelException : Exception
     /// </summary>
     /// <param name="provider">The name of the provider, for the message.</param>
     /// <param name="response">The response of the provider. Its body is read.</param>
+    /// <param name="key">
+    /// The key that the request carried, or <see langword="null"/> when it carried none. A service can repeat the key that it refuses, and the
+    /// message becomes the outcome of a run, which is shown, stored and told to the model that goes on with the conversation. So the key is
+    /// removed from what the service says.
+    /// </param>
     /// <param name="cancellationToken">Token used to cancel the reading of the body.</param>
     /// <param name="waitInBody">
     /// Reads the wait from the body of the response, for a service that names it there and not in the <c>Retry-After</c> header.
@@ -95,6 +101,7 @@ public sealed class LanguageModelException : Exception
     public static async Task<LanguageModelException> FromResponseAsync(
         string provider,
         HttpResponseMessage response,
+        string? key,
         CancellationToken cancellationToken,
         Func<JsonElement, TimeSpan?>? waitInBody = null,
         TimeProvider? timeProvider = null)
@@ -104,7 +111,7 @@ public sealed class LanguageModelException : Exception
         var body = await readBodyAsync(response, cancellationToken);
         var wait = waitInHeader(response, timeProvider) ?? (body is { } read ? waitInBody?.Invoke(read) : null);
 
-        return create(provider, response, messageOf(body), wait);
+        return create(provider, response, messageOf(body, key), wait);
     }
 
     private static LanguageModelException create(string provider, HttpResponseMessage response, string? said, TimeSpan? wait)
@@ -140,8 +147,11 @@ public sealed class LanguageModelException : Exception
         }
     }
 
-    /// <returns>What the service says about the failure, on one line and within a limit; <see langword="null"/> when it says nothing that can be read.</returns>
-    private static string? messageOf(JsonElement? body)
+    /// <returns>
+    /// What the service says about the failure, without the key, on one line and within a limit; <see langword="null"/> when it says nothing that
+    /// can be read.
+    /// </returns>
+    private static string? messageOf(JsonElement? body, string? key)
     {
         if (body is not { } root || !root.TryGetProperty("error", out var error))
         {
@@ -151,8 +161,14 @@ public sealed class LanguageModelException : Exception
         // The services describe a failure in an error object with a message. Some servers that speak the protocol of OpenAI send the message itself.
         var said = error.ValueKind == JsonValueKind.Object && error.TryGetProperty("message", out var message) ? message : error;
 
-        return said.ValueKind == JsonValueKind.String && !string.IsNullOrWhiteSpace(said.GetString())
-            ? ContextText.Shorten(ContextText.SingleLine(said.GetString()!), maxServiceMessageCharacters)
-            : null;
+        if (said.ValueKind != JsonValueKind.String || string.IsNullOrWhiteSpace(said.GetString()))
+        {
+            return null;
+        }
+
+        // The key goes before the text is shortened, because half a key would not be found any more.
+        var redactor = key is null ? SecretRedactor.None : new SecretRedactor([key]);
+
+        return ContextText.Shorten(ContextText.SingleLine(redactor.Redact(said.GetString()!)), maxServiceMessageCharacters);
     }
 }

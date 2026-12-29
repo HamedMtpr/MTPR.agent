@@ -70,6 +70,20 @@ public sealed class OpenAiLanguageModelTests : UnitTest
     }
 
     [Fact]
+    public async Task CompleteAsync_Should_KeepItsKeyToItself_When_TheServiceRepeatsIt()
+    {
+        const string body = """{ "error": { "code": "invalid_api_key", "message": "Incorrect API key provided: test-key." } }""";
+        var model = createModel(createHandler(HttpStatusCode.Unauthorized, body));
+
+        var actual = () =>
+            model.CompleteAsync(createRequest(), TestContext.Current.CancellationToken);
+
+        var exception =
+            await actual.Should().ThrowAsync<LanguageModelException>();
+        exception.Which.Message.Should().Be("OpenAI request failed with status 401: Incorrect API key provided: [secret removed].");
+    }
+
+    [Fact]
     public async Task CompleteAsync_Should_Throw_When_RequestCannotBeSent()
     {
         var inner = new HttpRequestException("network down");

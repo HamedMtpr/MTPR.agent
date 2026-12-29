@@ -43,7 +43,7 @@ internal sealed class ConnectionCheck(
         }
 
         // A client can replace the provider, its address and its key before the answer comes, so what is said below is about those of the request.
-        var (asked, _, provider, redactor) = models();
+        var (asked, _, provider) = models();
         var model = configuration.Agent.Model;
         var started = timeProvider.GetTimestamp();
         var succeeded = false;
@@ -72,8 +72,7 @@ internal sealed class ConnectionCheck(
             finding = string.Create(CultureInfo.InvariantCulture, $"No answer came within {timeout.TotalSeconds:0.###} seconds.");
         }
 
-        // A service can repeat the key that it refused, and what the check found is shown to the user, who can copy it from there.
-        return about(provider, succeeded, model, timeProvider.GetElapsedTime(started).TotalSeconds, redactor.Redact(finding));
+        return about(provider, succeeded, model, timeProvider.GetElapsedTime(started).TotalSeconds, finding);
     }
 
     private static CheckInfo about(ProviderState provider, bool succeeded, string? model, double seconds, string finding) =>

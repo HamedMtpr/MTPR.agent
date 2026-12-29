@@ -27,6 +27,11 @@ public sealed class FakeProvider : IAsyncDisposable
     public List<string> Bodies { get; } = [];
 
     /// <summary>
+    /// Gets or sets what happens while a call waits for its answer.
+    /// </summary>
+    public Func<Task> Meanwhile { get; set; } = () => Task.CompletedTask;
+
+    /// <summary>
     /// Starts a service that answers every call with a text.
     /// </summary>
     public static Task<FakeProvider> StartAsync(string answer) =>
@@ -36,6 +41,12 @@ public sealed class FakeProvider : IAsyncDisposable
             {"id":"call-1","object":"chat.completion","choices":[{"index":0,"message":{"role":"assistant","content":"{{{answer}}}"},"finish_reason":"stop"}],
              "usage":{"prompt_tokens":10,"completion_tokens":5,"total_tokens":15}}
             """);
+
+    /// <summary>
+    /// Starts a service that refuses every call, and repeats the key that it refuses.
+    /// </summary>
+    public static Task<FakeProvider> StartRefusingAsync(string key) =>
+        StartAsync(StatusCodes.Status401Unauthorized, $$$"""{"error":{"message":"Incorrect API key provided: {{{key}}}."}}""");
 
     /// <summary>
     /// Starts a service that answers every call with a status and a body.
@@ -59,6 +70,8 @@ public sealed class FakeProvider : IAsyncDisposable
                 provider.Authorizations.Add(context.Request.Headers.Authorization.ToString());
                 provider.Bodies.Add(sent);
             }
+
+            await provider.Meanwhile();
 
             context.Response.StatusCode = status;
             context.Response.ContentType = contentType;

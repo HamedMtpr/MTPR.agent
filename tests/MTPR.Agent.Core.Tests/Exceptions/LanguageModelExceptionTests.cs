@@ -8,6 +8,8 @@ namespace MTPR.Agent.Core.Tests.Exceptions;
 
 public sealed class LanguageModelExceptionTests : UnitTest
 {
+    private const string key = "sk-live-1234567890";
+
     [Fact]
     public void Constructor_Should_LeaveStatusCodeEmpty_When_OnlyMessageIsGiven()
     {
@@ -111,7 +113,7 @@ public sealed class LanguageModelExceptionTests : UnitTest
     {
         using var response = responseOf(HttpStatusCode.Unauthorized, body);
 
-        var actual = await LanguageModelException.FromResponseAsync("GapGPT", response, token);
+        var actual = await LanguageModelException.FromResponseAsync("GapGPT", response, key, token);
 
         actual.Message.Should().Be($"GapGPT request failed with status 401: {expected}");
         actual.StatusCode.Should().Be(401);
@@ -131,7 +133,7 @@ public sealed class LanguageModelExceptionTests : UnitTest
     {
         using var response = responseOf(HttpStatusCode.BadGateway, body);
 
-        var actual = await LanguageModelException.FromResponseAsync("GapGPT", response, token);
+        var actual = await LanguageModelException.FromResponseAsync("GapGPT", response, key, token);
 
         actual.Message.Should().Be("GapGPT request failed with status 502.");
         actual.StatusCode.Should().Be(502);
@@ -142,9 +144,43 @@ public sealed class LanguageModelExceptionTests : UnitTest
     {
         using var response = responseOf(HttpStatusCode.BadRequest, $$"""{ "error": { "message": "{{new string('x', 600)}}" } }""");
 
-        var actual = await LanguageModelException.FromResponseAsync("GapGPT", response, token);
+        var actual = await LanguageModelException.FromResponseAsync("GapGPT", response, key, token);
 
         actual.Message.Should().Be($"GapGPT request failed with status 400: {new string('x', 500)} [...]");
+    }
+
+    [Theory]
+    [InlineData("""{ "error": { "message": "Incorrect API key provided: sk-live-1234567890. Send 'Bearer sk-live-1234567890'." } }""", "Incorrect API key provided: [secret removed]. Send 'Bearer [secret removed]'.")]
+    [InlineData("""{ "error": "invalid token sk-live-1234567890" }""", "invalid token [secret removed]")]
+    public async Task FromResponseAsync_Should_RemoveTheKeyOfTheRequest_FromWhatTheServiceSays(string body, string expected)
+    {
+        using var response = responseOf(HttpStatusCode.Unauthorized, body);
+
+        var actual = await LanguageModelException.FromResponseAsync("GapGPT", response, key, token);
+
+        actual.Message.Should().Be($"GapGPT request failed with status 401: {expected}");
+    }
+
+    [Fact]
+    public async Task FromResponseAsync_Should_RemoveAKey_ThatTheLimitOfTheMessageWouldCutInTwo()
+    {
+        using var response = responseOf(HttpStatusCode.Unauthorized, $$"""{ "error": { "message": "{{new string('x', 490)}} {{key}}" } }""");
+
+        var actual = await LanguageModelException.FromResponseAsync("GapGPT", response, key, token);
+
+        actual.Message.Should().Be($"GapGPT request failed with status 401: {new string('x', 490)} [secret r [...]");
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("none")]
+    public async Task FromResponseAsync_Should_RemoveNothing_When_TheRequestCarriedNoSecret(string? carried)
+    {
+        using var response = responseOf(HttpStatusCode.NotFound, """{ "error": "none of the models has this name" }""");
+
+        var actual = await LanguageModelException.FromResponseAsync("Local", response, carried, token);
+
+        actual.Message.Should().Be("Local request failed with status 404: none of the models has this name");
     }
 
     [Fact]
@@ -153,7 +189,7 @@ public sealed class LanguageModelExceptionTests : UnitTest
         using var response = new HttpResponseMessage(HttpStatusCode.ServiceUnavailable) { Content = new BrokenContent() };
         response.Headers.RetryAfter = new(TimeSpan.FromSeconds(3));
 
-        var actual = await LanguageModelException.FromResponseAsync("GapGPT", response, token);
+        var actual = await LanguageModelException.FromResponseAsync("GapGPT", response, key, token);
 
         actual.Message.Should().Be("GapGPT request failed with status 503.");
         actual.RetryAfter.Should().Be(TimeSpan.FromSeconds(3));
@@ -165,7 +201,7 @@ public sealed class LanguageModelExceptionTests : UnitTest
         using var response = responseOf(HttpStatusCode.TooManyRequests, """{ "error": { "message": "Busy.", "wait": 40 } }""");
         response.Headers.RetryAfter = new(TimeSpan.FromSeconds(17));
 
-        var actual = await LanguageModelException.FromResponseAsync("Google", response, token, waitInBody);
+        var actual = await LanguageModelException.FromResponseAsync("Google", response, key, token, waitInBody);
 
         actual.Message.Should().Be("Google request failed with status 429: Busy.");
         actual.RetryAfter.Should().Be(TimeSpan.FromSeconds(17));
@@ -180,16 +216,16 @@ public sealed class LanguageModelExceptionTests : UnitTest
         using var negative = responseOf(HttpStatusCode.TooManyRequests, """{ "error": { "wait": -5 } }""");
         using var page = responseOf(HttpStatusCode.TooManyRequests, "Too many requests");
 
-        (await LanguageModelException.FromResponseAsync("Google", named, token, waitInBody, new FixedClock(now))).RetryAfter.Should().Be(TimeSpan.FromSeconds(40));
-        (await LanguageModelException.FromResponseAsync("Google", unnamed, token, waitInBody)).RetryAfter.Should().BeNull();
-        (await LanguageModelException.FromResponseAsync("Google", negative, token, waitInBody)).RetryAfter.Should().BeNull();
-        (await LanguageModelException.FromResponseAsync("Google", page, token, waitInBody)).RetryAfter.Should().BeNull("a body that is no object is not handed to the reader");
+        (await LanguageModelException.FromResponseAsync("Google", named, key, token, waitInBody, new FixedClock(now))).RetryAfter.Should().Be(TimeSpan.FromSeconds(40));
+        (await LanguageModelException.FromResponseAsync("Google", unnamed, key, token, waitInBody)).RetryAfter.Should().BeNull();
+        (await LanguageModelException.FromResponseAsync("Google", negative, key, token, waitInBody)).RetryAfter.Should().BeNull();
+        (await LanguageModelException.FromResponseAsync("Google", page, key, token, waitInBody)).RetryAfter.Should().BeNull("a body that is no object is not handed to the reader");
     }
 
     [Fact]
     public async Task FromResponseAsync_Should_Throw_When_TheResponseIsMissing()
     {
-        var act = () => LanguageModelException.FromResponseAsync("GapGPT", null!, token);
+        var act = () => LanguageModelException.FromResponseAsync("GapGPT", null!, key, token);
 
         await act.Should().ThrowAsync<ArgumentNullException>();
     }

@@ -161,7 +161,7 @@ public sealed class AnthropicLanguageModel(HttpClient httpClient,
 
         using (httpResponse)
         {
-            throw await LanguageModelException.FromResponseAsync(providerName, httpResponse, cancellationToken);
+            throw await LanguageModelException.FromResponseAsync(providerName, httpResponse, options.ApiKey, cancellationToken);
         }
     }
 

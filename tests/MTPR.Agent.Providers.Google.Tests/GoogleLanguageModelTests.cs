@@ -174,6 +174,20 @@ public sealed class GoogleLanguageModelTests : UnitTest
         exception.Which.StatusCode.Should().Be(400);
     }
 
+    [Fact]
+    public async Task CompleteAsync_Should_KeepItsKeyToItself_When_TheServiceRepeatsIt()
+    {
+        const string body = """{ "error": { "code": 400, "message": "API key not valid: test-key.", "status": "INVALID_ARGUMENT" } }""";
+        var model = createModel(createHandler(HttpStatusCode.BadRequest, body));
+
+        var actual = () =>
+            model.CompleteAsync(createRequest(), TestContext.Current.CancellationToken);
+
+        var exception =
+            await actual.Should().ThrowAsync<LanguageModelException>();
+        exception.Which.Message.Should().Be("Google request failed with status 400: API key not valid: [secret removed].");
+    }
+
     [Theory]
     [InlineData("""{ "error": { "code": 429, "message": "Resource has been exhausted.", "status": "RESOURCE_EXHAUSTED", "details": [ { "@type": "type.googleapis.com/google.rpc.Help" }, { "@type": "type.googleapis.com/google.rpc.RetryInfo", "retryDelay": "20s" } ] } }""", 20)]
     [InlineData("""{ "error": { "details": [ { "retryDelay": "1.5s" }, { "retryDelay": "60s" } ] } }""", 1.5)]

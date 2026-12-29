@@ -177,7 +177,7 @@ internal sealed class ProviderStore : IDisposable
     /// <summary>
     /// Creates the model of a run: the provider, with the address and the key of this moment.
     /// </summary>
-    /// <returns>The model, the provider that answers it, and what keeps the keys of this moment out of a text that is shown to a user.</returns>
+    /// <returns>The model, and the provider that answers it.</returns>
     public RunModel CreateModel()
     {
         lock (gate)
@@ -192,8 +192,7 @@ internal sealed class ProviderStore : IDisposable
             return new(
                 ProviderCatalog.Create(choice.Provider, http, keys.GetValueOrDefault(choice.Provider)?.Value ?? string.Empty),
                 $"{choice.Provider} {choice.Address}",
-                describe(),
-                new(keys.Values.Select(key => key.Value)));
+                describe());
         }
     }
 
