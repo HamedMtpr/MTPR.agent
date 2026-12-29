@@ -25,7 +25,7 @@ The line at the bottom of the window says what the application knows about its s
 | Connecting to the agent service... | The application looks for a service, or starts one |
 | Connected to the agent service that the application started. | No service ran, so the application started its own. It stops that service when it closes |
 | Connected to an agent service that was running already. | A service of the user ran, and the application uses it. It leaves that service running when it closes |
-| The connection to the agent service is lost. ... | The service ended or cannot be reached. **Connect again** stays with a service that still answers, so its runs go on, and otherwise looks for a service again. It asks before it stops a service of the application that does not answer. It opens the folder again that was open |
+| The connection to the agent service is lost. ... | The service ended or cannot be reached. **Connect again** stays with a service that still answers, so its runs go on, and otherwise looks for a service again. It asks before it stops a service of the application that does not answer. It opens the folder again that was open, and settings that are open keep what you changed there |
 | Leaving the agent service... | The window closes. The application stops the service that it started, or leaves the one that ran already |
 | Another sentence, in red | Why no service could be found or started; see [Troubleshooting](#troubleshooting) |
 
@@ -70,7 +70,7 @@ Write the full path of the folder into the field **Repository** and press **Open
 
 ## The settings
 
-**Settings** shows them, and hides them again. The service keeps them, so they are the same for the console client. When no run can start with them, most often because no model is named, the application shows them first and says why.
+**Settings** shows them, and hides them again. What you changed and did not save goes when they are hidden. The service keeps the settings, so they are the same for the console client. When no run can start with them, most often because no model is named, the application shows them first and says why.
 
 ![The settings, after a test of the connection](.media/d1_settings.png)
 
@@ -85,8 +85,10 @@ Write the full path of the folder into the field **Repository** and press **Open
 
 - **Save** sends what you changed to the service. The runs that start from then on use it; a run that works keeps what it started with. A key that is entered counts before a variable. With both fields empty the key stays what it is.
 - **What you did not change is not sent.** Another client can change the settings while the window shows them, and what it changed stays. After the saving the window shows what the service has, and says so when the provider, its address or the model was changed elsewhere. The provider and its address are one setting, and so are the two prices of a model. When two clients change the same setting, the last change counts.
+- **The form waits for the service.** While the settings are read or saved, or a key is removed, the fields and the buttons take nothing, and **Settings** does not hide them. The answer of the service replaces what the form shows, so what you wrote in this moment would be lost with it, and what the service refuses is read here. The form is free again as soon as the answer is there. While a model takes its time to answer a test, you can go on writing.
+- **What the service did not take stays in the form**, so you can correct it, or save it again after a lost connection. After **Connect again** the settings are still open: they show what you changed, and beside it what the service has now, and say so.
 - **Save and test** saves, and then sends one short request to the model and says what came back: that the model answered, that the key was refused or is missing, that the address or the model is not known, that the service of the provider cannot be reached, or that no answer came in 30 seconds. A provider that charges for its answers charges for this one as well. What came back counts for the settings that were tested: it disappears as soon as one of them changes, and a test during which they change shows no result and says why. A key that another client put in the place of the tested one is such a change, although the line below the key reads as before. The price is no part of the connection and changes nothing about it.
-- **Remove key** makes the service forget the key of the provider, and the name of its variable. It changes nothing else, and what is not saved yet stays in the other fields.
+- **Remove key** makes the service forget the key of the provider, and the name of its variable. It changes nothing else, and what is not saved yet stays, also a key or a variable that you entered for the place of the removed one.
 
 The way to approve and the limits of a session are chosen below the field for the message, as the [guide of D2](d2_agent_chat_ui.md#approving-changes) describes. The other settings of M12, such as the rules of the permissions, are set in a configuration file that the option `--settings` names, or with `MTPR.Agent.Cli settings --change <file>`, and the window keeps them when it saves.
 
@@ -165,6 +167,6 @@ A recording answers a run again as a model answered it once, so the application 
 | The application cannot look for a running agent service. ... | The endpoint file, or the file with `.lock` after its name next to it, cannot be read or written. The sentence names the reason |
 | The configuration of the agent is not valid. ... The setting 'model' is missing. | Name the model in the settings and save |
 | The service of the provider refused the key. / asks for a key | Enter the key, or the name of the variable that holds it, and save |
-| The connection to the agent service is lost. | Press **Connect again**. A run of a service that ended is lost; a run of a service that goes on is shown again |
+| The connection to the agent service is lost. | Press **Connect again**. A run of a service that ended is lost; a run of a service that goes on is shown again. What you changed in open settings and did not save is still there |
 | Connecting the application again stops its agent service, ... | The service of the application does not answer. Say no, wait a moment and press **Connect again** to keep the runs in it, or say yes to stop it and to start another one |
 | '...' is no full path of a folder. | Write the whole path of the folder, from its root |
