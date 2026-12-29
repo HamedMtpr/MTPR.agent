@@ -108,6 +108,7 @@ Names in a path are escaped as the parts of a URL are.
   "address": "https://api.gapgpt.app/v1/",
   "keySet": true,
   "keyVariable": "GAPGPT_API_KEY",
+  "keyRevision": "0f8b1c52-6f1e-4a7d-9a54-3c1d2e7b90aa",
   "model": "deepseek-v4.1-flash",
   "approvalTimeoutSeconds": 600,
   "sessions": 1
@@ -115,6 +116,8 @@ Names in a path are escaped as the parts of a URL are.
 ```
 
 `provider` and `address` name the provider that the runs call from now on; a [provider choice](#provider-choice) changes them. `keySet` says whether the service has a key for the provider; the key itself is never shown. `keyVariable` names the environment variable of the service that holds the key when a client named one, and is `null` otherwise. `model` is the model of the settings in effect, and `null` when the settings cannot be used. `approvalTimeoutSeconds` is `null` when a request for approval waits until its run stops.
+
+`keyRevision` tells the key of the provider from the keys before and after it, and is `null` when the service has none. A key in the place of another one looks the same in every other field, so the service gives every key a revision of its own, also a key that is set again after it was removed. A key that is sent again while the service has it keeps its revision, and so does a key when something else changes. The service chooses the revision at random, so it says nothing about the key, and writes it nowhere: after its next start the same key has another one. A client only compares the revision with the one that it read before. A service of an earlier version leaves the field out, and a client cannot know then whether a key is still the one that it was.
 
 ### Providers
 
@@ -167,12 +170,15 @@ A key belongs to its provider, and the service sends it to the address that the 
   "address": "https://api.gapgpt.app/v1/",
   "model": "deepseek-v4.1-flash",
   "keySet": true,
+  "keyRevision": "0f8b1c52-6f1e-4a7d-9a54-3c1d2e7b90aa",
   "seconds": 0.412,
   "finding": "The service of the provider refused the key. GapGPT request failed with status 401: Incorrect API key provided."
 }
 ```
 
-The service sends one short request to the model of the settings, with the provider, the address and the key that a run would use, and with a limit of 16 tokens for the answer. A provider that charges for its answers charges for this one as well. A check that fails is a finding and no refusal: the answer is `200`, `succeeded` is `false`, and `finding` says in words for the user what came back, without a key that the service of the provider repeated. The findings tell apart a model that answered, a key that was refused or is missing (`401` and `403`), an address or a model that the service of the provider does not know (`404`), another refusal, a service that cannot be reached, an answer that is not the answer of the provider, and no answer within 30 seconds. When the settings cannot be used, nothing is sent, `model` is `null`, and `finding` says why.
+The service sends one short request to the model of the settings, with the provider, the address and the key that a run would use, and with a limit of 16 tokens for the answer. A provider that charges for its answers charges for this one as well. A check that fails is a finding and no refusal: the answer is `200`, `succeeded` is `false`, and `finding` says in words for the user what came back, without a key that the service of the provider repeated, also when a client replaced or removed this key meanwhile. The findings tell apart a model that answered, a key that was refused or is missing (`401` and `403`), an address or a model that the service of the provider does not know (`404`), another refusal, a service that cannot be reached, an answer that is not the answer of the provider, and no answer within 30 seconds. When the settings cannot be used, nothing is sent, `model` is `null`, and `finding` says why.
+
+`provider`, `address`, `model`, `keySet` and `keyRevision` name what the request carried, with the meaning that they have in the [service](#service). A client can change the settings, or replace the key, before the answer comes, and a check says nothing about what the service has by then. A client that keeps the finding on the screen therefore compares these fields with those of `GET /v1/service`, and takes the finding away as soon as they differ.
 
 A provider simulator that replays a recording gives the check the next recorded answer, as it gives every request. A recorded run is therefore started without a check before it.
 
