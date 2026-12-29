@@ -1,7 +1,6 @@
 using System.Text.Json;
 using Microsoft.AspNetCore.Http;
 using MTPR.Agent.Client;
-using MTPR.Agent.Core.Security;
 using MTPR.Agent.Hosting;
 using MTPR.Agent.Service.Protocol;
 
@@ -175,22 +174,9 @@ internal sealed class ProviderStore : IDisposable
     }
 
     /// <summary>
-    /// Removes the keys of the providers from a text that is shown to a user.
-    /// </summary>
-    /// <param name="text">The text.</param>
-    /// <returns>The text without the keys.</returns>
-    public string Redact(string text)
-    {
-        lock (gate)
-        {
-            return new SecretRedactor(keys.Values).Redact(text);
-        }
-    }
-
-    /// <summary>
     /// Creates the model of a run: the provider, with the address and the key of this moment.
     /// </summary>
-    /// <returns>The model, and the provider that answers it.</returns>
+    /// <returns>The model, the provider that answers it, and what keeps the keys of this moment out of a text that is shown to a user.</returns>
     public RunModel CreateModel()
     {
         lock (gate)
@@ -202,7 +188,11 @@ internal sealed class ProviderStore : IDisposable
                 connections.Add(choice.Address, http);
             }
 
-            return new(ProviderCatalog.Create(choice.Provider, http, keys.GetValueOrDefault(choice.Provider, string.Empty)), $"{choice.Provider} {choice.Address}");
+            return new(
+                ProviderCatalog.Create(choice.Provider, http, keys.GetValueOrDefault(choice.Provider, string.Empty)),
+                $"{choice.Provider} {choice.Address}",
+                describe(),
+                new(keys.Values));
         }
     }
 

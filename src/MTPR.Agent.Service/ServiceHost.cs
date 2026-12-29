@@ -48,7 +48,9 @@ public sealed class ServiceHost : IAsyncDisposable
         this.providers = providers;
 
         // Models that the host brings along stand in for the provider, whichever a client chooses, so a conversation stays with them.
-        Func<RunModel> models = options.Models is { } own ? () => new(own(), "models of the host") : providers.CreateModel;
+        Func<RunModel> models = options.Models is { } own
+            ? () => providers.CreateModel() with { Model = own(), Service = "models of the host" }
+            : providers.CreateModel;
         ServiceDescription description = new(
             typeof(ServiceHost).Assembly.GetName().Version!.ToString(),
             options.ApprovalTimeout == Timeout.InfiniteTimeSpan ? null : options.ApprovalTimeout.TotalSeconds);

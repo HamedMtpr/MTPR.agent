@@ -9,7 +9,8 @@ namespace MTPR.Agent.Service.Settings;
 /// <summary>
 /// Checks the connection to the provider: it sends one short request to the model of the settings, with the address and the key
 /// that a run would use, and says in words what came back. A provider that charges for its answers charges for this one as well,
-/// which is why the answer is limited to a few tokens.
+/// which is why the answer is limited to a few tokens. What the check found names the settings that the request carried, because a client can
+/// change them before the answer comes.
 /// </summary>
 /// <param name="providers">The provider that the runs call.</param>
 /// <param name="settings">The settings of the runs, which name the model.</param>
@@ -34,14 +35,15 @@ internal sealed class ConnectionCheck(
     /// <returns>What the check found. A check that fails is a finding as well, and no error of the protocol.</returns>
     public async Task<CheckInfo> RunAsync()
     {
-        var provider = providers.Current;
         var (configuration, problem) = settings.Load();
 
         if (configuration is null)
         {
-            return new(false, provider.Provider, provider.Address, null, provider.KeySet, 0, $"Nothing was sent, because the settings cannot be used. {problem}");
+            return about(providers.Current, false, null, 0, $"Nothing was sent, because the settings cannot be used. {problem}");
         }
 
+        // A client can replace the provider, its address and its key before the answer comes, so what is said below is about those of the request.
+        var (asked, _, provider, redactor) = models();
         var model = configuration.Agent.Model;
         var started = timeProvider.GetTimestamp();
         var succeeded = false;
@@ -52,7 +54,7 @@ internal sealed class ConnectionCheck(
 
         try
         {
-            await models().Model.CompleteAsync(new(model, [new(ChatRole.User, question)], MaxOutputTokens: maxOutputTokens), limit.Token);
+            await asked.CompleteAsync(new(model, [new(ChatRole.User, question)], MaxOutputTokens: maxOutputTokens), limit.Token);
 
             succeeded = true;
             finding = $"The model '{model}' answered.";
@@ -71,15 +73,11 @@ internal sealed class ConnectionCheck(
         }
 
         // A service can repeat the key that it refused, and what the check found is shown to the user, who can copy it from there.
-        return new(
-            succeeded,
-            provider.Provider,
-            provider.Address,
-            model,
-            provider.KeySet,
-            timeProvider.GetElapsedTime(started).TotalSeconds,
-            providers.Redact(finding));
+        return about(provider, succeeded, model, timeProvider.GetElapsedTime(started).TotalSeconds, redactor.Redact(finding));
     }
+
+    private static CheckInfo about(ProviderState provider, bool succeeded, string? model, double seconds, string finding) =>
+        new(succeeded, provider.Provider, provider.Address, model, provider.KeySet, seconds, finding);
 
     private static string explain(LanguageModelException exception, ProviderState provider, string model)
     {

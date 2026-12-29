@@ -9,6 +9,7 @@ namespace MTPR.Agent.Service.Tests;
 public sealed class CheckTests : ServiceTest
 {
     private const string key = "sk-the-key-of-the-service";
+    private const string anotherKey = "sk-another-key-for-the-provider";
 
     [Fact]
     public async Task Check_Should_SendOneShortRequestToTheModelOfTheSettings_AndSayThatItAnswered()
@@ -61,6 +62,50 @@ public sealed class CheckTests : ServiceTest
         actual.Succeeded.Should().BeFalse();
         actual.Model.Should().Be("scripted");
         actual.Finding.Should().Be("The service of the provider refused the key. OpenAI request failed with status 401: Incorrect API key provided: [secret removed].");
+    }
+
+    [Theory]
+    [InlineData(anotherKey)]
+    [InlineData("")]
+    public async Task Check_Should_KeepTheKeyOfItsRequestToItself_WhenAClientReplacesOrRemovesItMeanwhile(string next)
+    {
+        var client = ClientOf(await StartAsync(OptionsOf("replaced") with { Key = key }));
+        Func<CancellationToken, Task<LanguageModelResponse>> refuses = async _ =>
+        {
+            await client.ChangeKeyAsync("gapgpt", new(Key: next), Token);
+
+            throw new LanguageModelException($"Incorrect API key provided: {key}.", 401);
+        };
+
+        Models.Enqueue(new ScriptedModel(refuses));
+
+        var actual = await client.CheckProviderAsync(Token);
+
+        // The service holds the key no more, and it is a secret as before.
+        actual.KeySet.Should().BeTrue();
+        actual.Finding.Should().Be("The service of the provider refused the key. Incorrect API key provided: [secret removed].");
+    }
+
+    [Fact]
+    public async Task Check_Should_NameTheSettingsOfItsRequest_WhenAClientChangesThemMeanwhile()
+    {
+        var client = ClientOf(await StartAsync(OptionsOf("meanwhile") with { Key = key }));
+        var before = await client.GetServiceAsync(Token);
+        Func<CancellationToken, Task<LanguageModelResponse>> answersLate = async _ =>
+        {
+            await client.ChangeProviderAsync(new("local", "http://127.0.0.1:8113/local/v1/"), Token);
+            await client.UpdateSettingsAsync(new() { ["model"] = "another" }, Token);
+
+            return new("ok", FinishReason.Stop, new TokenUsage(10, 5));
+        };
+
+        Models.Enqueue(new ScriptedModel(answersLate));
+
+        var actual = await client.CheckProviderAsync(Token);
+        var after = await client.GetServiceAsync(Token);
+
+        actual.Should().Be(new CheckInfo(true, before.Provider, before.Address, before.Model, KeySet: true, actual.Seconds, "The model 'scripted' answered."));
+        (after.Provider, after.Address, after.Model, after.KeySet).Should().Be(("local", "http://127.0.0.1:8113/local/v1/", "another", false));
     }
 
     [Fact]
