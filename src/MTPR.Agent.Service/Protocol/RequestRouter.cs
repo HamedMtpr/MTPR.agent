@@ -160,6 +160,7 @@ internal sealed partial class RequestRouter(
             sessions.Sessions.Count)
         {
             KeyVariable = provider.KeyVariable,
+            KeyRevision = provider.KeyRevision,
         };
     }
 

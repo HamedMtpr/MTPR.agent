@@ -77,7 +77,7 @@ internal sealed class ConnectionCheck(
     }
 
     private static CheckInfo about(ProviderState provider, bool succeeded, string? model, double seconds, string finding) =>
-        new(succeeded, provider.Provider, provider.Address, model, provider.KeySet, seconds, finding);
+        new(succeeded, provider.Provider, provider.Address, model, provider.KeySet, seconds, finding) { KeyRevision = provider.KeyRevision };
 
     private static string explain(LanguageModelException exception, ProviderState provider, string model)
     {

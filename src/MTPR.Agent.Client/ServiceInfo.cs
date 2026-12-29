@@ -18,4 +18,11 @@ public sealed record ServiceInfo(int Protocol, string Agent, string Provider, st
     /// The value of the variable is never shown.
     /// </summary>
     public string? KeyVariable { get; init; }
+
+    /// <summary>
+    /// Gets what tells the key of the provider from the keys that the service had for it before and gets later, so that a client learns that
+    /// another one replaced the key. The service chooses it at random with every other key, so it says nothing about the key itself.
+    /// <see langword="null"/> when the service has no key for the provider, and from a service of an earlier version, which does not say it.
+    /// </summary>
+    public string? KeyRevision { get; init; }
 }

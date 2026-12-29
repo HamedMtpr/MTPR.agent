@@ -70,6 +70,7 @@ public sealed class CheckTests : ServiceTest
     public async Task Check_Should_KeepTheKeyOfItsRequestToItself_WhenAClientReplacesOrRemovesItMeanwhile(string next)
     {
         var client = ClientOf(await StartAsync(OptionsOf("replaced") with { Key = key }));
+        var before = await client.GetServiceAsync(Token);
         Func<CancellationToken, Task<LanguageModelResponse>> refuses = async _ =>
         {
             await client.ChangeKeyAsync("gapgpt", new(Key: next), Token);
@@ -83,7 +84,9 @@ public sealed class CheckTests : ServiceTest
 
         // The service holds the key no more, and it is a secret as before.
         actual.KeySet.Should().BeTrue();
+        actual.KeyRevision.Should().NotBeNull().And.Be(before.KeyRevision);
         actual.Finding.Should().Be("The service of the provider refused the key. Incorrect API key provided: [secret removed].");
+        (await client.GetServiceAsync(Token)).KeyRevision.Should().NotBe(before.KeyRevision);
     }
 
     [Fact]
@@ -104,8 +107,12 @@ public sealed class CheckTests : ServiceTest
         var actual = await client.CheckProviderAsync(Token);
         var after = await client.GetServiceAsync(Token);
 
-        actual.Should().Be(new CheckInfo(true, before.Provider, before.Address, before.Model, KeySet: true, actual.Seconds, "The model 'scripted' answered."));
-        (after.Provider, after.Address, after.Model, after.KeySet).Should().Be(("local", "http://127.0.0.1:8113/local/v1/", "another", false));
+        before.KeyRevision.Should().NotBeNull();
+        actual.Should().Be(new CheckInfo(true, before.Provider, before.Address, before.Model, KeySet: true, actual.Seconds, "The model 'scripted' answered.")
+        {
+            KeyRevision = before.KeyRevision,
+        });
+        (after.Provider, after.Address, after.Model, after.KeySet, after.KeyRevision).Should().Be(("local", "http://127.0.0.1:8113/local/v1/", "another", false, null));
     }
 
     [Fact]

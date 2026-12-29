@@ -8,6 +8,7 @@ namespace MTPR.Agent.Service.Tests;
 public sealed class ProviderTests : ServiceTest
 {
     private const string sent = "sk-a-key-that-a-client-sent";
+    private const string sentLater = "sk-a-key-that-a-client-sent-later";
     private const string inVariable = "sk-the-key-in-a-variable";
 
     private static readonly Dictionary<string, string> variables = new()
@@ -109,7 +110,7 @@ public sealed class ProviderTests : ServiceTest
         var second = await StartAsync(options);
         var client = ClientOf(second);
 
-        (await client.GetServiceAsync(Token)).Should().Be(changed);
+        withoutRevision(await client.GetServiceAsync(Token)).Should().Be(withoutRevision(changed));
 
         var session = await client.OpenSessionAsync(new(Workspace), Token);
 
@@ -255,7 +256,7 @@ public sealed class ProviderTests : ServiceTest
 
         var changed = await client.ChangeKeyAsync("openai-compatible", new(Key: $"  {sent}\n"), Token);
 
-        changed.Should().Be(before with { KeySet = true });
+        withoutRevision(changed).Should().Be(before with { KeySet = true });
         (await client.GetServiceAsync(Token)).Should().Be(changed);
 
         var session = await client.OpenSessionAsync(new(Workspace), Token);
@@ -308,7 +309,7 @@ public sealed class ProviderTests : ServiceTest
         var without = await ClientOf(first).ChangeProviderAsync(new("local", "http://127.0.0.1:8113/local/v1/"), Token);
         var named = await ClientOf(first).ChangeKeyAsync("local", new(KeyVariable: "PROVIDER_API_KEY"), Token);
 
-        named.Should().Be(without with { KeySet = true, KeyVariable = "PROVIDER_API_KEY" });
+        withoutRevision(named).Should().Be(without with { KeySet = true, KeyVariable = "PROVIDER_API_KEY" });
 
         await first.DisposeAsync();
 
@@ -316,10 +317,10 @@ public sealed class ProviderTests : ServiceTest
 
         var second = await StartAsync(options);
 
-        (await ClientOf(second).GetServiceAsync(Token)).Should().Be(named);
+        withoutRevision(await ClientOf(second).GetServiceAsync(Token)).Should().Be(withoutRevision(named));
 
         // A key takes the place of the variable, so the service does not read it from there when it starts the next time.
-        (await ClientOf(second).ChangeKeyAsync("local", new(Key: sent), Token)).Should().Be(without with { KeySet = true });
+        withoutRevision(await ClientOf(second).ChangeKeyAsync("local", new(Key: sent), Token)).Should().Be(without with { KeySet = true });
 
         await second.DisposeAsync();
 
@@ -328,7 +329,7 @@ public sealed class ProviderTests : ServiceTest
         (await client.GetServiceAsync(Token)).Should().Be(without);
 
         // Removing the key removes the name of the variable as well.
-        (await client.ChangeKeyAsync("local", new(KeyVariable: "PROVIDER_API_KEY"), Token)).Should().Be(named);
+        withoutRevision(await client.ChangeKeyAsync("local", new(KeyVariable: "PROVIDER_API_KEY"), Token)).Should().Be(withoutRevision(named));
         (await client.ChangeKeyAsync("local", new(Key: " "), Token)).Should().Be(without);
     }
 
@@ -417,6 +418,80 @@ public sealed class ProviderTests : ServiceTest
         await withoutRequest.Should().ThrowAsync<ArgumentNullException>();
     }
 
+    [Fact]
+    public async Task KeyRevision_Should_BeAnotherOne_WithEveryOtherKeyOfTheProvider()
+    {
+        var client = ClientOf(await StartAsync(OptionsOf("other-keys") with { Address = null, Environment = variables }));
+
+        (await client.GetServiceAsync(Token)).KeyRevision.Should().BeNull();
+
+        var first = await client.ChangeKeyAsync("gapgpt", new(Key: sent), Token);
+        var replaced = await client.ChangeKeyAsync("gapgpt", new(Key: sentLater), Token);
+        var named = await client.ChangeProviderAsync(new("gapgpt", KeyVariable: "PROVIDER_API_KEY"), Token);
+        var removed = await client.ChangeKeyAsync("gapgpt", new(Key: string.Empty), Token);
+
+        // The service forgot the first key, so it does not know that this one is the same.
+        var again = await client.ChangeProviderAsync(new("gapgpt", Key: sent), Token);
+
+        removed.KeyRevision.Should().BeNull();
+        new[] { first, replaced, named, again }.Should().OnlyContain(service => service.KeySet);
+        new[] { first.KeyRevision, replaced.KeyRevision, named.KeyRevision, again.KeyRevision }.Should().NotContainNulls().And.OnlyHaveUniqueItems();
+    }
+
+    [Fact]
+    public async Task KeyRevision_Should_Stay_AsLongAsTheProviderHasTheSameKey()
+    {
+        var client = ClientOf(await StartAsync(OptionsOf("same-key") with { Address = null, Environment = variables }));
+        var before = await client.ChangeKeyAsync("gapgpt", new(Key: inVariable), Token);
+
+        before.KeyRevision.Should().NotBeNull();
+        (await client.GetServiceAsync(Token)).Should().Be(before);
+
+        // The same key can come again, from a client or from a variable.
+        (await client.ChangeKeyAsync("gapgpt", new(Key: $"  {inVariable}\n"), Token)).Should().Be(before);
+        (await client.ChangeProviderAsync(new("gapgpt", Key: inVariable), Token)).Should().Be(before);
+        (await client.ChangeKeyAsync("gapgpt", new(KeyVariable: "PROVIDER_API_KEY"), Token)).Should().Be(before with { KeyVariable = "PROVIDER_API_KEY" });
+        (await client.ChangeKeyAsync("gapgpt", new(Key: inVariable), Token)).Should().Be(before);
+
+        // What else changes is not the key.
+        await client.UpdateSettingsAsync(new() { ["model"] = "another" }, Token);
+
+        var moved = await client.ChangeProviderAsync(new("gapgpt", "http://127.0.0.1:8113/gapgpt/v1/"), Token);
+
+        moved.Should().Be(before with { Address = "http://127.0.0.1:8113/gapgpt/v1/", Model = "another" });
+        (await client.ChangeKeyAsync("openai", new(Key: sent), Token)).Should().Be(moved);
+
+        // The runs can call another provider for a while. Its key is another one, and the service holds the first one all the time.
+        var other = await client.ChangeProviderAsync(new("openai"), Token);
+
+        other.KeyRevision.Should().NotBeNull().And.NotBe(before.KeyRevision);
+        (await client.ChangeProviderAsync(new("gapgpt"), Token)).KeyRevision.Should().Be(before.KeyRevision);
+    }
+
+    [Fact]
+    public async Task KeyRevision_Should_SayNothingAboutTheKey_AndBeWrittenNowhere()
+    {
+        var host = await StartAsync(OptionsOf("revision") with { Address = null, Key = sent });
+        var other = await StartAsync(OptionsOf("other-revision") with { Address = null, Key = sent });
+        var revision = (await ClientOf(host).GetServiceAsync(Token)).KeyRevision;
+
+        // The same key has another revision for another provider and in another service, which nothing would have that comes from the key.
+        string?[] revisions =
+        [
+            revision,
+            (await ClientOf(host).ChangeProviderAsync(new("openai", Key: sent), Token)).KeyRevision,
+            (await ClientOf(other).GetServiceAsync(Token)).KeyRevision,
+        ];
+
+        revisions.Should().NotContainNulls().And.OnlyHaveUniqueItems();
+
+        await host.DisposeAsync();
+
+        Directory.EnumerateFiles(Path.Combine(Root, "revision"), "*", SearchOption.AllDirectories)
+            .Select(File.ReadAllText)
+            .Should().NotBeEmpty().And.NotContain(content => content.Contains(revision!, StringComparison.Ordinal));
+    }
+
     [Theory]
     [InlineData("not json")]
     [InlineData("null")]
@@ -461,4 +536,7 @@ public sealed class ProviderTests : ServiceTest
             .Select(File.ReadAllText)
             .Should().NotBeEmpty().And.NotContain(content => content.Contains(sent, StringComparison.Ordinal));
     }
+
+    // A key has another revision after every start of a service, and with every other key, so it is left out where all the rest is compared.
+    private static ServiceInfo withoutRevision(ServiceInfo service) => service with { KeyRevision = null };
 }

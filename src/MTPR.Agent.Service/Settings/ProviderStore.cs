@@ -12,7 +12,8 @@ namespace MTPR.Agent.Service.Settings;
 /// data directory, and the first provider of the agent when no client chose one. A client changes the choice while the service runs,
 /// for the runs that start from then on, or only the key of a provider, which leaves the choice as it is. A key that a client sends is held
 /// in the memory of the service until it stops, and is written nowhere; a client can name an environment variable of the service that holds
-/// the key instead, and the name of the variable is kept.
+/// the key instead, and the name of the variable is kept. What a client sees of a key is its revision, which is another one as soon as the key
+/// is another one.
 /// </summary>
 internal sealed class ProviderStore : IDisposable
 {
@@ -25,7 +26,7 @@ internal sealed class ProviderStore : IDisposable
     private readonly string file;
     private readonly IReadOnlyDictionary<string, string> environment;
     private readonly TimeSpan timeout;
-    private readonly Dictionary<string, string> keys = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, HeldKey> keys = new(StringComparer.Ordinal);
     private readonly Dictionary<Uri, HttpClient> connections = [];
     private Choice choice;
 
@@ -51,7 +52,7 @@ internal sealed class ProviderStore : IDisposable
 
             if (options.Key.Length > 0)
             {
-                keys[provider] = options.Key;
+                hold(provider, options.Key);
             }
 
             return;
@@ -60,9 +61,9 @@ internal sealed class ProviderStore : IDisposable
         choice = read() ?? new(ProviderCatalog.Default, new(ProviderCatalog.AddressOf(ProviderCatalog.Default)), null);
 
         // A variable that holds no key any more leaves the provider without a key, and the service says so when it describes itself.
-        if (choice.KeyVariable is { } variable && ProviderKey.InVariable(variable, environment) is { } key)
+        if (choice.KeyVariable is { } variable)
         {
-            keys[choice.Provider] = key;
+            hold(choice.Provider, ProviderKey.InVariable(variable, environment));
         }
     }
 
@@ -94,7 +95,7 @@ internal sealed class ProviderStore : IDisposable
 
                 foreach (var (provider, key) in keys)
                 {
-                    variables[keyVariablePrefix + provider.ToUpperInvariant().Replace('-', '_')] = key;
+                    variables[keyVariablePrefix + provider.ToUpperInvariant().Replace('-', '_')] = key.Value;
                 }
 
                 return variables;
@@ -189,10 +190,10 @@ internal sealed class ProviderStore : IDisposable
             }
 
             return new(
-                ProviderCatalog.Create(choice.Provider, http, keys.GetValueOrDefault(choice.Provider, string.Empty)),
+                ProviderCatalog.Create(choice.Provider, http, keys.GetValueOrDefault(choice.Provider)?.Value ?? string.Empty),
                 $"{choice.Provider} {choice.Address}",
                 describe(),
-                new(keys.Values));
+                new(keys.Values.Select(key => key.Value)));
         }
     }
 
@@ -219,7 +220,7 @@ internal sealed class ProviderStore : IDisposable
 
     private static ProtocolException refused(string message) => new(StatusCodes.Status400BadRequest, message);
 
-    private ProviderState describe() => new(choice.Provider, choice.Address.ToString(), keys.ContainsKey(choice.Provider), choice.KeyVariable);
+    private ProviderState describe() => new(choice.Provider, choice.Address.ToString(), keys.GetValueOrDefault(choice.Provider)?.Revision, choice.KeyVariable);
 
     /// <returns>
     /// The key that a provider has after a request, or <see langword="null"/> when it has none, and the variable that holds it. Without a key
@@ -235,7 +236,7 @@ internal sealed class ProviderStore : IDisposable
         if (sent is null)
         {
             // A variable belongs to the provider that it was named for.
-            return (keys.GetValueOrDefault(provider), provider == choice.Provider ? choice.KeyVariable : null);
+            return (keys.GetValueOrDefault(provider)?.Value, provider == choice.Provider ? choice.KeyVariable : null);
         }
 
         var key = sent.Trim();
@@ -262,9 +263,10 @@ internal sealed class ProviderStore : IDisposable
         {
             keys.Remove(provider);
         }
-        else
+        else if (keys.GetValueOrDefault(provider)?.Value != key)
         {
-            keys[provider] = key;
+            // The key that the service has already is no other key, so it keeps its revision, and what a client found out about it still counts.
+            keys[provider] = new(key);
         }
     }
 
@@ -298,4 +300,15 @@ internal sealed class ProviderStore : IDisposable
     private sealed record Choice(string Provider, Uri Address, string? KeyVariable);
 
     private sealed record StoredChoice(string Provider, string Address, string? KeyVariable = null);
+
+    /// <summary>
+    /// A key, and what tells it from the keys before and after it. A client sees the revision, so it is chosen at random: one that came from
+    /// the key would say something about it.
+    /// </summary>
+    private sealed class HeldKey(string value)
+    {
+        public string Value => value;
+
+        public string Revision { get; } = Guid.NewGuid().ToString();
+    }
 }

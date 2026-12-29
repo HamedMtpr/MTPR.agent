@@ -44,6 +44,31 @@ public sealed class ClientTests : UnitTest
         refused.Status.Should().Be(HttpStatusCode.BadGateway);
     }
 
+    [Theory]
+    [InlineData("", null)]
+    [InlineData(""", "keyRevision": null""", null)]
+    [InlineData(""", "keyRevision": "84e967ba", "addedLater": { "to": ["the version"] }""", "84e967ba")]
+    public async Task Client_Should_ReadTheAnswersOfAnEarlierAndOfALaterServiceOfItsVersion(string fields, string? revision)
+    {
+        const string address = "https://api.gapgpt.app/v1/";
+        const string found = "The model 'scripted' answered.";
+
+        var described = $$"""
+            { "protocol": 1, "agent": "1.0.0.0", "provider": "gapgpt", "address": "{{address}}", "keySet": true, "model": "scripted", "approvalTimeoutSeconds": null, "sessions": 0{{fields}} }
+            """;
+        var checkedIt = $$"""
+            { "succeeded": true, "provider": "gapgpt", "address": "{{address}}", "model": "scripted", "keySet": true, "seconds": 0.5, "finding": "{{found}}"{{fields}} }
+            """;
+        using AgentServiceClient asks = new(handshake, "console", new StubHandler(HttpStatusCode.OK, described));
+        using AgentServiceClient checks = new(handshake, "console", new StubHandler(HttpStatusCode.OK, checkedIt));
+
+        var service = await asks.GetServiceAsync(Token);
+        var check = await checks.CheckProviderAsync(Token);
+
+        service.Should().Be(new ServiceInfo(1, "1.0.0.0", "gapgpt", address, KeySet: true, "scripted", null, 0) { KeyRevision = revision });
+        check.Should().Be(new CheckInfo(true, "gapgpt", address, "scripted", KeySet: true, 0.5, found) { KeyRevision = revision });
+    }
+
     [Fact]
     public async Task Client_Should_SayThatTheServiceCannotBeReached()
     {
