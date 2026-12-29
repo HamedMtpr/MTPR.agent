@@ -8,61 +8,64 @@
     <StackPanel Margin="12" Spacing="4">
       <TextBlock Text="Settings" Classes="heading" />
       <TextBlock Classes="muted" TextWrapping="Wrap"
-                 Text="The agent service keeps the settings. The runs that start after a change use them." />
+                 Text="The agent service keeps the settings. The runs that start after a change use them. What is not saved goes when the settings are closed." />
 
       <TextBlock Name="SettingsProblem" Text="{Binding SettingsProblem}" Classes="problem" TextWrapping="Wrap" Margin="0,6,0,0"
                  IsVisible="{Binding SettingsProblem, Converter={x:Static ObjectConverters.IsNotNull}}" />
 
-      <TextBlock Text="Provider" Classes="label" />
-      <ComboBox Name="Provider" ItemsSource="{Binding Providers}" SelectedItem="{Binding Provider}" HorizontalAlignment="Stretch">
-        <ComboBox.ItemTemplate>
-          <DataTemplate x:DataType="client:ProviderInfo">
-            <StackPanel Orientation="Horizontal" Spacing="8">
-              <TextBlock Text="{Binding Name}" />
-              <TextBlock Text="needs no key" Classes="muted" IsVisible="{Binding !NeedsKey}" />
-            </StackPanel>
-          </DataTemplate>
-        </ComboBox.ItemTemplate>
-      </ComboBox>
+      <!-- The answers of the service replace what is written here, so nothing can be written while they are on their way. -->
+      <StackPanel Name="Form" Spacing="4" IsEnabled="{Binding !IsBusy}">
+        <TextBlock Text="Provider" Classes="label" />
+        <ComboBox Name="Provider" ItemsSource="{Binding Providers}" SelectedItem="{Binding Provider}" HorizontalAlignment="Stretch">
+          <ComboBox.ItemTemplate>
+            <DataTemplate x:DataType="client:ProviderInfo">
+              <StackPanel Orientation="Horizontal" Spacing="8">
+                <TextBlock Text="{Binding Name}" />
+                <TextBlock Text="needs no key" Classes="muted" IsVisible="{Binding !NeedsKey}" />
+              </StackPanel>
+            </DataTemplate>
+          </ComboBox.ItemTemplate>
+        </ComboBox>
 
-      <TextBlock Text="Address" Classes="label" />
-      <TextBox Name="Address" Text="{Binding Address}" PlaceholderText="The address of the service of the provider, or of a local server" />
+        <TextBlock Text="Address" Classes="label" />
+        <TextBox Name="Address" Text="{Binding Address}" PlaceholderText="The address of the service of the provider, or of a local server" />
 
-      <TextBlock Text="Model" Classes="label" />
-      <TextBox Name="Model" Text="{Binding Model}" PlaceholderText="The name of the model, as the provider names it" />
+        <TextBlock Text="Model" Classes="label" />
+        <TextBox Name="Model" Text="{Binding Model}" PlaceholderText="The name of the model, as the provider names it" />
 
-      <TextBlock Text="Key" Classes="label" />
-      <TextBox Name="Key" Text="{Binding Key}" PasswordChar="*" PlaceholderText="Enter a key to set it or to replace it" />
-      <TextBlock Name="KeyState" Text="{Binding KeyState}" Classes="muted" TextWrapping="Wrap" />
-      <TextBlock Classes="muted" TextWrapping="Wrap"
-                 Text="The service holds a key that is entered here in its memory until it stops, and writes it nowhere." />
+        <TextBlock Text="Key" Classes="label" />
+        <TextBox Name="Key" Text="{Binding Key}" PasswordChar="*" PlaceholderText="Enter a key to set it or to replace it" />
+        <TextBlock Name="KeyState" Text="{Binding KeyState}" Classes="muted" TextWrapping="Wrap" />
+        <TextBlock Classes="muted" TextWrapping="Wrap"
+                   Text="The service holds a key that is entered here in its memory until it stops, and writes it nowhere." />
 
-      <TextBlock Text="Environment variable with the key" Classes="label" />
-      <TextBox Name="KeyVariable" Text="{Binding KeyVariable}" PlaceholderText="In place of a key, such as GAPGPT_API_KEY" />
-      <TextBlock Classes="muted" TextWrapping="Wrap"
-                 Text="The service reads the variable from its own environment, and keeps its name for its next start." />
+        <TextBlock Text="Environment variable with the key" Classes="label" />
+        <TextBox Name="KeyVariable" Text="{Binding KeyVariable}" PlaceholderText="In place of a key, such as GAPGPT_API_KEY" />
+        <TextBlock Classes="muted" TextWrapping="Wrap"
+                   Text="The service reads the variable from its own environment, and keeps its name for its next start." />
 
-      <TextBlock Text="Price of the model" Classes="label" />
-      <Grid ColumnDefinitions="*,*" ColumnSpacing="8">
-        <StackPanel Grid.Column="0" Spacing="2">
-          <TextBlock Text="Input" Classes="muted" />
-          <TextBox Name="InputPrice" Text="{Binding InputPrice}" PlaceholderText="Such as 0.14" />
+        <TextBlock Text="Price of the model" Classes="label" />
+        <Grid ColumnDefinitions="*,*" ColumnSpacing="8">
+          <StackPanel Grid.Column="0" Spacing="2">
+            <TextBlock Text="Input" Classes="muted" />
+            <TextBox Name="InputPrice" Text="{Binding InputPrice}" PlaceholderText="Such as 0.14" />
+          </StackPanel>
+          <StackPanel Grid.Column="1" Spacing="2">
+            <TextBlock Text="Output" Classes="muted" />
+            <TextBox Name="OutputPrice" Text="{Binding OutputPrice}" PlaceholderText="Such as 0.55" />
+          </StackPanel>
+        </Grid>
+        <TextBlock Name="PriceUnit" Text="{Binding Currency, StringFormat='In {0} for a million tokens. With it the application shows what a run cost, and a limit of the cost can be set.'}"
+                   Classes="muted" TextWrapping="Wrap" />
+
+        <StackPanel Orientation="Horizontal" Spacing="8" Margin="0,12,0,0">
+          <Button Name="Save" Content="Save" Command="{Binding SaveCommand}" Classes="accent" />
+          <Button Name="Test" Content="Save and test" Command="{Binding TestCommand}" />
+          <Button Name="RemoveKey" Content="Remove key" Command="{Binding RemoveKeyCommand}" />
         </StackPanel>
-        <StackPanel Grid.Column="1" Spacing="2">
-          <TextBlock Text="Output" Classes="muted" />
-          <TextBox Name="OutputPrice" Text="{Binding OutputPrice}" PlaceholderText="Such as 0.55" />
-        </StackPanel>
-      </Grid>
-      <TextBlock Name="PriceUnit" Text="{Binding Currency, StringFormat='In {0} for a million tokens. With it the application shows what a run cost, and a limit of the cost can be set.'}"
-                 Classes="muted" TextWrapping="Wrap" />
-
-      <StackPanel Orientation="Horizontal" Spacing="8" Margin="0,12,0,0">
-        <Button Name="Save" Content="Save" Command="{Binding SaveCommand}" Classes="accent" />
-        <Button Name="Test" Content="Save and test" Command="{Binding TestCommand}" />
-        <Button Name="RemoveKey" Content="Remove key" Command="{Binding RemoveKeyCommand}" />
+        <TextBlock Classes="muted" TextWrapping="Wrap"
+                   Text="The test sends one short request to the model. A provider that charges for its answers charges for this one as well." />
       </StackPanel>
-      <TextBlock Classes="muted" TextWrapping="Wrap"
-                 Text="The test sends one short request to the model. A provider that charges for its answers charges for this one as well." />
 
       <TextBlock Name="Problem" Text="{Binding Problem}" Classes="problem" TextWrapping="Wrap" Margin="0,6,0,0"
                  IsVisible="{Binding Problem, Converter={x:Static ObjectConverters.IsNotNull}}" />

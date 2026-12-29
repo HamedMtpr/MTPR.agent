@@ -15,10 +15,13 @@ namespace MTPR.Agent.Desktop.Tests;
 /// </summary>
 internal static class Screen
 {
+    /// <summary>
+    /// How long a test waits for something before it fails.
+    /// </summary>
+    public static readonly TimeSpan LongestWait = TimeSpan.FromMinutes(3);
+
     // The frames that a window is given to show what a click would hit.
     private const int frames = 5;
-
-    private static readonly TimeSpan longestWait = TimeSpan.FromMinutes(3);
 
     /// <summary>
     /// Finds the control with a name among everything that a part of the window shows.
@@ -128,6 +131,23 @@ internal static class Screen
         Dispatcher.UIThread.RunJobs();
     }
 
+    /// <summary>
+    /// Clicks where a field lies and writes, as a user does who does not look whether the field takes it.
+    /// </summary>
+    /// <returns>Whether the field took it.</returns>
+    public static bool TryWrite(this Window window, TextBox field, string text)
+    {
+        var before = field.Text;
+        var middle = window.AreaOf(field).Center;
+
+        window.MouseDown(middle, MouseButton.Left);
+        window.MouseUp(middle, MouseButton.Left);
+        window.KeyTextInput(text);
+        Dispatcher.UIThread.RunJobs();
+
+        return field.Text != before;
+    }
+
     private static bool isOn(Control control, Visual? hit) => hit is not null && (hit == control || control.IsVisualAncestorOf(hit));
 
     /// <summary>
@@ -139,7 +159,7 @@ internal static class Screen
 
         while (!shown())
         {
-            if (waited.Elapsed > longestWait)
+            if (waited.Elapsed > LongestWait)
             {
                 throw new TimeoutException($"The window did not show in time: {what}.");
             }
@@ -218,7 +238,7 @@ internal static class Screen
         if (!closed.Task.IsCompleted)
         {
             window.Close();
-            await closed.Task.WaitAsync(longestWait, CancellationToken.None);
+            await closed.Task.WaitAsync(LongestWait, CancellationToken.None);
         }
     }
 
@@ -229,7 +249,7 @@ internal static class Screen
         var waited = Stopwatch.StartNew();
 
         // A question can be open already, and the application can ask more than one, so the window is asked to close again after each of them.
-        while (!closed.IsCompleted && waited.Elapsed < longestWait)
+        while (!closed.IsCompleted && waited.Elapsed < LongestWait)
         {
             questionsOf(window).ForEach(question => question.Close(true));
             window.Close();
