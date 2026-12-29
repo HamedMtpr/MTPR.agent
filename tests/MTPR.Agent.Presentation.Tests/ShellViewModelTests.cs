@@ -14,6 +14,7 @@ public sealed class ShellViewModelTests : PresentationTest
         "Connecting the application again stops its agent service, and what still works there ends as cancelled:\n\n- "
         + unnamed
         + "\n\nStop the service and connect again?";
+    private const string notSaved = "What you changed here is kept until you save it or close the settings.";
 
     private static readonly TimeSpan impatient = TimeSpan.FromMilliseconds(50);
 
@@ -134,6 +135,58 @@ public sealed class ShellViewModelTests : PresentationTest
         shell.IsSettingsOpen.Should().BeTrue();
         shell.Settings.Model.Should().Be("named-elsewhere");
         shell.Settings.SettingsProblem.Should().BeNull();
+
+        await closeAsync(shell);
+    });
+
+    [Fact]
+    public Task Settings_Should_StayAsTheyAre_UntilTheServiceAnswered() => Ui(async () =>
+    {
+        LineHandler line = new();
+
+        connector.Connections.Enqueue(() => ConnectionTo(Host, line: line));
+
+        ShellViewModel shell = new(connector, folders, confirmation);
+        var (asking, asked) = line.Hold(LineHandler.To("/providers"));
+        var connecting = shell.ConnectAsync();
+
+        await asking.WaitAsync(LongestWait, Token);
+
+        // The application is connected, and reads the settings. The user can choose a folder meanwhile.
+        commandsOf(shell).Should().Equal(false, true, false, false);
+
+        asked.SetResult();
+        await connecting;
+
+        commandsOf(shell).Should().Equal(false, true, false, true);
+
+        await shell.ToggleSettingsCommand.ExecuteAsync(null);
+        shell.Settings!.Address = "no address";
+
+        var (leaving, going) = line.Hold(LineHandler.To("/provider"));
+        var saving = shell.Settings.SaveCommand.ExecuteAsync(null);
+
+        await leaving.WaitAsync(LongestWait, Token);
+
+        // The user would not see what the service refuses in settings that are closed.
+        commandsOf(shell).Should().Equal(false, true, false, false);
+
+        going.SetResult();
+        await saving;
+
+        shell.IsSettingsOpen.Should().BeTrue();
+        shell.Settings.Problem.Should().Be("The address 'no address' is no address of a service on HTTP or HTTPS.");
+        shell.Settings.Address.Should().Be("no address");
+        commandsOf(shell).Should().Equal(false, true, false, true);
+
+        // The user gives it up, and finds what the service has when he opens the settings another time.
+        await shell.ToggleSettingsCommand.ExecuteAsync(null);
+        await shell.ToggleSettingsCommand.ExecuteAsync(null);
+
+        shell.IsSettingsOpen.Should().BeTrue();
+        shell.Settings.Address.Should().Be("http://127.0.0.1:9/gapgpt/v1/");
+        shell.Settings.Problem.Should().BeNull();
+        shell.Settings.Notice.Should().BeNull();
 
         await closeAsync(shell);
     });
@@ -1681,6 +1734,139 @@ public sealed class ShellViewModelTests : PresentationTest
     });
 
     [Fact]
+    public Task Connect_Should_KeepWhatIsNotSavedInTheSettings_WhenItsServiceStillAnswers() => Ui(async () =>
+    {
+        LineHandler line = new();
+
+        connector.Connections.Enqueue(() => ConnectionTo(Host, line: line));
+
+        ShellViewModel shell = new(connector, folders, confirmation);
+
+        await shell.ConnectAsync();
+        await shell.ToggleSettingsCommand.ExecuteAsync(null);
+
+        var settings = shell.Settings!;
+
+        // The settings get lost on their way to the service, and with them the connection.
+        settings.Model = "another";
+        line.Cuts = LineHandler.To("/settings");
+        await settings.SaveCommand.ExecuteAsync(null);
+
+        shell.HasFailed.Should().BeTrue();
+        settings.Problem.Should().Be("The agent service cannot be reached.");
+
+        // The user goes on writing while there is no connection.
+        settings.Key = "sk-a-key-that-the-user-entered";
+        line.Cuts = _ => false;
+        await shell.ConnectCommand.ExecuteAsync(null);
+
+        shell.State.Should().Be(ConnectionState.Connected);
+        shell.IsSettingsOpen.Should().BeTrue();
+        shell.Settings.Should().BeSameAs(settings);
+        settings.Problem.Should().BeNull();
+        settings.Notice.Should().Be(notSaved);
+        (settings.Model, settings.Key).Should().Be(("another", "sk-a-key-that-the-user-entered"));
+        (await serviceOf(Other)).Should().Be(("scripted", false));
+
+        await settings.SaveCommand.ExecuteAsync(null);
+
+        (await serviceOf(Other)).Should().Be(("another", true));
+
+        await closeAsync(shell);
+    });
+
+    [Fact]
+    public Task Connect_Should_KeepWhatIsNotSavedInTheSettings_ForTheNextService() => Ui(async () =>
+    {
+        TaskCompletionSource ended = new();
+        LineHandler line = new();
+        var next = await StartAsync(OptionsOf("next"));
+        var other = ClientOf(next, "console");
+
+        connector.Connections.Enqueue(() => ConnectionTo(Host, ended: ended));
+        connector.Connections.Enqueue(() => ConnectionTo(next, line: line));
+
+        ShellViewModel shell = new(connector, folders, confirmation);
+
+        await shell.ConnectAsync();
+        await shell.ToggleSettingsCommand.ExecuteAsync(null);
+        shell.Settings!.Model = "another";
+        ended.SetResult();
+        await UntilAsync(() => shell.HasFailed, "the end of the service");
+        shell.Settings.Key = "sk-a-key-that-the-user-entered";
+
+        // The next service does not answer at first, so the user connects another time.
+        line.Cuts = LineHandler.To("/providers");
+        await shell.ConnectCommand.ExecuteAsync(null);
+
+        shell.HasFailed.Should().BeTrue();
+        shell.IsSettingsOpen.Should().BeTrue();
+        (shell.Settings.Model, shell.Settings.Key).Should().Be(("another", "sk-a-key-that-the-user-entered"));
+
+        line.Cuts = _ => false;
+        await shell.ConnectCommand.ExecuteAsync(null);
+
+        shell.State.Should().Be(ConnectionState.Connected);
+        shell.IsSettingsOpen.Should().BeTrue();
+        shell.Settings.Problem.Should().BeNull();
+        shell.Settings.Notice.Should().Be(notSaved);
+        (shell.Settings.Model, shell.Settings.Key).Should().Be(("another", "sk-a-key-that-the-user-entered"));
+        (await serviceOf(other)).Should().Be(("scripted", false));
+
+        // The settings belong to the connection that the application has now.
+        await shell.Settings.SaveCommand.ExecuteAsync(null);
+
+        (await serviceOf(other)).Should().Be(("another", true));
+        (await serviceOf(Other)).Should().Be(("scripted", false));
+
+        await closeAsync(shell);
+    });
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public Task Connect_Should_ReadTheSettingsAnew_WhenTheUserHadClosedThem(bool answers) => Ui(async () =>
+    {
+        TaskCompletionSource ended = new();
+        LineHandler line = new();
+        var next = await StartAsync(OptionsOf("next"));
+
+        connector.Connections.Enqueue(() => ConnectionTo(Host, ended: ended, line: line));
+        connector.Connections.Enqueue(() => ConnectionTo(next));
+
+        ShellViewModel shell = new(connector, folders, confirmation);
+
+        await shell.ConnectAsync();
+        await shell.ToggleSettingsCommand.ExecuteAsync(null);
+        shell.Settings!.Model = "another";
+        await shell.ToggleSettingsCommand.ExecuteAsync(null);
+
+        // Only a request gets lost, or the service is gone and another one takes its place.
+        if (answers)
+        {
+            line.Cuts = LineHandler.To("/sessions");
+            await openAsync(shell, Workspace);
+            line.Cuts = _ => false;
+        }
+        else
+        {
+            ended.SetResult();
+            await UntilAsync(() => shell.HasFailed, "the end of the service");
+        }
+
+        shell.HasFailed.Should().BeTrue();
+
+        await shell.ConnectCommand.ExecuteAsync(null);
+
+        shell.State.Should().Be(ConnectionState.Connected);
+        shell.IsSettingsOpen.Should().BeFalse();
+        shell.Settings.Model.Should().Be("scripted");
+        shell.Settings.Notice.Should().BeNull();
+
+        await closeAsync(shell);
+    });
+
+    [Fact]
     public Task Connect_Should_FollowTheSessionAgain_WhenTheServiceStillAnswersAndOnlyTheEventsWereLost() => Ui(async () =>
     {
         LineHandler line = new() { Cuts = LineHandler.To("/events") };
@@ -2176,6 +2362,14 @@ public sealed class ShellViewModelTests : PresentationTest
             found.SetResult();
             await opening;
         }
+    }
+
+    /// <returns>The model that the runs of a service call, and whether the service has a key for its provider.</returns>
+    private static async Task<(string? Model, bool KeySet)> serviceOf(AgentServiceClient client)
+    {
+        var service = await client.GetServiceAsync(Token);
+
+        return (service.Model, service.KeySet);
     }
 
     /// <returns>Whether the user can connect again, choose a folder, open the written folder, and show the settings.</returns>

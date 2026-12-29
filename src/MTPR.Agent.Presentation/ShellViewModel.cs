@@ -68,7 +68,7 @@ public sealed class ShellViewModel : ObservableObject
         ConnectCommand = new AsyncRelayCommand(ConnectAsync, () => state == ConnectionState.Failed);
         BrowseCommand = new AsyncRelayCommand(browseAsync, canOpen);
         OpenCommand = new AsyncRelayCommand(openAsync, () => canOpen() && !string.IsNullOrWhiteSpace(workspacePath));
-        ToggleSettingsCommand = new AsyncRelayCommand(toggleSettingsAsync, () => state == ConnectionState.Connected);
+        ToggleSettingsCommand = new AsyncRelayCommand(toggleSettingsAsync, canToggleSettings);
     }
 
     /// <summary>
@@ -92,7 +92,7 @@ public sealed class ShellViewModel : ObservableObject
     public IAsyncRelayCommand OpenCommand { get; }
 
     /// <summary>
-    /// Gets the command that shows the settings, or hides them.
+    /// Gets the command that shows the settings, or hides them. What the user changed there and did not save goes when they are hidden.
     /// </summary>
     public IAsyncRelayCommand ToggleSettingsCommand { get; }
 
@@ -219,11 +219,12 @@ public sealed class ShellViewModel : ObservableObject
 
         var choice = lastChoice;
 
-        // A service that does not answer now is reported as lost by the settings, which the state then shows.
-        await settings!.LoadAsync();
+        // Settings that are open can hold something that the user did not save, and it is not lost with the connection. A service that does not
+        // answer now is reported as lost by the settings, which the state then shows.
+        await settings!.LoadAsync(keepsEdits: isSettingsOpen);
 
         // Without usable settings no run can start, so the settings are the first thing that the user sees.
-        IsSettingsOpen = settings.SettingsProblem is not null;
+        IsSettingsOpen = isSettingsOpen || settings.SettingsProblem is not null;
 
         // A run that the application still follows needs no folder that is opened again, and neither does a user who chose one meanwhile.
         if (lastWorkspace is { } folder && choice == lastChoice && canOpen())
@@ -401,6 +402,9 @@ public sealed class ShellViewModel : ObservableObject
 
     private bool canOpen() => state == ConnectionState.Connected && !chat!.IsRunning;
 
+    // What the service refuses is shown in the settings, so they stay open until its answer is there.
+    private bool canToggleSettings() => state == ConnectionState.Connected && !settings!.IsBusy;
+
     private async Task browseAsync()
     {
         if (await folders.PickAsync("Open the folder of a repository") is not { } chosen)
@@ -564,7 +568,15 @@ public sealed class ShellViewModel : ObservableObject
         Chat = followed;
 
         // The price of the model decides whether the cost of a run can be limited, so the settings of the session are read again as well.
-        Settings = new(found.Client, requests, message => lose(found, message), () => followed.Settings?.LoadAsync() ?? Task.CompletedTask);
+        SettingsViewModel shown = new(
+            found.Client,
+            requests,
+            message => lose(found, message),
+            () => followed.Settings?.LoadAsync() ?? Task.CompletedTask,
+            isSettingsOpen ? settings : null);
+
+        shown.PropertyChanged += (_, _) => notifyCommands();
+        Settings = shown;
         connection = found;
         _ = watchAsync(found);
     }

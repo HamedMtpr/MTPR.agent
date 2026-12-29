@@ -14,8 +14,25 @@ public sealed class SettingsViewModelTests : PresentationTest
     private const string done = "The settings are saved. The runs that start from now on use them.";
     private const string changedElsewhere = done + " The provider, its address or the model was changed elsewhere meanwhile. What is shown now is what the runs use.";
     private const string changedMeanwhile = "The settings were changed while the test ran, so what it found does not count for them.";
+    private const string kept = "What you changed here is kept until you save it or close the settings.";
 
     private static readonly Dictionary<string, string> variables = new() { ["PROVIDER_API_KEY"] = "sk-the-key-in-a-variable" };
+
+    // What a user changes who sets up another server, and the requests that change it in the service.
+    private static readonly string[] everything =
+    [
+        nameof(SettingsViewModel.Address),
+        nameof(SettingsViewModel.Key),
+        nameof(SettingsViewModel.Model),
+        nameof(SettingsViewModel.InputPrice),
+        nameof(SettingsViewModel.OutputPrice),
+    ];
+
+    private static readonly string[] requestsForEverything =
+    [
+        """PUT /v1/service/provider {"provider":"gapgpt","address":"http://127.0.0.1:8113/gapgpt/v1/","key":"sk-a-key-that-the-user-entered","keyVariable":null}""",
+        """PATCH /v1/settings {"model":"another","pricing":{"models":{"another":{"inputPerMillionTokens":0.14,"outputPerMillionTokens":0.55}}}}""",
+    ];
 
     // How often the settings were saved.
     private int saved;
@@ -91,6 +108,40 @@ public sealed class SettingsViewModelTests : PresentationTest
         },
     };
 
+    /// <summary>
+    /// Gets what a user changes, what the window shows when it reads the settings again after another client changed the same ones and others,
+    /// and the requests of the next saving.
+    /// </summary>
+    public static TheoryData<string[], string[], string[]> EditsThatStay => new()
+    {
+        { [], ["local", "http://127.0.0.1:8114/local/v1/", "chosen-elsewhere", "", "", "", ""], [] },
+        {
+            [nameof(SettingsViewModel.Model)],
+            ["local", "http://127.0.0.1:8114/local/v1/", "another", "", "", "", ""],
+            ["""PATCH /v1/settings {"model":"another"}"""]
+        },
+        {
+            [nameof(SettingsViewModel.InputPrice), nameof(SettingsViewModel.OutputPrice)],
+            ["local", "http://127.0.0.1:8114/local/v1/", "scripted", "", "", "0.14", "0.55"],
+            ["""PATCH /v1/settings {"pricing":{"models":{"scripted":{"inputPerMillionTokens":0.14,"outputPerMillionTokens":0.55}}}}"""]
+        },
+        {
+            [nameof(SettingsViewModel.Address)],
+            ["gapgpt", "http://127.0.0.1:8113/gapgpt/v1/", "chosen-elsewhere", "", "", "", ""],
+            ["""PUT /v1/service/provider {"provider":"gapgpt","address":"http://127.0.0.1:8113/gapgpt/v1/","key":null,"keyVariable":null}"""]
+        },
+        {
+            [nameof(SettingsViewModel.Key)],
+            ["gapgpt", "http://127.0.0.1:9/gapgpt/v1/", "chosen-elsewhere", key, "", "", ""],
+            ["""PUT /v1/service/providers/gapgpt/key {"key":"sk-a-key-that-the-user-entered","keyVariable":null}"""]
+        },
+        {
+            [nameof(SettingsViewModel.KeyVariable)],
+            ["gapgpt", "http://127.0.0.1:9/gapgpt/v1/", "chosen-elsewhere", "", "PROVIDER_API_KEY", "", ""],
+            ["""PUT /v1/service/providers/gapgpt/key {"key":null,"keyVariable":"PROVIDER_API_KEY"}"""]
+        },
+    };
+
     [Fact]
     public Task Load_Should_ShowTheProviderTheAddressTheModelAndWhetherAKeyIsSet() => Ui(async () =>
     {
@@ -124,6 +175,305 @@ public sealed class SettingsViewModelTests : PresentationTest
         await view.LoadAsync();
 
         view.Providers.Should().BeSameAs(providers);
+    });
+
+    [Fact]
+    public Task Load_Should_ShowWhatTheServiceHas_InPlaceOfWhatTheUserDidNotSave() => Ui(async () =>
+    {
+        LineHandler line = new();
+        var view = settingsOf(ClientOf(Host, line: line));
+
+        await view.LoadAsync();
+
+        var before = shownBy(view);
+
+        change(view, everything);
+        await view.LoadAsync();
+
+        shownBy(view).Should().Equal(before);
+        view.Notice.Should().BeNull();
+
+        await view.SaveCommand.ExecuteAsync(null);
+
+        line.Changes.Should().BeEmpty();
+    });
+
+    [Theory]
+    [MemberData(nameof(Edits))]
+    public Task Load_Should_KeepWhatTheUserChanged_WhenItIsNotToBeLost(string[] edited, string[] expected) => Ui(async () =>
+    {
+        var host = await StartAsync(OptionsOf("kept") with { Environment = variables });
+        LineHandler line = new();
+        var view = settingsOf(ClientOf(host, line: line));
+
+        await view.LoadAsync();
+        change(view, edited);
+
+        var (shown, stateOfKey) = (shownBy(view), view.KeyState);
+
+        await view.LoadAsync(keepsEdits: true);
+
+        view.Problem.Should().BeNull();
+        shownBy(view).Should().Equal(shown);
+        view.KeyState.Should().Be(stateOfKey);
+        view.Notice.Should().Be(edited.Length > 0 ? kept : null);
+
+        // The reading took nothing of it away and added nothing, so the next saving sends the same as without the reading.
+        await view.SaveCommand.ExecuteAsync(null);
+
+        view.Problem.Should().BeNull();
+        view.Notice.Should().Be(done);
+        line.Changes.Should().Equal(expected);
+    });
+
+    [Theory]
+    [MemberData(nameof(EditsThatStay))]
+    public Task Load_Should_ShowWhatAnotherClientChanged_BesideWhatTheUserChanged(string[] edited, string[] expected, string[] requests) => Ui(async () =>
+    {
+        var host = await StartAsync(OptionsOf("beside") with { Environment = variables });
+        LineHandler line = new();
+        var view = settingsOf(ClientOf(host, line: line));
+
+        await view.LoadAsync();
+        change(view, edited);
+        await changeEverythingAsync(ClientOf(host, "console"));
+        await view.LoadAsync(keepsEdits: true);
+
+        view.Problem.Should().BeNull();
+        shownBy(view).Should().Equal(expected);
+        view.Currency.Should().Be("EUR");
+        view.Notice.Should().Be(edited.Length > 0 ? kept : null);
+
+        // A key goes to the provider that the user entered it for, whichever the runs call now.
+        await view.SaveCommand.ExecuteAsync(null);
+
+        view.Problem.Should().BeNull();
+        line.Changes.Should().Equal(requests);
+    });
+
+    [Fact]
+    public Task Load_Should_KeepTheProviderThatTheUserChose_WhenTheServiceCouldNotDescribeItselfBefore() => Ui(async () =>
+    {
+        LineHandler line = new() { Cuts = LineHandler.To("/service") };
+        var view = settingsOf(ClientOf(Host, line: line));
+
+        // Nothing is shown yet that could be kept.
+        await view.LoadAsync(keepsEdits: true);
+
+        view.Provider.Should().BeNull();
+        view.Notice.Should().BeNull();
+
+        change(view, nameof(SettingsViewModel.Provider));
+        line.Cuts = _ => false;
+        await view.LoadAsync(keepsEdits: true);
+
+        view.Problem.Should().BeNull();
+        view.Notice.Should().Be(kept);
+        shownBy(view).Should().Equal("local", "http://localhost:11434/v1/", "scripted", "", "", "", "");
+        view.KeyState.Should().Be(unknownKey);
+
+        await view.SaveCommand.ExecuteAsync(null);
+
+        view.Notice.Should().Be(done);
+        line.Changes.Should().Equal(
+            """PUT /v1/service/provider {"provider":"local","address":"http://localhost:11434/v1/","key":null,"keyVariable":null}""");
+    });
+
+    [Fact]
+    public Task Settings_Should_GoOnWithWhatTheUserChanged_InTheNextService() => Ui(async () =>
+    {
+        var before = settingsOf(ClientOf(Host));
+
+        await Other.ChangeKeyAsync("gapgpt", new(Key: anotherKey), Token);
+        await before.LoadAsync();
+        change(before, everything);
+
+        LineHandler line = new();
+        var view = settingsOf(ClientOf(await StartAsync(OptionsOf("next")), line: line), before);
+
+        // The window shows it already before the next service answers.
+        shownBy(view).Should().Equal(shownBy(before));
+        view.KeyState.Should().Be("A key is set.");
+
+        await view.LoadAsync(keepsEdits: true);
+
+        view.Problem.Should().BeNull();
+        shownBy(view).Should().Equal(shownBy(before));
+        view.Providers.Should().Contain(view.Provider!);
+        view.Notice.Should().Be(kept);
+
+        // The service before held a key in its memory, and this one does not have it.
+        view.KeyState.Should().Be("No key is set.");
+
+        await view.SaveCommand.ExecuteAsync(null);
+
+        view.Problem.Should().BeNull();
+        view.Notice.Should().Be(done);
+        view.KeyState.Should().Be("A key is set.");
+        line.Changes.Should().Equal(requestsForEverything);
+    });
+
+    [Theory]
+    [InlineData(null, "PROVIDER_API_KEY")]
+    [InlineData("ANOTHER_API_KEY", "ANOTHER_API_KEY")]
+    public Task Settings_Should_ShowTheVariableOfTheNextService_WhereTheUserEnteredNone(string? entered, string expected) => Ui(async () =>
+    {
+        var before = settingsOf(ClientOf(Host));
+        var next = await StartAsync(OptionsOf("variable") with { Environment = variables });
+
+        await ClientOf(next, "console").ChangeKeyAsync("gapgpt", new(KeyVariable: "PROVIDER_API_KEY"), Token);
+        await before.LoadAsync();
+        change(before, nameof(SettingsViewModel.Address));
+        before.KeyVariable = entered ?? before.KeyVariable;
+
+        var view = settingsOf(ClientOf(next), before);
+
+        await view.LoadAsync(keepsEdits: true);
+
+        view.Notice.Should().Be(kept);
+        (view.Address, view.KeyVariable).Should().Be(("http://127.0.0.1:8113/gapgpt/v1/", expected));
+        view.KeyState.Should().Be("A key is set. The service reads it from its environment variable PROVIDER_API_KEY.");
+    });
+
+    [Theory]
+    [InlineData(nameof(SettingsViewModel.LoadAsync), "/service")]
+    [InlineData(nameof(SettingsViewModel.LoadAsync), "/settings")]
+    [InlineData(nameof(SettingsViewModel.SaveCommand), "/provider")]
+    [InlineData(nameof(SettingsViewModel.SaveCommand), "/settings")]
+    [InlineData(nameof(SettingsViewModel.SaveCommand), "/service")]
+    [InlineData(nameof(SettingsViewModel.TestCommand), "/provider")]
+    [InlineData(nameof(SettingsViewModel.RemoveKeyCommand), "/key")]
+    public Task Settings_Should_BeBusy_UntilTheAnswersAreThereThatReplaceThem(string asked, string held) => Ui(async () =>
+    {
+        LineHandler line = new() { HoldsAnswers = true };
+        var view = settingsOf(ClientOf(Host, line: line));
+
+        await view.LoadAsync();
+
+        view.IsBusy.Should().BeFalse();
+
+        change(view, everything);
+        Models.Enqueue(new ScriptedModel("ok"));
+
+        var (busy, commands) = toldBy(view);
+        var (leaving, going) = line.Hold(LineHandler.To(held));
+        var request = ask(view, asked);
+
+        await leaving.WaitAsync(LongestWait, Token);
+
+        // Neither the fields nor a command take anything, and the window heard of it.
+        view.IsBusy.Should().BeTrue();
+        busy.Should().Equal(true);
+        commands.Should().Equal(false, false, false);
+
+        going.SetResult();
+        await request;
+
+        view.Problem.Should().BeNull();
+        view.IsBusy.Should().BeFalse();
+        busy.Should().Equal(true, false);
+        commands.Should().Equal(true, true, true);
+    });
+
+    [Fact]
+    public Task Settings_Should_BeBusy_UntilTheLastOfTwoRequestsIsOver() => Ui(async () =>
+    {
+        LineHandler line = new();
+        var view = settingsOf(ClientOf(Host, line: line));
+
+        await view.LoadAsync();
+        change(view, nameof(SettingsViewModel.Model));
+
+        var (busy, commands) = toldBy(view);
+        var (leaving, going) = line.Hold(LineHandler.To("/settings"));
+        var saving = view.SaveCommand.ExecuteAsync(null);
+
+        await leaving.WaitAsync(LongestWait, Token);
+
+        // The user connects again meanwhile, which reads the settings after everything that was asked for before.
+        var loading = view.LoadAsync(keepsEdits: true);
+        var asked = 0;
+        var (reading, read) = line.Hold(request => LineHandler.To("/service")(request) && ++asked == 2);
+
+        going.SetResult();
+        await saving;
+        await reading.WaitAsync(LongestWait, Token);
+
+        view.IsBusy.Should().BeTrue();
+        commands.Should().Equal(false, false, false);
+
+        read.SetResult();
+        await loading;
+
+        view.IsBusy.Should().BeFalse();
+        busy.Should().Equal(true, true, true, false);
+        commands.Should().Equal(true, true, true);
+        view.Model.Should().Be("another");
+    });
+
+    [Fact]
+    public Task Settings_Should_TakeWhatTheUserWrites_WhileTheModelAnswersATest() => Ui(async () =>
+    {
+        LineHandler line = new();
+        var view = settingsOf(ClientOf(Host, line: line));
+
+        await view.LoadAsync();
+        Models.Enqueue(new ScriptedModel("ok"));
+
+        var (leaving, going) = line.Hold(LineHandler.To("/check"));
+        var testing = view.TestCommand.ExecuteAsync(null);
+
+        await leaving.WaitAsync(LongestWait, Token);
+
+        // A model can take minutes for its answer, and what comes then replaces nothing. Only a second test waits for the first one.
+        view.IsBusy.Should().BeFalse();
+        commandsOf(view).Should().Equal(true, false, true);
+
+        change(view, everything);
+        await view.SaveCommand.ExecuteAsync(null);
+
+        view.Problem.Should().BeNull();
+        view.Notice.Should().Be(done);
+        change(view, nameof(SettingsViewModel.KeyVariable));
+
+        going.SetResult();
+        await testing;
+
+        view.Problem.Should().BeNull();
+        view.Notice.Should().Be(changedMeanwhile);
+        view.Finding.Should().BeNull();
+        shownBy(view).Should().Equal("gapgpt", "http://127.0.0.1:8113/gapgpt/v1/", "another", "", "PROVIDER_API_KEY", "0.14", "0.55");
+        line.Changes.Should().Equal(["POST /v1/service/check", .. requestsForEverything]);
+    });
+
+    [Fact]
+    public Task Settings_Should_TakeWhatTheUserWrites_WhileOthersAreReadThatDependOnThem() => Ui(async () =>
+    {
+        TaskCompletionSource asked = new();
+        TaskCompletionSource read = new();
+        SettingsViewModel view = new(ClientOf(Host), new(), Unreachable.Add, () =>
+        {
+            asked.SetResult();
+
+            return read.Task;
+        });
+
+        await view.LoadAsync();
+        change(view, nameof(SettingsViewModel.Model));
+
+        var saving = view.SaveCommand.ExecuteAsync(null);
+
+        await asked.Task.WaitAsync(LongestWait, Token);
+
+        // What the service has is shown already, so nothing comes any more that replaces what the user writes now.
+        view.Notice.Should().Be(done);
+        view.IsBusy.Should().BeFalse();
+
+        change(view, nameof(SettingsViewModel.Address), nameof(SettingsViewModel.Key));
+        read.SetResult();
+        await saving;
+
+        shownBy(view).Should().Equal("gapgpt", "http://127.0.0.1:8113/gapgpt/v1/", "another", key, "", "", "");
     });
 
     [Fact]
@@ -240,6 +590,37 @@ public sealed class SettingsViewModelTests : PresentationTest
             """{"maxIterations":7,"pricing":{"currency":"EUR","models":{"other":{"inputPerMillionTokens":0.14,"outputPerMillionTokens":0.55}}},"model":"other"}""");
     });
 
+    [Fact]
+    public Task Save_Should_SendWhatWasThere_WhenTheUserAskedForIt() => Ui(async () =>
+    {
+        LineHandler line = new();
+        var view = settingsOf(ClientOf(Host, line: line));
+
+        await view.LoadAsync();
+        change(view, everything);
+
+        var (leaving, going) = line.Hold(LineHandler.To("/provider"));
+        var saving = view.SaveCommand.ExecuteAsync(null);
+
+        await leaving.WaitAsync(LongestWait, Token);
+
+        // The window takes nothing now. Whatever writes here all the same is no part of what is saved, and no key gets to another provider with it.
+        view.Model = "later";
+        view.InputPrice = "3";
+        view.OutputPrice = "4";
+        view.Provider = view.Providers.Single(provider => provider.Name == "openai");
+        view.Key = anotherKey;
+        going.SetResult();
+        await saving;
+
+        view.Problem.Should().BeNull();
+        line.Changes.Should().Equal(requestsForEverything);
+
+        // The window does not show what is not saved as if it were.
+        view.Notice.Should().Be(done);
+        shownBy(view).Should().Equal("gapgpt", "http://127.0.0.1:8113/gapgpt/v1/", "another", "", "", "0.14", "0.55");
+    });
+
     [Theory]
     [MemberData(nameof(Edits))]
     public Task Save_Should_SendWhatTheUserChanged_AndNothingElse(string[] edited, string[] expected) => Ui(async () =>
@@ -250,11 +631,7 @@ public sealed class SettingsViewModelTests : PresentationTest
 
         await view.LoadAsync();
 
-        foreach (var setting in edited)
-        {
-            change(view, setting);
-        }
-
+        change(view, edited);
         await view.SaveCommand.ExecuteAsync(null);
 
         view.Problem.Should().BeNull();
@@ -302,23 +679,8 @@ public sealed class SettingsViewModelTests : PresentationTest
 
         await view.LoadAsync();
 
-        foreach (var setting in edited)
-        {
-            change(view, setting);
-        }
-
-        // Another client changes everything that the application shows, and more than that, after the application read it.
-        await other.ChangeProviderAsync(new("local", "http://127.0.0.1:8114/local/v1/", Key: "sk-a-key-of-another-client"), Token);
-        await other.ChangeSettingsAsync(
-            JsonNode.Parse(
-                """
-                {
-                  "model": "chosen-elsewhere",
-                  "maxIterations": 7,
-                  "pricing": { "currency": "EUR", "models": { "scripted": { "inputPerMillionTokens": 1, "outputPerMillionTokens": 2 } } }
-                }
-                """)!.AsObject(),
-            Token);
+        change(view, edited);
+        await changeEverythingAsync(other);
         await view.SaveCommand.ExecuteAsync(null);
 
         view.Problem.Should().BeNull();
@@ -341,6 +703,74 @@ public sealed class SettingsViewModelTests : PresentationTest
         (await other.ChangeProviderAsync(new("gapgpt"), Token)).KeySet.Should().Be(entered);
     });
 
+    [Theory]
+    [InlineData("no address", false, "The address 'no address' is no address of a service on HTTP or HTTPS.")]
+    [InlineData("http://127.0.0.1:8113/gapgpt/v1/", true, "The agent service cannot be reached.")]
+    public Task Save_Should_KeepWhatTheUserWrote_WhenTheServiceDidNotTakeIt(string address, bool isLost, string expected) => Ui(async () =>
+    {
+        LineHandler line = new();
+        var view = settingsOf(ClientOf(Host, line: line));
+
+        await view.LoadAsync();
+        change(view, everything);
+        view.Address = address;
+        line.Cuts = request => isLost && LineHandler.To("/provider")(request);
+
+        var written = shownBy(view);
+        var (busy, commands) = toldBy(view);
+
+        await view.SaveCommand.ExecuteAsync(null);
+
+        view.Problem.Should().Be(expected);
+        view.Notice.Should().BeNull();
+        shownBy(view).Should().Equal(written);
+        busy.Should().Equal(true, false);
+        commands.Should().Equal(true, true, true);
+        saved.Should().Be(0);
+
+        // The user corrects the address, or the service can be reached again. Nothing has to be written another time, and neither has the key.
+        line.Cuts = _ => false;
+        line.Changes.Clear();
+        change(view, nameof(SettingsViewModel.Address));
+        await view.SaveCommand.ExecuteAsync(null);
+
+        view.Problem.Should().BeNull();
+        view.Notice.Should().Be(done);
+        line.Changes.Should().Equal(requestsForEverything);
+    });
+
+    [Fact]
+    public Task Save_Should_KeepTheRest_WhenTheServiceIsLostAfterItTookTheProvider() => Ui(async () =>
+    {
+        LineHandler line = new();
+        var view = settingsOf(ClientOf(Host, line: line));
+
+        await view.LoadAsync();
+        change(view, everything);
+        line.Cuts = LineHandler.To("/settings");
+
+        var (busy, commands) = toldBy(view);
+
+        await view.SaveCommand.ExecuteAsync(null);
+
+        // The service has the key, so it is not shown any more. The model and its prices are not saved.
+        view.Problem.Should().Be("The agent service cannot be reached.");
+        view.Notice.Should().BeNull();
+        shownBy(view).Should().Equal("gapgpt", "http://127.0.0.1:8113/gapgpt/v1/", "another", "", "", "0.14", "0.55");
+        view.KeyState.Should().Be("A key is set.");
+        busy.Should().Equal(true, false);
+        commands.Should().Equal(true, true, true);
+
+        line.Cuts = _ => false;
+        line.Changes.Clear();
+        await view.LoadAsync(keepsEdits: true);
+        await view.SaveCommand.ExecuteAsync(null);
+
+        view.Problem.Should().BeNull();
+        view.Notice.Should().Be(done);
+        line.Changes.Should().Equal(requestsForEverything[1]);
+    });
+
     [Fact]
     public Task Save_Should_NotSendAgainWhatTheServiceTook_WhenItRefusedTheRest() => Ui(async () =>
     {
@@ -359,6 +789,8 @@ public sealed class SettingsViewModelTests : PresentationTest
         view.Problem.Should().Contain("maxIterations");
         view.Notice.Should().BeNull();
         (view.Address, view.Key, view.KeyState, view.Model).Should().Be(("http://127.0.0.1:8113/gapgpt/v1/", "", "A key is set.", "another"));
+        view.IsBusy.Should().BeFalse();
+        commandsOf(view).Should().Equal(true, true, true);
 
         // The file is repaired, and another client chooses another provider before the user saves the rest.
         await File.WriteAllTextAsync(SettingsFile, """{ "model": "scripted" }""", Token);
@@ -459,6 +891,32 @@ public sealed class SettingsViewModelTests : PresentationTest
         view.Notice.Should().Be(changedElsewhere);
         (view.Address, view.Model, view.InputPrice, view.OutputPrice).Should().Be(("http://127.0.0.1:8114/gapgpt/v1/", "another", "0.14", "0.55"));
         (await Other.GetServiceAsync(Token)).Address.Should().Be("http://127.0.0.1:8114/gapgpt/v1/");
+    });
+
+    [Theory]
+    [InlineData(nameof(SettingsViewModel.Key), key, "", """PUT /v1/service/providers/gapgpt/key {"key":"sk-a-key-that-the-user-entered","keyVariable":null}""")]
+    [InlineData(nameof(SettingsViewModel.KeyVariable), "", "PROVIDER_API_KEY", """PUT /v1/service/providers/gapgpt/key {"key":null,"keyVariable":"PROVIDER_API_KEY"}""")]
+    public Task RemoveKey_Should_KeepTheOneThatTheUserEnteredForItsPlace(string setting, string entered, string variable, string expected) => Ui(async () =>
+    {
+        var host = await StartAsync(OptionsOf("replaced") with { Environment = variables });
+        LineHandler line = new();
+        var view = settingsOf(ClientOf(host, line: line));
+
+        await ClientOf(host, "console").ChangeKeyAsync("gapgpt", new(Key: anotherKey), Token);
+        await view.LoadAsync();
+        change(view, setting);
+        await view.RemoveKeyCommand.ExecuteAsync(null);
+
+        view.Problem.Should().BeNull();
+        view.Notice.Should().Be("The service holds no key for the provider any more.");
+        (view.Key, view.KeyVariable, view.KeyState).Should().Be((entered, variable, "No key is set."));
+
+        line.Changes.Clear();
+        await view.SaveCommand.ExecuteAsync(null);
+
+        view.Problem.Should().BeNull();
+        view.KeyState.Should().StartWith("A key is set.");
+        line.Changes.Should().Equal(expected);
     });
 
     [Fact]
@@ -1155,11 +1613,20 @@ public sealed class SettingsViewModelTests : PresentationTest
         view.InputPrice = input;
         view.OutputPrice = output;
         view.Model = model;
+
+        var written = shownBy(view);
+        var (busy, commands) = toldBy(view);
+
         await view.SaveCommand.ExecuteAsync(null);
 
         view.Problem.Should().Be(expected);
         view.Notice.Should().BeNull();
         saved.Should().Be(0);
+
+        // Nothing was sent, so there is no answer that could replace what the user wrote.
+        shownBy(view).Should().Equal(written);
+        busy.Should().BeEmpty();
+        commands.Should().Equal(true, true, true);
         (await Other.GetServiceAsync(Token)).Address.Should().Be("http://127.0.0.1:9/gapgpt/v1/");
     });
 
@@ -1191,6 +1658,7 @@ public sealed class SettingsViewModelTests : PresentationTest
         view.Problem.Should().Be("The agent service cannot be reached.");
         view.Providers.Should().BeEmpty();
         view.Provider.Should().BeNull();
+        view.IsBusy.Should().BeFalse();
         view.SaveCommand.CanExecute(null).Should().BeFalse();
         Unreachable.Should().Equal("The agent service cannot be reached.");
     });
@@ -1206,8 +1674,16 @@ public sealed class SettingsViewModelTests : PresentationTest
     }
 
     /// <summary>
-    /// Changes one of the settings, as a user does who writes something else into its field or chooses another provider.
+    /// Changes some of the settings, as a user does who writes something else into their fields or chooses another provider.
     /// </summary>
+    private static void change(SettingsViewModel view, params string[] edited)
+    {
+        foreach (var setting in edited)
+        {
+            change(view, setting);
+        }
+    }
+
     private static void change(SettingsViewModel view, string setting)
     {
         switch (setting)
@@ -1248,11 +1724,77 @@ public sealed class SettingsViewModelTests : PresentationTest
             _ => Other.ChangeKeyAsync("gapgpt", new(Key: anotherKey), Token),
         };
 
-    private SettingsViewModel settingsOf(AgentServiceClient client) =>
-        new(client, new(), Unreachable.Add, () =>
-        {
-            saved++;
+    /// <summary>
+    /// Changes everything that the application shows, and more than that, as another client does after the application read it.
+    /// </summary>
+    private static async Task changeEverythingAsync(AgentServiceClient other)
+    {
+        await other.ChangeProviderAsync(new("local", "http://127.0.0.1:8114/local/v1/", Key: "sk-a-key-of-another-client"), Token);
+        await other.ChangeSettingsAsync(
+            JsonNode.Parse(
+                """
+                {
+                  "model": "chosen-elsewhere",
+                  "maxIterations": 7,
+                  "pricing": { "currency": "EUR", "models": { "scripted": { "inputPerMillionTokens": 1, "outputPerMillionTokens": 2 } } }
+                }
+                """)!.AsObject(),
+            Token);
+    }
 
-            return Task.CompletedTask;
-        });
+    /// <summary>
+    /// Asks for something whose answers replace what is shown.
+    /// </summary>
+    private static Task ask(SettingsViewModel view, string asked) =>
+        asked switch
+        {
+            nameof(SettingsViewModel.SaveCommand) => view.SaveCommand.ExecuteAsync(null),
+            nameof(SettingsViewModel.TestCommand) => view.TestCommand.ExecuteAsync(null),
+            nameof(SettingsViewModel.RemoveKeyCommand) => view.RemoveKeyCommand.ExecuteAsync(null),
+            _ => view.LoadAsync(),
+        };
+
+    /// <returns>Everything that the user can change, as the window shows it.</returns>
+    private static string[] shownBy(SettingsViewModel view) =>
+        [view.Provider!.Name, view.Address, view.Model, view.Key, view.KeyVariable, view.InputPrice, view.OutputPrice];
+
+    /// <returns>Whether the user can save the settings, save and test them, and remove the key.</returns>
+    private static bool[] commandsOf(SettingsViewModel view) =>
+        [view.SaveCommand.CanExecute(null), view.TestCommand.CanExecute(null), view.RemoveKeyCommand.CanExecute(null)];
+
+    /// <summary>
+    /// Follows what the window hears from now on. It asks for a value or for a command again only when it is told that there is something new.
+    /// </summary>
+    /// <returns>Whether the settings were busy each time that the window heard of it, and which commands it offers the user.</returns>
+    private static (List<bool> Busy, bool[] Commands) toldBy(SettingsViewModel view)
+    {
+        List<bool> busy = [];
+        var commands = commandsOf(view);
+
+        view.PropertyChanged += (_, changed) =>
+        {
+            if (changed.PropertyName == nameof(SettingsViewModel.IsBusy))
+            {
+                busy.Add(view.IsBusy);
+            }
+        };
+        view.SaveCommand.CanExecuteChanged += (_, _) => commands[0] = view.SaveCommand.CanExecute(null);
+        view.TestCommand.CanExecuteChanged += (_, _) => commands[1] = view.TestCommand.CanExecute(null);
+        view.RemoveKeyCommand.CanExecuteChanged += (_, _) => commands[2] = view.RemoveKeyCommand.CanExecute(null);
+
+        return (busy, commands);
+    }
+
+    private SettingsViewModel settingsOf(AgentServiceClient client, SettingsViewModel? before = null) =>
+        new(
+            client,
+            new(),
+            Unreachable.Add,
+            () =>
+            {
+                saved++;
+
+                return Task.CompletedTask;
+            },
+            before);
 }

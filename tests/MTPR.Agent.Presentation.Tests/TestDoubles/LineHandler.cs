@@ -56,6 +56,33 @@ public sealed class LineHandler() : DelegatingHandler(new SocketsHttpHandler())
     /// <param name="end">The end of the path, such as <c>/events</c>.</param>
     public static Predicate<HttpRequestMessage> To(string end) => request => request.RequestUri!.AbsolutePath.EndsWith(end, StringComparison.Ordinal);
 
+    /// <summary>
+    /// Holds some of the requests from now on, and says when the first of them is on its way. A test that waits for that does something at a
+    /// moment that is always the same one, however fast the machine is.
+    /// </summary>
+    /// <param name="held">Chooses the requests.</param>
+    /// <returns>A task that completes when the first of the requests is held, and what lets them all go.</returns>
+    public (Task Leaving, TaskCompletionSource Going) Hold(Predicate<HttpRequestMessage> held)
+    {
+        TaskCompletionSource leaving = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        TaskCompletionSource going = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        Release = going.Task;
+        Holds = request =>
+        {
+            if (!held(request))
+            {
+                return false;
+            }
+
+            leaving.TrySetResult();
+
+            return true;
+        };
+
+        return (leaving.Task, going);
+    }
+
     protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
     {
         if (request.Method != HttpMethod.Get)

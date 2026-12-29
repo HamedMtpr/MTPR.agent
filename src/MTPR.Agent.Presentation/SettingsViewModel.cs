@@ -15,6 +15,8 @@ namespace MTPR.Agent.Presentation;
 /// The key is sent to the service once and never comes back; the service says only whether it has one, and whether it is another one than before.
 /// A test sends one short request to the model and says what came back. What it found counts for the settings that it tested and for no
 /// others, so it goes as soon as one of them changes.
+/// The answers of the service replace what is shown. Nothing can be written and no command starts until they are there, so nothing that the
+/// user writes is lost with them.
 /// </summary>
 public sealed class SettingsViewModel : ServiceViewModel
 {
@@ -48,6 +50,9 @@ public sealed class SettingsViewModel : ServiceViewModel
     private int revision;
     private int savedRevision;
 
+    // How many requests are on their way whose answers replace what is shown.
+    private int replacing;
+
     /// <summary>
     /// Initializes the settings.
     /// </summary>
@@ -55,7 +60,16 @@ public sealed class SettingsViewModel : ServiceViewModel
     /// <param name="requests">The order of the requests of the connection, among them the messages of the chat.</param>
     /// <param name="unreachable">Receives the message of a request that did not reach the service.</param>
     /// <param name="saved">Is called after the settings were saved, because other settings can depend on them.</param>
-    public SettingsViewModel(AgentServiceClient client, RequestSequence requests, Action<string> unreachable, Func<Task> saved)
+    /// <param name="before">
+    /// The settings that the user had open when the connection before was lost. What he changed there goes on here, with what it is compared
+    /// with, until the settings are read; <see langword="null"/> when there are none.
+    /// </param>
+    public SettingsViewModel(
+        AgentServiceClient client,
+        RequestSequence requests,
+        Action<string> unreachable,
+        Func<Task> saved,
+        SettingsViewModel? before = null)
         : base(requests, unreachable)
     {
         ArgumentNullException.ThrowIfNull(client);
@@ -63,9 +77,17 @@ public sealed class SettingsViewModel : ServiceViewModel
 
         this.client = client;
         this.saved = saved;
-        SaveCommand = new AsyncRelayCommand(saveAsync, () => provider is not null);
-        TestCommand = new AsyncRelayCommand(testAsync, () => provider is not null);
-        RemoveKeyCommand = new AsyncRelayCommand(removeKeyAsync, () => provider is not null);
+        SaveCommand = new AsyncRelayCommand(saveAsync, canSend);
+        TestCommand = new AsyncRelayCommand(testAsync, canSend);
+        RemoveKeyCommand = new AsyncRelayCommand(removeKeyAsync, canSend);
+
+        if (before is not null)
+        {
+            (service, provider, address) = (before.service, before.provider, before.address);
+            (key, keyVariable, keyState) = (before.key, before.keyVariable, before.keyState);
+            (model, inputPrice, outputPrice, currency) = (before.model, before.inputPrice, before.outputPrice, before.currency);
+            (effective, knownModel, knownPrice) = (before.effective, before.knownModel, before.knownPrice);
+        }
     }
 
     /// <summary>
@@ -83,6 +105,13 @@ public sealed class SettingsViewModel : ServiceViewModel
     /// Gets the command that makes the service forget the key of the provider.
     /// </summary>
     public IAsyncRelayCommand RemoveKeyCommand { get; }
+
+    /// <summary>
+    /// Gets whether a request is on its way whose answer replaces what is shown: a reading, a saving, or the removal of a key. What the user
+    /// would write until then would be gone with the answer, so nothing can be written meanwhile. The time that a model takes to answer
+    /// a test is no part of it.
+    /// </summary>
+    public bool IsBusy => replacing > 0;
 
     /// <summary>
     /// Gets the providers that the service can call.
@@ -109,9 +138,7 @@ public sealed class SettingsViewModel : ServiceViewModel
             }
 
             showConnection();
-            SaveCommand.NotifyCanExecuteChanged();
-            TestCommand.NotifyCanExecuteChanged();
-            RemoveKeyCommand.NotifyCanExecuteChanged();
+            notifyCommands();
         }
     }
 
@@ -239,38 +266,115 @@ public sealed class SettingsViewModel : ServiceViewModel
     /// <summary>
     /// Reads the settings from the service.
     /// </summary>
+    /// <param name="keepsEdits">
+    /// Whether what the user changed and did not save stays, as after a lost connection, and only the rest is read. Without it everything is
+    /// shown as the service has it.
+    /// </param>
     /// <returns>A task that completes when the settings are shown, or when the service refused to give them.</returns>
-    public Task LoadAsync() =>
-        ReadAsync(async () =>
+    public Task LoadAsync(bool keepsEdits = false) =>
+        replaceAsync(() => ReadAsync(async () =>
         {
             // The providers of a service do not change while it runs, and a list that is filled again would lose the choice that it shows.
             if (Providers.Count == 0)
             {
                 Providers = await client.GetProvidersAsync(CancellationToken.None);
+
+                // A choice that was made in the settings before is one of the list of another service. This list shows it as one of its own.
+                provider = Providers.FirstOrDefault(candidate => candidate.Name == provider?.Name) ?? provider;
+                OnPropertyChanged(nameof(Provider));
             }
 
-            await showAsync();
-        });
+            await showAsync(keepsEdits);
+        }));
 
     // What the service said about the provider that is chosen here; nothing when its runs call another one, or when it said nothing yet.
     private ServiceInfo? known => service?.Provider == provider!.Name ? service : null;
 
-    private async Task showAsync()
+    // The provider and its address are one choice, so another address is a choice of the provider as well.
+    private bool isProviderEdited => Address.Trim() != known?.Address;
+
+    // The model is left as it is when the user names none.
+    private bool isModelEdited => Model.Trim() is { Length: > 0 } named && named != knownModel;
+
+    // The prices are compared with those of the model that is named, because the user can write them before the name.
+    private bool isPriceEdited => (InputPrice, OutputPrice) != priceOf(Model.Trim());
+
+    private bool canSend() => provider is not null && !IsBusy;
+
+    private void notifyCommands()
+    {
+        SaveCommand.NotifyCanExecuteChanged();
+        TestCommand.NotifyCanExecuteChanged();
+        RemoveKeyCommand.NotifyCanExecuteChanged();
+    }
+
+    /// <summary>
+    /// Sends requests whose answers replace what is shown, and lets nothing be written until they are over, whatever becomes of them.
+    /// </summary>
+    private async Task replaceAsync(Func<Task> request)
+    {
+        replacing++;
+        showBusy();
+
+        try
+        {
+            await request();
+        }
+        finally
+        {
+            replacing--;
+            showBusy();
+        }
+    }
+
+    private void showBusy()
+    {
+        OnPropertyChanged(nameof(IsBusy));
+        notifyCommands();
+    }
+
+    private async Task showAsync(bool keepsEdits = false)
     {
         var found = await client.GetServiceAsync(CancellationToken.None);
         var settings = await client.GetSettingsAsync(CancellationToken.None);
 
-        showProvider(found);
-        effective = settings.Effective ?? settings.Changes;
-        knownModel = SettingsJson.TextOf(settings.Effective, "model") ?? string.Empty;
-        Model = knownModel;
-        Currency = SettingsJson.CurrencyOf(effective);
-        showPrice();
+        // What the user changed stays together with what it is compared with, so a saving sends the same as before the reading. Both are
+        // decided before anything is shown, because what is shown is what they look at.
+        var keepsConnection = keepsEdits && provider is not null && (isProviderEdited || enteredKey() is not null);
+        var keepsModel = keepsEdits && (isModelEdited || isPriceEdited);
+
+        if (!keepsConnection)
+        {
+            showProvider(found);
+        }
+        else if (service?.Provider == found.Provider)
+        {
+            // A service that was started again does not have the key any more that it held in its memory.
+            showKey(service with { KeySet = found.KeySet, KeyVariable = found.KeyVariable, KeyRevision = found.KeyRevision });
+        }
+
+        if (!keepsModel)
+        {
+            effective = settings.Effective ?? settings.Changes;
+            knownModel = SettingsJson.TextOf(settings.Effective, "model") ?? string.Empty;
+            Model = knownModel;
+            showPrice();
+        }
+
+        Currency = SettingsJson.CurrencyOf(settings.Effective ?? settings.Changes);
         SettingsProblem = settings.Problem;
 
         // A test of the connection says as well why the settings cannot be used, so what it found goes with the reason. A price is no part of it.
         change(ref unusable, settings.Effective is null ? settings.Problem : null, nameof(SettingsProblem));
-        savedRevision = revision;
+
+        if (keepsConnection || keepsModel)
+        {
+            Notice = "What you changed here is kept until you save it or close the settings.";
+        }
+        else
+        {
+            savedRevision = revision;
+        }
     }
 
     private void showProvider(ServiceInfo found)
@@ -294,6 +398,23 @@ public sealed class SettingsViewModel : ServiceViewModel
         Address = known?.Address ?? provider!.Address;
         Key = string.Empty;
         KeyVariable = known?.KeyVariable ?? string.Empty;
+        KeyState = stateOfKey();
+    }
+
+    /// <summary>
+    /// Shows which key the service has now. A key and a variable that the user entered and did not save stay.
+    /// </summary>
+    private void showKey(ServiceInfo now)
+    {
+        var entered = enteredVariable();
+
+        service = now;
+
+        if (entered is null)
+        {
+            KeyVariable = known?.KeyVariable ?? string.Empty;
+        }
+
         KeyState = stateOfKey();
     }
 
@@ -385,7 +506,6 @@ public sealed class SettingsViewModel : ServiceViewModel
     private KeyRequest? enteredKey()
     {
         var entered = Key.Trim();
-        var variable = KeyVariable.Trim();
 
         // A key that the user entered counts before a variable.
         if (entered.Length > 0)
@@ -393,8 +513,16 @@ public sealed class SettingsViewModel : ServiceViewModel
             return new(Key: entered);
         }
 
+        return enteredVariable() is { } variable ? new(KeyVariable: variable) : null;
+    }
+
+    /// <returns>The variable that the user entered; <see langword="null"/> when he entered none.</returns>
+    private string? enteredVariable()
+    {
+        var variable = KeyVariable.Trim();
+
         // The variable that the service reads already is shown as well, and is nothing that the user entered.
-        return variable.Length > 0 && variable != known?.KeyVariable ? new(KeyVariable: variable) : null;
+        return variable.Length > 0 && variable != known?.KeyVariable ? variable : null;
     }
 
     private async Task<bool> saveAsync()
@@ -406,25 +534,24 @@ public sealed class SettingsViewModel : ServiceViewModel
         var secret = enteredKey();
         (decimal Input, decimal Output)? price = null;
 
-        // The provider and its address are one choice. Another client can have made one meanwhile, so the application sends it only when the user did.
-        var called = Address.Trim() == known?.Address ? null : new ProviderRequest(owner, Address, secret?.Key, secret?.KeyVariable);
-
-        // The model is left as it is when the user names none. The prices are compared with those of the model that is named, because the user
-        // can write them before the name.
-        var isModelEdited = named.Length > 0 && named != knownModel;
-        var isPriceEdited = (InputPrice, OutputPrice) != priceOf(named);
+        // Another client can have chosen a provider, a model or a price meanwhile, so the application sends only what the user changed himself.
+        var called = isProviderEdited ? new ProviderRequest(owner, Address, secret?.Key, secret?.KeyVariable) : null;
+        var sendsModel = isModelEdited;
+        var sendsPrice = isPriceEdited;
 
         Notice = null;
 
         // What the service cannot take is said before anything is sent, so that no half of the settings is saved.
-        if (isPriceEdited && readPrice(out price) is { } wrong)
+        if (sendsPrice && readPrice(out price) is { } wrong)
         {
             Problem = wrong;
 
             return false;
         }
 
-        var done = await ChangeAsync(async () =>
+        var done = false;
+
+        await replaceAsync(async () => done = await ChangeAsync(async () =>
         {
             // What the service took is shown at once, so it is not sent again when the service refuses what comes after it.
             if (called is not null)
@@ -439,12 +566,12 @@ public sealed class SettingsViewModel : ServiceViewModel
             // The model and the prices are settings of the runs, which the service keeps apart from the provider.
             JsonObject changes = [];
 
-            if (isModelEdited)
+            if (sendsModel)
             {
                 changes["model"] = named;
             }
 
-            if (isPriceEdited)
+            if (sendsPrice)
             {
                 SettingsJson.ChangePrice(changes, (await client.GetSettingsAsync(CancellationToken.None)).Changes, named, price);
             }
@@ -459,13 +586,13 @@ public sealed class SettingsViewModel : ServiceViewModel
             // What the user left as it was can show something else now, because another client changed it.
             var isChangedElsewhere = before is not null
                 && ((called is null && (service!.Provider, service.Address) != (before.Provider, before.Address))
-                    || (!isModelEdited && knownModel != modelBefore));
+                    || (!sendsModel && knownModel != modelBefore));
 
             Notice = "The settings are saved. The runs that start from now on use them."
                 + (isChangedElsewhere
                     ? " The provider, its address or the model was changed elsewhere meanwhile. What is shown now is what the runs use."
                     : string.Empty);
-        });
+        }));
 
         // What depends on the settings reads them in its own turn, so it is told after this one.
         if (done)
@@ -510,31 +637,24 @@ public sealed class SettingsViewModel : ServiceViewModel
         });
     }
 
-    private Task<bool> removeKeyAsync()
+    private Task removeKeyAsync()
     {
         var owner = Provider!.Name;
 
         Notice = null;
 
-        return ChangeAsync(async () =>
+        return replaceAsync(() => ChangeAsync(async () =>
         {
             await client.ChangeKeyAsync(owner, new(Key: string.Empty), CancellationToken.None);
 
-            // Only the key is another one now. What else the service has to say is shown with the next reading, and what the user wrote stays.
+            // Only the key of the service is another one now. What else the service has to say is shown with the next reading, and what the user
+            // wrote stays, also a key that he entered to set it in the place of this one.
             if (service?.Provider == owner)
             {
-                service = service with { KeySet = false, KeyVariable = null, KeyRevision = null };
-            }
-
-            // The user can choose another provider while the request is on its way, and what is shown then is about the key of that one.
-            if (Provider!.Name == owner)
-            {
-                Key = string.Empty;
-                KeyVariable = string.Empty;
-                KeyState = stateOfKey();
+                showKey(service with { KeySet = false, KeyVariable = null, KeyRevision = null });
             }
 
             Notice = "The service holds no key for the provider any more.";
-        });
+        }));
     }
 }
