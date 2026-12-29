@@ -29,11 +29,22 @@ public sealed class ShellViewModel : ObservableObject
     private string workspacePath = string.Empty;
     private string? problem;
 
-    // The session that the application opened itself, which it gives up when the user opens another workspace.
-    private string? ownSession;
+    // The sessions that the application opened itself. It gives them up when the user opened another folder.
+    private readonly HashSet<string> ownSessions = [];
+
+    // The session of the folder that was opened last. The application keeps it, also when the chat lost its events and does not follow it any more.
+    private string? lastSession;
 
     // The workspace of the connection before, which is opened again after the application connected again.
     private string? lastWorkspace;
+
+    // The number of the folder that was chosen last. The service can take long to find a folder, such as one on a drive that is slow to answer,
+    // and the user can choose another one meanwhile. An answer for an earlier number comes too late then.
+    private int lastChoice;
+
+    // How many folders are on their way. When none is, the application gives up the sessions that it does not need.
+    private int openings;
+    private Task releasing = Task.CompletedTask;
 
     // Whether the application decides with the user if it stops its service. It asks one question at a time, and what else would ask
     // meanwhile gives way. When the user agreed to close the application, the decision is final.
@@ -206,14 +217,16 @@ public sealed class ShellViewModel : ObservableObject
             ConnectionState.Connected,
             connection!.Started ? "Connected to the agent service that the application started." : "Connected to an agent service that was running already.");
 
+        var choice = lastChoice;
+
         // A service that does not answer now is reported as lost by the settings, which the state then shows.
         await settings!.LoadAsync();
 
         // Without usable settings no run can start, so the settings are the first thing that the user sees.
         IsSettingsOpen = settings.SettingsProblem is not null;
 
-        // A run that the application still follows needs no folder that is opened again.
-        if (lastWorkspace is { } folder && canOpen())
+        // A run that the application still follows needs no folder that is opened again, and neither does a user who chose one meanwhile.
+        if (lastWorkspace is { } folder && choice == lastChoice && canOpen())
         {
             WorkspacePath = folder;
             await openAsync();
@@ -408,8 +421,7 @@ public sealed class ShellViewModel : ObservableObject
     {
         var path = Path.TrimEndingDirectorySeparator(workspacePath.Trim());
         var current = connection!;
-        var client = current.Client;
-        var view = chat!;
+        var choice = ++lastChoice;
 
         Problem = null;
 
@@ -421,36 +433,97 @@ public sealed class ShellViewModel : ObservableObject
             return;
         }
 
+        WorkspacePath = path;
+        openings++;
+        await joinAsync(current, path, choice);
+        openings--;
+
+        // The answer for a folder that is still on its way can be a session that would be given up here, so that waits until there is none.
+        if (openings == 0 && connection is { } service)
+        {
+            releasing = releaseUnneededAsync(service.Client);
+            await releasing;
+        }
+    }
+
+    /// <summary>
+    /// Lets the service find a folder, and shows it unless the user did something else meanwhile.
+    /// </summary>
+    private async Task joinAsync(ServiceConnection current, string path, int choice)
+    {
+        // The service would still find a session that the application gives up at this moment, and close it right afterwards.
+        await releasing;
+
         try
         {
             // A workspace has one session in a service, so a session that is open on it already is the one to follow. Two paths that look
             // alike can lead to two folders, and two different ones to a single folder, so the service finds the session and not the application.
-            var (session, opened) = await client.JoinSessionAsync(new(path), CancellationToken.None);
-            var previous = ownSession;
+            var (session, opened) = await current.Client.JoinSessionAsync(new(path), CancellationToken.None);
 
-            ownSession = opened || previous == session.Id ? session.Id : null;
+            // The numbers of the sessions start again in every service, so this one means nothing any more when the application left the service.
+            if (opened && ReferenceEquals(connection, current))
+            {
+                ownSessions.Add(session.Id);
+            }
+
+            // The user chose another folder since, or connected the application again.
+            if (choice != lastChoice)
+            {
+                return;
+            }
+
+            // A run that started meanwhile keeps the user where it works, because another folder would show neither what it does nor what it
+            // asks. When it works in this folder, the folder is open already.
+            if (chat!.IsRunning)
+            {
+                if (session.Id != lastSession)
+                {
+                    Problem = $"A run works in '{chat.Workspace}' now, so '{path}' was not opened. Open it when the run has ended.";
+                }
+
+                return;
+            }
+
+            lastSession = session.Id;
             lastWorkspace = session.Workspace;
-            WorkspacePath = session.Workspace;
+
+            // What the user writes while the folder is on its way is the path of the next one.
+            if (workspacePath == path)
+            {
+                WorkspacePath = session.Workspace;
+            }
 
             // The settings of the session are read after every change that the user made before, so what was chosen for the previous session is
             // with the service by the time that the application gives that session up.
-            await view.AttachAsync(session);
-
-            // The user can have opened the same folder again, or have gone back to the previous one meanwhile.
-            if (previous is not null && previous != view.Session)
-            {
-                await releaseAsync(client, previous);
-            }
+            await chat.AttachAsync(session);
         }
         catch (AgentServiceException exception)
         {
-            Problem = exception.Message;
+            if (choice == lastChoice)
+            {
+                Problem = exception.Message;
+            }
 
             // An answer has a status. Without one the request did not arrive, or its answer did not come back.
             if (exception.Status is null)
             {
                 lose(current, exception.Message);
             }
+        }
+    }
+
+    /// <summary>
+    /// Gives up the sessions that the application opened itself and does not need any more.
+    /// </summary>
+    private async Task releaseUnneededAsync(AgentServiceClient client)
+    {
+        string[] unneeded = [.. ownSessions.Where(session => session != lastSession)];
+
+        ownSessions.ExceptWith(unneeded);
+
+        foreach (var session in unneeded)
+        {
+            await releaseAsync(client, session);
         }
     }
 
@@ -530,7 +603,11 @@ public sealed class ShellViewModel : ObservableObject
         var left = connection;
 
         connection = null;
-        ownSession = null;
+
+        // A folder that is still on its way in this service is not opened any more, and the next service has sessions of its own.
+        lastChoice++;
+        ownSessions.Clear();
+        lastSession = null;
 
         if (chat is { } view)
         {

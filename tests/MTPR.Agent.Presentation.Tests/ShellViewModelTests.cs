@@ -650,6 +650,452 @@ public sealed class ShellViewModelTests : PresentationTest
         await closeAsync(shell);
     });
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public Task Open_Should_StayWithTheFolderThatTheUserChoseLast_WhenTheServiceFindsTheOneBeforeItLater(bool works) => Ui(async () =>
+    {
+        LineHandler line = new();
+
+        await AskBeforeReadingAsync();
+        connector.Connections.Enqueue(() => ConnectionTo(Host, line: line));
+        Models.Enqueue(new ScriptedModel(ReadReadme, Answer));
+
+        ShellViewModel shell = new(connector, folders, confirmation);
+
+        await shell.ConnectAsync();
+
+        // The first folder is on a drive that is slow to answer, so the user opens another one.
+        var (opening, found) = openSlowly(line, () => openAsync(shell, folder("slow")));
+
+        await browseAsync(shell, Workspace);
+
+        shell.Chat!.Workspace.Should().Be(Workspace);
+
+        if (works)
+        {
+            shell.Chat.MessageText = task;
+            await shell.Chat.SendCommand.ExecuteAsync(null);
+            await UntilAsync(() => shell.Chat.Approvals.Count == 1, "the request for approval");
+        }
+
+        found.SetResult();
+        await opening;
+
+        // The window stays where the user is, and the session that nobody needs is closed again.
+        shell.Problem.Should().BeNull();
+        shell.WorkspacePath.Should().Be(Workspace);
+        shell.Chat.Workspace.Should().Be(Workspace);
+        (await Other.GetSessionsAsync(Token)).Should().ContainSingle().Which.Workspace.Should().Be(Workspace);
+
+        if (works)
+        {
+            await shell.Chat.Approvals[0].ApproveCommand.ExecuteAsync(null);
+            await UntilAsync(() => shell.Chat.Turns is [{ Outcome: not null }], "the end of the run");
+
+            shell.Chat.Turns[0].Outcome!.Summary.Should().Be(Answer);
+        }
+
+        await closeAsync(shell);
+    });
+
+    [Fact]
+    public Task Open_Should_ShowTheFolderThatTheUserChoseLast_WhenTheServiceFindsBothAtOnce() => Ui(async () =>
+    {
+        TaskCompletionSource found = new();
+        LineHandler line = new() { Release = found.Task };
+
+        connector.Connections.Enqueue(() => ConnectionTo(Host, line: line));
+
+        ShellViewModel shell = new(connector, folders, confirmation);
+
+        await shell.ConnectAsync();
+        await openAsync(shell, folder("first"));
+
+        line.Holds = LineHandler.To("/sessions");
+
+        var opening = openAsync(shell, folder("second"));
+        var browsing = browseAsync(shell, Workspace);
+
+        found.SetResult();
+        await opening;
+        await browsing;
+
+        shell.Problem.Should().BeNull();
+        shell.WorkspacePath.Should().Be(Workspace);
+        shell.Chat!.Workspace.Should().Be(Workspace);
+        (await Other.GetSessionsAsync(Token)).Should().ContainSingle().Which.Workspace.Should().Be(Workspace);
+        commandsOf(shell).Should().Equal(false, true, true, true);
+
+        await closeAsync(shell);
+    });
+
+    [Theory]
+    [InlineData(true, false)]
+    [InlineData(false, false)]
+    [InlineData(true, true)]
+    [InlineData(false, true)]
+    public Task Open_Should_StayInOneSession_WhenTheUserOpensTheSameFolderTwice(bool inOrder, bool isAnswered) => Ui(async () =>
+    {
+        LineHandler line = new() { HoldsAnswers = isAnswered };
+        var second = folder("second");
+
+        connector.Connections.Enqueue(() => ConnectionTo(Host, line: line));
+
+        ShellViewModel shell = new(connector, folders, confirmation);
+
+        await shell.ConnectAsync();
+
+        // The service opens the session for the request that arrives first, and finds it for the other one.
+        var first = openSlowly(line, () => openAsync(shell, Workspace));
+
+        await UntilAsync(() => line.Held == 1, "the folder on its way");
+
+        var again = openSlowly(line, () => browseAsync(shell, Workspace));
+
+        // When both answers are on their way, the session must not be given up after the first one, because the other one names it as well.
+        await UntilAsync(() => line.Held == 2, "the same folder on its way again");
+        await arriveAsync(inOrder, first, again);
+
+        shell.Problem.Should().BeNull();
+        shell.Chat!.Workspace.Should().Be(Workspace);
+        (await Other.GetSessionsAsync(Token)).Should().ContainSingle().Which.Workspace.Should().Be(Workspace);
+
+        // It is a session of the application either way, so it is closed for another folder.
+        await openAsync(shell, second);
+
+        (await Other.GetSessionsAsync(Token)).Should().ContainSingle().Which.Workspace.Should().Be(second);
+
+        await closeAsync(shell);
+    });
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public Task Open_Should_KeepTheSessionBefore_WhenTheUserGoesBackToItBeforeTheOtherFolderIsFound(bool inOrder) => Ui(async () =>
+    {
+        LineHandler line = new();
+
+        connector.Connections.Enqueue(() => ConnectionTo(Host, line: line));
+
+        ShellViewModel shell = new(connector, folders, confirmation);
+
+        await shell.ConnectAsync();
+        await openAsync(shell, Workspace);
+
+        var first = (await Other.GetSessionsAsync(Token)).Single();
+
+        await arriveAsync(inOrder, openSlowly(line, () => openAsync(shell, folder("second"))), openSlowly(line, () => browseAsync(shell, Workspace)));
+
+        shell.Problem.Should().BeNull();
+        shell.WorkspacePath.Should().Be(Workspace);
+        shell.Chat!.Workspace.Should().Be(Workspace);
+        (await Other.GetSessionsAsync(Token)).Should().ContainSingle().Which.Id.Should().Be(first.Id);
+
+        await closeAsync(shell);
+    });
+
+    [Fact]
+    public Task Open_Should_WaitUntilTheSessionBeforeIsGivenUp_WhenTheUserGoesBackToItsFolder() => Ui(async () =>
+    {
+        TaskCompletionSource released = new();
+        LineHandler line = new() { Holds = LineHandler.To("/release"), Release = released.Task };
+
+        connector.Connections.Enqueue(() => ConnectionTo(Host, line: line));
+
+        ShellViewModel shell = new(connector, folders, confirmation);
+
+        await shell.ConnectAsync();
+        await openAsync(shell, Workspace);
+
+        var opening = openAsync(shell, folder("second"));
+
+        await UntilAsync(() => line.Changes[^1].EndsWith("/release", StringComparison.Ordinal), "the request to give up the session of the first folder");
+
+        var requests = line.Changes.Count;
+        var goingBack = browseAsync(shell, Workspace);
+
+        // The service would find the session that it closes a moment later, and the window would show a folder that is not open any more.
+        line.Changes.Should().HaveCount(requests);
+
+        released.SetResult();
+        await opening;
+        await goingBack;
+
+        shell.Problem.Should().BeNull();
+        shell.Chat!.Workspace.Should().Be(Workspace);
+        (await Other.GetSessionsAsync(Token)).Should().ContainSingle().Which.Workspace.Should().Be(Workspace);
+
+        // Every session is given up once.
+        line.Changes.Where(change => change.EndsWith("/release", StringComparison.Ordinal)).Should().Equal(
+            "POST /v1/sessions/session-1/release", "POST /v1/sessions/session-2/release");
+
+        await closeAsync(shell);
+    });
+
+    [Fact]
+    public Task Open_Should_StayInTheFolder_WhenARunStartsThereBeforeTheOtherFolderIsFound() => Ui(async () =>
+    {
+        LineHandler line = new();
+        var second = folder("second");
+
+        connector.Connections.Enqueue(() => ConnectionTo(Host, line: line));
+        Models.Enqueue(new ScriptedModel(ScriptedModel.Forever));
+
+        ShellViewModel shell = new(connector, folders, confirmation);
+
+        await shell.ConnectAsync();
+        await openAsync(shell, Workspace);
+
+        // The other folder takes its time, and the user goes on in this one meanwhile.
+        var (opening, found) = openSlowly(line, () => openAsync(shell, second));
+
+        shell.Chat!.MessageText = task;
+        await shell.Chat.SendCommand.ExecuteAsync(null);
+        found.SetResult();
+        await opening;
+
+        // In the other folder the user would neither see what the run does nor what it asks.
+        shell.Problem.Should().Be($"A run works in '{Workspace}' now, so '{second}' was not opened. Open it when the run has ended.");
+        shell.Chat.Workspace.Should().Be(Workspace);
+        shell.Chat.IsRunning.Should().BeTrue();
+        (await Other.GetSessionsAsync(Token)).Should().ContainSingle().Which.Workspace.Should().Be(Workspace);
+
+        await UntilAsync(() => shell.Chat.StopCommand.CanExecute(null), "the start of the run");
+        await shell.Chat.StopCommand.ExecuteAsync(null);
+        await UntilAsync(() => !shell.Chat.IsRunning, "the end of the run");
+
+        // The path is still in its field, so the user opens the folder with the button beside it.
+        shell.WorkspacePath.Should().Be(second);
+
+        await shell.OpenCommand.ExecuteAsync(null);
+
+        shell.Problem.Should().BeNull();
+        shell.Chat.Workspace.Should().Be(second);
+
+        await closeAsync(shell);
+    });
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public Task Open_Should_SayNothingAboutAFolder_ThatTheUserDoesNotWaitForAnyMore(bool arrives) => Ui(async () =>
+    {
+        LineHandler line = new();
+
+        connector.Connections.Enqueue(() => ConnectionTo(Host, line: line));
+
+        ShellViewModel shell = new(connector, folders, confirmation);
+
+        await shell.ConnectAsync();
+
+        var (opening, answered) = openSlowly(line, () => openAsync(shell, Path.Combine(Root, "missing")));
+
+        await browseAsync(shell, Workspace);
+
+        // The service says that there is no such folder, or the request does not even arrive.
+        line.Cuts = _ => !arrives;
+        answered.SetResult();
+        await opening;
+
+        shell.Problem.Should().BeNull();
+        shell.WorkspacePath.Should().Be(Workspace);
+        shell.Chat!.Workspace.Should().Be(Workspace);
+
+        // Whatever a request was about, one that does not arrive tells that the connection is lost.
+        shell.IsConnected.Should().Be(arrives);
+
+        line.Cuts = _ => false;
+        await closeAsync(shell);
+    });
+
+    [Fact]
+    public Task Open_Should_OpenNothing_WhenThePathThatTheUserWroteLastIsNone() => Ui(async () =>
+    {
+        LineHandler line = new();
+
+        connector.Connections.Enqueue(() => ConnectionTo(Host, line: line));
+
+        ShellViewModel shell = new(connector, folders, confirmation);
+
+        await shell.ConnectAsync();
+
+        var (browsing, found) = openSlowly(line, () => browseAsync(shell, Workspace));
+
+        await openAsync(shell, "relative");
+        found.SetResult();
+        await browsing;
+
+        // The user asked for something else since, and corrects that now.
+        shell.Problem.Should().Be("'relative' is no full path of a folder.");
+        shell.WorkspacePath.Should().Be("relative");
+        shell.Chat!.Workspace.Should().BeNull();
+        (await Other.GetSessionsAsync(Token)).Should().BeEmpty();
+
+        await closeAsync(shell);
+    });
+
+    [Fact]
+    public Task Open_Should_KeepThePathThatTheUserWritesMeanwhile() => Ui(async () =>
+    {
+        LineHandler line = new();
+        var second = folder("second");
+
+        connector.Connections.Enqueue(() => ConnectionTo(Host, line: line));
+
+        ShellViewModel shell = new(connector, folders, confirmation);
+
+        await shell.ConnectAsync();
+
+        var (opening, found) = openSlowly(line, () => openAsync(shell, Workspace));
+
+        shell.WorkspacePath = second;
+        found.SetResult();
+        await opening;
+
+        // The folder is opened, and the path of the next one is not lost with it.
+        shell.Chat!.Workspace.Should().Be(Workspace);
+        shell.WorkspacePath.Should().Be(second);
+
+        await shell.OpenCommand.ExecuteAsync(null);
+
+        shell.Problem.Should().BeNull();
+        shell.Chat.Workspace.Should().Be(second);
+
+        await closeAsync(shell);
+    });
+
+    [Fact]
+    public Task Open_Should_GoOnWithTheRun_ThatStartsBeforeItsFolderIsFoundAgain() => Ui(async () =>
+    {
+        LineHandler line = new();
+
+        connector.Connections.Enqueue(() => ConnectionTo(Host, line: line));
+        Models.Enqueue(new ScriptedModel(ReadReadme, Answer));
+        await AskBeforeReadingAsync();
+
+        ShellViewModel shell = new(connector, folders, confirmation);
+
+        await shell.ConnectAsync();
+        await openAsync(shell, Workspace);
+
+        var (opening, found) = openSlowly(line, () => browseAsync(shell, Workspace));
+
+        shell.Chat!.MessageText = task;
+        await shell.Chat.SendCommand.ExecuteAsync(null);
+        await UntilAsync(() => shell.Chat.Approvals.Count == 1, "the request for approval");
+        found.SetResult();
+        await opening;
+
+        // The folder is the one that is open already, so there is nothing to open and nothing to say.
+        shell.Problem.Should().BeNull();
+        shell.Chat.Workspace.Should().Be(Workspace);
+        shell.Chat.Approvals.Should().ContainSingle();
+
+        await shell.Chat.Approvals[0].ApproveCommand.ExecuteAsync(null);
+        await UntilAsync(() => shell.Chat.Turns is [{ Outcome: not null }], "the end of the run");
+
+        shell.Chat.Turns[0].Outcome!.Summary.Should().Be(Answer);
+
+        await closeAsync(shell);
+    });
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public Task Open_Should_LeaveTheSessionsOfOtherClientsAlone_WhoseNumbersWereThoseOfTheServiceBefore(bool late) => Ui(async () =>
+    {
+        TaskCompletionSource ended = new();
+        TaskCompletionSource stopping = new();
+        LineHandler line = new();
+        var elsewhere = folder("elsewhere");
+        var second = folder("second");
+        var next = await StartAsync(OptionsOf("next"));
+        var other = ClientOf(next, "console");
+
+        connector.Connections.Enqueue(() => ConnectionTo(Host, ended: ended, stopped: stopped, line: line, stopping: stopping));
+        connector.Connections.Enqueue(() => ConnectionTo(next));
+
+        ShellViewModel shell = new(connector, folders, confirmation);
+
+        await shell.ConnectAsync();
+
+        var (opening, found) = openSlowly(line, () => openAsync(shell, Workspace));
+
+        if (!late)
+        {
+            found.SetResult();
+            await opening;
+        }
+
+        // The numbers of the sessions start again in every service, so the session of the other client has the one of the application before.
+        var session = await other.OpenSessionAsync(new(elsewhere), Token);
+
+        ended.SetResult();
+        await UntilAsync(() => shell.HasFailed, "the end of the service");
+
+        var connecting = shell.ConnectCommand.ExecuteAsync(null);
+
+        await UntilAsync(() => stopped.Count == 1, "the request to stop the service");
+
+        if (late)
+        {
+            // The service finds the folder at the last moment, when the application leaves it already.
+            found.SetResult();
+            await opening;
+        }
+
+        (await Other.GetSessionsAsync(Token)).Should().ContainSingle().Which.Id.Should().Be(session.Id);
+
+        stopping.SetResult();
+        await connecting;
+        await openAsync(shell, second);
+
+        shell.Problem.Should().BeNull();
+        shell.Chat!.Workspace.Should().Be(second);
+        (await other.GetSessionsAsync(Token)).Select(open => open.Workspace).Should().Equal(elsewhere, second);
+
+        await closeAsync(shell);
+    });
+
+    [Fact]
+    public Task Open_Should_CloseASessionThatNobodyWaitsForAnyMore_AlsoOneWithTheNumberOfTheServiceBefore() => Ui(async () =>
+    {
+        TaskCompletionSource ended = new();
+        TaskCompletionSource read = new();
+        LineHandler line = new() { Holds = LineHandler.To("/v1/settings"), Release = read.Task };
+        var next = await StartAsync(OptionsOf("next"));
+
+        connector.Connections.Enqueue(() => ConnectionTo(Host, ended: ended));
+        connector.Connections.Enqueue(() => ConnectionTo(next, line: line));
+
+        ShellViewModel shell = new(connector, folders, confirmation);
+
+        await shell.ConnectAsync();
+        await openAsync(shell, Workspace);
+        ended.SetResult();
+        await UntilAsync(() => shell.HasFailed, "the end of the service");
+
+        var connecting = shell.ConnectCommand.ExecuteAsync(null);
+
+        await UntilAsync(() => shell.IsConnected, "the connection to the next service");
+
+        // The first session of the next service is one that the user does not wait for, because there is no such folder as the one chosen last.
+        var (opening, found) = openSlowly(line, () => openAsync(shell, folder("second")));
+
+        await browseAsync(shell, Path.Combine(Root, "missing"));
+        found.SetResult();
+        await opening;
+        read.SetResult();
+        await connecting;
+
+        shell.Problem.Should().Contain("missing");
+        shell.Chat!.Workspace.Should().BeNull();
+        (await ClientOf(next, "console").GetSessionsAsync(Token)).Should().BeEmpty();
+
+        await closeAsync(shell);
+    });
+
     [Fact]
     public Task Browse_Should_OpenNothing_WhenTheServiceEndedWhileTheUserLookedForTheFolder() => Ui(async () =>
     {
@@ -1269,6 +1715,81 @@ public sealed class ShellViewModelTests : PresentationTest
         confirmation.Questions.Should().Equal(closingQuestion($"run-1 of console in {Workspace}"));
     });
 
+    [Fact]
+    public Task Connect_Should_NotOpenTheFolderBeforeAgain_WhenTheUserOpensAnotherOneMeanwhile() => Ui(async () =>
+    {
+        TaskCompletionSource ended = new();
+        TaskCompletionSource read = new();
+        LineHandler line = new() { Holds = LineHandler.To("/v1/settings"), Release = read.Task };
+        var second = folder("second");
+        var next = await StartAsync(OptionsOf("next"));
+
+        connector.Connections.Enqueue(() => ConnectionTo(Host, ended: ended));
+        connector.Connections.Enqueue(() => ConnectionTo(next, line: line));
+
+        ShellViewModel shell = new(connector, folders, confirmation);
+
+        await shell.ConnectAsync();
+        await openAsync(shell, Workspace);
+        ended.SetResult();
+        await UntilAsync(() => shell.HasFailed, "the end of the service");
+
+        // The application still reads the settings of the next service when the user opens a folder there.
+        var connecting = shell.ConnectCommand.ExecuteAsync(null);
+
+        await UntilAsync(() => shell.IsConnected, "the connection to the next service");
+
+        var (opening, found) = openSlowly(line, () => openAsync(shell, second));
+
+        read.SetResult();
+        await connecting;
+        found.SetResult();
+        await opening;
+
+        shell.Problem.Should().BeNull();
+        shell.WorkspacePath.Should().Be(second);
+        shell.Chat!.Workspace.Should().Be(second);
+        line.Changes.Should().ContainSingle().Which.Should().StartWith("POST /v1/sessions");
+
+        await closeAsync(shell);
+    });
+
+    [Fact]
+    public Task Connect_Should_SayNothing_AboutAFolderThatTheServiceBeforeDidNotFindInTime() => Ui(async () =>
+    {
+        TaskCompletionSource ended = new();
+        LineHandler line = new();
+        var next = await StartAsync(OptionsOf("next"));
+
+        connector.Connections.Enqueue(() => ConnectionTo(Host, ended: ended, line: line));
+        connector.Connections.Enqueue(() => ConnectionTo(next));
+
+        ShellViewModel shell = new(connector, folders, confirmation);
+
+        await shell.ConnectAsync();
+
+        var (opening, _) = openSlowly(line, () => openAsync(shell, Workspace));
+
+        ended.SetResult();
+        await UntilAsync(() => shell.HasFailed, "the end of the service");
+        await shell.ConnectCommand.ExecuteAsync(null);
+        await opening;
+
+        shell.IsConnected.Should().BeTrue();
+        shell.Problem.Should().BeNull();
+        shell.Chat!.Workspace.Should().BeNull();
+
+        // The path is still in its field, so the user opens the folder in the next service.
+        shell.WorkspacePath.Should().Be(Workspace);
+
+        await shell.OpenCommand.ExecuteAsync(null);
+
+        shell.Problem.Should().BeNull();
+        shell.Chat.Workspace.Should().Be(Workspace);
+
+        await closeAsync(shell);
+    });
+
     [Theory]
     [InlineData(true)]
     [InlineData(false)]
@@ -1619,6 +2140,42 @@ public sealed class ShellViewModelTests : PresentationTest
     {
         shell.WorkspacePath = folder;
         await shell.OpenCommand.ExecuteAsync(null);
+    }
+
+    private Task browseAsync(ShellViewModel shell, string folder)
+    {
+        folders.Folder = folder;
+
+        return shell.BrowseCommand.ExecuteAsync(null);
+    }
+
+    /// <summary>
+    /// Opens a folder that the service does not find before the test says so, as one on a drive that is slow to answer.
+    /// </summary>
+    private static (Task Opening, TaskCompletionSource Found) openSlowly(LineHandler line, Func<Task> open)
+    {
+        TaskCompletionSource found = new();
+
+        line.Holds = LineHandler.To("/sessions");
+        line.Release = found.Task;
+
+        var opening = open();
+
+        line.Holds = _ => false;
+
+        return (opening, found);
+    }
+
+    /// <summary>
+    /// Lets the service find two folders one after the other: in the order in which the user chose them, or the other way round.
+    /// </summary>
+    private static async Task arriveAsync(bool inOrder, params (Task Opening, TaskCompletionSource Found)[] chosen)
+    {
+        foreach (var (opening, found) in inOrder ? chosen : chosen.Reverse())
+        {
+            found.SetResult();
+            await opening;
+        }
     }
 
     /// <returns>Whether the user can connect again, choose a folder, open the written folder, and show the settings.</returns>

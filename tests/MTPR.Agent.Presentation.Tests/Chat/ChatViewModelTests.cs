@@ -652,6 +652,56 @@ public sealed class ChatViewModelTests : PresentationTest
     });
 
     [Fact]
+    public Task Attach_Should_FollowTheLastSession_WhenTheApplicationChoosesAnotherOneWhileTheChatLeavesTheOneBefore() => Ui(async () =>
+    {
+        Models.Enqueue(new ScriptedModel(Answer));
+        Models.Enqueue(new ScriptedModel(Answer));
+
+        var first = await Other.OpenSessionAsync(new(Workspace), Token);
+        var second = await Other.OpenSessionAsync(new(folder("second")), Token);
+        var third = await Other.OpenSessionAsync(new(folder("third")), Token);
+
+        await using var chat = ChatOf(ClientOf(Host));
+
+        await chat.AttachAsync(first);
+
+        var replaced = chat.AttachAsync(second);
+
+        await chat.AttachAsync(third);
+        await UntilAsync(() => replaced.IsCompleted, "the end of the change that was replaced");
+
+        chat.Workspace.Should().Be(third.Workspace);
+        chat.Settings!.Permission!.Name.Should().Be("readOnly");
+
+        // What happens in the session that was replaced is not shown.
+        await Other.StartRunAsync(second.Id, TaskRequest.Message("Greet Ada."), Token);
+        await EndOfRunAsync(second.Id);
+        await Other.StartRunAsync(third.Id, TaskRequest.Message(question), Token);
+        await UntilAsync(() => outcomeOf(chat) is not null, "the end of the run");
+
+        chat.Turns.Should().ContainSingle().Which.Text.Should().Be(question);
+    });
+
+    [Fact]
+    public Task Dispose_Should_LetTheChatFollowNothingAnyMore_AlsoWhenItChangesTheSessionAtThisMoment() => Ui(async () =>
+    {
+        var first = await Other.OpenSessionAsync(new(Workspace), Token);
+        var second = await Other.OpenSessionAsync(new(folder("second")), Token);
+        var chat = ChatOf(ClientOf(Host));
+
+        await chat.AttachAsync(first);
+
+        var attaching = chat.AttachAsync(second);
+
+        await chat.DisposeAsync();
+        await attaching;
+
+        chat.Workspace.Should().BeNull();
+        chat.Settings.Should().BeNull();
+        chat.SendCommand.CanExecute(null).Should().BeFalse();
+    });
+
+    [Fact]
     public Task Detach_Should_ShowThatNothingWorksAnyMore() => Ui(async () =>
     {
         await using var chat = ChatOf(UnreachableClient(patient: true));
@@ -927,6 +977,8 @@ public sealed class ChatViewModelTests : PresentationTest
     }
 
     private static RunOutcome? outcomeOf(ChatViewModel chat) => chat.Turns.LastOrDefault()?.Outcome;
+
+    private string folder(string name) => Directory.CreateDirectory(Path.Combine(Root, name)).FullName;
 
     private Task<SettingsInfo> askBeforeWritingAsync() =>
         Other.ChangeSettingsAsync(JsonNode.Parse("""{ "maxIterations": 2, "permissions": { "mode": "default", "rules": [] } }""")!.AsObject(), Token);

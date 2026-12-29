@@ -20,6 +20,16 @@ public sealed class LineHandler() : DelegatingHandler(new SocketsHttpHandler())
     public Task Release { get; set; } = new TaskCompletionSource().Task;
 
     /// <summary>
+    /// Gets or sets a value indicating whether a request that is held reaches the service, which does what it asks for, so that only the answer waits.
+    /// </summary>
+    public bool HoldsAnswers { get; set; }
+
+    /// <summary>
+    /// Gets how many requests and answers waited so far.
+    /// </summary>
+    public int Held { get; private set; }
+
+    /// <summary>
     /// Gets or sets which requests do not reach the service. A request that was held is asked about when it goes on.
     /// </summary>
     public Predicate<HttpRequestMessage> Cuts { get; set; } = _ => false;
@@ -55,9 +65,12 @@ public sealed class LineHandler() : DelegatingHandler(new SocketsHttpHandler())
             Changes.Add($"{request.Method} {request.RequestUri!.AbsolutePath} {body}".TrimEnd());
         }
 
-        if (Holds(request))
+        // The test can hold other requests by the time that the service answers this one.
+        var (isHeld, release) = (Holds(request), Release);
+
+        if (isHeld && !HoldsAnswers)
         {
-            await Release.WaitAsync(cancellationToken);
+            await holdAsync(release, cancellationToken);
         }
 
         if (Cuts(request))
@@ -69,6 +82,11 @@ public sealed class LineHandler() : DelegatingHandler(new SocketsHttpHandler())
 
         var response = await base.SendAsync(request, cancellationToken);
 
+        if (isHeld && HoldsAnswers)
+        {
+            await holdAsync(release, cancellationToken);
+        }
+
         if (Lacks is { } field
             && response.Content.Headers.ContentType?.MediaType == "application/json"
             && await response.Content.ReadFromJsonAsync<JsonNode>(cancellationToken) is { } answer)
@@ -78,5 +96,12 @@ public sealed class LineHandler() : DelegatingHandler(new SocketsHttpHandler())
         }
 
         return response;
+    }
+
+    private Task holdAsync(Task release, CancellationToken cancellationToken)
+    {
+        Held++;
+
+        return release.WaitAsync(cancellationToken);
     }
 }

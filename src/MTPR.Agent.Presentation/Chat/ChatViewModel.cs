@@ -20,6 +20,8 @@ public sealed class ChatViewModel : ServiceViewModel, IAsyncDisposable
     private readonly AgentServiceClient client;
     private CancellationTokenSource? following;
     private Task followed = Task.CompletedTask;
+    private Task leaving = Task.CompletedTask;
+    private int lastChange;
     private string? session;
     private string? activeRun;
     private bool starting;
@@ -208,17 +210,13 @@ public sealed class ChatViewModel : ServiceViewModel, IAsyncDisposable
     }
 
     /// <summary>
-    /// Gets the identifier of the session that the chat follows; <see langword="null"/> while it follows none.
-    /// </summary>
-    internal string? Session => session;
-
-    /// <summary>
     /// Gets the most messages that the chat shows; the oldest ones of a longer session are left out.
     /// </summary>
     internal int MaxTurns { get; init; } = 100;
 
     /// <summary>
-    /// Follows a session: what happened in it so far is shown, and then everything as it happens.
+    /// Follows a session: what happened in it so far is shown, and then everything as it happens. A session that is replaced by another one, or
+    /// left again, before the chat left the one that it followed until now, is not followed at all.
     /// </summary>
     /// <param name="session">The session.</param>
     /// <returns>A task that completes when the settings of the session are read; its events come meanwhile and afterwards.</returns>
@@ -226,7 +224,16 @@ public sealed class ChatViewModel : ServiceViewModel, IAsyncDisposable
     {
         ArgumentNullException.ThrowIfNull(session);
 
-        await DetachAsync();
+        var left = DetachAsync();
+        var change = lastChange;
+
+        await left;
+
+        if (change != lastChange)
+        {
+            return;
+        }
+
         reset();
         this.session = session.Id;
         Workspace = session.Workspace;
@@ -241,18 +248,18 @@ public sealed class ChatViewModel : ServiceViewModel, IAsyncDisposable
     /// Stops following the session. Its runs go on in the service.
     /// </summary>
     /// <returns>A task that completes when no event of the session comes any more.</returns>
-    public async Task DetachAsync()
+    public Task DetachAsync()
     {
-        if (following is not { } source)
+        lastChange++;
+
+        if (following is { } source)
         {
-            return;
+            following = null;
+            leaving = leaveAsync(source);
         }
 
-        following = null;
-        await source.CancelAsync();
-        await followed;
-        source.Dispose();
-        leave(string.Empty);
+        // Whoever asks while the chat still leaves the session waits for the same end.
+        return leaving;
     }
 
     /// <summary>
@@ -530,6 +537,14 @@ public sealed class ChatViewModel : ServiceViewModel, IAsyncDisposable
         StartsConversation = false;
         Iteration = 0;
         count(new(0, 0, 0, 0));
+    }
+
+    private async Task leaveAsync(CancellationTokenSource source)
+    {
+        await source.CancelAsync();
+        await followed;
+        source.Dispose();
+        leave(string.Empty);
     }
 
     // What the agent did stays on the screen, so that the user can still read it.
