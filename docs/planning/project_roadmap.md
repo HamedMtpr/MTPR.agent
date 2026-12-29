@@ -495,7 +495,7 @@ The host reads the settings of the agent from files outside the workspace and fr
 
 8. **Audit log**: one file per start of the host, outside the workspace, with one entry per line that carries the hash of the entry before. A changed, removed or inserted entry is found by the verification. Without a key the chain can be rewritten by whoever can rewrite the whole file, and a log that was cut off at its end is noticed only by a host that kept the hash of its last entry. The log records calls with shortened arguments, not the content of files or the conversation. When it cannot be written, the run stops, and it has failed, whatever it reached.
 
-9. **Secrets**: the values that the host names, or the values of its environment variables whose names look like the names of secrets, are removed from tool results, from the execution log and from the audit log. A secret in another form, and a secret that the host does not know, are not recognized.
+9. **Secrets**: the values that the host names, or the values of its environment variables whose names look like the names of secrets, are removed from tool results, from the execution log and from the audit log. A provider removes the key of its request from what its service says about a failure. A secret in another form, and a secret that the host does not know, are not recognized.
 
 10. **Configuration**: JSON files in the order of the host, environment variables for single values, one check that reports every problem. A configuration file inside the workspace is rejected. Rules, prices and lists cannot be set by environment variables.
 
@@ -900,7 +900,7 @@ Status: complete within the scope and accepted limitations below. All deliverabl
 
 #### Decisions
 
-Made on 2026-12-25, the first six before the start and the others during the implementation. The last seven were made after the reviews, two on 2026-12-26, one on 2026-12-27, two on 2026-12-28 and the last two on 2026-12-29.
+Made on 2026-12-25, the first six before the start and the others during the implementation. The last eight were made after the reviews, two on 2026-12-26, one on 2026-12-27, two on 2026-12-28 and the last three on 2026-12-29.
 
 - **What the model remembers**: the messages of the user, the answers of the agent and the last message with all its steps stay in full, and the results of the tools of the messages before are shortened. A conversation has a limit of 100,000 characters unless the settings name another one. After a change of the provider, of the model or of the form of the tool calls the conversation goes on with a digest of what was said, because another model cannot be given the steps of the former one.
 - **How a message ends**: a message that changed no file ends with its answer, and the UI says that nothing was changed. A message that changed files is complete after the build, the tests and the review, as a coding task is.
@@ -920,6 +920,7 @@ Made on 2026-12-25, the first six before the start and the others during the imp
 - **A client sends only what its user changed.** What a window read before can be old, so sending it back undoes what another client chose meanwhile, also when the service puts the changes together. The provider and its address are one choice and are sent together. A key names the provider that it is for and has a command of its own, so entering a key decides about neither of them. There are no versions of the settings: when two clients change the same one, the last change counts.
 - **A client learns that a key is another one, and nothing about the key itself.** What the test of a connection found counts for the key that was tested, and a client sees of a key only that the service has one. So the service gives every key a revision, chosen at random, because whatever comes from a key could be compared with a guess. A client only compares it, and takes the finding away when the service does not name one.
 - **The window shows the folder that the user chose last.** The service can find a folder late, and its answers come in any order. A run that starts meanwhile keeps the user in its folder, because the window of another folder would show neither what the run does nor what it asks.
+- **A provider keeps the key of its request out of what its service says about a failure.** A service can repeat the key that it refuses, and its words become the outcome of a run, which is shown, stored and told to the model that goes on with the conversation. Only the provider knows for certain which key a request carried: the agent service can have another one by the time the answer comes, and a host can name no secrets at all.
 
 #### Scope and accepted limitations
 
