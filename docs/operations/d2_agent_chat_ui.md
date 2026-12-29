@@ -107,7 +107,7 @@ A default for every session is set in the settings of the service, as the [guide
 - **The cost needs the prices of the model.** Enter them in the **Settings**, per million tokens of the input and of the output. They are in US dollars unless the settings of the service name another currency. The prices of a model stay when another model is chosen, and each model has its own. Without prices a cost is unknown, and a limit of the cost is refused. A limit that was set before can lose its price, for instance when another model is chosen. No message is answered then, and the window says why. Enter the prices of that model or take the limit back; the approval and the other limits can be changed all the same.
 - Beside **New conversation** stand the number of the messages of the conversation and what it cost so far.
 
-The limits and the permission mode of a session end with it. As long as the service runs, they are there again when you open another folder and come back. Every project gets its own in D3. Another client can change them in the same session as well. The window sends only what you change in it, so what the other client changed stays.
+The limits and the permission mode of a session end with it. As long as the service runs, they are there again when you open another folder and come back. Every project gets its own in D3. Another client can change them in the same session as well. The window sends only what you change in it, so what the other client changed stays. Limits that you wrote and did not apply go when you open another folder and when the connection to the service is lost.
 
 ## The same conversation in the console
 

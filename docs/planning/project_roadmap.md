@@ -900,7 +900,7 @@ Status: complete within the scope and accepted limitations below. All deliverabl
 
 #### Decisions
 
-Made on 2026-12-25, the first six before the start and the others during the implementation. The last eight were made after the reviews, two on 2026-12-26, one on 2026-12-27, two on 2026-12-28 and the last three on 2026-12-29.
+Made on 2026-12-25, the first six before the start and the others during the implementation. The last nine were made after the reviews, two on 2026-12-26, one on 2026-12-27, two on 2026-12-28 and the last four on 2026-12-29.
 
 - **What the model remembers**: the messages of the user, the answers of the agent and the last message with all its steps stay in full, and the results of the tools of the messages before are shortened. A conversation has a limit of 100,000 characters unless the settings name another one. After a change of the provider, of the model or of the form of the tool calls the conversation goes on with a digest of what was said, because another model cannot be given the steps of the former one.
 - **How a message ends**: a message that changed no file ends with its answer, and the UI says that nothing was changed. A message that changed files is complete after the build, the tests and the review, as a coding task is.
@@ -921,6 +921,7 @@ Made on 2026-12-25, the first six before the start and the others during the imp
 - **A client learns that a key is another one, and nothing about the key itself.** What the test of a connection found counts for the key that was tested, and a client sees of a key only that the service has one. So the service gives every key a revision, chosen at random, because whatever comes from a key could be compared with a guess. A client only compares it, and takes the finding away when the service does not name one.
 - **The window shows the folder that the user chose last.** The service can find a folder late, and its answers come in any order. A run that starts meanwhile keeps the user in its folder, because the window of another folder would show neither what the run does nor what it asks.
 - **A provider keeps the key of its request out of what its service says about a failure.** A service can repeat the key that it refuses, and its words become the outcome of a run, which is shown, stored and told to the model that goes on with the conversation. Only the provider knows for certain which key a request carried: the agent service can have another one by the time the answer comes, and a host can name no secrets at all.
+- **The settings wait for the service, and take nothing that would be lost.** The answer to a saving replaces what the form shows. Joining it with what the user wrote meanwhile would have to decide for every field what the change means then, such as a key whose provider the answer replaces. The service usually answers within a moment, so the form waits for it and stays open until then, and the user sees what was refused. It does not wait for a model that answers a test. What was not saved outlives a lost connection, and goes when the user closes the settings.
 
 #### Scope and accepted limitations
 
@@ -935,6 +936,7 @@ Made on 2026-12-25, the first six before the start and the others during the imp
 9. **The live round** is one round with one model. How well another model works with a conversation is not known.
 10. **What another client changes** in the settings, the approval or the limits appears in the window when it reads them again: when the settings or the limits are opened, after a change in the window, and when the folder is opened again. A message works with what the service has. When two clients change the same setting, the last change counts; the provider and its address are one setting, and so are the two prices of a model.
 11. **A folder with two mounts**, such as a drive letter for a directory of the network, counts as two folders with a session each, and so does a folder to which a link on a share of Windows leads outside of the share. It is opened by one path.
+12. **What is not saved**: what the user changed in the settings goes when he closes them, without a question. Limits that he wrote and did not apply go when he opens another folder and when the connection is lost.
 
 ### D3 — History And Tasks
 
