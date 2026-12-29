@@ -231,6 +231,7 @@ The form of an entry and the verification are described in the [monitoring guide
 - **Which values.** The host names the secrets, or lets the configuration take the values of the environment variables whose names look like the names of secrets. A value with fewer than eight characters is ignored, because it occurs in ordinary text by chance.
 - **Where they are removed.** From every tool result before the model receives it, from every message of the execution log, and from every text of the audit log. A longer secret is replaced before a shorter one that it contains.
 - **Why at these places.** A secret that reaches the model is sent to the provider with the next request and can come back in any later answer. The logs are the other way out of the agent.
+- **The key of a provider** can come back from its service, which may repeat the key that it refuses. The provider removes the key of its request from what the service says about a failure, before anything else in the agent sees it, also when the host names no secrets. The [guide of M1](m1_llm_integration.md#design) says why the provider does it.
 - **The environment of commands** is the second half: a command that does not see a key cannot print it. See [Sandbox for commands](#sandbox-for-commands).
 
 ## Configuration

@@ -118,10 +118,11 @@ tests/
 
 - `ILanguageModel` is the provider-independent contract. Core only knows `LanguageModelRequest` and `LanguageModelResponse`.
 - `Conversation` stores ordered messages and optional system instructions. `CreateRequest` places the system instruction first and omits it when blank.
-- `LanguageModelException` is the single error type raised by providers. It carries the HTTP status code when the provider returned one.
+- `LanguageModelException` is the single error type raised by providers. It carries the HTTP status code when the provider returned one, and since M14 what its service says about the failure.
+- A service can repeat the key that it refuses, and what it says becomes the outcome of a run, which is shown, stored, and told to the model that goes on with the conversation. So a provider hands the key of its request to `LanguageModelException.FromResponseAsync`, which removes it from the words of the service. It does so before it shortens them, because half a key would not be found any more. The provider does this and not its host: only the provider knows for certain which key a request carried, because the host can have another one by the time the answer comes.
 - Each provider lives in its own project so that Core has no HTTP or JSON dependency.
 - `OpenAiProtocol` implements the OpenAI `chat/completions` protocol once (DRY). Its wire models and mappers are `internal`.
-- `ChatCompletionsLanguageModel` is a template method. Derived providers supply only `ProviderName` and `ApplyAuthorization`.
+- `ChatCompletionsLanguageModel` is a template method. Derived providers supply only `ProviderName` and `ApplyAuthorization`. The key that `ApplyAuthorization` puts into the `Authorization` header is the one that is removed from what the service says about a failure.
 - Providers using other protocols (Anthropic, Google) do not use this base.
 
 ## GapGPT configuration

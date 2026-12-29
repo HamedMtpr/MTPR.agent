@@ -148,7 +148,7 @@ Each scenario of the repository runs with its sample through one command, and ev
 ## What the fixes changed in the agent
 
 - A conversation keeps the instructions, the task, the results of the tools and the answers of the model with line feeds, and the notice of a shortened message is counted with the length that is kept.
-- A failed model call carries the message of the service: from an error object with a message, from an error that is a text, on one line and within a limit. A body that is no such description, an empty body and a body that breaks off leave the status alone.
+- A failed model call carries the message of the service: from an error object with a message, from an error that is a text, on one line and within a limit. For every provider the key of the request is removed from the message, also where the limit would cut the key in two. A request without a key, or with one that is too short for a secret, leaves the message as it is. A body that is no such description, an empty body and a body that breaks off leave the status alone.
 - A wait is read from a header first and from the body second, and each of the three protocols reports a failure this way, for a complete call and for a stream.
 - The Google provider reads the delay of a busy service in seconds, with and without a fraction. A delay that is no number of seconds, a negative one and one that is longer than a day are no wait.
 - The instructions name the workflow that the permissions let the model follow: the read-only workflow for an agent that only reads, and the coding workflow for every other mode and for every engineering task.

@@ -31,7 +31,7 @@ A command of the agent runs as the user of the host and can therefore reach thes
 
 ## Secrets
 
-- **The keys of the model providers** are given to the host in its environment or in its own store. The sandbox keeps them out of the environment of the commands, and the agent removes their values from what the model and the logs receive when they come from environment variables with names that look like the names of secrets.
+- **The keys of the model providers** are given to the host in its environment or in its own store. The sandbox keeps them out of the environment of the commands, and the agent removes their values from what the model and the logs receive when they come from environment variables with names that look like the names of secrets. A key that the service of a provider repeats when it refuses a request is removed in any case.
 - **The key of the audit log** is an environment variable of the host whose name the configuration gives. Without it the host does not start with a configuration that names it.
 - **Nothing secret belongs into a configuration file.** The settings in effect can be shown to the user.
 
