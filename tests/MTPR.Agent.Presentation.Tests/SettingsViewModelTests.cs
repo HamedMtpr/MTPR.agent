@@ -9,9 +9,11 @@ namespace MTPR.Agent.Presentation.Tests;
 public sealed class SettingsViewModelTests : PresentationTest
 {
     private const string key = "sk-a-key-that-the-user-entered";
+    private const string anotherKey = "sk-another-key-for-the-provider";
     private const string unknownKey = "The service says whether it has a key for this provider after the settings are saved.";
     private const string done = "The settings are saved. The runs that start from now on use them.";
     private const string changedElsewhere = done + " The provider, its address or the model was changed elsewhere meanwhile. What is shown now is what the runs use.";
+    private const string changedMeanwhile = "The settings were changed while the test ran, so what it found does not count for them.";
 
     private static readonly Dictionary<string, string> variables = new() { ["PROVIDER_API_KEY"] = "sk-the-key-in-a-variable" };
 
@@ -648,7 +650,89 @@ public sealed class SettingsViewModelTests : PresentationTest
         view.Problem.Should().BeNull();
         view.Finding.Should().BeNull();
         view.Reached.Should().BeNull();
-        view.Notice.Should().Be("The settings were changed while the test ran, so what it found does not count for them.");
+        view.Notice.Should().Be(changedMeanwhile);
+    });
+
+    [Theory]
+    [InlineData(nameof(SettingsViewModel.Provider), false)]
+    [InlineData(nameof(SettingsViewModel.Address), false)]
+    [InlineData(nameof(SettingsViewModel.Model), false)]
+    [InlineData(nameof(SettingsViewModel.Key), false)]
+    [InlineData(nameof(SettingsViewModel.Provider), true)]
+    [InlineData(nameof(SettingsViewModel.Address), true)]
+    [InlineData(nameof(SettingsViewModel.Model), true)]
+    [InlineData(nameof(SettingsViewModel.Key), true)]
+    public Task Test_Should_NotShowWhatItFound_WhenAnotherClientChangedTheSettingsMeanwhile(string setting, bool isModelAsked) => Ui(async () =>
+    {
+        TaskCompletionSource release = new();
+        LineHandler line = new() { Holds = LineHandler.To("/check"), Release = release.Task };
+        var view = settingsOf(ClientOf(Host, line: line));
+        TaskCompletionSource asked = new();
+        TaskCompletionSource<LanguageModelResponse> answer = new();
+        Func<CancellationToken, Task<LanguageModelResponse>> slow = _ =>
+        {
+            asked.SetResult();
+
+            return answer.Task;
+        };
+
+        await view.LoadAsync();
+        view.Key = key;
+        Models.Enqueue(new ScriptedModel(slow));
+
+        var testing = view.TestCommand.ExecuteAsync(null);
+
+        await UntilAsync(() => line.Changes.Contains("POST /v1/service/check"), "the test on its way to the service");
+
+        // The other client is faster than the test, or it changes something while the model takes its time to answer.
+        if (isModelAsked)
+        {
+            release.SetResult();
+            await asked.Task.WaitAsync(LongestWait, Token);
+        }
+
+        await changeElsewhereAsync(setting);
+
+        release.TrySetResult();
+        answer.SetResult(new("ok", FinishReason.Stop, new TokenUsage(10, 5)));
+        await testing;
+
+        view.Problem.Should().BeNull();
+        view.Finding.Should().BeNull();
+        view.Reached.Should().BeNull();
+        view.Notice.Should().Be(changedMeanwhile);
+    });
+
+    [Fact]
+    public Task Test_Should_NotShowWhatItFound_WhenItWasAboutAModelThatTheServiceHadForAMoment() => Ui(async () =>
+    {
+        TaskCompletionSource release = new();
+        LineHandler line = new() { Holds = LineHandler.To("/check"), Release = release.Task };
+        var view = settingsOf(ClientOf(Host, line: line));
+        Func<CancellationToken, Task<LanguageModelResponse>> changesBack = async _ =>
+        {
+            await Other.UpdateSettingsAsync(new() { ["model"] = "scripted" }, Token);
+
+            return new("ok", FinishReason.Stop, new TokenUsage(10, 5));
+        };
+
+        await view.LoadAsync();
+        Models.Enqueue(new ScriptedModel(changesBack));
+
+        var testing = view.TestCommand.ExecuteAsync(null);
+
+        await UntilAsync(() => line.Changes.Contains("POST /v1/service/check"), "the test on its way to the service");
+        await changeElsewhereAsync(nameof(SettingsViewModel.Model));
+        release.SetResult();
+        await testing;
+
+        // The service has the settings that are shown, before the test and after it, but the test asked another model.
+        view.Problem.Should().BeNull();
+        view.Model.Should().Be("scripted");
+        (await Other.GetServiceAsync(Token)).Model.Should().Be("scripted");
+        view.Finding.Should().BeNull();
+        view.Reached.Should().BeNull();
+        view.Notice.Should().Be(changedMeanwhile);
     });
 
     [Fact]
@@ -704,10 +788,105 @@ public sealed class SettingsViewModelTests : PresentationTest
             await view.LoadAsync();
         }
 
+        var notice = here ? "The service holds no key for the provider any more." : null;
+
         view.KeyState.Should().Be("No key is set.");
         view.Finding.Should().BeNull();
         view.Reached.Should().BeNull();
-        view.Notice.Should().Be(here ? "The service holds no key for the provider any more." : null);
+        view.Notice.Should().Be(notice);
+
+        // The application knows already what the service says when the settings are read again, so the notice stays.
+        await view.LoadAsync();
+
+        view.KeyState.Should().Be("No key is set.");
+        view.Notice.Should().Be(notice);
+    });
+
+    [Fact]
+    public Task Finding_Should_Go_WhenAnotherClientReplacesTheKey() => Ui(async () =>
+    {
+        var view = settingsOf(ClientOf(Host));
+
+        await view.LoadAsync();
+        view.Key = key;
+        Models.Enqueue(new ScriptedModel("ok"));
+        await view.TestCommand.ExecuteAsync(null);
+
+        view.Problem.Should().BeNull();
+        view.Reached.Should().BeTrue();
+        view.Finding.Should().NotBeNull();
+        view.KeyState.Should().Be("A key is set.");
+
+        await Other.ChangeKeyAsync(view.Provider!.Name, new(Key: anotherKey), Token);
+        await view.LoadAsync();
+
+        // A key is set as before, but nobody tested this one.
+        view.Problem.Should().BeNull();
+        view.KeyState.Should().Be("A key is set.");
+        view.Finding.Should().BeNull();
+        view.Reached.Should().BeNull();
+        view.Notice.Should().BeNull();
+
+        Models.Enqueue(new ScriptedModel("ok"));
+        await view.TestCommand.ExecuteAsync(null);
+
+        view.Reached.Should().BeTrue();
+        view.Finding.Should().StartWith("The model 'scripted' answered.");
+    });
+
+    [Theory]
+    [InlineData("gapgpt", key)]
+    [InlineData("openai", anotherKey)]
+    public Task Finding_Should_Stay_WhenAnotherClientSendsTheSameKey_OrTheOneOfAnotherProvider(string provider, string sent) => Ui(async () =>
+    {
+        var view = settingsOf(ClientOf(Host));
+
+        await view.LoadAsync();
+        view.Key = key;
+        Models.Enqueue(new ScriptedModel("ok"));
+        await view.TestCommand.ExecuteAsync(null);
+
+        var finding = view.Finding;
+
+        await Other.ChangeKeyAsync(provider, new(Key: sent), Token);
+
+        // A price is no part of the connection, whoever changes it.
+        await Other.UpdateSettingsAsync(
+            JsonNode.Parse("""{ "pricing": { "models": { "scripted": { "inputPerMillionTokens": 1, "outputPerMillionTokens": 2 } } } }""")!.AsObject(),
+            Token);
+        await view.LoadAsync();
+
+        view.Problem.Should().BeNull();
+        (view.InputPrice, view.OutputPrice).Should().Be(("1", "2"));
+        view.Finding.Should().NotBeNull().And.Be(finding);
+        view.Reached.Should().BeTrue();
+    });
+
+    [Theory]
+    [InlineData(key)]
+    [InlineData("")]
+    public Task Finding_Should_GoWithTheNextReading_WhenAServiceOfAnEarlierVersionDoesNotSayWhetherItsKeyIsAnotherOne(string entered) => Ui(async () =>
+    {
+        LineHandler line = new() { Lacks = "keyRevision" };
+        var view = settingsOf(ClientOf(Host, line: line));
+
+        await view.LoadAsync();
+        view.Key = entered;
+        Models.Enqueue(new ScriptedModel("ok"));
+        await view.TestCommand.ExecuteAsync(null);
+
+        view.Problem.Should().BeNull();
+        view.Reached.Should().BeTrue();
+        view.Finding.Should().StartWith("The model 'scripted' answered.");
+
+        await view.LoadAsync();
+
+        // Another client can have replaced the key since then, and where the service has none, there is none to replace.
+        var stays = entered.Length == 0;
+
+        view.Problem.Should().BeNull();
+        (view.Finding is not null).Should().Be(stays);
+        (view.Reached is not null).Should().Be(stays);
     });
 
     [Fact]
@@ -1056,6 +1235,18 @@ public sealed class SettingsViewModelTests : PresentationTest
                 break;
         }
     }
+
+    /// <summary>
+    /// Changes one of the settings that a test of the connection depends on, as another client does.
+    /// </summary>
+    private Task changeElsewhereAsync(string setting) =>
+        setting switch
+        {
+            nameof(SettingsViewModel.Provider) => Other.ChangeProviderAsync(new("local"), Token),
+            nameof(SettingsViewModel.Address) => Other.ChangeProviderAsync(new("gapgpt", "http://127.0.0.1:8113/gapgpt/v1/"), Token),
+            nameof(SettingsViewModel.Model) => Other.UpdateSettingsAsync(new() { ["model"] = "another" }, Token),
+            _ => Other.ChangeKeyAsync("gapgpt", new(Key: anotherKey), Token),
+        };
 
     private SettingsViewModel settingsOf(AgentServiceClient client) =>
         new(client, new(), Unreachable.Add, () =>

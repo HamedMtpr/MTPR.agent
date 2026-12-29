@@ -1,3 +1,6 @@
+using System.Net.Http.Json;
+using System.Text.Json.Nodes;
+
 namespace MTPR.Agent.Presentation.Tests.TestDoubles;
 
 /// <summary>
@@ -26,6 +29,11 @@ public sealed class LineHandler() : DelegatingHandler(new SocketsHttpHandler())
     /// was added later, so a test that leads a request there shows how the application gets on with such a service.
     /// </summary>
     public Func<Uri, Uri> Leads { get; set; } = address => address;
+
+    /// <summary>
+    /// Gets or sets the field that the answers of the service do not have, as those of an earlier version do not have one that was added later.
+    /// </summary>
+    public string? Lacks { get; set; }
 
     /// <summary>
     /// Gets the requests that change something in the service, in the order in which the application sent them: the method, the path and the body.
@@ -59,6 +67,16 @@ public sealed class LineHandler() : DelegatingHandler(new SocketsHttpHandler())
 
         request.RequestUri = Leads(request.RequestUri!);
 
-        return await base.SendAsync(request, cancellationToken);
+        var response = await base.SendAsync(request, cancellationToken);
+
+        if (Lacks is { } field
+            && response.Content.Headers.ContentType?.MediaType == "application/json"
+            && await response.Content.ReadFromJsonAsync<JsonNode>(cancellationToken) is { } answer)
+        {
+            (answer as JsonObject)?.Remove(field);
+            response.Content = JsonContent.Create(answer);
+        }
+
+        return response;
     }
 }

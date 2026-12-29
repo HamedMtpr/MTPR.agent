@@ -12,7 +12,7 @@ namespace MTPR.Agent.Presentation;
 /// holds no setting and no key of its own. It sends only what the user changed, compared with what the service said last, so everything else
 /// stays as it is, also when another client changed it after the application read it. The provider and its address are one choice, and
 /// a key and a price are sent with the name of the provider and of the model that they are for, so neither reaches another one.
-/// The key is sent to the service once and never comes back; the service says only whether it has one.
+/// The key is sent to the service once and never comes back; the service says only whether it has one, and whether it is another one than before.
 /// A test sends one short request to the model and says what came back. What it found counts for the settings that it tested and for no
 /// others, so it goes as soon as one of them changes.
 /// </summary>
@@ -36,7 +36,7 @@ public sealed class SettingsViewModel : ServiceViewModel
     private string? finding;
     private bool? reached;
 
-    // What the service said about itself last: the provider that its runs call, its address, and whether it has a key for that provider.
+    // What the service said about itself last: the provider that its runs call, its address, and which key it has for that provider.
     private ServiceInfo? service;
 
     // The settings that the runs read, and the model and the texts of its prices that come from them. What is shown otherwise is what the user wrote.
@@ -275,9 +275,18 @@ public sealed class SettingsViewModel : ServiceViewModel
 
     private void showProvider(ServiceInfo found)
     {
+        // A key in the place of another one looks the same here, and only the service knows that it is another one. A service of an earlier
+        // version does not say it, so nobody knows whether a test before was about the key that it has now.
+        var isKeyAnotherOne = found.KeyRevision != service?.KeyRevision || found is { KeySet: true, KeyRevision: null };
+
         service = found;
         Provider = Providers.First(candidate => candidate.Name == found.Provider);
         showConnection();
+
+        if (isKeyAnotherOne)
+        {
+            forget();
+        }
     }
 
     private void showConnection()
@@ -336,8 +345,7 @@ public sealed class SettingsViewModel : ServiceViewModel
     }
 
     /// <summary>
-    /// Changes something that a test of the connection depends on. What was said about the settings before is not said about the ones that
-    /// are shown now, so it goes.
+    /// Changes something that a test of the connection depends on.
     /// </summary>
     /// <returns>Whether the value is another one than before.</returns>
     private bool change<T>(ref T field, T value, [CallerMemberName] string property = "")
@@ -347,12 +355,18 @@ public sealed class SettingsViewModel : ServiceViewModel
             return false;
         }
 
+        forget();
+
+        return true;
+    }
+
+    // What was said about the settings before is not said about the ones that are shown now, so it goes.
+    private void forget()
+    {
         revision++;
         Notice = null;
         Finding = null;
         Reached = null;
-
-        return true;
     }
 
     private string stateOfKey()
@@ -477,9 +491,14 @@ public sealed class SettingsViewModel : ServiceViewModel
         await SendAsync(async () =>
         {
             var check = await client.CheckProviderAsync(CancellationToken.None);
+            var now = await client.GetServiceAsync(CancellationToken.None);
+            var shown = (service!.Provider, service.Address, knownModel, service.KeySet, service.KeyRevision);
 
-            // A model can take its time to answer, and the user can change the settings meanwhile.
-            if (revision != tested)
+            // A model can take its time to answer, and the user can change the settings meanwhile. So can another client, before the service sends
+            // the request of the test, which then is about other settings than the ones that are shown, or after it.
+            if (revision != tested
+                || (check.Provider, check.Address, check.Model ?? string.Empty, check.KeySet, check.KeyRevision) != shown
+                || (now.Provider, now.Address, now.Model ?? string.Empty, now.KeySet, now.KeyRevision) != shown)
             {
                 Notice = "The settings were changed while the test ran, so what it found does not count for them.";
 
@@ -504,7 +523,7 @@ public sealed class SettingsViewModel : ServiceViewModel
             // Only the key is another one now. What else the service has to say is shown with the next reading, and what the user wrote stays.
             if (service?.Provider == owner)
             {
-                service = service with { KeySet = false, KeyVariable = null };
+                service = service with { KeySet = false, KeyVariable = null, KeyRevision = null };
             }
 
             // The user can choose another provider while the request is on its way, and what is shown then is about the key of that one.
