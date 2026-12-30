@@ -148,6 +148,35 @@ public sealed class ClientTests : UnitTest
         (await act.Should().ThrowAsync<AgentServiceException>()).WithMessage("No secret.").Which.Status.Should().Be(HttpStatusCode.Unauthorized);
     }
 
+    [Theory]
+    [InlineData(4, "run-1-approval-1", true)]
+    [InlineData(9, "run-1-approval-2", false)]
+    [InlineData(10, "run-1-approval-3", true)]
+    [InlineData(11, "run-1-approval-4", false)]
+    public void Session_Should_KnowWhichRequestsWereDecided_WhenTheServiceDescribedIt(long sequence, string approval, bool expected)
+    {
+        DateTimeOffset time = new(2026, 12, 30, 12, 0, 0, TimeSpan.Zero);
+
+        // One request of the run waited by then. An answer decided the one before it, the run ended the one after it, and another one came later.
+        RunInfo run = new("run-1", "session-1", new("message", "Greet Ada.", "general", "", ""), "console", time, "running", null, [requestOf("run-1-approval-2")]);
+        SessionInfo session = new("session-1", "/workspace", "run-1", 10, [run]);
+        ServiceEvent requested = new() { Sequence = sequence, Type = ServiceEventTypes.ApprovalRequested, Time = time, Run = "run-1", Approval = requestOf(approval) };
+
+        session.WasDecided(requested).Should().Be(expected);
+
+        ApprovalInfo requestOf(string id) => new(id, "run-1", "read_file", "Read 'README.md'.", time, null);
+    }
+
+    [Fact]
+    public void Session_Should_NeedTheRequestThatWasDecided()
+    {
+        SessionInfo session = new("session-1", "/workspace", null, 0, []);
+
+        var withoutRequest = () => session.WasDecided(null!);
+
+        withoutRequest.Should().Throw<ArgumentNullException>();
+    }
+
     [Fact]
     public void Exception_Should_KeepTheStatus()
     {
