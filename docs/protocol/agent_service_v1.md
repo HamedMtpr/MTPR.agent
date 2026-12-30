@@ -267,7 +267,9 @@ A link leads to the directory that it names at the moment of the request; when i
 { "id": "session-1", "workspace": "/home/dev/repo", "activeRun": "run-2", "lastSequence": 41, "runs": [ ... ] }
 ```
 
-`workspace` is the full path as it was written when the session was opened, and not always the one by which a client asked for it. `runs` holds every [run](#run) of the session, the first one first. `lastSequence` is the number of its last event.
+`workspace` is the full path as it was written when the session was opened, and not always the one by which a client asked for it. `runs` holds every [run](#run) of the session, the first one first, and `activeRun` names the one of them that works; it is `null` when none does. `lastSequence` is the number of its last event.
+
+Runs can start, ask and end while the service describes their session. It reads `lastSequence` first and the runs after it, so `activeRun` and `runs` know at least what the [events](#events) up to this number tell, and can know more. For a client that gets the session and then reads its events, the events up to `lastSequence` are history: a run that started there works only when `activeRun` names it, and a request for approval that came there and is in no `pendingApprovals` was decided.
 
 ### Release of a session
 
@@ -373,7 +375,7 @@ Every event has `sequence`, `type`, `time` and `run`; the other fields belong to
 The events come after a number: the query `?after=<number>`, or the header `Last-Event-ID` that the standard of the events provides. When both are given, the larger counts; without either, every event of the session comes. Then each event comes as it happens.
 
 - **Reconnection.** A client that lost its connection connects again with the number of the last event that it has, and gets every event after it. A session lives in the service, not in a client, so a client that was closed finds its run again, with what it missed.
-- **The whole session.** A client that opens a session in the middle of its work reads the events from the first one on, and has the conversation with every step of the agent.
+- **The whole session.** A client that opens a session in the middle of its work reads the events from the first one on, and has the conversation with every step of the agent. This can take a while, and until then the [session](#session) says which run works and which requests wait. The events of earlier runs change nothing of that.
 - **The end.** The events end when the session is closed: after the `run.ended` of the run that worked in it. A client that connects again then gets `404`, which says that the session is gone. When the service stops, it closes its sessions before it ends the connections, so the clients get the end of their runs.
 
 A client shows the message of an event of any kind. These kinds tell a client that shows a conversation more:
