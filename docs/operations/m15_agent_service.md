@@ -148,7 +148,7 @@ A request shows the change that it is about, and a yes holds for exactly this ch
 |---|---|
 | `message <text>` | Sends a message to the conversation of the workspace, shows the run that answers it live, and answers its requests for approval. The next message goes on with what this one left, as the [guide of D2](d2_agent_chat_ui.md#what-the-agent-remembers) describes. The words of the message need no quotes. |
 | `run <task>` | Starts a task that knows nothing of the runs before it, and shows its run in the same way. |
-| `attach` | Follows the latest run of a session again, from its start, with what happened while no client followed it. |
+| `attach` | Follows the latest run of a session again, from its start, with what happened while no client followed it. It shows how the requests for approval were decided meanwhile, and asks only about one that still waits. |
 | `sessions` | Shows the open sessions and their runs. |
 | `close <session>` | Closes a session, whoever uses it; a run that works in it ends as cancelled, also when another client started it. |
 | `settings` | Shows the settings of the runs; `--change <file>` replaces the changes with the settings of a file. With `--session <session>` both are about the permission mode and the limits that a session has of its own. |
