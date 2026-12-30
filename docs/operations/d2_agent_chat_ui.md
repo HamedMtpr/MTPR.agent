@@ -15,7 +15,7 @@ Open the folder of a repository, write a message into the field at the bottom, a
 - **A question** ends with its answer. The window says **No file changed**, and nothing is built or tested for it.
 - **A change** is a coding task: when the agent changed a file, its answer counts only after the build, the tests and the review of the change. What the answer does not say, the steps above it show.
 - **The next message goes on** with what was said and done before, so `Now do the same for the other parser` works.
-- **A message works with what was chosen before it**: the approval, the limits and the settings, also when it is sent right after the choice. It waits until the service has them. When the service refuses them or cannot be reached, the message is not sent: it stays in its field, and the window says why.
+- **A message works with what was chosen before it**: the approval, the limits and the settings, also when it is sent right after the choice. It waits until the service has them. When the service refuses them, or its answer does not come, the message is not sent: it stays in its field, and the window says why.
 - **New conversation** lets the next message start a conversation in which the agent knows nothing of the messages above. The messages of before stay in the window.
 - **Stop** ends the run as cancelled at the next step of the agent. The files that it changed stay changed, and the next message tells the model that nobody verified them.
 - One run works in a session at a time. The next message can be written while a run works. It stays in its field and is not sent by itself: send it when the run ended.
@@ -107,7 +107,7 @@ A default for every session is set in the settings of the service, as the [guide
 - **The cost needs the prices of the model.** Enter them in the **Settings**, per million tokens of the input and of the output. They are in US dollars unless the settings of the service name another currency. The prices of a model stay when another model is chosen, and each model has its own. Without prices a cost is unknown, and a limit of the cost is refused. A limit that was set before can lose its price, for instance when another model is chosen. No message is answered then, and the window says why. Enter the prices of that model or take the limit back; the approval and the other limits can be changed all the same.
 - Beside **New conversation** stand the number of the messages of the conversation and what it cost so far.
 
-The limits and the permission mode of a session end with it. As long as the service runs, they are there again when you open another folder and come back. Every project gets its own in D3. Another client can change them in the same session as well. The window sends only what you change in it, so what the other client changed stays. Limits that you wrote and did not apply go when you open another folder and when the connection to the service is lost.
+The limits and the permission mode of a session end with it. As long as the service runs, they are there again when you open another folder and come back. Every project gets its own in D3. Another client can change them in the same session as well. The window sends only what you change in it, so what the other client changed stays. Limits that you wrote and did not apply go when you open another folder and when the connection to the service is lost. When the answer to a change does not come, the window keeps the approval that it knew and the limits that you wrote, and says that the service may have the change all the same. After **Connect again**, or when you open the folder again, it shows what the service has.
 
 ## The same conversation in the console
 
@@ -159,11 +159,11 @@ The provider simulator of M13 answers in place of a provider, as in D1, so no ke
 - **What the user changes while a run works** is not noted for the model. Changes between two messages are.
 - **After a run that ended early** its changes stay. The next message can end with its answer when it changes nothing itself, so ask for the verification, or go on with the work.
 - **The limits hold for one message**, not for the whole conversation. The window shows what the conversation cost.
-- **What another client changes in the settings, the approval or the limits** appears in the window when it reads them again: when the settings or the limits are opened, after a change in the window, and when the folder is opened again. A message works with what the service has.
+- **What another client changes in the settings, the approval or the limits** appears in the window when it reads them again: when the settings or the limits are opened, after a change in the window, after connecting again, and when the folder is opened again. A message works with what the service has.
 - **Text is selected within one paragraph** of an answer. **Copy** takes the whole answer.
 - **Code is shown in one colour.** Its highlighting follows at the end of D3.
 - **The chat keeps the last 100 messages and the last 500 steps of each**, and says how many it left out. The agent remembers them all the same.
-- The limitations of [D1](d1_desktop_shell.md#limitations) about the key, the service, the installer and the displays hold as well.
+- The limitations of [D1](d1_desktop_shell.md#limitations) about the key, the saving of the settings, the service, the installer and the displays hold as well.
 
 ## Troubleshooting
 
@@ -171,7 +171,8 @@ The provider simulator of M13 answers in place of a provider, as in D1, so no ke
 |---|---|
 | The configuration of the agent is not valid. ... The setting 'model' is missing. | Name the model in the settings and save |
 | A cost limit needs the price of the model '...', because a cost that is not known cannot be limited. | Enter the prices of the model in the settings, or empty the field of the limit |
-| The message was not sent, because the settings that were changed before it could not be saved. ... | Nothing ran. Change what the words after it name, look at the approval and the limits that the window shows, and send the message again |
+| The message was not sent, because the service did not confirm the settings that were changed before it. ... | Nothing ran. The words after it name the reason. Correct it, or press **Connect again** when the connection is lost, look at the approval and the limits that the window shows, and send the message again |
+| ... The service may have taken the change all the same. Connect again or open the folder again to see what it has. | The answer to a change of the approval or of the limits did not come. The window reads them again after **Connect again** and when you open the folder again, and shows then what the service has |
 | '...' changed while the call waited for approval, so the call changed nothing. ... | Nothing. The agent reads the file again and asks with the new difference |
 | Files below a '.git' directory are changed only by the Git tool. | Nothing. No permission mode lets a file tool write there |
 | The conversation goes on with a digest of its ... earlier message(s), because ... | The model knows the messages and the answers, and no steps any more. Say again what matters, or go on |
