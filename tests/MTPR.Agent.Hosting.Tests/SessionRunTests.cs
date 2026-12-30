@@ -124,6 +124,32 @@ public sealed class SessionRunTests : HostingTest
     }
 
     [Fact]
+    public async Task Run_Should_LetTheNextOneStart_AsSoonAsItHasAResult()
+    {
+        const int runs = 25;
+
+        await using SessionHost host = new();
+        var session = host.Open(new() { Workspace = Workspace, Settings = ReadOnlySettings() });
+        using var limit = CancellationTokenSource.CreateLinkedTokenSource(Token);
+
+        limit.CancelAfter(longestRun);
+
+        for (var number = 0; number < runs; number++)
+        {
+            var run = session.Start(SessionTask.Coding("What does the sample do?"), new ScriptedModel(answer), client);
+
+            // Whoever asks for the run instead of waiting for its end can see the result in the very moment in which it is there.
+            while (run.Result is null)
+            {
+                limit.Token.ThrowIfCancellationRequested();
+            }
+        }
+
+        session.Runs.Should().HaveCount(runs);
+        (await session.Runs[^1].Completion.WaitAsync(longestRun, Token)).Status.Should().Be(AgentStatus.Succeeded);
+    }
+
+    [Fact]
     public async Task Close_Should_StopTheRunThatWorks_AndWaitForIt()
     {
         await using SessionHost host = new();

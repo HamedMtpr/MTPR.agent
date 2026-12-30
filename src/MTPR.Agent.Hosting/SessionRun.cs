@@ -277,13 +277,18 @@ public sealed class SessionRun
         // A run that failed before its agent began did not become a part of the conversation, and changed nothing.
         IReadOnlyList<string>? changed = conversation is null ? null : [.. conversation.Turns.Skip(answered).SelectMany(turn => turn.ChangedPaths)];
 
-        lock (gate)
+        // The run gets its result while the session takes note of the end. So whoever sees the result can start the next run at once: that waits
+        // until the session is free.
+        session.Ended(() =>
         {
-            result = ended;
-            changedPaths = changed;
-        }
+            lock (gate)
+            {
+                result = ended;
+                changedPaths = changed;
+            }
 
-        session.Ended(() => log.Append((sequence, time) => new RunEndedEvent(sequence, time, Id, ended) { ChangedPaths = changed }));
+            log.Append((sequence, time) => new RunEndedEvent(sequence, time, Id, ended) { ChangedPaths = changed });
+        });
         completion.SetResult(ended);
     }
 }

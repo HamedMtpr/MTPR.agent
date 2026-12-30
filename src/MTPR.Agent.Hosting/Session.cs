@@ -235,7 +235,7 @@ public sealed class Session
     /// <summary>
     /// Takes note that the active run ended, so that the next one can start, and publishes its end.
     /// </summary>
-    /// <param name="publish">Adds the end of the run to the events.</param>
+    /// <param name="publish">Gives the run its result, and adds its end to the events.</param>
     internal void Ended(Action publish)
     {
         // Both happen at once for whoever closes the session: either the run still works and is waited for, or its end is among the events
