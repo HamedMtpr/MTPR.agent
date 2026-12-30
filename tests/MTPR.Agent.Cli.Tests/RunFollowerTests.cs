@@ -156,6 +156,46 @@ public sealed class RunFollowerTests : UnitTest, IDisposable
     }
 
     [Fact]
+    public async Task Follower_Should_AskOnlyAboutTheRequestThatStillWaits_AndShowTheDecisionOfTheOneBefore()
+    {
+        var following = followAsync(ApprovalMode.Ask, session: sessionOf(lastSequence: 4, "run-1-approval-2"));
+
+        await tellTheFirstDecisionAsync();
+        await service.RequestedAsync("run-1-approval-2");
+        await output.WaitForAsync("Approve run-1-approval-2 (read_file)? [y/N] ");
+
+        var arrived = service.CommandArrived.Task;
+
+        input.Give("y");
+
+        await arrived;
+        await service.EndedAsync();
+        await following;
+
+        // The one line that the user wrote answers the request that waits. Nobody asked him about the one that another client had approved.
+        service.Commands.Should().Equal(approvals + """run-1-approval-2 {"approved":true}""");
+        output.ToString().Should().Contain("Approval run-1-approval-1 approved by desktop.").And.NotContain("Approve run-1-approval-1").And.NotContain("was decided already");
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Follower_Should_AnswerOnlyTheRequestThatStillWaits_WhenItAnswersForTheUser(bool approves)
+    {
+        var following = followAsync(approves ? ApprovalMode.Yes : ApprovalMode.No, session: sessionOf(lastSequence: 4, "run-1-approval-2"));
+        var arrived = service.CommandArrived.Task;
+
+        await tellTheFirstDecisionAsync();
+        await service.RequestedAsync("run-1-approval-2");
+        await arrived;
+        await service.EndedAsync();
+        await following;
+
+        service.Commands.Should().Equal(approvals + $$"""run-1-approval-2 {"approved":{{(approves ? "true" : "false")}}}""");
+        output.ToString().Should().NotContain("was decided already");
+    }
+
+    [Fact]
     public async Task Follower_Should_Fail_WhenTheServiceRefusesAnAnswer()
     {
         service.AnswerStatus = HttpStatusCode.InternalServerError;
@@ -206,6 +246,39 @@ public sealed class RunFollowerTests : UnitTest, IDisposable
         service.Commands.Should().Equal("POST v1/sessions/session-1/runs/run-1/stop");
     }
 
-    private Task<ResultInfo> followAsync(ApprovalMode mode, CancellationTokenSource? stop = null) =>
-        new RunFollower(client, new EventPrinter(output), input, mode).FollowAsync("session-1", "run-1", 0, stop?.Token ?? CancellationToken.None);
+    /// <summary>
+    /// Describes the session as the service does, which has published some events by then.
+    /// </summary>
+    /// <param name="lastSequence">The number of the last event.</param>
+    /// <param name="waiting">The requests of the run that wait for an answer.</param>
+    private static SessionInfo sessionOf(long lastSequence, params string[] waiting) =>
+        new(
+            "session-1",
+            "/workspace",
+            "run-1",
+            lastSequence,
+            [
+                new(
+                    "run-1",
+                    "session-1",
+                    new("coding", "Read the README.", "general", "", ""),
+                    "console",
+                    DateTimeOffset.UnixEpoch,
+                    "running",
+                    null,
+                    [.. waiting.Select(ScriptedService.Approval)]),
+            ]);
+
+    /// <summary>
+    /// Tells how the run started and asked, and that another client approved the request: the first three events of the session.
+    /// </summary>
+    private async Task tellTheFirstDecisionAsync()
+    {
+        await service.StartedAsync();
+        await service.RequestedAsync("run-1-approval-1");
+        await service.AnsweredAsync("run-1-approval-1", approved: true, "desktop");
+    }
+
+    private Task<ResultInfo> followAsync(ApprovalMode mode, CancellationTokenSource? stop = null, SessionInfo? session = null) =>
+        new RunFollower(client, new EventPrinter(output), input, mode).FollowAsync(session ?? sessionOf(0), "run-1", 0, stop?.Token ?? CancellationToken.None);
 }

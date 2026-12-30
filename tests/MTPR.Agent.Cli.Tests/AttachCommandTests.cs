@@ -15,12 +15,9 @@ public sealed class AttachCommandTests : CliTest
 
         // Another client started the run, and nobody follows it yet: its request for approval waits.
         var session = await Other.OpenSessionAsync(new(Workspace), Token);
-        var run = await Other.StartRunAsync(session.Id, TaskRequest.Coding("Read the README."), Token);
 
-        while ((await Other.GetRunAsync(session.Id, run.Id, Token)).PendingApprovals.Count == 0)
-        {
-            await Task.Delay(20, Token);
-        }
+        await Other.StartRunAsync(session.Id, TaskRequest.Coding("Read the README."), Token);
+        await requestAsync(session.Id, "run-1-approval-1");
 
         var actual = await CliAsync(["attach", "--approve", "yes"]);
 
@@ -29,6 +26,30 @@ public sealed class AttachCommandTests : CliTest
             .And.Contain("Run run-1 started by desktop: coding task: Read the README.")
             .And.Contain("Approval run-1-approval-1 approved by console.")
             .And.Contain("Run run-1 ended: succeeded");
+    }
+
+    [Fact]
+    public async Task Attach_Should_AskOnlyAboutTheRequestThatStillWaits_WhenAnotherClientAnsweredTheOneBefore()
+    {
+        await AskBeforeReadingAsync();
+        Models.Enqueue(new ScriptedModel(ReadReadme, ReadReadme, Answer));
+
+        var session = await Other.OpenSessionAsync(new(Workspace), Token);
+        var run = await Other.StartRunAsync(session.Id, TaskRequest.Coding("Read the README."), Token);
+
+        await requestAsync(session.Id, "run-1-approval-1");
+        await Other.AnswerAsync(session.Id, run.Id, "run-1-approval-1", approved: true, Token);
+        await requestAsync(session.Id, "run-1-approval-2");
+
+        // The user has one line for the one request that waits.
+        var actual = await CliAsync(["attach"], input: "y" + Environment.NewLine);
+
+        actual.ExitCode.Should().Be(CliCommandLine.Succeeded, actual.Error);
+        actual.Output.Should().Contain("Approval run-1-approval-1 approved by desktop.")
+            .And.NotContain("Approve run-1-approval-1")
+            .And.Contain("Approve run-1-approval-2 (read_file)? [y/N] ")
+            .And.Contain("Approval run-1-approval-2 approved by console.")
+            .And.NotContain("The input ended");
     }
 
     [Fact]
@@ -137,5 +158,21 @@ public sealed class AttachCommandTests : CliTest
         unknownSession.Error.Should().StartWith("The agent service has no open session 'session-9'.");
         unknownWorkspace.Error.Should().StartWith($"No session of the agent service is open on '{Path.Combine(Root, "third")}'.");
         new[] { noSession, severalSessions, unknownSession, unknownWorkspace }.Should().OnlyContain(outcome => outcome.ExitCode == CliCommandLine.Failed);
+    }
+
+    /// <summary>
+    /// Waits until the run of a session asks for an approval.
+    /// </summary>
+    private async Task requestAsync(string session, string approval)
+    {
+        await foreach (var happened in Other.FollowAsync(session, 0, Token))
+        {
+            if (happened.Approval?.Id == approval)
+            {
+                return;
+            }
+        }
+
+        throw new InvalidOperationException($"The events ended before the request {approval}.");
     }
 }

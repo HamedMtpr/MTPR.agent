@@ -254,7 +254,7 @@ internal static class CliCommandLine
         printer.Session(session, opened);
 
         var run = await client.StartRunAsync(session.Id, task, CancellationToken.None);
-        var result = await new RunFollower(client, printer, input, mode).FollowAsync(session.Id, run.Id, session.LastSequence, stop);
+        var result = await new RunFollower(client, printer, input, mode).FollowAsync(session, run.Id, session.LastSequence, stop);
 
         return exitCodeOf(result);
     }
@@ -278,7 +278,7 @@ internal static class CliCommandLine
 
         // The events of the session are read from its start, so the user sees the whole run, also what happened while no client followed it.
         var run = session.ActiveRun ?? session.Runs[^1].Id;
-        var result = await new RunFollower(client, printer, input, mode).FollowAsync(session.Id, run, 0, stop);
+        var result = await new RunFollower(client, printer, input, mode).FollowAsync(session, run, 0, stop);
 
         return exitCodeOf(result);
     }

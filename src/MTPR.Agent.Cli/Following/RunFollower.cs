@@ -7,7 +7,8 @@ namespace MTPR.Agent.Cli.Following;
 /// <summary>
 /// Follows one run to its end: it shows its events, answers its requests for approval as the mode says, and stops the run when the user
 /// asks for it. Other clients can follow the same run; an answer that one of them gave first decides, and the user is told so.
-/// A line of the user answers only the request that it was asked for, never a later one.
+/// A line of the user answers only the request that it was asked for, never a later one. A request that was decided before the run is
+/// followed is shown with its decision, and nobody is asked about it any more.
 /// </summary>
 /// <param name="client">The client of the service.</param>
 /// <param name="printer">Shows what happens.</param>
@@ -27,17 +28,17 @@ internal sealed class RunFollower(AgentServiceClient client, EventPrinter printe
     /// <summary>
     /// Follows a run.
     /// </summary>
-    /// <param name="session">The session of the run.</param>
+    /// <param name="session">The session of the run, as the service described it before its events are read.</param>
     /// <param name="run">The run.</param>
     /// <param name="after">The number of the event after which the events of the run are read.</param>
     /// <param name="stop">Cancelled when the user asks to stop the run; the run is then followed to its end.</param>
     /// <returns>How the run ended.</returns>
     /// <exception cref="AgentServiceException">The service refused a request, or it cannot be reached.</exception>
     /// <exception cref="CommandException">The events of the session ended before the end of the run.</exception>
-    public async Task<ResultInfo> FollowAsync(string session, string run, long after, CancellationToken stop)
+    public async Task<ResultInfo> FollowAsync(SessionInfo session, string run, long after, CancellationToken stop)
     {
         using CancellationTokenSource reading = new();
-        await using var events = client.FollowAsync(session, after, reading.Token).GetAsyncEnumerator(reading.Token);
+        await using var events = client.FollowAsync(session.Id, after, reading.Token).GetAsyncEnumerator(reading.Token);
         TaskCompletionSource stopped = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
         await using var registration = stop.Register(() => stopped.TrySetResult());
@@ -57,15 +58,15 @@ internal sealed class RunFollower(AgentServiceClient client, EventPrinter printe
                     // Once asked, the run is followed to its end.
                     stopping = new TaskCompletionSource().Task;
                     printer.Stopping(run);
-                    await client.StopRunAsync(session, run, CancellationToken.None);
+                    await client.StopRunAsync(session.Id, run, CancellationToken.None);
                 }
                 else if (done == answer)
                 {
-                    await answerAsync(session, run, await answer);
+                    await answerAsync(session.Id, run, await answer);
                 }
                 else if (!await next)
                 {
-                    throw new CommandException($"The events of the session {session} ended before the end of the run {run}.");
+                    throw new CommandException($"The events of the session {session.Id} ended before the end of the run {run}.");
                 }
                 else
                 {
@@ -96,17 +97,23 @@ internal sealed class RunFollower(AgentServiceClient client, EventPrinter printe
         }
     }
 
-    private async Task handleAsync(string session, string run, ServiceEvent happened)
+    private async Task handleAsync(SessionInfo session, string run, ServiceEvent happened)
     {
         if (happened.Approval is { } approval)
         {
+            // A run that is followed from its start tells about the past as well, and its next events say how such a request was decided.
+            if (session.WasDecided(happened))
+            {
+                return;
+            }
+
             if (mode == ApprovalMode.Ask && !inputEnded)
             {
                 ask(approval);
             }
             else
             {
-                await sendAsync(session, run, approval, mode == ApprovalMode.Yes);
+                await sendAsync(session.Id, run, approval, mode == ApprovalMode.Yes);
             }
         }
         else if (happened.ApprovalId is { } decided && asked?.Id == decided)
