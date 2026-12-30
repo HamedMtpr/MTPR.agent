@@ -104,6 +104,80 @@ public sealed class SettingsTests : ServiceTest
     }
 
     [Fact]
+    public async Task Settings_Should_SayWhyTheChangesCannotBeWritten_AndKeepTheChangesBefore()
+    {
+        await Client.ChangeSettingsAsync(new JsonObject { ["maxIterations"] = 3 }, Token);
+
+        var file = Path.Combine(DataDirectory, "settings.json");
+        var before = await File.ReadAllTextAsync(file, Token);
+        var updating = () => Client.UpdateSettingsAsync(new() { ["model"] = "changed" }, Token);
+        Func<Task>[] changes = [() => Client.ChangeSettingsAsync(new() { ["maxIterations"] = 4 }, Token), updating];
+
+        // Another program holds the file that the service writes first, so the service cannot write it, as on a disk that is full.
+        using (FileStream held = new(file + ".proposed", FileMode.Create, FileAccess.ReadWrite, FileShare.None))
+        {
+            foreach (var change in changes)
+            {
+                await shouldRefuseAsync(change, $"The agent service cannot write '{file}'. ?*");
+            }
+        }
+
+        (await Client.GetSettingsAsync(Token)).Changes.ToJsonString().Should().Be("""{"maxIterations":3}""");
+        (await File.ReadAllTextAsync(file, Token)).Should().Be(before);
+        (await updating()).Changes.ToJsonString().Should().Be("""{"maxIterations":3,"model":"changed"}""");
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("""{ "model": """)]
+    [InlineData("""[ "model" ]""")]
+    [InlineData("""{ "model": "first", "model": "second" }""")]
+    public async Task Settings_Should_SayWhyTheChangesCannotBeRead_AndLeaveThem_UntilAClientReplacesThem(string damaged)
+    {
+        var file = Path.Combine(DataDirectory, "settings.json");
+
+        await File.WriteAllTextAsync(file, damaged, Token);
+
+        foreach (var request in readings())
+        {
+            await shouldRefuseAsync(request, $"The agent service cannot read '{file}'. ?*");
+        }
+
+        (await File.ReadAllTextAsync(file, Token)).Should().Be(damaged);
+        (await Client.ChangeSettingsAsync(new() { ["model"] = "changed" }, Token)).Effective!["model"]!.GetValue<string>().Should().Be("changed");
+        (await Client.GetSettingsAsync(Token)).Changes.ToJsonString().Should().Be("""{"model":"changed"}""");
+    }
+
+    [Fact]
+    public async Task Settings_Should_SayWhyTheChangesCannotBeRead_WhenTheirFileCannotBeOpened()
+    {
+        var file = Path.Combine(DataDirectory, "settings.json");
+
+        // Another program holds the file.
+        using (FileStream held = new(file, FileMode.Create, FileAccess.ReadWrite, FileShare.None))
+        {
+            foreach (var request in readings())
+            {
+                await shouldRefuseAsync(request, $"The agent service cannot read '{file}'. ?*");
+            }
+        }
+
+        // Something that is no file has its name.
+        File.Delete(file);
+        Directory.CreateDirectory(file);
+
+        foreach (var request in readings())
+        {
+            await shouldRefuseAsync(request, $"The agent service cannot read '{file}'. ?*");
+        }
+
+        // Without the file no client changed anything.
+        Directory.Delete(file);
+
+        (await Client.GetSettingsAsync(Token)).Changes.Should().BeEmpty();
+    }
+
+    [Fact]
     public async Task UpdateSettings_Should_KeepWhatEveryClientChanged_WhenTheyChangeAtOnce()
     {
         string[] names = ["maxModelCalls", "maxToolCalls", "maxTotalTokens", "maxDurationSeconds"];
@@ -209,4 +283,11 @@ public sealed class SettingsTests : ServiceTest
     }
 
     private static JsonObject objectOf(string json) => JsonNode.Parse(json)!.AsObject();
+
+    // The status tells a client that nothing is changed.
+    private static async Task shouldRefuseAsync(Func<Task> request, string message) =>
+        (await request.Should().ThrowAsync<AgentServiceException>()).WithMessage(message).Which.Status.Should().Be(HttpStatusCode.BadRequest);
+
+    /// <returns>The requests for which the service reads what its clients changed before.</returns>
+    private Func<Task>[] readings() => [() => Client.GetSettingsAsync(Token), () => Client.UpdateSettingsAsync(new() { ["model"] = "changed" }, Token)];
 }

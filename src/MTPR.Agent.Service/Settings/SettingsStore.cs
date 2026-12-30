@@ -15,6 +15,9 @@ namespace MTPR.Agent.Service.Settings;
 /// </summary>
 internal sealed class SettingsStore : ISessionSettings
 {
+    private static readonly JsonSerializerOptions indented = new() { WriteIndented = true };
+    private static readonly JsonDocumentOptions strict = new() { AllowDuplicateProperties = false };
+
     private readonly Lock gate = new();
     private readonly string defaults;
     private readonly string changes;
@@ -37,11 +40,6 @@ internal sealed class SettingsStore : ISessionSettings
         JsonObject audit = new() { ["audit"] = new JsonObject { ["directory"] = Path.Combine(dataDirectory, "audit") } };
 
         File.WriteAllText(defaults, audit.ToJsonString());
-
-        if (!File.Exists(changes))
-        {
-            File.WriteAllText(changes, "{}");
-        }
     }
 
     /// <inheritdoc />
@@ -64,6 +62,7 @@ internal sealed class SettingsStore : ISessionSettings
     /// Describes the settings: the files, the changes and the settings in effect.
     /// </summary>
     /// <returns>The settings.</returns>
+    /// <exception cref="ProtocolException">The changes of the clients cannot be read.</exception>
     public SettingsInfo Describe()
     {
         lock (gate)
@@ -118,30 +117,16 @@ internal sealed class SettingsStore : ISessionSettings
     /// </summary>
     /// <param name="replacement">The settings that replace single settings of the files, in the form of a configuration file.</param>
     /// <returns>The settings after the change.</returns>
-    /// <exception cref="ProtocolException">The agent cannot use the settings with the changes.</exception>
+    /// <exception cref="ProtocolException">The agent cannot use the settings with the changes, or the changes cannot be written.</exception>
     public SettingsInfo Change(JsonObject replacement)
     {
         lock (gate)
         {
-            var proposed = changes + ".proposed";
+            var accepted = StoredFile.Replace(changes, replacement.ToJsonString(indented), loadWith);
 
-            File.WriteAllText(proposed, replacement.ToJsonString(new JsonSerializerOptions { WriteIndented = true }));
-
-            try
-            {
-                AgentConfigurationLoader.Load([defaults, .. started, proposed], Environment);
-            }
-            catch (ConfigurationException exception)
-            {
-                File.Delete(proposed);
-
-                throw new ProtocolException(400, exception.Message);
-            }
-
-            File.Move(proposed, changes, overwrite: true);
+            // Nothing is read again once the changes are kept. A reading that fails would look like a change that was not made.
+            return describe(replacement, accepted, null);
         }
-
-        return Describe();
     }
 
     /// <summary>
@@ -150,7 +135,7 @@ internal sealed class SettingsStore : ISessionSettings
     /// </summary>
     /// <param name="update">The settings to change, in the form of a configuration file; <c>null</c> in the place of a value takes a change back.</param>
     /// <returns>The settings after the update.</returns>
-    /// <exception cref="ProtocolException">The agent cannot use the settings with the update.</exception>
+    /// <exception cref="ProtocolException">The agent cannot use the settings with the update, or the changes cannot be read or written.</exception>
     public SettingsInfo Update(JsonObject update)
     {
         // No other client changes the settings between the reading of the changes before and the keeping of the new ones.
@@ -160,7 +145,39 @@ internal sealed class SettingsStore : ISessionSettings
         }
     }
 
-    private JsonObject readChanges() => JsonNode.Parse(File.ReadAllText(changes))!.AsObject();
+    /// <returns>The settings with changes that are not kept yet, which are removed when the agent refuses them.</returns>
+    private AgentConfiguration loadWith(string proposed)
+    {
+        try
+        {
+            return AgentConfigurationLoader.Load([defaults, .. started, proposed], Environment);
+        }
+        catch (ConfigurationException exception)
+        {
+            File.Delete(proposed);
+
+            throw new ProtocolException(400, exception.Message);
+        }
+    }
+
+    private JsonObject readChanges()
+    {
+        // No client changed anything yet.
+        if (!Path.Exists(changes))
+        {
+            return [];
+        }
+
+        try
+        {
+            return JsonNode.Parse(File.ReadAllText(changes), documentOptions: strict) as JsonObject ?? throw new JsonException("It holds no JSON object.");
+        }
+        catch (Exception exception) when (exception is JsonException or IOException or UnauthorizedAccessException)
+        {
+            // An update of changes that somebody damaged would lose what they were, so the user repairs or replaces them himself.
+            throw new ProtocolException(400, $"The agent service cannot read '{changes}'. {exception.Message}");
+        }
+    }
 
     // Settings that can be used have a problem as well when they limit a cost that nobody can know: they are in effect, and no run starts with them.
     private SettingsInfo describe(JsonObject changed, AgentConfiguration? configuration, string? problem) =>

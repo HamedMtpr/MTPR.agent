@@ -108,7 +108,9 @@ internal sealed class ProviderStore : IDisposable
     /// </summary>
     /// <param name="request">The provider, its address, and its key or the environment variable that holds it.</param>
     /// <returns>The provider after the change.</returns>
-    /// <exception cref="ProtocolException">The provider is not known, or the address, the key or the variable cannot be used.</exception>
+    /// <exception cref="ProtocolException">
+    /// The provider is not known, the address, the key or the variable cannot be used, or the choice cannot be written.
+    /// </exception>
     public ProviderState Change(ProviderRequest request)
     {
         if (!isKnown(request.Provider))
@@ -143,7 +145,9 @@ internal sealed class ProviderStore : IDisposable
     /// <param name="provider">The provider that the key belongs to. The runs need not call it.</param>
     /// <param name="request">The key, or the environment variable that holds it.</param>
     /// <returns>The provider that the runs call.</returns>
-    /// <exception cref="ProtocolException">The provider is not known, or the key or the variable cannot be used.</exception>
+    /// <exception cref="ProtocolException">
+    /// The provider is not known, the key or the variable cannot be used, or the name of the variable cannot be written.
+    /// </exception>
     public ProviderState ChangeKey(string provider, KeyRequest request)
     {
         if (!isKnown(provider))
@@ -252,7 +256,7 @@ internal sealed class ProviderStore : IDisposable
     // The choice is written before it takes effect, so a choice that cannot be kept changes nothing.
     private void keep(Choice next)
     {
-        File.WriteAllText(file, JsonSerializer.Serialize(new StoredChoice(next.Provider, next.Address.ToString(), next.KeyVariable), ServiceProtocol.Json));
+        StoredFile.Replace(file, JsonSerializer.Serialize(new StoredChoice(next.Provider, next.Address.ToString(), next.KeyVariable), ServiceProtocol.Json));
         choice = next;
     }
 

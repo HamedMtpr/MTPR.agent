@@ -237,6 +237,39 @@ public sealed class ProviderTests : ServiceTest
     }
 
     [Fact]
+    public async Task ChangeProvider_Should_SayWhyTheChoiceCannotBeWritten_AndKeepTheChoiceBefore()
+    {
+        var client = ClientOf(await StartAsync(OptionsOf("unwritten") with { Address = null, Environment = variables }));
+        var before = await client.ChangeProviderAsync(new("local", "http://127.0.0.1:8113/local/v1/", Key: sent), Token);
+        var file = Path.Combine(Root, "unwritten", "provider.json");
+        var written = await File.ReadAllTextAsync(file, Token);
+        Func<Task>[] changes =
+        [
+            () => client.ChangeProviderAsync(new("openai", Key: sentLater), Token),
+            () => client.ChangeKeyAsync("local", new(KeyVariable: "PROVIDER_API_KEY"), Token),
+        ];
+
+        // Something that is no file has the name of the file that the service writes first, so the service cannot write it, as on a disk that is full.
+        var occupied = Directory.CreateDirectory(file + ".proposed");
+
+        foreach (var change in changes)
+        {
+            var refused = (await change.Should().ThrowAsync<AgentServiceException>()).Which;
+
+            // The status tells a client that nothing is changed.
+            refused.Status.Should().Be(HttpStatusCode.BadRequest);
+            refused.Message.Should().Match($"The agent service cannot write '{file}'. ?*").And.NotContain(sentLater);
+            (await client.GetServiceAsync(Token)).Should().Be(before);
+            (await File.ReadAllTextAsync(file, Token)).Should().Be(written);
+        }
+
+        occupied.Delete();
+
+        // The key went with the choice that was not kept.
+        (await client.ChangeProviderAsync(new("openai"), Token)).KeySet.Should().BeFalse();
+    }
+
+    [Fact]
     public async Task ChangeProvider_Should_NeedARequest()
     {
         var act = () => Client.ChangeProviderAsync(null!, Token);
