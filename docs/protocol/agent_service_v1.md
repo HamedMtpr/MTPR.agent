@@ -61,7 +61,7 @@ A page in a browser cannot set the header `Authorization` with the `EventSource`
 
 | Status | Meaning |
 |---|---|
-| `400` | The request cannot be understood, or the agent cannot do it: a body that cannot be read, a path that is not full or that no file can have, a workspace that does not exist or whose link leads nowhere, a task that the agent refuses, settings that the agent refuses, a provider that the agent does not have, an address, a key or a variable that the service cannot use, an audit log that cannot be opened or written when a run starts |
+| `400` | The request cannot be understood, or the agent cannot do it: a body that cannot be read, a path that is not full or that no file can have, a workspace that does not exist or whose link leads nowhere, a task that the agent refuses, settings that the agent refuses, a provider that the agent does not have, an address, a key or a variable that the service cannot use, a provider choice or changes of the settings that it cannot write to its data directory, changes of the settings that it cannot read there, an audit log that cannot be opened or written when a run starts |
 | `401` | The request lacks the secret |
 | `403` | The request does not come from a program of the user |
 | `404` | The path does not exist, or names a provider, a session, a run or a request for approval that does not exist |
@@ -75,12 +75,12 @@ A page in a browser cannot set the header `Authorization` with the `EventSource`
 | `GET /v1/service` | | `200` with [service](#service) |
 | `POST /v1/service/stop` | | `202`; the service closes its sessions and stops |
 | `GET /v1/service/providers` | | `200` with a list of [providers](#providers) |
-| `PUT /v1/service/provider` | [provider choice](#provider-choice) | `200` with [service](#service); `400` when the service cannot use the choice, which then changes nothing |
-| `PUT /v1/service/providers/{provider}/key` | [key](#key-of-a-provider) | `200` with [service](#service); `400` when the service cannot use the key or the variable, which then changes nothing; `404` |
+| `PUT /v1/service/provider` | [provider choice](#provider-choice) | `200` with [service](#service); `400` when the service cannot use or write the choice, which then changes nothing |
+| `PUT /v1/service/providers/{provider}/key` | [key](#key-of-a-provider) | `200` with [service](#service); `400` when the service cannot use the key or the variable, or cannot write the name of the variable, which then changes nothing; `404` |
 | `POST /v1/service/check` | | `200` with a [check](#check) of the connection to the provider |
-| `GET /v1/settings` | | `200` with [settings](#settings) |
-| `PUT /v1/settings` | the changes, as a configuration file | `200` with [settings](#settings); `400` when the agent would refuse them |
-| `PATCH /v1/settings` | the settings to change among the changes, as a configuration file | `200` with [settings](#settings); `400` as for `PUT` |
+| `GET /v1/settings` | | `200` with [settings](#settings); `400` when the service cannot read the changes |
+| `PUT /v1/settings` | the changes, as a configuration file | `200` with [settings](#settings); `400` when the agent would refuse them, or the service cannot write them |
+| `PATCH /v1/settings` | the settings to change among the changes, as a configuration file | `200` with [settings](#settings); `400` as for `PUT`, and when the service cannot read the changes before |
 | `GET /v1/sessions` | | `200` with a list of [sessions](#session) |
 | `POST /v1/sessions` | [open session](#open-session) | `201` with the [session](#session) and its `Location`; `200` with the session that is open on the workspace, when the request joins it; `400`; `409` when the workspace has a session that the request does not join, or its session is still being closed |
 | `GET /v1/workspace?path=<path>` | | `200` with the session of the [workspace](#workspace), when it has one; `400` for a path that is not full or that no file can have |
@@ -208,7 +208,9 @@ This body sets a limit, takes the change of `maxIterations` back and leaves ever
 { "maxIterations": null, "limits": { "maxToolCalls": 200 } }
 ```
 
-Changes that are refused change nothing. The names of settings are read as in a file: the case of their letters counts, and a name that comes twice in a section is answered with `400`.
+Changes that are refused change nothing. The names of settings are read as in a file: the case of their letters counts, and a name that comes twice in a section is answered with `400`. When somebody damaged the file with the changes, a `PATCH` is refused and leaves the file as it is, so that nothing in it is lost without a word, and a `PUT` replaces it.
+
+The [provider choice](#provider-choice) and the settings are changed with requests of their own, and no transaction joins them. A client that changes both can end with the first change made and the second one refused, so it tells its user which of them the service confirmed.
 
 ### Settings of a session
 
@@ -509,6 +511,8 @@ await foreach (var happened in client.FollowAsync(session.Id, session.LastSequen
 ```
 
 A refusal of the service throws `AgentServiceException` with its status and the message of the service. A service that cannot be reached throws it without a status, and so does a client that is closed before the answer came. A request that its caller cancelled ends with `OperationCanceledException`.
+
+A change whose answer did not come can have been made all the same, and so can one that is answered with a status from `500` on. Only the answer to a change says that it was made, and only a refusal with a status below `500` says that it was not. A client reads what the service has before it sends such a change again, because another client can have changed the same meanwhile.
 
 `JoinSessionAsync` gets the session that is open on a [workspace](#workspace), or opens one, and says which of the two happened. `FindSessionAsync` only looks for it, and `OpenSessionAsync` fails when the workspace has one.
 

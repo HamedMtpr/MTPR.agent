@@ -83,7 +83,7 @@ A client that starts a service when none runs, as the desktop application does, 
 | Path | Content |
 |---|---|
 | `defaults.json` | The defaults of the service, written at every start |
-| `settings.json` | The changes of the clients |
+| `settings.json` | The changes of the clients. There is no file before the first change |
 | `provider.json` | The provider that a client chose: its name, its address and the name of the variable that holds its key, never a key |
 | `audit/` | The audit logs of the runs, unless the settings name another directory |
 | `endpoint.json` | The handshake, when the endpoint file has its default place |
@@ -207,6 +207,8 @@ The deployment that GapGPT hosts in Iran, `gapgpt/deepseek-v4.1-flash`, answered
 | `The session 'session-1' keeps no checkpoints, so it cannot run an engineering task.` | The session of the workspace was opened without `--checkpoints`. Close it and run the engineering task with `--checkpoints`. |
 | `The session 'session-1' runs 'run-1'. A session runs one task at a time.` | Wait for the run, follow it with `attach`, or stop it with Ctrl+C in `attach`. |
 | `The endpoint file '...' of the agent service cannot be read.` | Another program holds the file, or it belongs to another user. The message names the reason. |
+| `The agent service cannot write '...'. ...` | The settings and the provider are what they were before. The message names the reason: the disk is full, for example, or another program holds the file. Repair the cause and make the change again. |
+| `The agent service cannot read '...'. ...` | The file with the changes of the clients is damaged, or another program holds it, and no run starts until it can be read. Repair the file, or replace all changes with `MTPR.Agent.Cli settings --change <file>`. |
 | `The audit log cannot be opened in '...'.` | The service cannot write into this directory, and no run starts without its audit log. The message names the reason. Repair it, or name another directory in the setting `audit.directory`. |
 | `Run run-1 ended: failed after ...`, and below it `The entry '...' could not be written to the audit log: ...` | The disk is full, for example, and the agent does nothing more once an entry is missing in its record. The step that the entry names can have been taken, so look at the workspace, as the [monitoring guide](../monitoring/m12_production_readiness.md#when-the-log-cannot-be-written) describes. Repair the cause and start the next run; the session goes on. |
 
