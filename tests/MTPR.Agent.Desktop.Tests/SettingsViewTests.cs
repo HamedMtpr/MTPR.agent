@@ -117,6 +117,34 @@ public sealed class SettingsViewTests : IntegrationTest, IDisposable
         });
 
     [AvaloniaFact]
+    public Task Form_Should_SayWhatIsSaved_WhenTheServiceTakesOnlyAPart() =>
+        inFormAsync(async (window, view, _, other) =>
+        {
+            var file = Path.Combine(root, "agent.json");
+
+            fillIn(view);
+
+            // Somebody writes a setting into the configuration file that the agent refuses, so the service takes no other setting of the runs.
+            await File.WriteAllTextAsync(file, """{ "model": "scripted", "maxIterations": -1 }""", Token);
+            await click(window, view.Find<Button>("Save")).WaitAsync(Screen.LongestWait, Token);
+
+            view.Find<TextBlock>("Problem").IsEffectivelyVisible.Should().BeTrue();
+            view.Find<TextBlock>("Problem").Text.Should().Contain("maxIterations");
+            view.Find<TextBlock>("Notice").IsEffectivelyVisible.Should().BeTrue();
+            view.Find<TextBlock>("Notice").Text.Should().Be(
+                "The service saved the provider, its address and its key. It did not save the model and its prices. Correct the problem and save again.");
+            textsOf(view).Should().Equal(address, "another", string.Empty, string.Empty, "0.14", "0.55");
+            window.Capture("settings-partly-saved");
+
+            await File.WriteAllTextAsync(file, """{ "model": "scripted" }""", Token);
+            await click(window, view.Find<Button>("Save")).WaitAsync(Screen.LongestWait, Token);
+
+            view.Find<TextBlock>("Problem").IsEffectivelyVisible.Should().BeFalse();
+            view.Find<TextBlock>("Notice").Text.Should().Be(saved);
+            (await other.GetServiceAsync(Token)).Model.Should().Be("another");
+        });
+
+    [AvaloniaFact]
     public Task Window_Should_KeepTheSettingsOpen_UntilTheServiceTookOrRefusedThem() =>
         inApplicationAsync(async (window, _) =>
         {
