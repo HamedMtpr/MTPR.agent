@@ -157,9 +157,10 @@ public abstract class PresentationTest : IntegrationTest, IAsyncLifetime
     }
 
     /// <summary>
-    /// Follows the events of a session with the other client until a run ended.
+    /// Follows the events of a session with the other client until one of them is what the test waits for, however much of it the application
+    /// has read by then.
     /// </summary>
-    protected async Task<ResultInfo> EndOfRunAsync(string session)
+    protected async Task<ServiceEvent> EventAsync(string session, Predicate<ServiceEvent> awaited)
     {
         using var limit = CancellationTokenSource.CreateLinkedTokenSource(Token);
 
@@ -167,14 +168,22 @@ public abstract class PresentationTest : IntegrationTest, IAsyncLifetime
 
         await foreach (var happened in Other.FollowAsync(session, 0, limit.Token))
         {
-            if (happened.Result is { } result)
+            if (awaited(happened))
             {
-                return result;
+                return happened;
             }
         }
 
-        throw new InvalidOperationException("The events ended before the end of a run.");
+        throw new InvalidOperationException("The events ended before the one that the test waits for.");
     }
+
+    /// <summary>
+    /// Follows the events of a session with the other client until a run ended.
+    /// </summary>
+    /// <param name="session">The session.</param>
+    /// <param name="run">The run; the first one that ended when omitted.</param>
+    protected async Task<ResultInfo> EndOfRunAsync(string session, string? run = null) =>
+        (await EventAsync(session, happened => happened.Result is not null && (run is null || happened.Run == run))).Result!;
 
     /// <summary>
     /// Creates the connection of the application to a service of the test.

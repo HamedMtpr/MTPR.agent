@@ -618,6 +618,46 @@ public sealed class ShellViewModelTests : PresentationTest
     });
 
     [Fact]
+    public Task Open_Should_KeepTheUserInTheFolder_WhenARunWorksThereAlready() => Ui(async () =>
+    {
+        LineHandler line = new();
+        var (_, going) = line.Hold(LineHandler.To("/events"));
+
+        connector.Connections.Enqueue(() => ConnectionTo(Host, line: line));
+
+        ShellViewModel shell = new(connector, folders, confirmation);
+
+        await shell.ConnectAsync();
+        await startAsync(Other, Workspace);
+
+        bool? canBrowse = null;
+
+        shell.BrowseCommand.CanExecuteChanged += (_, _) => canBrowse = shell.BrowseCommand.CanExecute(null);
+
+        await openAsync(shell, Workspace);
+        shell.Chat!.MessageText = task;
+
+        // No event of the session came yet, and the window offers all the same only what is possible while the run works.
+        shell.Chat.Turns.Should().BeEmpty();
+        shell.Chat.IsRunning.Should().BeTrue();
+        shell.Chat.SendCommand.CanExecute(null).Should().BeFalse();
+        shell.Chat.StopCommand.CanExecute(null).Should().BeTrue();
+        commandsOf(shell).Should().Equal(false, false, false, true);
+        canBrowse.Should().BeFalse();
+
+        await shell.Chat.StopCommand.ExecuteAsync(null);
+        going.SetResult();
+        await UntilAsync(() => !shell.Chat.IsRunning, "the end of the run");
+
+        shell.Chat.Turns.Should().ContainSingle().Which.Outcome!.Title.Should().StartWith("Cancelled after");
+        shell.Chat.SendCommand.CanExecute(null).Should().BeTrue();
+        commandsOf(shell).Should().Equal(false, true, true, true);
+        canBrowse.Should().BeTrue();
+
+        await closeAsync(shell);
+    });
+
+    [Fact]
     public Task Open_Should_KeepTheSessionBefore_WhenAnotherClientStartsARunBeforeItIsClosed() => Ui(async () =>
     {
         TaskCompletionSource asked = new();
@@ -2026,7 +2066,11 @@ public sealed class ShellViewModelTests : PresentationTest
         await Other.StartRunAsync(session.Id, TaskRequest.Coding(task), Token);
         line.Cuts = _ => false;
         await shell.ConnectCommand.ExecuteAsync(null);
-        await UntilAsync(() => shell.Chat.IsRunning, "the run of the other client");
+
+        // The application knows of the run as soon as it is connected, and the events tell afterwards what it did so far.
+        shell.Chat.IsRunning.Should().BeTrue();
+        shell.Chat.Problem.Should().BeNull();
+        await UntilAsync(() => shell.Chat.Turns.Count > 0, "the run of the other client");
 
         shell.State.Should().Be(ConnectionState.Connected);
         shell.Chat.Workspace.Should().Be(Workspace);
@@ -2037,6 +2081,48 @@ public sealed class ShellViewModelTests : PresentationTest
         (await closeAsync(shell, true)).Should().BeTrue();
 
         confirmation.Questions.Should().Equal(closingQuestion($"run-1 of console in {Workspace}"));
+    });
+
+    [Fact]
+    public Task Connect_Should_KeepCommandsDisabled_UntilTheActiveRunIsKnown() => Ui(async () =>
+    {
+        LineHandler line = new() { Cuts = LineHandler.To("/events") };
+
+        connector.Connections.Enqueue(() => ConnectionTo(Host, line: line));
+        Models.Enqueue(new ScriptedModel(ScriptedModel.Forever));
+
+        ShellViewModel shell = new(connector, folders, confirmation);
+
+        await shell.ConnectAsync();
+        await openAsync(shell, Workspace);
+        await UntilAsync(() => shell.HasFailed, "the loss of the events");
+
+        // Another client starts a run in the folder meanwhile, and its events take their time after the application connected again.
+        var session = (await Other.GetSessionsAsync(Token)).Single();
+
+        await Other.StartRunAsync(session.Id, TaskRequest.Coding(task), Token);
+
+        var (_, going) = line.Hold(LineHandler.To("/events"));
+        List<bool> canSend = [];
+
+        line.Cuts = _ => false;
+        shell.Chat!.MessageText = task;
+        shell.Chat.SendCommand.CanExecuteChanged += (_, _) => canSend.Add(shell.Chat.SendCommand.CanExecute(null));
+        await shell.ConnectCommand.ExecuteAsync(null);
+
+        shell.Chat.Turns.Should().BeEmpty();
+        shell.Chat.IsRunning.Should().BeTrue();
+        shell.Chat.StopCommand.CanExecute(null).Should().BeTrue();
+        commandsOf(shell).Should().Equal(false, false, false, true);
+
+        going.SetResult();
+        await UntilAsync(() => shell.Chat.Turns.Count > 0, "the run of the other client");
+
+        // The service would have refused a message at every moment, and the application offered none.
+        canSend.Should().NotBeEmpty().And.NotContain(true);
+        commandsOf(shell).Should().Equal(false, false, false, true);
+
+        (await closeAsync(shell, true)).Should().BeTrue();
     });
 
     [Fact]
