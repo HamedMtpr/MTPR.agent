@@ -20,7 +20,7 @@ Open the folder of a repository, write a message into the field at the bottom, a
 - **Stop** ends the run as cancelled at the next step of the agent. The files that it changed stay changed, and the next message tells the model that nobody verified them.
 - One run works in a session at a time. The next message can be written while a run works. It stays in its field and is not sent by itself: send it when the run ended.
 
-What happens in the session comes from the service, so the window shows also what another client does there: a message of the console client appears with the name `console`, and a task that is no message says that it is no part of the conversation. When the folder is opened again, the whole chat of the session is there again, as long as its service runs.
+What happens in the session comes from the service, so the window shows also what another client does there: a message of the console client appears with the name `console`, and a task that is no message says that it is no part of the conversation. When the folder is opened again, the whole chat of the session is there again, as long as its service runs. When the agent works there at that moment, the window says `The agent works here already. What it did so far is being read.` until it comes to that run. **Stop** works from the beginning on, and the window asks only about what still waits for an answer.
 
 Every folder has a conversation, an approval and limits of its own. Two folders whose paths differ only in the case of a letter are two, where the file system tells them apart as Linux usually does. A link to a folder leads to the session of that folder.
 
