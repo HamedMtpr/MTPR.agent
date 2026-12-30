@@ -420,8 +420,9 @@ public sealed class ShellViewModel : ObservableObject
 
         WorkspacePath = chosen;
 
-        // The service can end, and another client can start a run, while the user looks for the folder.
-        if (canOpen())
+        // The service can end while the user looks for the folder. When another client started a run meanwhile, the folder is not opened either,
+        // and the user is told why, as with one that was on its way already.
+        if (state == ConnectionState.Connected)
         {
             await openAsync();
         }

@@ -1241,6 +1241,41 @@ public sealed class ShellViewModelTests : PresentationTest
         (await closeAsync(shell)).Should().BeTrue();
     });
 
+    [Theory]
+    [InlineData("second", true)]
+    [InlineData("workspace", false)]
+    public Task Browse_Should_StayInTheFolder_WhenARunStartsThereWhileTheUserLooksForOne(string chosen, bool isAnother) => Ui(async () =>
+    {
+        var path = folder(chosen);
+
+        connector.Connections.Enqueue(() => ConnectionTo(Host));
+        Models.Enqueue(new ScriptedModel(ScriptedModel.Forever));
+
+        ShellViewModel shell = new(connector, folders, confirmation);
+
+        await shell.ConnectAsync();
+        await openAsync(shell, Workspace);
+
+        var session = (await Other.GetSessionsAsync(Token)).Single();
+
+        // Another client starts a run in the open folder, and the application learns of it while the dialog is still open.
+        folders.WhileOpen = async () =>
+        {
+            await Other.StartRunAsync(session.Id, TaskRequest.Coding(task), Token);
+            await UntilAsync(() => shell.Chat!.IsRunning, "the run of the other client");
+        };
+        await browseAsync(shell, path);
+
+        // A user who chose another folder does not find it in the window, so he is told why. Whoever chose the open one misses nothing.
+        shell.Problem.Should().Be(isAnother ? $"A run works in '{Workspace}' now, so '{path}' was not opened. Open it when the run has ended." : null);
+        shell.WorkspacePath.Should().Be(path);
+        shell.Chat!.Workspace.Should().Be(Workspace);
+        shell.Chat.IsRunning.Should().BeTrue();
+        (await Other.GetSessionsAsync(Token)).Should().ContainSingle().Which.Id.Should().Be(session.Id);
+
+        (await closeAsync(shell, true)).Should().BeTrue();
+    });
+
     [Fact]
     public Task Close_Should_AskBeforeTheRunOfTheApplicationIsLost() => Ui(async () =>
     {
