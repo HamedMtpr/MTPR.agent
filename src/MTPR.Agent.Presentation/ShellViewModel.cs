@@ -232,6 +232,12 @@ public sealed class ShellViewModel : ObservableObject
             WorkspacePath = folder;
             await openAsync();
         }
+        else if (state == ConnectionState.Connected && chat!.Settings is { } followed)
+        {
+            // A folder that is opened reads the settings of its session. This one stays open, and the answer to a change of them can be lost
+            // with the connection, so they are read here.
+            await followed.LoadAsync();
+        }
     }
 
     /// <summary>

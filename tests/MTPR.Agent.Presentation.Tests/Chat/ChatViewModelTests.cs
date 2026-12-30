@@ -246,7 +246,7 @@ public sealed class ChatViewModelTests : PresentationTest
         chat.StartsConversation = true;
         await chat.SendCommand.ExecuteAsync(null);
 
-        chat.Problem.Should().Be($"The message was not sent, because the settings that were changed before it could not be saved. {reason}");
+        chat.Problem.Should().Be($"The message was not sent, because the service did not confirm the settings that were changed before it. {reason}");
         chat.IsRunning.Should().BeFalse();
         chat.MessageText.Should().Be(question);
         chat.StartsConversation.Should().BeTrue();
@@ -285,7 +285,7 @@ public sealed class ChatViewModelTests : PresentationTest
         release.SetResult();
         await sending;
 
-        chat.Problem.Should().Be("The message was not sent, because the settings that were changed before it could not be saved. The agent service cannot be reached.");
+        chat.Problem.Should().Be("The message was not sent, because the service did not confirm the settings that were changed before it. The agent service cannot be reached.");
         chat.IsRunning.Should().BeFalse();
         chat.MessageText.Should().Be(question);
         chat.Settings.Permission!.Name.Should().Be("readOnly");

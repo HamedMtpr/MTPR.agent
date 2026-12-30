@@ -470,7 +470,7 @@ public sealed class ChatViewModel : ServiceViewModel, IAsyncDisposable
             return await SendAsync(() => client.StartRunAsync(receiver, message, CancellationToken.None));
         }
 
-        Problem = $"The message was not sent, because the settings that were changed before it could not be saved. {refusal}";
+        Problem = $"The message was not sent, because the service did not confirm the settings that were changed before it. {refusal}";
 
         return false;
     }

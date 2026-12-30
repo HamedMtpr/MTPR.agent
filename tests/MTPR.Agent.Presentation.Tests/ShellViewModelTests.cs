@@ -523,6 +523,69 @@ public sealed class ShellViewModelTests : PresentationTest
         await closeAsync(shell);
     });
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public Task Send_Should_NeedTheSettingsInTheService_AndNotTheirRefresh(bool isRefresh) => Ui(async () =>
+    {
+        LineHandler line = new();
+
+        connector.Connections.Enqueue(() => ConnectionTo(Host, line: line));
+
+        ShellViewModel shell = new(connector, folders, confirmation);
+
+        await shell.ConnectAsync();
+        await openAsync(shell, Workspace);
+
+        // The user saves another model and sends the message at once. The service takes the model, and one answer is lost: the one to the
+        // change, or the one that describes the service afterwards.
+        var (leaving, going) = line.Hold(LineHandler.Changing("/v1/settings"));
+
+        shell.Settings!.Model = "other";
+        shell.Chat!.MessageText = task;
+
+        var saving = shell.Settings.SaveCommand.ExecuteAsync(null);
+        var sending = shell.Chat.SendCommand.ExecuteAsync(null);
+
+        await leaving.WaitAsync(LongestWait, Token);
+
+        if (isRefresh)
+        {
+            Models.Enqueue(new ScriptedModel(Answer));
+            line.Cuts = LineHandler.Reading("/service");
+        }
+        else
+        {
+            line.Loses = LineHandler.Changing("/v1/settings");
+        }
+
+        going.SetResult();
+        await saving;
+        await sending;
+
+        (await Other.GetServiceAsync(Token)).Model.Should().Be("other");
+        shell.HasFailed.Should().BeTrue();
+
+        var runs = (await Other.GetSessionAsync((await Other.GetSessionsAsync(Token)).Single().Id, Token)).Runs;
+
+        if (isRefresh)
+        {
+            // The run works with the model that the service has, so nothing keeps the message back.
+            shell.Chat.Problem.Should().BeNull();
+            runs.Should().ContainSingle();
+            await UntilAsync(() => shell.Chat.Turns is [{ Outcome: not null }], "the end of the run");
+        }
+        else
+        {
+            shell.Chat.Problem.Should().Be(
+                "The message was not sent, because the service did not confirm the settings that were changed before it. The agent service cannot be reached.");
+            shell.Chat.MessageText.Should().Be(task);
+            runs.Should().BeEmpty();
+        }
+
+        await closeAsync(shell);
+    });
+
     [Fact]
     public Task Open_Should_KeepTheSessionBefore_WhenAnotherClientWorksInIt() => Ui(async () =>
     {
@@ -1729,6 +1792,46 @@ public sealed class ShellViewModelTests : PresentationTest
         chat.IsRunning.Should().BeTrue();
         chat.Workspace.Should().Be(Workspace);
         stopped.Should().BeEmpty();
+
+        (await closeAsync(shell, true)).Should().BeTrue();
+    });
+
+    [Fact]
+    public Task Connect_Should_ShowThePermissionThatTheServiceHas_WhenTheAnswerWasLostWhileARunWorks() => Ui(async () =>
+    {
+        LineHandler line = new();
+
+        connector.Connections.Enqueue(() => ConnectionTo(Host, stopped: stopped, line: line));
+        Models.Enqueue(new ScriptedModel(ScriptedModel.Forever));
+
+        ShellViewModel shell = new(connector, folders, confirmation);
+
+        await shell.ConnectAsync();
+        await openAsync(shell, Workspace);
+        shell.Chat!.MessageText = task;
+        await shell.Chat.SendCommand.ExecuteAsync(null);
+        await UntilAsync(() => shell.Chat.Turns.Count > 0, "the start of the run");
+
+        // The user chooses the automatic mode for the next message. The service takes it, and its answer is lost with the connection.
+        var settings = shell.Chat.Settings!;
+
+        line.Loses = LineHandler.Changing("/settings");
+        settings.Permission = settings.Permissions[1];
+        await settings.ChooseCommand.ExecutionTask!;
+
+        shell.HasFailed.Should().BeTrue();
+        settings.Problem.Should().StartWith("The agent service cannot be reached. The service may have taken the change all the same.");
+        settings.Permission!.Title.Should().Be("Read only");
+
+        // The run goes on, so the folder is not opened again. The window reads all the same what holds in its session.
+        line.Loses = _ => false;
+        await shell.ConnectCommand.ExecuteAsync(null);
+
+        shell.State.Should().Be(ConnectionState.Connected);
+        shell.Chat.IsRunning.Should().BeTrue();
+        shell.Chat.Settings.Should().BeSameAs(settings);
+        settings.Problem.Should().BeNull();
+        settings.Permission.Title.Should().Be("Automatic");
 
         (await closeAsync(shell, true)).Should().BeTrue();
     });

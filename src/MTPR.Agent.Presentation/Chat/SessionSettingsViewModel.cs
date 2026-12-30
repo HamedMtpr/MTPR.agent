@@ -204,14 +204,25 @@ public sealed class SessionSettingsViewModel : ServiceViewModel
         }
     }
 
+    /// <returns>Whether the service confirmed the change. What it neither refused nor confirmed can be in the session all the same.</returns>
     private Task<bool> changeAsync(JsonObject changes, Action? changed = null) =>
-        ChangeAsync(async () =>
+        Requests.ChangeAsync(async () =>
         {
-            var service = await client.GetSettingsAsync(CancellationToken.None);
-            var answer = await client.UpdateSessionSettingsAsync(session, changes, CancellationToken.None);
+            SettingsInfo service = null!;
 
-            changed?.Invoke();
-            show(service, answer);
+            // Only the second request changes something, so only a missing answer to that one leaves open whether the session has the change.
+            var isConfirmed = await SendAsync(async () => service = await client.GetSettingsAsync(CancellationToken.None))
+                && await SendAsync(
+                    async () =>
+                    {
+                        var answer = await client.UpdateSessionSettingsAsync(session, changes, CancellationToken.None);
+
+                        changed?.Invoke();
+                        show(service, answer);
+                    },
+                    "The service may have taken the change all the same. Connect again or open the folder again to see what it has.");
+
+            return isConfirmed ? null : Problem;
         });
 
     private void show(SettingsInfo service, SettingsInfo answer)

@@ -12,6 +12,9 @@ namespace MTPR.Agent.Presentation;
 /// holds no setting and no key of its own. It sends only what the user changed, compared with what the service said last, so everything else
 /// stays as it is, also when another client changed it after the application read it. The provider and its address are one choice, and
 /// a key and a price are sent with the name of the provider and of the model that they are for, so neither reaches another one.
+/// A saving is up to two requests: the provider with its key, and then the model with its prices. The service answers each of them with what
+/// it has then, so what it confirmed counts as saved at once, also when the next request fails, or the reading that follows. The user reads
+/// which part is saved, which one is not, and which one nobody knows about, because its answer did not come.
 /// The key is sent to the service once and never comes back; the service says only whether it has one, and whether it is another one than before.
 /// A test sends one short request to the model and says what came back. What it found counts for the settings that it tested and for no
 /// others, so it goes as soon as one of them changes.
@@ -20,6 +23,8 @@ namespace MTPR.Agent.Presentation;
 /// </summary>
 public sealed class SettingsViewModel : ServiceViewModel
 {
+    private const string changedElsewhere = " The provider, its address or the model was changed elsewhere meanwhile.";
+
     private readonly AgentServiceClient client;
     private readonly Func<Task> saved;
     private IReadOnlyList<ProviderInfo> providers = [];
@@ -37,6 +42,9 @@ public sealed class SettingsViewModel : ServiceViewModel
     private string? notice;
     private string? finding;
     private bool? reached;
+
+    // The notice of a saving that did not come to its end, or of changes that are not saved yet. The next reading can answer it.
+    private string? unfinished;
 
     // What the service said about itself last: the provider that its runs call, its address, and which key it has for that provider.
     private ServiceInfo? service;
@@ -235,7 +243,8 @@ public sealed class SettingsViewModel : ServiceViewModel
     }
 
     /// <summary>
-    /// Gets what the last command did; <see langword="null"/> when it did nothing worth a word, and after a change of the settings.
+    /// Gets what the last command did, such as which settings the service has now when it did not take them all; <see langword="null"/> when
+    /// it did nothing worth a word, and after a change of the settings.
     /// </summary>
     public string? Notice
     {
@@ -291,13 +300,16 @@ public sealed class SettingsViewModel : ServiceViewModel
     private ServiceInfo? known => service?.Provider == provider!.Name ? service : null;
 
     // The provider and its address are one choice, so another address is a choice of the provider as well.
-    private bool isProviderEdited => Address.Trim() != known?.Address;
+    private bool isProviderEdited => known is not { } called || addressOf(Address) != addressOf(called.Address);
 
     // The model is left as it is when the user names none.
     private bool isModelEdited => Model.Trim() is { Length: > 0 } named && named != knownModel;
 
-    // The prices are compared with those of the model that is named, because the user can write them before the name.
-    private bool isPriceEdited => (InputPrice, OutputPrice) != priceOf(Model.Trim());
+    // The prices are compared with those of the model that is named, because the user can write them before the name. Another way to write
+    // the same number is no other price.
+    private bool isPriceEdited =>
+        (InputPrice, OutputPrice) != priceOf(Model.Trim())
+        && (readPrice(out var price) is not null || price != SettingsJson.PriceOf(effective, Model.Trim()));
 
     private bool canSend() => provider is not null && !IsBusy;
 
@@ -333,17 +345,51 @@ public sealed class SettingsViewModel : ServiceViewModel
         notifyCommands();
     }
 
+    /// <summary>
+    /// Reads the settings and shows them. What the user changed stays when he may still save it, unless the service has it by now.
+    /// </summary>
     private async Task showAsync(bool keepsEdits = false)
     {
         var found = await client.GetServiceAsync(CancellationToken.None);
         var settings = await client.GetSettingsAsync(CancellationToken.None);
+        var isAnswered = Notice is not null && Notice == unfinished;
+        var isChangedElsewhere = watchOthers();
+        var isConnectionKept = showService(found, keepsEdits);
+        var areRunsKept = showSettings(settings, keepsEdits);
 
-        // What the user changed stays together with what it is compared with, so a saving sends the same as before the reading. Both are
-        // decided before anything is shown, because what is shown is what they look at.
-        var keepsConnection = keepsEdits && provider is not null && (isProviderEdited || enteredKey() is not null);
-        var keepsModel = keepsEdits && (isModelEdited || isPriceEdited);
+        if (isConnectionKept || areRunsKept)
+        {
+            Notice = unfinished = "What you changed here is kept until you save it or close the settings.";
 
-        if (!keepsConnection)
+            return;
+        }
+
+        savedRevision = revision;
+
+        // Nothing is left to be saved, so the service has what the notice was about, or the user gave it up when he closed the settings.
+        if (isAnswered)
+        {
+            Notice = keepsEdits ? savedNotice(isChangedElsewhere()) : null;
+        }
+    }
+
+    /// <summary>
+    /// Shows what the service says about itself.
+    /// </summary>
+    /// <returns>Whether something of the user stays that the service does not have.</returns>
+    private bool showService(ServiceInfo found, bool keepsEdits)
+    {
+        var isKept = keepsEdits && provider is not null && (isProviderEdited || enteredKey() is not null);
+
+        // The service can have what the user chose, because the answer to a saving can be lost. Then only a key can be left: the service says
+        // that it has one, and not whether it is this one.
+        if (isKept && found.Provider == provider!.Name && addressOf(Address) == addressOf(found.Address))
+        {
+            showKey(found);
+            isKept = enteredKey() is not null;
+        }
+
+        if (!isKept)
         {
             showProvider(found);
         }
@@ -353,29 +399,74 @@ public sealed class SettingsViewModel : ServiceViewModel
             showKey(service with { KeySet = found.KeySet, KeyVariable = found.KeyVariable, KeyRevision = found.KeyRevision });
         }
 
-        if (!keepsModel)
-        {
-            effective = settings.Effective ?? settings.Changes;
-            knownModel = SettingsJson.TextOf(settings.Effective, "model") ?? string.Empty;
-            Model = knownModel;
-            showPrice();
-        }
+        return isKept;
+    }
 
-        Currency = SettingsJson.CurrencyOf(settings.Effective ?? settings.Changes);
+    /// <summary>
+    /// Shows the settings of the runs.
+    /// </summary>
+    /// <returns>Whether something of the user stays that the service does not have.</returns>
+    private bool showSettings(SettingsInfo settings, bool keepsEdits = false)
+    {
+        var (effectiveBefore, modelBefore) = (effective, knownModel);
+        var (isModelKept, isPriceKept) = (keepsEdits && isModelEdited, keepsEdits && isPriceEdited);
+
+        effective = settings.Effective ?? settings.Changes;
+        knownModel = SettingsJson.TextOf(settings.Effective, "model") ?? string.Empty;
+
+        // The service can have what the user wrote, because the answer to a saving can be lost, and then it is no change any more.
+        isModelKept = isModelKept && isModelEdited;
+        isPriceKept = isPriceKept && isPriceEdited;
+
+        Currency = SettingsJson.CurrencyOf(effective);
         SettingsProblem = settings.Problem;
 
         // A test of the connection says as well why the settings cannot be used, so what it found goes with the reason. A price is no part of it.
         change(ref unusable, settings.Effective is null ? settings.Problem : null, nameof(SettingsProblem));
 
-        if (keepsConnection || keepsModel)
+        // What stays is compared with the same as before the reading, so what the user writes back is no change either. The model stays with
+        // a price that the user wrote for it, also when the service has another one by now.
+        if (!isModelKept && !isPriceKept)
         {
-            Notice = "What you changed here is kept until you save it or close the settings.";
+            Model = knownModel;
+        }
+        else if (isModelEdited)
+        {
+            knownModel = modelBefore;
+        }
+
+        if (isPriceKept)
+        {
+            effective = effectiveBefore;
         }
         else
         {
-            savedRevision = revision;
+            showPrice();
         }
+
+        return isModelKept || isPriceKept;
     }
+
+    /// <summary>
+    /// Remembers what the user left as it was, and tells later whether the service has something else there, because another client changed it.
+    /// </summary>
+    private Func<bool> watchOthers()
+    {
+        if (service is not { } before)
+        {
+            return () => false;
+        }
+
+        var modelBefore = knownModel;
+        var (isProviderLeft, isModelLeft) = (!isProviderEdited, !isModelEdited);
+
+        return () => (isProviderLeft && (service.Provider, service.Address) != (before.Provider, before.Address))
+            || (isModelLeft && knownModel != modelBefore);
+    }
+
+    private static string savedNotice(bool isChangedElsewhere) =>
+        "The settings are saved. The runs that start from now on use them."
+        + (isChangedElsewhere ? changedElsewhere + " What is shown now is what the runs use." : string.Empty);
 
     private void showProvider(ServiceInfo found)
     {
@@ -418,6 +509,16 @@ public sealed class SettingsViewModel : ServiceViewModel
         KeyState = stateOfKey();
     }
 
+    /// <returns>An address in the form that the service gives it, which tells whether two texts name the same one.</returns>
+    private string addressOf(string written)
+    {
+        // The service takes the address of the provider itself where the user names none, and an address with or without the slash at its end.
+        var entered = written.Trim();
+        var named = entered.Length > 0 ? entered : provider!.Address;
+
+        return Uri.TryCreate(named.EndsWith('/') ? named : named + "/", UriKind.Absolute, out var address) ? address.ToString() : named;
+    }
+
     private void showPrice()
     {
         knownPrice = priceOf(Model.Trim());
@@ -445,14 +546,14 @@ public sealed class SettingsViewModel : ServiceViewModel
     {
         price = null;
 
-        if (Model.Trim().Length == 0)
-        {
-            return "Name the model that the prices are for.";
-        }
-
         if (string.IsNullOrWhiteSpace(inputPrice) && string.IsNullOrWhiteSpace(outputPrice))
         {
             return null;
+        }
+
+        if (Model.Trim().Length == 0)
+        {
+            return "Name the model that the prices are for.";
         }
 
         if (!NumberText.TryRead(inputPrice, out var input) || !NumberText.TryRead(outputPrice, out var output))
@@ -525,10 +626,12 @@ public sealed class SettingsViewModel : ServiceViewModel
         return variable.Length > 0 && variable != known?.KeyVariable ? variable : null;
     }
 
+    /// <summary>
+    /// Saves what the user changed, and says which part of it the service has when it does not take or confirm everything.
+    /// </summary>
+    /// <returns>Whether everything is saved and what is shown is what the service has.</returns>
     private async Task<bool> saveAsync()
     {
-        var before = service;
-        var modelBefore = knownModel;
         var owner = Provider!.Name;
         var named = Model.Trim();
         var secret = enteredKey();
@@ -536,71 +639,93 @@ public sealed class SettingsViewModel : ServiceViewModel
 
         // Another client can have chosen a provider, a model or a price meanwhile, so the application sends only what the user changed himself.
         var called = isProviderEdited ? new ProviderRequest(owner, Address, secret?.Key, secret?.KeyVariable) : null;
-        var sendsModel = isModelEdited;
-        var sendsPrice = isPriceEdited;
-
-        Notice = null;
+        var (sendsModel, sendsPrice) = (isModelEdited, isPriceEdited);
 
         // What the service cannot take is said before anything is sent, so that no half of the settings is saved.
         if (sendsPrice && readPrice(out price) is { } wrong)
         {
             Problem = wrong;
+            Notice = unfinished = SettingsSaving.Nothing;
 
             return false;
         }
 
-        var done = false;
+        SettingsSaving saving = new(
+            (called, secret) switch
+            {
+                (null, null) => null,
+                (null, _) => $"the key of the provider '{owner}'",
+                (_, null) => "the provider and its address",
+                _ => "the provider, its address and its key",
+            },
+            (sendsModel, sendsPrice) switch
+            {
+                (false, false) => null,
+                (false, true) => $"the prices of the model '{named}'",
+                (true, false) => "the model",
+                _ => "the model and its prices",
+            });
+        var isChangedElsewhere = watchOthers();
+        var (isSaved, isRead) = (false, false);
 
-        await replaceAsync(async () => done = await ChangeAsync(async () =>
+        Notice = null;
+
+        await replaceAsync(() => ChangeAsync(async () =>
         {
-            // What the service took is shown at once, so it is not sent again when the service refuses what comes after it.
-            if (called is not null)
+            try
             {
-                showProvider(await client.ChangeProviderAsync(called, CancellationToken.None));
+                // What the service confirmed is shown at once, so it is not sent again when something after it fails.
+                if (called is not null)
+                {
+                    showProvider(await saving.ConfirmAsync(client.ChangeProviderAsync(called, CancellationToken.None)));
+                }
+                else if (secret is not null)
+                {
+                    showProvider(await saving.ConfirmAsync(client.ChangeKeyAsync(owner, secret, CancellationToken.None)));
+                }
+
+                // The model and the prices are settings of the runs, which the service keeps apart from the provider.
+                JsonObject changes = [];
+
+                if (sendsModel)
+                {
+                    changes["model"] = named;
+                }
+
+                if (sendsPrice)
+                {
+                    SettingsJson.ChangePrice(changes, (await client.GetSettingsAsync(CancellationToken.None)).Changes, named, price);
+                }
+
+                if (changes.Count > 0)
+                {
+                    showSettings(await saving.ConfirmAsync(client.UpdateSettingsAsync(changes, CancellationToken.None)));
+                }
             }
-            else if (secret is not null)
+            catch (AgentServiceException exception)
             {
-                showProvider(await client.ChangeKeyAsync(owner, secret, CancellationToken.None));
+                Notice = unfinished = saving.Describe(exception) + (isChangedElsewhere() ? changedElsewhere : string.Empty);
+
+                throw;
             }
 
-            // The model and the prices are settings of the runs, which the service keeps apart from the provider.
-            JsonObject changes = [];
+            isSaved = true;
 
-            if (sendsModel)
-            {
-                changes["model"] = named;
-            }
-
-            if (sendsPrice)
-            {
-                SettingsJson.ChangePrice(changes, (await client.GetSettingsAsync(CancellationToken.None)).Changes, named, price);
-            }
-
-            if (changes.Count > 0)
-            {
-                await client.UpdateSettingsAsync(changes, CancellationToken.None);
-            }
-
-            await showAsync();
-
-            // What the user left as it was can show something else now, because another client changed it.
-            var isChangedElsewhere = before is not null
-                && ((called is null && (service!.Provider, service.Address) != (before.Provider, before.Address))
-                    || (!sendsModel && knownModel != modelBefore));
-
-            Notice = "The settings are saved. The runs that start from now on use them."
-                + (isChangedElsewhere
-                    ? " The provider, its address or the model was changed elsewhere meanwhile. What is shown now is what the runs use."
-                    : string.Empty);
+            // The service has the changes, whatever becomes of the reading, so a message that waits for them is sent also when it fails.
+            isRead = await SendAsync(() => showAsync());
+            Notice = isRead
+                ? savedNotice(isChangedElsewhere())
+                : unfinished = "The settings are saved, but their current values could not be read from the service."
+                    + (isChangedElsewhere() ? changedElsewhere : string.Empty);
         }));
 
         // What depends on the settings reads them in its own turn, so it is told after this one.
-        if (done)
+        if (isSaved)
         {
             await saved();
         }
 
-        return done;
+        return isRead;
     }
 
     private async Task testAsync()
@@ -643,18 +768,20 @@ public sealed class SettingsViewModel : ServiceViewModel
 
         Notice = null;
 
-        return replaceAsync(() => ChangeAsync(async () =>
-        {
-            await client.ChangeKeyAsync(owner, new(Key: string.Empty), CancellationToken.None);
-
-            // Only the key of the service is another one now. What else the service has to say is shown with the next reading, and what the user
-            // wrote stays, also a key that he entered to set it in the place of this one.
-            if (service?.Provider == owner)
+        return replaceAsync(() => ChangeAsync(
+            async () =>
             {
-                showKey(service with { KeySet = false, KeyVariable = null, KeyRevision = null });
-            }
+                await client.ChangeKeyAsync(owner, new(Key: string.Empty), CancellationToken.None);
 
-            Notice = "The service holds no key for the provider any more.";
-        }));
+                // Only the key of the service is another one now. What else the service has to say is shown with the next reading, and what the
+                // user wrote stays, also a key that he entered to set it in the place of this one.
+                if (service?.Provider == owner)
+                {
+                    showKey(service with { KeySet = false, KeyVariable = null, KeyRevision = null });
+                }
+
+                Notice = "The service holds no key for the provider any more.";
+            },
+            "The service may have removed the key all the same. Connect again or open the settings again to see whether it has one."));
     }
 }

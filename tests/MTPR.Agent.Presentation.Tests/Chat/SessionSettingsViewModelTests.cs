@@ -314,6 +314,69 @@ public sealed class SessionSettingsViewModelTests : PresentationTest
         asked.Should().Equal(HttpMethod.Get, HttpMethod.Get, HttpMethod.Get, HttpMethod.Patch);
     });
 
+    [Theory]
+    [InlineData(true, "The agent service cannot be reached.")]
+    [InlineData(false, "The agent service answered with the status 500.")]
+    public Task Changes_Should_NotClaimThatTheServiceRefusedThem_WhenTheAnswerIsMissing(bool isLost, string expected) => Ui(async () =>
+    {
+        const string unanswered = " The service may have taken the change all the same. Connect again or open the folder again to see what it has.";
+
+        LineHandler line = new();
+        var settings = await settingsAsync(ClientOf(Host, line: line));
+
+        await settings.LoadAsync();
+
+        if (isLost)
+        {
+            line.Loses = LineHandler.Changing("/settings");
+        }
+        else
+        {
+            line.Fails = LineHandler.Changing("/settings");
+        }
+
+        settings.Permission = settings.Permissions[1];
+        await settings.ChooseCommand.ExecutionTask!;
+
+        settings.Problem.Should().Be(expected + unanswered);
+        settings.Permission!.Name.Should().Be("readOnly");
+
+        settings.Limits[2].Text = "20";
+        await settings.ApplyCommand.ExecuteAsync(null);
+
+        settings.Problem.Should().Be(expected + unanswered);
+        settings.Notice.Should().BeNull();
+        settings.Limits[2].Text.Should().Be("20");
+        Unreachable.Should().Equal(isLost ? [expected, expected] : []);
+
+        // The service took both, which the next reading shows.
+        line.Loses = _ => false;
+        line.Fails = _ => false;
+        await settings.LoadAsync();
+
+        settings.Problem.Should().BeNull();
+        settings.Permission.Name.Should().Be("automatic");
+        settings.Summary.Should().Be("20 model calls");
+    });
+
+    [Fact]
+    public Task Changes_Should_SayOnlyWhatIsWrong_WhenTheyWereNeverSent() => Ui(async () =>
+    {
+        LineHandler line = new();
+        var settings = await settingsAsync(ClientOf(Host, line: line));
+
+        await settings.LoadAsync();
+
+        // The settings of the service are read before the change is sent, and already that request does not arrive.
+        line.Cuts = LineHandler.Reading("/settings");
+        settings.Permission = settings.Permissions[1];
+        await settings.ChooseCommand.ExecutionTask!;
+
+        settings.Problem.Should().Be("The agent service cannot be reached.");
+        settings.Permission!.Name.Should().Be("readOnly");
+        line.Changes.Should().NotContain(change => change.StartsWith("PATCH", StringComparison.Ordinal));
+    });
+
     [Fact]
     public Task Toggle_Should_ShowTheLimitsAsTheyAreNow() => Ui(async () =>
     {

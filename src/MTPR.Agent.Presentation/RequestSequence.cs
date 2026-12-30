@@ -3,8 +3,8 @@ namespace MTPR.Agent.Presentation;
 /// <summary>
 /// Sends the requests that depend on each other one after the other, in the order in which the user asked for them: the reading and the
 /// changing of the settings, and the messages, whose runs work with the settings. A message that is sent right after a change waits until
-/// the service has the change, and it is not sent when the service did not take it. Its run would otherwise work with settings that the user
-/// replaced already, such as a permission that was taken back.
+/// the service has the change, and it is not sent when the service did not take it, or did not confirm it. Its run could otherwise work with
+/// settings that the user replaced already, such as a permission that was taken back.
 /// What must not wait, such as the stop of a run and the answer to a request for approval, is sent without it. All parts of the application
 /// that work with the same connection share one sequence, which belongs to the thread of the user interface.
 /// </summary>
