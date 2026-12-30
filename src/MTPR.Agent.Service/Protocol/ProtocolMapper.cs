@@ -13,19 +13,32 @@ namespace MTPR.Agent.Service.Protocol;
 /// </summary>
 internal static class ProtocolMapper
 {
-    public static SessionInfo SessionOf(Session session) =>
-        new(session.Id, session.Workspace, session.ActiveRun?.Id, session.LastSequence, [.. session.Runs.Select(RunOf)]);
+    public static SessionInfo SessionOf(Session session)
+    {
+        // A run can start, ask for an approval and end while its session is described. The runs are read after the number of the last event, so
+        // whatever the events up to that one told is in them already, and a client that begins with this description takes the events after it
+        // for the news. The run that works is found among them, because one that was read apart from them could have ended meanwhile.
+        var last = session.LastSequence;
+        RunInfo[] runs = [.. session.Runs.Select(RunOf)];
 
-    public static RunInfo RunOf(SessionRun run) =>
-        new(
+        return new(session.Id, session.Workspace, runs.LastOrDefault(run => run.Result is null)?.Id, last, runs);
+    }
+
+    public static RunInfo RunOf(SessionRun run)
+    {
+        // The result is read once, so a run that ends meanwhile is not described as one that works and has a result.
+        var result = run.Result;
+
+        return new(
             run.Id,
             run.SessionId,
             TaskOf(run.Work, run.Message),
             run.Client,
             run.StartedAt,
-            ServiceProtocol.NameOf(run.State),
-            run.Result is { } result ? ResultOf(result, run.ChangedPaths) : null,
+            ServiceProtocol.NameOf(result is null ? RunState.Running : RunState.Ended),
+            result is null ? null : ResultOf(result, run.ChangedPaths),
             [.. run.PendingApprovals.Select(ApprovalOf)]);
+    }
 
     public static TaskInfo TaskOf(SessionTask task, SessionMessage? message) =>
         new(ServiceProtocol.NameOf(task.Kind), task.Text, ServiceProtocol.NameOf(task.EngineeringKind), task.Target, task.Identifier)

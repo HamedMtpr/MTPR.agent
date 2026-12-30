@@ -3,6 +3,8 @@ using System.Net.Http.Json;
 using System.Text.Json.Nodes;
 using MTPR.Agent.Client;
 using MTPR.Agent.Core.Models;
+using MTPR.Agent.Hosting;
+using MTPR.Agent.Service.Protocol;
 using MTPR.Agent.Service.Tests.TestDoubles;
 using Mtpr.TestUtilities;
 
@@ -45,6 +47,48 @@ public sealed class SessionTests : ServiceTest
 
         (await again.Should().ThrowAsync<AgentServiceException>()).Which.Status.Should().Be(HttpStatusCode.Conflict);
         (await missing.Should().ThrowAsync<AgentServiceException>()).Which.Status.Should().Be(HttpStatusCode.BadRequest);
+    }
+
+    [Fact]
+    public async Task Session_Should_NeverContradictItself_WhenRunsStartAndEndWhileItIsDescribed()
+    {
+        await using SessionHost host = new();
+        var session = host.Open(new() { Workspace = Workspace, Settings = new SessionSettings([SettingsFile], new Dictionary<string, string>()) });
+        var working = Task.Run(
+            async () =>
+            {
+                for (var number = 0; number < 25; number++)
+                {
+                    await session.Start(SessionTask.Coding("What does the sample do?"), new ScriptedModel(Answer), "tests").Completion;
+                }
+            },
+            Token);
+        List<SessionInfo> wrong = [];
+
+        while (!working.IsCompleted)
+        {
+            var description = ProtocolMapper.SessionOf(session);
+            var last = session.EventsAfter(description.LastSequence - 1).FirstOrDefault(happened => happened.Sequence == description.LastSequence);
+
+            if (!agrees(description, last))
+            {
+                wrong.Add(description);
+            }
+        }
+
+        await working;
+        wrong.Should().BeEmpty();
+
+        // The run that works is the one without a result, and the runs know what the events up to the last one told.
+        static bool agrees(SessionInfo description, SessionEvent? last) =>
+            description.ActiveRun == description.Runs.SingleOrDefault(run => run.Result is null)?.Id
+            && description.Runs.All(run => run.State == (run.Result is null ? "running" : "ended"))
+            && last switch
+            {
+                RunStartedEvent started => description.Runs.Any(run => run.Id == started.Run),
+                RunEndedEvent ended => description.Runs.Any(run => run.Id == ended.Run && run.Result is not null),
+                _ => true,
+            };
     }
 
     [Theory]
