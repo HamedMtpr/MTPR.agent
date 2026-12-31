@@ -56,7 +56,7 @@ How to run the tests and measure coverage is described in the [testing index](in
 - Without a query every declaration below a path is listed, and the outline of a file is listed in the order of its declarations.
 - When there are too many matches, the first ones are shown and the rest is counted.
 - The result says when files are missing from the index, and when nothing was found.
-- A path outside the workspace is rejected.
+- A path outside the workspace is rejected. A path in another case finds the declarations exactly where the file system finds the file, and a separator at the end of a directory does not matter.
 
 ## Code search
 
@@ -86,14 +86,14 @@ How to run the tests and measure coverage is described in the [testing index](in
 - A project that two paths lead to is reached once.
 - A reference to a project that is not in the workspace is listed as missing.
 - A cycle is reported, also when a project references itself, and its projects have no layer.
-- A reference that is written in another case than the file name is matched, and of two project paths that differ only in case the first one is kept.
+- A reference that is written in another case than the file name finds the project exactly where the file system does, and is listed as missing elsewhere. Two projects whose paths differ only in case are both in the graph, and a reference to one of them leads to this one.
 - A workspace without projects gives an empty graph.
-- The tool returns the whole graph, or one project by its name or its path, and names the known projects when the requested one is unknown.
+- The tool returns the whole graph, or one project by its name or its path, and names the known projects when the requested one is unknown. Of two projects whose names differ only in case it returns the one that is written like the request.
 
 ## Architecture
 
 - Every project is described with its role and with the names of its dependencies.
-- Every namespace is summarized with its number of types, its projects and the namespaces it imports. A file belongs to the nearest project.
+- Every namespace is summarized with its number of types, its projects and the namespaces it imports. A file belongs to the nearest project, and not to one in a directory whose name differs only in case.
 - The projects of a cycle are named.
 - The complete form lists every namespace with its imports. The short form leaves out the namespaces of test code and the imports.
 - An empty workspace, and a workspace whose only namespaces are left out, are described by nothing, and the tool then says that nothing was found.

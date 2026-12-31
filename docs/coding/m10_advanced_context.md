@@ -72,7 +72,7 @@ The symbol tools report how many C# files the index does not cover.
 
 - The name is compared without case. Exact matches come first, then names that start with the query, then names that contain it.
 - A query with dots, such as `Parser.ParseAsync`, matches the end of the full name.
-- The kind and a path narrow the search. The path is a file or a directory inside the workspace; a path outside it is denied by the path policy.
+- The kind and a path narrow the search. The path is a file or a directory inside the workspace, in every way of writing that finds it, with a separator at its end as well; a path outside the workspace is denied by the path policy.
 - Without a query every declaration below the path is listed, which gives the outline of a file.
 - Within the same rank, production code comes before test code, then the order is by path and line.
 
@@ -111,8 +111,8 @@ Endings are removed one after the other, so `remembering` and `remember` have th
 - **Layers.** A project without project references is in layer 0. Every other project is one layer above the highest layer it references. The projects are listed in this order, which is a build order.
 - **Cycles.** A project on a dependency cycle, or behind one, has no layer, which the result shows as `-1`, and is listed last. One cycle is reported as the list of its projects.
 - **Missing references.** A reference to a project file that is not in the workspace is listed for its project instead of being dropped.
-- Paths are compared without case, because a reference may be written in another case than the file name.
-- The tool returns JSON, for all projects or for one project that is named by its name or its path.
+- A reference may be written in another case than the name of the file. Since D2 the file system decides whether it still finds the project, as it does for MSBuild; see [Which paths are one](m11_autonomous_software_engineering.md#which-paths-are-one). Where it does not, the reference is listed as missing, and two projects whose paths differ only in case are two projects. Before, the paths were compared without case, and only one of the two was in the graph.
+- The tool returns JSON, for all projects or for one project that is named by its name or its path. The case of the name does not matter, but of two projects the one that is written exactly like the name comes first.
 
 ## Architecture
 

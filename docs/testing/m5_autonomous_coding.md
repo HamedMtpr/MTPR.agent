@@ -6,13 +6,14 @@
 
 - `BuildDiagnosticParserTests` and `TestFailureParserTests` cover compiler and test output parsing.
 - `CodingSessionTests` covers the plan and the build and test verification states, including the reset after a change.
-- `VerifiedChangesCompletionCriteriaTests` covers the rule that build and tests must pass after the last change.
+- `VerifiedChangesCompletionCriteriaTests` covers the rule that build and tests must pass after the last change on one target. It checks that two ways to write a path are one target and one changed file, and that two projects whose paths differ only in case are two where the file system keeps both.
 - `AgentRunnerFactoryTests` checks that a coding runner rejects a final answer while changes are unverified.
 - `AgentToolRegistryFactoryTests` checks that `write_file`, `run_command` and `git` are wrapped by `ChangeTrackingTool`, and that read-only tools are not.
 - `ChangeTrackingToolTests` covers the invalidation of verification results after any call that was not denied (including failed results and thrown exceptions), and the
   keeping of results when the call was denied.
 - `DotnetCommandToolsTests` covers `BuildProjectTool` and `RunTestsTool`: arguments, target resolution, approval
   denial, state recording, diagnosis and the limit on listed items. Targets other than a solution or project (for example `evil.sh`) are rejected with no runner call, and a zero exit code with no counted tests is `Failed`.
+  The command and the session get the same project, however the target is written, and a target with backslashes that leads out of the workspace is refused on every system.
 - `UpdatePlanToolTests` and `CompleteTaskToolTests` cover plan storage and the completion check.
 - `AgentRunnerTests` covers the completion enforcement: a premature final answer is rejected with a warning until the
   completion criteria are met, the run ends with `IterationLimitReached` if they are never met, and the runner requires both the criteria and the session.

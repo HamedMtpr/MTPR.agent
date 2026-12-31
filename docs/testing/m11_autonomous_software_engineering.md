@@ -83,11 +83,12 @@ How to run the tests and measure coverage is described in the [testing index](in
 - A line counts as executed when any type or any report executed it, and what one report established is kept when a later report knows less.
 - A file is found below a source directory of the report, by its full path, and below the workspace root.
 - A file outside the workspace, a file that no longer exists, a path that is not rooted in the workspace and an entry without a file name are left out.
+- A file that two reports name in two cases is one file where the file system finds it by both names. Two files whose names differ only in case have their own gaps.
 - A line without a usable number is skipped, and a line without usable hits counts as not executed.
 - A report that names the physical location of a workspace that is reached through a link is resolved to the workspace.
 - The links of a path are resolved one after the other, also the links in the target of a link, and the parts of a path that do not exist are kept.
 - No reports give no gaps. A report that is not XML is an error.
-- The tool shows the gaps of every file, narrows them to a path, and leaves out test code.
+- The tool shows the gaps of every file, narrows them to a path, and leaves out test code. The path is accepted with `./` before it, with a separator at its end, and in another case where the file system finds the directory by it.
 - With too many files, and with too many ranges in one file, the first ones are shown and the rest is counted.
 - The tool says when every line was executed.
 - It fails when no test run measured the current code: before any run, after a run that left no report, and after a change. A report that cannot be read fails with the reason. A path outside the workspace is rejected.
@@ -102,11 +103,11 @@ How to run the tests and measure coverage is described in the [testing index](in
 - The place of a version is found with every kind of line ending, with attributes on lines of their own, and behind characters outside of the basic plane.
 - A version that is not plain text, because it contains a comment, a character data section or a condition, cannot be changed in place.
 - The list shows every package with its versions and the files that define them, the projects that reference it without a version, and versions that are properties as they are written. Build output is not read.
-- The list is narrowed to a path. Files that cannot be read are named: a file that is not XML, not UTF-8 text, too large or missing.
+- The list is narrowed to a path, however the path of the directory is written. Files that cannot be read are named: a file that is not XML, not UTF-8 text, too large or missing.
 - With too many packages the first ones are shown and the rest is counted. The list says when nothing was found, stops when it is cancelled, and rejects a path outside the workspace.
 - An approved update changes the version, keeps the line endings and the byte order mark of the file, and records the upgrade.
 - Every place that defines the version is changed, in every file, whatever the case of the package name; each earlier version is recorded.
-- A path limits the update to the files below it.
+- A path limits the update to the files below it, however the path is written. In another case it reaches the directory only where the file system finds it, and no other file is changed.
 - A version that is a property is left alone and reported. When only such versions exist, the update fails and names the property.
 - A denied update changes nothing and records nothing.
 - A name that is no package identifier and a version that is no version are rejected. Versions with a suffix, ranges and floating versions are accepted.
@@ -128,7 +129,9 @@ How to run the tests and measure coverage is described in the [testing index](in
 - A refactoring, a migration, a dependency upgrade and test generation need a baseline. Neither a filtered run nor a run after a change is one, and the first run of every test before the first change is.
 - A baseline that failed is rejected.
 - The tests of the baseline have to run again after the last change. A filtered run and a run of another target do not count.
-- The baseline is compared with the latest run of the same tests, also when a run of another target follows, and however the target is written.
+- The baseline is compared with the latest run of the same tests, also when a run of another target follows, and however the target is written: with `./`, a doubled separator, backslashes, `a/../b` and as a full path, for the baseline and for the later run, and also when no file has the path.
+- Another case of the target is the same target exactly where the file system finds the project by it. Where it keeps two projects apart, the tests of the other one are rejected, although they are more and all of them pass. Without a known workspace another case is another target.
+- An empty target and the only solution of the workspace are two targets. A filtered run does not count, however its target is written.
 - Tests that passed before the first change and fail now are rejected.
 - A refactoring is rejected with fewer tests than the baseline and accepted with as many or more. Test generation is rejected unless it has more, also before the first change.
 - A migration without a plan and without a baseline needs both.
@@ -145,6 +148,11 @@ How to run the tests and measure coverage is described in the [testing index](in
 - A deleted source file without an owning project is judged by its folder.
 - A file that projects inherit is accepted when a project of the target lies in or below its folder, whatever the case of its name. Another shared file is not.
 - A file of a referenced project is accepted when the target compiles that project, and rejected when it does not or when no source was evaluated.
+- The build and the tests may write their target in two ways, and the project and its changed sources are found by all of them. In another case they are found exactly where the file system finds the file.
+- Of two projects whose paths differ only in case, a build of the one does not match the tests of the other, and it does not cover the sources of the other.
+- A source that comes from outside the workspace or from another drive belongs to no project of the workspace, and a changed path that no file can have is named as uncovered.
+- A changed file that several calls wrote in different ways is named once.
+- The build tool and the test tool pass the same project to the command that the session keeps. A target with backslashes is found on every system, one that leads out of the workspace is refused before anything runs, and a target that finds no file keeps the case in which it is written. The target is found before the command runs, so a project that the command removes keeps its name in the record.
 
 ## Commands that the tools run
 
@@ -199,6 +207,7 @@ How to run the tests and measure coverage is described in the [testing index](in
 - While a run is in progress, the state of the task is saved without an outcome: the plan, the notes, every changed path once, the commit, the test runs, the upgrades and the pull request. At the end the outcome is saved.
 - Saving before a task was started or restored is an error.
 - Continuing restores the state, returns the task as it was started, and marks the task as in progress again. The pull request and the verification of the earlier run are not restored.
+- A checkpoint that holds the target of the baseline in another way of writing keeps it, and the baseline is recognized after the continuation, also when the root of the workspace does not exist.
 - The iterations of the new run are added to those of the earlier runs, and the runs are counted.
 - An earlier run without an outcome is described as interrupted.
 - A task without a checkpoint and a task that is complete cannot be continued, and nothing is restored then.
@@ -229,6 +238,7 @@ How to run the tests and measure coverage is described in the [testing index](in
 - The engineering tools follow the coding tools.
 - In the coding registry every tool that changes files is wrapped by the change tracking, including the package tool. The tools that only read or record are not.
 - A moved file is recorded with both of its paths.
+- A changed file is recorded by one path, whatever the calls write, and also when the call deletes it. Without a known workspace, and when no file can have the path, it is recorded as it is written.
 - An updated package is recorded with the files that changed and with the upgrade. The path of the call does not count as a changed file.
 - Recording progress keeps the build result.
 - The agent loop saves the state after every iteration and at the end, and logs the save of the finished run once, before the outcome is remembered.
@@ -274,6 +284,14 @@ How to run the tests and measure coverage is described in the [testing index](in
 - Completion is rejected, because fewer tests ran than before the first change. The model restores the test.
 - After a real build, a real test run and a review, no use of the old name is left and the task completes, although the old file no longer exists.
 - The checkpoint holds the four changed paths and the three runs of every test.
+
+**The tests of another project do not stand for the baseline.**
+
+- The workspace is a real Git repository with two test projects, `tests/App.Tests.csproj` and `TESTS/App.Tests.csproj`, that test the same code. The scenario needs a file system that keeps both. On Windows the test turns this on for its own directory, and it is skipped where the drive cannot do it.
+- The task is a refactoring whose target is the first project, and its two tests pass before the first change.
+- The model changes the code, and builds and tests only the second project. Its three tests pass, and the review finds nothing.
+- Completion is rejected for one reason: the tests of the baseline did not run since the last change.
+- The model builds and tests the first project and reviews again, and the task completes. The checkpoint holds the three runs with the path of each project.
 
 ## Coverage
 

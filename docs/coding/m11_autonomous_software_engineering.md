@@ -67,7 +67,19 @@ A refactoring, a migration, a dependency upgrade and test generation start from 
 - **Without the first run.** A host can turn the run off. The agent then has to run every test before its first change itself. A baseline cannot be established after a change, so a task without one cannot be completed.
 - **Comparison.** At completion the baseline is compared with the latest run of the same target since the last change. Only a run of the same tests can be compared, and only a run since the last change describes the code as it is now. That run must pass. It must execute at least as many tests as the baseline, and more for test generation.
 - **Another target.** The criteria of M5 can require a build and a test run of a project. A later run of another target does not replace the comparison, so both requirements can be met.
-- **Writing a target.** A target is a path that a caller wrote. Separators, case and a leading `./` do not make two targets different.
+- **Writing a target.** A run is one of the same target when both targets name one project or solution, however they are written; see [Which paths are one](#which-paths-are-one).
+
+### Which paths are one
+
+A target, a changed file and a source that MSBuild compiles are paths, and several hands write them: the model, the host, MSBuild and a solution. Since D2 one rule says which place of the workspace a path names, and `PathIdentity` holds it. The comparison with the baseline, the completion criteria of M5 and `verify_change` of M17 ask it, so two targets that are one for one of them are one for all of them.
+
+- **The way of writing does not count.** A leading `./`, a doubled separator, a backslash, `a/../b` and the full path of a file in the workspace are ways to write one path, also when no file has it. So a difference in the writing alone never asks for a second test run.
+- **The file system decides about the case of letters.** `tests/App.Tests.csproj` and `TESTS/App.Tests.csproj` are one project where the file system finds one file by both paths, and two projects where it keeps two files. Before D2 they were always one, so on Linux the tests of the one could stand for the baseline of the other. The directory is asked and not the operating system: macOS has drives of both kinds, and on Windows and Linux a single directory can differ from the rest of its drive. A name that finds nothing is compared letter by letter.
+- **What is recorded.** The build tool and the test tool find the project before their command runs. The command gets it, and the session keeps it, relative to the workspace and with every name in the way in which its directory keeps it. So the command, the evidence and the messages name one path. The tools that change files record a changed file in the same way, before the call can take the file away.
+- **No target is a target of its own.** An empty target stands for what the command finds in the root of the workspace. It is not the same target as the only solution there, because the command finds something else as soon as a second one lies next to it.
+- **A link is a place of its own.** MSBuild finds what a project refers to from the path that it was given, so the project behind a link can be another build.
+- **Earlier checkpoints.** A checkpoint that was written before this rule holds its targets as the model wrote them. They are compared by the same rule, so a continued task keeps its baseline.
+- **In doubt, two.** Without the root of the workspace nobody can ask its file system, and `EngineeringCompletionCriteria` and `VerifyChangeTool` take targets whose letters differ in case for two. A host that creates one of them itself passes the root. The same holds for a directory that nobody may list, and for a short name of Windows such as `APPTES~1.CSP`, which no directory lists. The agent is then asked to test the target once more, and no run of another project counts.
 
 ### Reproduction
 
@@ -100,6 +112,8 @@ A refactoring, a migration, a dependency upgrade and test generation start from 
 
 The three file tools belong to the built-in tools of M2. `find_references` is a knowledge tool of M10 and exists when the host passes the knowledge of the workspace. The other new tools belong to the coding tools of M5, so a coding task has them as well.
 
+`find_references`, `find_untested_code`, `list_packages` and `update_package` take a path that narrows them to a file or a directory. Since D2 every way to write the path is accepted that finds this file or directory, with a separator at its end as well, and another directory whose name differs only in case is left out where the file system keeps two.
+
 ### Commands that the tools run
 
 M5 starts every command with settings that keep build servers from outliving the build. A command now also starts with profiling switched off, for .NET, for .NET Framework and for notification profilers.
@@ -114,7 +128,7 @@ M5 starts every command with settings that keep build servers from outliving the
 - **All or nothing.** A call can contain several edits of one file. They are applied in their order to the result of the edit before, and the file is written only when every edit could be applied.
 - **The form of the file.** A file with Windows line endings is matched and changed with its own line endings, although the model writes line feeds. A byte order mark is kept. A file that is not UTF-8 text is rejected.
 - **Moving and deleting.** A move never overwrites an existing file and creates missing directories. Only files are deleted, never directories. What refers to a moved file, such as a namespace, is not changed.
-- **Approval and tracking.** Every change needs the approval of the user. It is recorded as a change of the task, which discards the build, test and review results. A move records both paths.
+- **Approval and tracking.** Every change needs the approval of the user. It is recorded as a change of the task, which discards the build, test and review results. A move records both paths. Since D2 a file has one path in the record, however the calls write it; see [Which paths are one](#which-paths-are-one).
 
 ### Changes that the target verifies
 
@@ -123,6 +137,8 @@ M5 requires that the build and test target covers every changed path. M11 change
 - **A deleted or moved source file** is not compiled any more, so it is in no compile item of the target. Its removal is verified by a target that still builds the project that owned the file.
 - **A file of a referenced project**, such as its project file with a package version, is verified by a target that compiles the sources of that project.
 - **A file that projects inherit**, `Directory.Build.props`, `Directory.Build.targets` or `Directory.Packages.props`, is verified by a target with a project in or below the folder of the file. MSBuild imports these files into every such project.
+
+Since D2 the changed paths, the sources of the target and the projects of a solution are compared by [the place that they name](#which-paths-are-one). A file is found among the sources of the target however the call that changed it wrote its path, and a target does not verify another file whose path differs from that of a source only in case. A source from outside the workspace, such as one that a package brings into the compilation, belongs to no project of the workspace. Before D2 it counted as a source of a project in the root, and a source on another drive ended the check with an error.
 
 ## Investigating
 
@@ -136,7 +152,7 @@ M5 requires that the build and test target covers every changed path. M11 change
 - For every file the result names how many of its executable lines no test executed, as ranges of lines, and the executed lines with a condition of which not every outcome was taken. The least tested files come first.
 - A range ends only at an executed line. The lines between two reported lines are braces, comments and declarations, so they belong to the same gap.
 - Several reports and several types can describe one file. A line counts as executed when any of them executed it.
-- A report names a file relative to one of its source directories or by its full path. The path is resolved to a file of the workspace, also when the compiler recorded the physical location of a workspace that is reached through a link. Files outside the workspace and test code are left out.
+- A report names a file relative to one of its source directories or by its full path. The path is resolved to a file of the workspace, also when the compiler recorded the physical location of a workspace that is reached through a link. Files outside the workspace and test code are left out. Two reports that write the path of a file in two ways describe one file, and two files whose paths differ only in case stay two where the file system keeps them apart.
 - The coverage belongs to the code as it is. Without a passing run of every test since the last change the tool says that such a run is needed.
 
 ## Packages

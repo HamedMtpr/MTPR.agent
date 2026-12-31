@@ -26,7 +26,7 @@ The environment variable `MTPR_AGENT_VERIFYCHANGE` replaces it, as every setting
 
 ### What it does
 
-One call builds the target, runs every test of the same target and reviews the changes, and stops at the first step that fails, is refused or leaves no evidence, with the step and the reason. Every step is a tool call of its own:
+One call builds the target, runs every test of the same target and reviews the changes, and stops at the first step that fails, is refused or leaves no evidence, with the step and the reason. The target can be written in any way that names the project, such as `./tests/App.Tests.csproj`; the file system decides whether another case of its letters names it too. Every step is a tool call of its own:
 
 - **Permissions and approvals.** A step is allowed, asked for or refused as the single tool is: the rules for `build_project` and `run_tests` decide the steps, and a user who answers approvals sees each step. A rule for `verify_change` decides only whether the agent may start a verification; it allows none of its steps.
 - **Limits.** The limit of the tool calls and the time of the tools count the steps and not the composite call. A verification therefore uses three calls of the limit, as the single tools do.

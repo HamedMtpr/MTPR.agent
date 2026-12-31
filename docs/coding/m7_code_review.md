@@ -114,6 +114,8 @@ Files in other languages are never exempt.
 
 Coverage reports name source files as the compiler recorded them. When a directory above the workspace is a symbolic link or a junction, those paths lie below the physical location of the workspace. They are mapped back to the workspace before matching.
 
+The agent tools, Git and the reports write the path of one file in their own ways. Since D2 a changed file, the reports about it and what an earlier message verified are found by the identity that M11 describes under [Which paths are one](m11_autonomous_software_engineering.md#which-paths-are-one). The case of a letter makes no difference where the file system finds one file by both names, also when Git still has the name that the file had before. Two files whose paths differ only in case are two files. Before, Windows and macOS took them for one, so the coverage of the one counted for the other as well.
+
 ## Independent substantive review
 
 - A separate model invocation receives only the task requirements, the change input and the verification evidence: build and test results, their targets, the number of executed tests and the coverage evidence. Since M14 the evidence also names the calls that the host refused, and holds every search of the documentation that the author made, with what it returned. It does not receive the conversation in which the change was written.
