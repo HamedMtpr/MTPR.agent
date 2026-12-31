@@ -14,6 +14,7 @@ internal static class ToolAccessCatalog
     private const string gitTool = "git";
     private const string commandTool = "run_command";
     private const string moveTool = "move_file";
+    private const string targetArgument = "target";
 
     private static readonly FrozenDictionary<string, ToolAccess> builtIn = new Dictionary<string, ToolAccess>(StringComparer.Ordinal)
     {
@@ -70,9 +71,9 @@ internal static class ToolAccessCatalog
         ["edit_file"] = "path",
         ["delete_file"] = "path",
         ["update_package"] = "path",
-        ["build_project"] = "target",
-        ["run_tests"] = "target",
-        [VerifyChangeTool.Name] = "target"
+        ["build_project"] = targetArgument,
+        ["run_tests"] = targetArgument,
+        [VerifyChangeTool.Name] = targetArgument
     }.ToFrozenDictionary(StringComparer.Ordinal);
 
     /// <returns>What a call does. A tool that is not built in is a tool of an extension, or it is not known.</returns>
@@ -124,9 +125,15 @@ internal static class ToolAccessCatalog
             return new(true, [.. namesOf(workspaceRoot, textOf(arguments, "source")), .. namesOf(workspaceRoot, textOf(arguments, "destination"))]);
         }
 
-        return pathArguments.TryGetValue(tool, out var argument)
-            ? new(true, namesOf(workspaceRoot, textOf(arguments, argument)))
-            : new(false, []);
+        if (!pathArguments.TryGetValue(tool, out var argument))
+        {
+            return new(false, []);
+        }
+
+        var path = textOf(arguments, argument);
+
+        // The tools that take a target read a backslash as MSBuild does, on every system. A rule has to hold for the project that they reach.
+        return new(true, namesOf(workspaceRoot, argument == targetArgument ? RepositoryPath.WithSlashes(path) : path));
     }
 
     // A link gives the place behind it a second name. A rule for the one name holds for the other as well, because both reach the same file.
@@ -177,9 +184,7 @@ internal static class ToolAccessCatalog
             return string.Empty;
         }
 
-        var result = Path.GetRelativePath(workspaceRoot, full);
-
-        return GlobPattern.NormalizePath(result == ".." || result.StartsWith(".." + Path.DirectorySeparatorChar, StringComparison.Ordinal) ? full : result);
+        return GlobPattern.NormalizePath(RepositoryPath.IsInside(workspaceRoot, full) ? RepositoryPath.ToRelative(workspaceRoot, full) : full);
     }
 }
 
