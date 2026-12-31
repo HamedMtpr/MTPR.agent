@@ -15,7 +15,7 @@ M11 lets the agent work on engineering tasks instead of single coding tasks: wor
 |--------------------|--------|
 | Multi-file feature implementation | A workflow that plans the feature as steps in dependency order, exact edits of parts of files, and a completion that needs every step of the plan to be done; see [Kinds of tasks](#kinds-of-tasks) and [Changing files](#changing-files) |
 | Refactoring | The tests from before the first change as a baseline, the uses of a name, moving and deleting files, and a completion that loses no test; see [Baseline](#baseline) |
-| Bug investigation | Reproduction first: a test that failed during the task must pass at the end, and the cause must be recorded. Filtered test runs and the history of the code support the search; see [Reproduction](#reproduction) and [Investigating](#investigating) |
+| Bug investigation | Reproduction first: a test that failed during the task must pass at the end, the same test and not another one of its name, and the cause must be recorded. Filtered test runs and the history of the code support the search; see [Reproduction](#reproduction) and [Investigating](#investigating) |
 | Regression fixing | The evidence of a bug fix, and the history tools that find the change that broke the behavior |
 | Test generation | The lines that the last test run did not execute, and a completion that needs more tests than the baseline; see [Untested code](#untested-code) |
 | Migration assistance | A plan with one step per project in dependency order, a baseline, and the packages of the workspace |
@@ -54,8 +54,8 @@ M11 lets the agent work on engineering tasks instead of single coding tasks: wor
 ## Evidence
 
 - **The tools write the evidence.** A test run, a changed file, a changed package version and a prepared pull request are recorded by the tool that did the work. The model can record a plan and progress notes, and nothing else.
-- **Test runs.** Every test run of the task is kept with the number of changes that the task had made when the run started, its target, its filter, whether it passed, the number of executed tests and the names of the failed tests. A run before the first change that executed every test of its target is a baseline.
-- **Names of tests.** The names come from the result files that the test runner writes, which name every test with its outcome and name a theory with its arguments. Without result files the failed tests are read from the output. A run keeps at most 200 failed names.
+- **Test runs.** Every test run of the task is kept with the number of changes that the task had made when the run started, its target, its filter, whether it passed, the number of executed tests, and the failed tests with their names and with what tells each of them from every other test. A run before the first change that executed every test of its target is a baseline.
+- **Names of tests.** The names come from the result files that the test runner writes, which name every test with its outcome and name a theory with its arguments, as far as the runner shows them. A name is there to be read. It does not say which test it stands for; see [Which test a result belongs to](#which-test-a-result-belongs-to). Without result files the names of the failed tests are read from the output. A run keeps at most 200 failed tests.
 - **The code as it is now.** A change discards the build, test and review results, as in M5. It does not discard the evidence: the runs before the change stay part of the task, but only the runs of every test since the last change describe the code as it is now.
 
 ### Baseline
@@ -81,11 +81,30 @@ A target, a changed file and a source that MSBuild compiles are paths, and sever
 - **Earlier checkpoints.** A checkpoint that was written before this rule holds its targets as the model wrote them. They are compared by the same rule, so a continued task keeps its baseline.
 - **In doubt, two.** Without the root of the workspace nobody can ask its file system, and `EngineeringCompletionCriteria` and `VerifyChangeTool` take targets whose letters differ in case for two. A host that creates one of them itself passes the root. The same holds for a directory that nobody may list, and for a short name of Windows such as `APPTES~1.CSP`, which no directory lists. The agent is then asked to test the target once more, and no run of another project counts.
 
+### Which test a result belongs to
+
+The name that a test runner displays does not name one test. xUnit cuts a long argument off after 50 characters, so the rows of a theory that differ only behind that place have one name. Two test methods can be given one display name, and MSTest and NUnit show the name of the method without its class. Until D2 the evidence compared these names, so a test that passed could stand for another one that had failed.
+
+Since D2 `TestIdentity` says which test a result belongs to, and `TrxTestDefinitions` reads it from the definitions of the result file. The name is one part of it, and two results belong to one test only when all four parts are equal:
+
+| Part | Says |
+|------|------|
+| `Assembly` | The path of the test assembly relative to the workspace. It tells the projects of a solution apart, and the target frameworks of a project |
+| `Method` | The test method behind the full name of its class |
+| `Name` | The name that the runner displays |
+| `Case` | The identifier that the test framework gave to one case of the method, such as a row of a theory. It is empty for a method that is the test, and where the framework tells the cases apart by their names alone |
+
+- **What stays the same.** The identity is that of the test and not that of a run. It is the same after another build, in a filtered run and in a run of every test, and when a solution is tested instead of one of its projects. So a bug can be reproduced with a filter in one project and be fixed in a run of the whole solution.
+- **Rows that are found while the theory runs.** A theory whose data cannot be listed before gives all its rows the identifier of the method. There the name tells the rows apart, and a row whose name is cut off has no identity.
+- **What has none.** A result has no identity when the file does not define its test completely, when several results of one run share everything that is known about them, and when it sums up the rows of a method, as MSTest reports them. The failed tests that are read from the output have names alone. Such a test is still named to the model, and it proves nothing.
+- **How far it holds.** The identity is as good as what the runner reports. xUnit v3 computes the identifier of a case from the full path of the assembly and from the test collection, so the rows of a theory are other cases after the workspace was moved and after the class got another collection. A test method without arguments does not depend on that.
+
 ### Reproduction
 
 - A bug counts as reproduced when a test failed during the task, in a run of every test or in a filtered run.
-- It counts as fixed when one of those tests is among the tests that passed in the latest run of every test since the last change. The reproducing test has to stay and has to pass.
+- It counts as fixed when one of those tests passed in the latest run of every test since the last change. It has to be [the same test](#which-test-a-result-belongs-to): the reproducing test has to stay and has to pass, and another test of its name does not stand for it.
 - A test run that does not name its tests cannot show this, so the fix is rejected until a run reports the names.
+- When only the name of a failed test is found among the tests that passed, the fix is rejected as well. The reason names the test and says what helps: to put a test case back that was changed or removed, or to reproduce the bug again, without the fix and then with it.
 - The cause has to be recorded in the progress notes. A fix without a known cause is a change that made a test pass.
 
 ### Plan, package versions and pull request
@@ -168,7 +187,7 @@ Since D2 the changed paths, the sources of the target and the projects of a solu
 ## Pull request
 
 - **Branch.** The agent creates a branch for the task and switches to it after the user approved. The commit and the files stay as they are, so nothing has to be verified again. Staging and committing are the Git operations of M6.
-- **Description.** The agent gives a title and a summary of what changed and why. Everything else is added from the evidence of the task and from Git: the task and its kind, the branch, the commits since the first change, the changed files with what happened to them, the size of the change, the plan, the results of the build and the tests, the baseline, the tests that failed during the task and pass now, the package upgrades, the result of the review and the progress notes.
+- **Description.** The agent gives a title and a summary of what changed and why. Everything else is added from the evidence of the task and from Git: the task and its kind, the branch, the commits since the first change, the changed files with what happened to them, the size of the change, the plan, the results of the build and the tests, the baseline, the tests that failed during the task and pass now, each of them [the same test](#which-test-a-result-belongs-to) both times, the package upgrades, the result of the review and the progress notes.
 - **Verified changes only.** A description is prepared when the task changed something, the build and the tests passed since the last change, and the commit from before the first change is known.
 - **Uncommitted work.** When files have changes that are not committed, the description says so.
 - **Kept with the task.** The description is kept with the task and in its checkpoint. A later change or test run discards it, because it would describe another state.
@@ -218,7 +237,15 @@ Since D2 the changed paths, the sources of the target and the projects of a solu
         "filter": "FullyQualifiedName~Total_Should_ApplyTheDiscountOnce",
         "succeeded": false,
         "testCount": 1,
-        "failedTests": [ "App.Tests.PriceCalculatorTests.Total_Should_ApplyTheDiscountOnce" ]
+        "failedTests": [ "App.Tests.PriceCalculatorTests.Total_Should_ApplyTheDiscountOnce" ],
+        "failedIdentities": [
+          {
+            "assembly": "tests/bin/Debug/net10.0/App.Tests.dll",
+            "method": "App.Tests.PriceCalculatorTests.Total_Should_ApplyTheDiscountOnce",
+            "name": "App.Tests.PriceCalculatorTests.Total_Should_ApplyTheDiscountOnce",
+            "case": ""
+          }
+        ]
       }
     ],
     "packageUpgrades": [],
@@ -229,8 +256,8 @@ Since D2 the changed paths, the sources of the target and the projects of a solu
 
 ### Continuing a task
 
-- **What is restored.** The plan, the progress notes, the changed paths, the commit from before the first change, the test runs and the package upgrades. The evidence of the earlier runs counts: a test that failed in the first run can be the test that passes in the second.
-- **What is not restored.** The build, test and review results, the names of the passed tests and the pull request. The files may have changed since the earlier run, so they are established again. The conversation is not kept at all.
+- **What is restored.** The plan, the progress notes, the changed paths, the commit from before the first change, the test runs and the package upgrades. The evidence of the earlier runs counts: a test that failed in the first run can be the test that passes in the second. A checkpoint that was written before D2 kept the names of its failed tests alone. It is read as before and nothing is made up about which tests they were, so completion asks to reproduce the bug once more.
+- **What is not restored.** The build, test and review results, the passed tests and the pull request. The files may have changed since the earlier run, so they are established again. The conversation is not kept at all.
 - **The new run.** Its task is the original description. Its instructions say that the task is continued, how the earlier run ended, and what it left: the plan, the notes, the changed files, the tests that failed and the changed package versions. They advise to look at the state of the files before continuing.
 - **Counting.** The checkpoint counts the runs of the task and adds up their iterations.
 - **Baseline.** A continued task keeps the baseline of its first run. When the earlier run stopped before the baseline and changed nothing, the baseline is established now.
@@ -301,6 +328,7 @@ var checkpoint = await new FileTaskCheckpointStore(checkpointDirectory).FindAsyn
 - **The host names the kind.** A wrong guess would apply the wrong evidence: a bug fix that is taken for a feature would need no reproduction. The kind is cheap for a host to provide and expensive for the agent to get wrong.
 - **A general task is unchanged.** The engineering parts add to a task that asks for them. A task without a kind runs as a coding task with the same instructions and the same criteria.
 - **The runner establishes the baseline, not the model.** A baseline exists only before the first change. Leaving it to the model would make a single forgotten step fatal for the whole task.
+- **A test is known by what the runner reports about it.** The name is not enough, and the identifier in the result file is not enough either: a runner can give one to several rows, and it can change with the place of the workspace. So the assembly, the method, the name and the identifier of a case count together. Where they do not tell two tests apart the agent has to reproduce the bug again. A run that is repeated costs less than a fix that was none.
 - **Only equal runs are compared.** The number of tests of a solution and of one of its projects cannot be compared. Comparing the baseline with the latest run of the same target avoids both a false alarm and a missed loss.
 - **Exact text instead of line numbers or patches.** Line numbers move with every edit, and a patch that does not apply is hard for a model to repair. A text that must occur exactly once either changes the intended place or fails with a reason.
 - **A checkpoint keeps the task, not the conversation.** A conversation grows with every tool result and cannot be continued in a new context window. What matters about a task is its plan, its notes and its evidence, and these are small. The model is made to write down what matters, which also survives the shortening of a long conversation.
@@ -318,7 +346,8 @@ var checkpoint = await new FileTaskCheckpointStore(checkpointDirectory).FindAsyn
 - The package tools know nothing about the versions that exist, about vulnerabilities and about lock files. A version that is the value of a property is not followed to the property.
 - A baseline needs a target whose tests pass. Tests that fail at random can stop a task before it starts, or block its completion.
 - A lost test is noticed by the number of tests, not by their names. A test that is replaced by another one is not noticed.
-- A reproduction is a test that failed. The agent cannot know that it failed because of the bug, and a reproducing test that is renamed is no longer recognized.
+- A reproduction is a test that failed. The agent cannot know that it failed because of the bug, and a reproducing test that is renamed is no longer recognized. Its content is not compared: whether a test that was changed still tests the bug is a question for the review.
+- A case of a theory is known as far as the test framework tells the cases apart. After the workspace was moved or is opened by another path, after its output directory changed, and after the test class got another collection, xUnit v3 reports the rows of a theory as other cases, so a bug that a row reproduced has to be reproduced again. A row that is found while the theory runs is known by its name alone, and not at all when the name is cut off.
 - A checkpoint does not contain the files and does not roll them back. Changes between two runs are not detected; the new run is told to look at the files first.
 - The checkpoints are not safe for concurrent use. One process works on a task at a time.
 - The conversation is limited by characters, not by tokens, and the shortening removes text without summarizing it.

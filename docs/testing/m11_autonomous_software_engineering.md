@@ -39,14 +39,24 @@ How to run the tests and measure coverage is described in the [testing index](in
 - The result files are deleted when they are read, also those of a filtered run and of a run that is stopped. One that a program still holds open stays and changes nothing in the outcome.
 - A run before the first change is kept as a baseline. A run after a change is not one.
 - Without result files the failed tests are taken from the output. With result files a test is named as the test framework names it, with the arguments of a theory.
-- The names of the passed tests are those of the latest run.
-- Every failed test is kept once, and at most two hundred of them.
+- The passed tests are those of the latest run.
+- Every name of a failed test is kept once, and at most two hundred of them. Of failed tests that share a name each one is kept as a test of its own, and at most two hundred of them as well.
 - A filter is passed to the test command and shown to the user who approves the run.
 - A filtered run is kept as evidence and changes neither the test result nor the number of tests of the task. A filtered run that passes does not verify a change.
 - A filter that matches no test fails the run.
 - A filtered run collects the names of its tests and no coverage. A blank filter runs every test.
 - A filter in which the command line of .NET would read more than a filter is refused before the user is asked, and nothing is started. The other characters of a filter are passed on as they are.
 - The task keeps every run, and it knows which runs of every test happened since the last change. A later test run replaces the verification result but not those runs; a change empties them.
+
+### Which test a result belongs to
+
+- Tests with one displayed name are kept apart: rows of a theory whose arguments are cut off, methods with one display name, methods of two classes, and tests of two projects and of two target frameworks.
+- A method that is the test is known by its assembly and its method. Its identifier does not count, so it is the same test after the workspace was moved. A row that the framework knew before the run is known by its identifier as well.
+- Rows that were found while the theory ran have the identifier of the method and are told apart by their names. One whose name is cut off, with the marks of xUnit, with dots or with an ellipsis, has no identity, and neither has a test of NUnit whose arguments are cut off.
+- Results that share everything that is known about them have no identity, whatever the outcome of each is, also when they stand in two files.
+- A result without a definition, a definition that leaves something open, and the result that sums up the rows of a method have no identity. Their names are read all the same.
+- The assembly is named relative to the workspace and as the file system keeps it, also when the runner reports the place behind the link by which the workspace was opened.
+- **The identity outlives a build and a wider run.** Seven tests of a real project fail that show five names only. The code is corrected and built again, and the project and then the whole solution are tested. Each of the seven is found again among the tests that pass, and the eighth test, which has the name of one of them, is none of them.
 
 ## History and branches
 
@@ -138,6 +148,9 @@ How to run the tests and measure coverage is described in the [testing index](in
 - A dependency upgrade needs a recorded upgrade.
 - A bug fix and a regression fix need a test that failed during the task, and a recorded cause.
 - After the reproduction nothing more is asked until the tests pass. The fix is accepted when a test that failed passes in the latest run, and rejected when none of them does or when the run does not name its tests.
+- The fix is rejected when another test of the same name passes: another row of the theory, a test of another assembly, and what is left after the reproducing row was removed. The reason names the test and says how the bug is reproduced again. When the row that failed passes as well, the fix is accepted.
+- A bug that was reproduced by a filtered run is fixed when the same test passes in a run of every test, and not when it passes in another filtered run.
+- Failed tests of which nothing but the name is known do not count as fixed, whatever passes later.
 - A blank note is not a recorded cause.
 - The evidence is added to the criteria of every coding task, and a general task is unchanged.
 - When the host requires a pull request, it is needed as the last criterion, it is met once the pull request is prepared, and it is needed again after a change.
@@ -169,6 +182,7 @@ How to run the tests and measure coverage is described in the [testing index](in
 - What a task does not have is left out, down to a description of a task that only has changes.
 - A failed build and failed tests are reported as such. A baseline that failed is not reported as a baseline.
 - A review is reported as missing, as incomplete with the number of its reasons, with its blocking issues, with its other findings, or as clean.
+- A test is reported as one that failed and passes now only when it is the same test. Another test of its name is not reported, and several fixed tests that share a name are listed once with their number.
 - Long lists of files and tests are shortened, and so is a long task description.
 - The tool reads the branch, the commits, the changed and the untracked files, the size of the change and the uncommitted files from Git, in this order, with settings that keep paths readable and warnings out of the output.
 - Renamed, copied, deleted, added and modified files are told apart, and a line that is no change is ignored.
@@ -196,7 +210,8 @@ How to run the tests and measure coverage is described in the [testing index](in
 - A task that is in progress is kept without an outcome, without a commit and without a pull request.
 - Saving replaces the earlier checkpoint of the task and leaves no temporary file.
 - The checkpoints are listed with the latest saved first. A missing directory gives an empty list, and files that are no checkpoints are left out, including a copy of a checkpoint under another name.
-- A file that cannot be understood is rejected with the reason: text that is not JSON, another version, missing parts, a file that names another task, an unknown kind, a kind that is written as a number, and lists with missing entries.
+- A file that cannot be understood is rejected with the reason: text that is not JSON, another version, missing parts, a file that names another task, an unknown kind, a kind that is written as a number, lists with missing entries, and a failed test of which a part is missing.
+- A test run that only names its failed tests, as earlier versions wrote it, is read, and no test is made up for a name.
 - The smallest complete checkpoint is read.
 - An identifier that is not valid is rejected on reading and on saving, so that it cannot lead out of the directory. A blank directory is rejected.
 - The options keep the checkpoint directory as an absolute path, run the baseline and require no pull request by default, keep other settings, and reject a blank directory.
@@ -208,6 +223,7 @@ How to run the tests and measure coverage is described in the [testing index](in
 - Saving before a task was started or restored is an error.
 - Continuing restores the state, returns the task as it was started, and marks the task as in progress again. The pull request and the verification of the earlier run are not restored.
 - A checkpoint that holds the target of the baseline in another way of writing keeps it, and the baseline is recognized after the continuation, also when the root of the workspace does not exist.
+- The reproducing test keeps its identity through the checkpoint: after the continuation its success counts as the fix, and the success of another test of its name does not. A checkpoint that has the names alone asks to reproduce the bug again, and the fix is accepted after that.
 - The iterations of the new run are added to those of the earlier runs, and the runs are counted.
 - An earlier run without an outcome is described as interrupted.
 - A task without a checkpoint and a task that is complete cannot be continued, and nothing is restored then.
@@ -269,11 +285,20 @@ How to run the tests and measure coverage is described in the [testing index](in
 
 - The workspace is a real Git repository with a library that subtracts a discount twice, and its tests. The checkpoint directory lies outside it, and the host requires a pull request.
 - The first run adds a test for the wrong total and runs only that test, which fails. It tries to complete and is told that the tests have to pass and that the cause is not recorded. The reproduction is not asked for any more.
-- It records the cause and a plan, and it reaches its iteration limit. The checkpoint holds the outcome, the notes, the changed test file, the commit from before the change and the failed test with its name.
+- It records the cause and a plan, and it reaches its iteration limit. The checkpoint holds the outcome, the notes, the changed test file, the commit from before the change and the failed test with its name and its identity.
 - A new runner continues the task. Its instructions contain the workflow of a bug fix and what the first run left. It looks at the state of the repository, fixes the cause with an edit of one line, creates a branch and commits.
 - After a real build, a real run of every test and a review by the independent reviewer, the only missing criterion is the pull request: the test that failed in the first run passes now.
 - The pull request is prepared and the task completes. The checkpoint holds the description with the task, the branch, the commit, the changed files, the finished plan, the results, the test that failed and passes now, and the cause. It has no warning about uncommitted work.
 - A complete task cannot be continued.
+
+**Another test of the same name does not stand for the reproduction.**
+
+- The workspace is a real Git repository with a method that writes a title as a part of an address, and a theory with one title that tests it. Two spaces between two words give two hyphens instead of one.
+- The model reproduces the bug with a second title in the theory. The two titles differ behind their fiftieth character, so the real test runner shows both with one name. One of them passes, and the other one fails.
+- The model records a cause, changes the code without fixing it, and takes the second title out again. The real build, the remaining test and the review pass.
+- Completion is rejected for one reason: a test of the same name passes, but nothing shows that it is the one that failed. The reason names the test.
+- The model puts the title back and fixes the bug. After a real build, a real run of every test and a review, the same case passes that failed before, and the task completes.
+- The checkpoint holds the three runs with their number of tests. The failed test has its assembly, its method, its name and the identifier that tells it from the case with the same name.
 
 **A refactoring starts from the tests that pass and cannot lose one of them.**
 
