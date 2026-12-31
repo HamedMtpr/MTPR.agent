@@ -10,6 +10,10 @@ namespace MTPR.Agent.Core.Policies;
 /// Requires a successful build and a successful test run after the last change,
 /// and a target that contains every changed path.
 /// </summary>
+/// <remarks>
+/// However a path is written, the file system of the workspace says which file it names. So the build and the tests may write their target in two
+/// ways, and two projects whose names differ only in the case of a letter are two targets where the file system keeps them apart.
+/// </remarks>
 /// <param name="workspaceRoot">The absolute workspace root.</param>
 /// <param name="solutionParser">Reads the projects of a solution target.</param>
 /// <param name="projectParser">Project parser retained for compatibility.</param>
@@ -54,7 +58,7 @@ public sealed class VerifiedChangesCompletionCriteria(
 
         if (session.Build == VerificationState.Passed
             && session.Tests == VerificationState.Passed
-            && session.BuildTarget != session.TestTarget)
+            && !new PathIdentity(workspaceRoot).AreOne(session.BuildTarget, session.TestTarget))
         {
             unmet.Add(
                 $"The tests ran on '{displayTarget(session.TestTarget)}' but the build covered '{displayTarget(session.BuildTarget)}'. Build and test the same target.");
@@ -97,7 +101,7 @@ public sealed class VerifiedChangesCompletionCriteria(
             return;
         }
 
-        var target = session.BuildTarget.Length > 0 ? session.BuildTarget : findDefaultTarget();
+        var target = session.BuildTarget.Length > 0 ? new PathIdentity(workspaceRoot).Of(session.BuildTarget) : findDefaultTarget();
         if (target is null)
         {
             unmet.Add(
@@ -161,8 +165,10 @@ public sealed class VerifiedChangesCompletionCriteria(
             }
         }
 
-        var scope = await getScopeAsync(target, compiledSources, cancellationToken);
-        var uncovered = await scope.FindUncoveredAsync(session.ChangedPaths.Distinct(), cancellationToken);
+        // What the task changed, what MSBuild compiles and what a solution refers to is written by different hands. Only its place says whether it is one file.
+        var places = new PathIdentity(workspaceRoot);
+        var scope = await getScopeAsync(places, target, compiledSources, cancellationToken);
+        var uncovered = await scope.FindUncoveredAsync(session.ChangedPaths.Select(places.Of).Distinct(), cancellationToken);
 
         if (uncovered.Count > 0)
         {
@@ -187,17 +193,19 @@ public sealed class VerifiedChangesCompletionCriteria(
         return candidates.Count == 1 ? candidates[0] : null;
     }
 
-    private async Task<TargetScope> getScopeAsync(string target, IReadOnlySet<string>? compiledSources, CancellationToken cancellationToken)
+    private async Task<TargetScope> getScopeAsync(
+        PathIdentity places, string target, IReadOnlySet<string>? compiledSources, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(projectParser);
         if (!RepositoryPath.IsSolution(target))
         {
-            return new(workspaceRoot, [target], solutionDirectory: null, compiledSources);
+            return new(workspaceRoot, [target], solutionDirectory: null, compiledSources?.Select(places.Of).ToHashSet(StringComparer.Ordinal));
         }
 
+        // No sources are evaluated for a solution, so what it covers follows from its projects alone.
         var solution = await solutionParser.ParseAsync(workspaceRoot, target, cancellationToken);
 
-        return new(workspaceRoot, solution.Projects, Path.GetDirectoryName(target)!, compiledSources);
+        return new(workspaceRoot, [.. solution.Projects.Select(places.Of)], RepositoryPath.DirectoryOf(target));
     }
 
     private static bool isSource(string path) =>

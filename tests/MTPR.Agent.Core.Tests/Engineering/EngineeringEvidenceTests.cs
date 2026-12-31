@@ -146,7 +146,8 @@ public sealed class EngineeringEvidenceTests : UnitTest
     [InlineData("tests/Shop.Tests/Shop.Tests.csproj")]
     [InlineData("./tests/Shop.Tests/Shop.Tests.csproj")]
     [InlineData(@"tests\Shop.Tests\Shop.Tests.csproj")]
-    [InlineData("TESTS/shop.tests//Shop.Tests.csproj")]
+    [InlineData("tests/Shop.Tests//Shop.Tests.csproj")]
+    [InlineData("tests/Other/../Shop.Tests/Shop.Tests.csproj")]
     public void FindMissing_Should_RecognizeTheTargetOfTheBaseline_HoweverItIsWritten(string target)
     {
         var session = sessionOf(EngineeringTaskKind.Refactoring);

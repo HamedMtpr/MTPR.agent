@@ -7,18 +7,17 @@ namespace MTPR.Agent.Core.Policies;
 /// Each file belongs to the projects in its nearest ancestor folder that contains a project file.
 /// Project ownership is inferred from the nearest project directory.
 /// </summary>
+/// <remarks>Every path is the text that <see cref="PathIdentity"/> gives to its place, so two places are compared letter by letter.</remarks>
 /// <param name="workspaceRoot">The absolute workspace root.</param>
 /// <param name="coveredProjects">The project files the target builds, relative to the workspace root.</param>
 /// <param name="solutionDirectory">The solution directory, or <see langword="null"/> for a project target.</param>
+/// <param name="compiledSources">The source files the target compiles, or <see langword="null"/> when nobody evaluated them.</param>
 internal sealed class TargetScope(
     string workspaceRoot,
     IReadOnlyList<string> coveredProjects,
     string? solutionDirectory,
     IReadOnlySet<string>? compiledSources = null)
 {
-    private static readonly string virtualRoot =
-        Path.GetFullPath("workspace", Path.GetPathRoot(Path.GetTempPath())!);
-
     private static readonly string[] verifiedExtensions =
     [
         ".cs", ".fs", ".vb", ".razor", ".cshtml", ".xaml", ".resx",
@@ -49,18 +48,16 @@ internal sealed class TargetScope(
 
     private bool isCovered(string path)
     {
-        if (path.Length == 0)
+        if (path.Length == 0 || !PathIdentity.IsInWorkspace(path))
         {
             return false;
         }
 
         if (compiledSources is not null && compiledExtensions.Contains(Path.GetExtension(path), StringComparer.OrdinalIgnoreCase))
         {
-            var source = path.Replace('\\', '/');
-
             // A source file that was deleted or moved away cannot be compiled any more. A target that still compiles
             // the project that owned the file verifies that the code works without it.
-            return compiledSources.Contains(source) || (!File.Exists(Path.Combine(workspaceRoot, source)) && isOwnedByBuiltProject(source));
+            return compiledSources.Contains(path) || (!File.Exists(Path.Combine(workspaceRoot, path)) && isOwnedByBuiltProject(path));
         }
 
         if (!verifiedExtensions.Contains(Path.GetExtension(path), StringComparer.OrdinalIgnoreCase))
@@ -74,7 +71,7 @@ internal sealed class TargetScope(
     // MSBuild imports these files into every project in or below their folder, so a project of the target that lies there is built with them.
     private bool isInheritedByCoveredProject(string path) =>
         inheritedFiles.Contains(Path.GetFileName(path), StringComparer.OrdinalIgnoreCase)
-        && coveredProjects.Any(project => isInside(fullPath(project), fullPath(Path.GetDirectoryName(path)!)));
+        && coveredProjects.Any(project => isIn(project, RepositoryPath.DirectoryOf(path)));
 
     private bool isOwnedByBuiltProject(string path)
     {
@@ -85,21 +82,20 @@ internal sealed class TargetScope(
 
     // A project is built by the target when it is one of its projects, or when the target compiles its sources as those of a referenced project.
     private bool isBuiltByTarget(string project) =>
-        coveredProjects.Contains(project, StringComparer.OrdinalIgnoreCase) || (compiledSources is not null && compilesSourcesOf(project));
+        coveredProjects.Contains(project) || (compiledSources is not null && compilesSourcesOf(project));
 
     // The target compiles a project when one of its compile items belongs to that project and not to a project in a folder below it.
+    // An item outside of the workspace, such as one that a package brings, belongs to no project here.
     private bool compilesSourcesOf(string project)
     {
-        var directory = Path.GetDirectoryName(project)!.Replace('\\', '/');
+        var directory = RepositoryPath.DirectoryOf(project);
 
-        return compiledSources!.Any(source =>
-            (directory.Length == 0 || source.StartsWith($"{directory}/", StringComparison.OrdinalIgnoreCase))
-            && findOwners(source).Contains(project, StringComparer.OrdinalIgnoreCase));
+        return compiledSources!.Any(source => isIn(source, directory) && findOwners(source).Contains(project));
     }
 
     private List<string> findOwners(string path)
     {
-        var directory = Path.GetDirectoryName(path.Replace('\\', '/'))!.Replace('\\', '/');
+        var directory = RepositoryPath.DirectoryOf(path);
 
         while (true)
         {
@@ -117,21 +113,14 @@ internal sealed class TargetScope(
                 return owners;
             }
 
-            directory = Path.GetDirectoryName(directory)!.Replace('\\', '/');
+            directory = RepositoryPath.DirectoryOf(directory);
         }
     }
 
-    private bool coversByFolder(string path)
-    {
-        var directory = fullPath(Path.GetDirectoryName(path)!);
+    private bool coversByFolder(string path) =>
+        coveredProjects.Any(project => isIn(path, RepositoryPath.DirectoryOf(project))) || RepositoryPath.DirectoryOf(path) == solutionDirectory;
 
-        return coveredProjects.Any(project => isInside(fullPath(path), fullPath(Path.GetDirectoryName(project)!)))
-            || (solutionDirectory is not null && directory == fullPath(solutionDirectory));
-    }
-
-    private static bool isInside(string path, string directory) =>
-        path.StartsWith(directory + Path.DirectorySeparatorChar, StringComparison.Ordinal);
-
-    private static string fullPath(string path) =>
-        Path.TrimEndingDirectorySeparator(Path.GetFullPath(path.Length > 0 ? path : ".", virtualRoot));
+    // The directory of a file in the root of the workspace is empty, and everything in the workspace lies in it.
+    private static bool isIn(string path, string directory) =>
+        directory.Length == 0 ? PathIdentity.IsInWorkspace(path) : path.StartsWith($"{directory}/", StringComparison.Ordinal);
 }

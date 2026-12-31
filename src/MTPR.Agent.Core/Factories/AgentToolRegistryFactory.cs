@@ -149,7 +149,7 @@ public static class AgentToolRegistryFactory
         // The single tools stay: they reproduce a bug and run the tests before the first change, which a verification of a change does not do.
         if (verifyChange)
         {
-            tools.Add(new VerifyChangeTool(session));
+            tools.Add(new VerifyChangeTool(session, workspaceRoot));
         }
 
         tools.Add(new CompleteTaskTool(session, criteria));

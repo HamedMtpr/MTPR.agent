@@ -1,5 +1,6 @@
 using MTPR.Agent.Core.Models.Coding;
 using MTPR.Agent.Core.Models.Engineering;
+using MTPR.Agent.Core.Paths;
 
 namespace MTPR.Agent.Core.Engineering;
 
@@ -31,8 +32,12 @@ internal static class EngineeringEvidence
     public static IReadOnlyList<string> FixedTests(CodingSession session) =>
         [.. failedDuringTask(session).Where(session.PassedTests.Contains)];
 
+    /// <param name="session">Holds what the tools recorded during the task.</param>
+    /// <param name="workspaceRoot">
+    /// The workspace whose file system decides whether two targets are one project. Without it, two targets whose letters differ in case are two.
+    /// </param>
     /// <returns>What the kind of the task still needs before completion, as instructions for the language model.</returns>
-    public static IReadOnlyList<string> FindMissing(CodingSession session)
+    public static IReadOnlyList<string> FindMissing(CodingSession session, string? workspaceRoot = null)
     {
         List<string> missing = [];
         var kind = session.TaskKind;
@@ -44,7 +49,7 @@ internal static class EngineeringEvidence
 
         if (NeedsBaseline(kind))
         {
-            addBaseline(missing, session, mustGrow: kind == EngineeringTaskKind.TestGeneration);
+            addBaseline(missing, session, new(workspaceRoot), mustGrow: kind == EngineeringTaskKind.TestGeneration);
         }
 
         if (kind is EngineeringTaskKind.BugFix or EngineeringTaskKind.RegressionFix)
@@ -75,7 +80,7 @@ internal static class EngineeringEvidence
         }
     }
 
-    private static void addBaseline(List<string> missing, CodingSession session, bool mustGrow)
+    private static void addBaseline(List<string> missing, CodingSession session, PathIdentity places, bool mustGrow)
     {
         var baseline = BaselineOf(session);
 
@@ -91,14 +96,15 @@ internal static class EngineeringEvidence
         }
         else
         {
-            addComparison(missing, session, baseline, mustGrow);
+            addComparison(missing, session, places, baseline, mustGrow);
         }
     }
 
     // Only a run of the same tests can be compared with the baseline, and only a run since the last change describes the code as it is now.
-    private static void addComparison(List<string> missing, CodingSession session, TestRunRecord baseline, bool mustGrow)
+    // A checkpoint that was written before the tools recorded one form of a target holds it as the model wrote it.
+    private static void addComparison(List<string> missing, CodingSession session, PathIdentity places, TestRunRecord baseline, bool mustGrow)
     {
-        var latest = session.RunsSinceLastChange.LastOrDefault(run => isSameTarget(run.Target, baseline.Target));
+        var latest = session.RunsSinceLastChange.LastOrDefault(run => places.AreOne(run.Target, baseline.Target));
         var tests = baseline.Target.Length == 0 ? "the tests of the whole workspace" : $"the tests of '{baseline.Target}'";
 
         if (latest is null)
@@ -121,13 +127,6 @@ internal static class EngineeringEvidence
                 $"The last run of {tests} executed {latest.TestCount} test(s), but {baseline.TestCount} ran before the first change. No test may be lost: restore the missing tests.");
         }
     }
-
-    // A target is a path that the caller of a tool wrote, so the same file can be written in several ways.
-    private static bool isSameTarget(string target, string other) =>
-        segmentsOf(target).SequenceEqual(segmentsOf(other), StringComparer.OrdinalIgnoreCase);
-
-    private static IEnumerable<string> segmentsOf(string target) =>
-        target.Split('/', '\\').Where(segment => segment.Length > 0 && segment != ".");
 
     private static void addReproduction(List<string> missing, CodingSession session)
     {

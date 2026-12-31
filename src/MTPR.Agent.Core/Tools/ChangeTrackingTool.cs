@@ -48,6 +48,9 @@ public sealed class ChangeTrackingTool(
             : null;
         var content = contentOf(path);
 
+        // After the call the file can be gone, and nothing says any more how its name was kept.
+        var place = placeOf(path);
+
         if (!readOnlyGit && session.ReviewBaseCommit is null && workspaceRoot is not null && commandRunner is not null)
         {
             await captureReviewBaseAsync(cancellationToken);
@@ -63,7 +66,7 @@ public sealed class ChangeTrackingTool(
         {
             if (!readOnlyGit && !isUnchanged(path, content))
             {
-                await recordChangeAsync(path, snapshot, cancellationToken);
+                await recordChangeAsync(place, snapshot, cancellationToken);
             }
 
             throw;
@@ -78,7 +81,7 @@ public sealed class ChangeTrackingTool(
             return result;
         }
 
-        var found = await recordChangeAsync(path, snapshot, cancellationToken);
+        var found = await recordChangeAsync(place, snapshot, cancellationToken);
 
         // A tool that knows its changes describes them better than the comparison of the workspace, which knows only their paths.
         return result.Changes.Count == 0 && found.Count > 0 ? result with { Changes = found } : result;
@@ -104,6 +107,27 @@ public sealed class ChangeTrackingTool(
         catch (Exception)
         {
             return null;
+        }
+    }
+
+    /// <returns>
+    /// The place of the file that a call names, as the file system keeps its names. By this one text the file is found again among the sources of
+    /// a target, however the calls write its path. A path that the workspace does not allow stays as it is written.
+    /// </returns>
+    private string placeOf(string path)
+    {
+        if (path.Length == 0 || workspaceRoot is null)
+        {
+            return path;
+        }
+
+        try
+        {
+            return new PathIdentity(workspaceRoot).OfPlace(new WorkspacePathPolicy(workspaceRoot).Resolve(path));
+        }
+        catch (Exception)
+        {
+            return path;
         }
     }
 

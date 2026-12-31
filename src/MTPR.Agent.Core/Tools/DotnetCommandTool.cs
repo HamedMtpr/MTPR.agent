@@ -1,6 +1,7 @@
 using MTPR.Agent.Core.Abstractions;
 using MTPR.Agent.Core.Models;
 using MTPR.Agent.Core.Models.Coding;
+using MTPR.Agent.Core.Paths;
 
 namespace MTPR.Agent.Core.Tools;
 
@@ -59,9 +60,12 @@ public abstract class DotnetCommandTool(
 
         List<string> arguments = [verb, "--nologo"];
 
-        if (target.Length > 0)
+        // The command gets the project that the session keeps as its target. It is found before the command runs, which can move or delete it.
+        var place = placeOf(target);
+
+        if (place.Length > 0)
         {
-            arguments.Add(pathPolicy.Resolve(target));
+            arguments.Add(Path.GetFullPath(Path.Combine(workspaceRoot, place)));
         }
 
         Configure(call, arguments);
@@ -80,7 +84,7 @@ public abstract class DotnetCommandTool(
         {
             await PrepareAsync(arguments, cancellationToken);
             var result = await commandRunner.RunAsync("dotnet", arguments, workspaceRoot, cancellationToken);
-            var succeeded = await RecordAsync(target, result, cancellationToken);
+            var succeeded = await RecordAsync(place, result, cancellationToken);
 
             return AddDetails(
                 new(
@@ -108,6 +112,10 @@ public abstract class DotnetCommandTool(
     protected virtual Task PrepareAsync(List<string> arguments, CancellationToken cancellationToken) => Task.CompletedTask;
 
     /// <summary>Records the result, including any asynchronous verification evidence.</summary>
+    /// <param name="target">The target, as <see cref="Record"/> receives it.</param>
+    /// <param name="result">The command result.</param>
+    /// <param name="cancellationToken">Token used to cancel the call.</param>
+    /// <returns><c>true</c> when the command achieved its purpose.</returns>
     protected virtual Task<bool> RecordAsync(string target, CommandResult result, CancellationToken cancellationToken) =>
         Task.FromResult(Record(target, result));
 
@@ -119,7 +127,10 @@ public abstract class DotnetCommandTool(
     /// <summary>
     /// Stores the outcome so completion criteria can use it.
     /// </summary>
-    /// <param name="target">The requested target; empty for the whole workspace.</param>
+    /// <param name="target">
+    /// The path of the target, relative to the workspace and with every name as the file system keeps it, however the call wrote it.
+    /// It is empty when the call named no target.
+    /// </param>
     /// <param name="result">The command result.</param>
     /// <returns><c>true</c> when the command achieved its purpose.</returns>
     protected abstract bool Record(string target, CommandResult result);
@@ -144,4 +155,8 @@ public abstract class DotnetCommandTool(
     /// </summary>
     protected static IReadOnlyList<BuildDiagnostic> List(IEnumerable<BuildDiagnostic> diagnostics) =>
         [.. diagnostics.OrderByDescending(diagnostic => diagnostic.IsError).Take(maxListedDiagnostics)];
+
+    // MSBuild takes a backslash in the path of a project for a separator on every system, so the path policy has to see one as well.
+    private string placeOf(string target) =>
+        target.Length == 0 ? target : new PathIdentity(workspaceRoot).OfPlace(pathPolicy.Resolve(RepositoryPath.WithSlashes(target)));
 }

@@ -57,9 +57,15 @@ internal sealed class WorkspaceStateReader(string workspaceRoot, ICommandRunner 
         }
     }
 
-    /// <returns>The path of a changed file in the form in which Git names it, however the model wrote it. An unknown path stays empty.</returns>
-    public string PathOf(string changed) =>
-        changed.Length == 0 ? changed : RepositoryPath.ToRelative(workspaceRoot, Path.GetFullPath(changed, workspaceRoot));
+    /// <returns>
+    /// The paths of changed files in the form in which Git names them, every file once, however the model wrote it. An unknown path stays empty.
+    /// </returns>
+    public IReadOnlyList<string> PathsOf(IEnumerable<string> changed)
+    {
+        var places = new PathIdentity(workspaceRoot);
+
+        return [.. changed.Select(places.Of).Distinct(StringComparer.Ordinal)];
+    }
 
     private async Task<string> currentCommitAsync(CancellationToken cancellationToken)
     {

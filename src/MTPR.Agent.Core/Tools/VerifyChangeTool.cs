@@ -5,6 +5,7 @@ using System.Text.Json.Nodes;
 using MTPR.Agent.Core.Abstractions;
 using MTPR.Agent.Core.Models;
 using MTPR.Agent.Core.Models.Coding;
+using MTPR.Agent.Core.Paths;
 
 namespace MTPR.Agent.Core.Tools;
 
@@ -17,7 +18,11 @@ namespace MTPR.Agent.Core.Tools;
 /// A run that is cancelled while a step runs ends the call as cancelled, also when that step ended normally: the verification claims nothing then.
 /// </summary>
 /// <param name="session">Holds the evidence of the steps: the build, the test run and the review of the task.</param>
-public sealed class VerifyChangeTool(CodingSession session) : ICompositeTool
+/// <param name="workspaceRoot">
+/// The workspace whose file system decides whether the evidence of a step belongs to the target, however the call wrote it. Without it, a target
+/// whose letters differ in case is another one.
+/// </param>
+public sealed class VerifyChangeTool(CodingSession session, string? workspaceRoot = null) : ICompositeTool
 {
     /// <summary>
     /// The name of the tool.
@@ -66,6 +71,8 @@ public sealed class VerifyChangeTool(CodingSession session) : ICompositeTool
 
         var target = ToolJson.GetOptionalString(call.Arguments, "target", string.Empty);
         var targetArguments = target.Length == 0 ? new JsonObject() : new JsonObject { ["target"] = target };
+        var places = new PathIdentity(workspaceRoot);
+        var place = places.Of(target);
         var reports = new StringBuilder();
         string? failure = null;
 
@@ -89,7 +96,7 @@ public sealed class VerifyChangeTool(CodingSession session) : ICompositeTool
 
             failure = result.Status switch
             {
-                ToolStatus.Succeeded => missingEvidence(name, target),
+                ToolStatus.Succeeded => missingEvidence(name, places, place),
                 ToolStatus.Denied => $"{name} was refused, so the change could not be verified.",
                 _ => $"{name} did not succeed.",
             };
@@ -101,7 +108,7 @@ public sealed class VerifyChangeTool(CodingSession session) : ICompositeTool
         }
 
         // The steps run one after the other, so the evidence of an earlier step can be gone by the end: what counts is the state after the last step.
-        failure ??= steps.Select(name => missingEvidence(name, target)).FirstOrDefault(problem => problem is not null) is { } lost
+        failure ??= steps.Select(name => missingEvidence(name, places, place)).FirstOrDefault(problem => problem is not null) is { } lost
             ? $"After the review: {lost}"
             : null;
 
@@ -115,13 +122,14 @@ public sealed class VerifyChangeTool(CodingSession session) : ICompositeTool
         + ", and the review found no error. The completion criteria still decide whether the task is complete.";
 
     // The text of a step says what it did; the session says what it proved. A step that succeeded without its evidence verified nothing.
-    private string? missingEvidence(string step, string target) =>
+    // The tools record the place of a target and not the way in which a call wrote it, so the places are compared.
+    private string? missingEvidence(string step, PathIdentity places, string place) =>
         step switch
         {
-            build => session.Build == VerificationState.Passed && session.BuildTarget == target
+            build => session.Build == VerificationState.Passed && places.Of(session.BuildTarget) == place
                 ? null
                 : "The build left no evidence of a successful build of the target.",
-            tests => session.Tests == VerificationState.Passed && session.TestCount > 0 && session.TestTarget == target
+            tests => session.Tests == VerificationState.Passed && session.TestCount > 0 && places.Of(session.TestTarget) == place
                 ? null
                 : "The test run left no evidence that every test of the target ran and passed.",
             _ => reviewProblem(),

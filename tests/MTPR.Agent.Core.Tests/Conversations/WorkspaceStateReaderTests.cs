@@ -201,15 +201,25 @@ public sealed class WorkspaceStateReaderTests : WorkspaceTestBase, IDisposable
     }
 
     [Fact]
-    public void PathOf_Should_NameAFileAsGitDoes()
+    public void PathsOf_Should_NameEveryFileOnce_AsGitDoes()
     {
         var target = new WorkspaceStateReader(Root, commands);
 
-        target.PathOf("src/A.cs").Should().Be("src/A.cs");
-        target.PathOf("./src/other/../A.cs").Should().Be("src/A.cs");
-        target.PathOf(Path.Combine("src", "A.cs")).Should().Be("src/A.cs");
-        target.PathOf(PathOf("src/A.cs")).Should().Be("src/A.cs");
-        target.PathOf(string.Empty).Should().BeEmpty();
+        target.PathsOf(["src/A.cs"]).Should().Equal("src/A.cs");
+        target.PathsOf(["./src/other/../A.cs"]).Should().Equal("src/A.cs");
+        target.PathsOf([Path.Combine("src", "A.cs")]).Should().Equal("src/A.cs");
+        target.PathsOf([PathOf("src/A.cs")]).Should().Equal("src/A.cs");
+        target.PathsOf([string.Empty]).Should().Equal(string.Empty);
+        target.PathsOf(["src/A.cs", "./src/A.cs", "src/B.cs", string.Empty, "src\\A.cs", string.Empty]).Should().Equal("src/A.cs", "src/B.cs", string.Empty);
+    }
+
+    [Fact]
+    public void PathsOf_Should_KeepThePathThatNoFileCanHave()
+    {
+        // The model named it in a call that failed. The conversation goes on after it.
+        const string impossible = "src/A\0.cs";
+
+        new WorkspaceStateReader(Root, commands).PathsOf([impossible, "src/A.cs"]).Should().Equal(impossible, "src/A.cs");
     }
 
     // The time limit of the reader is for the user who waits for it. A machine that is busy with other tests can need longer for Git,

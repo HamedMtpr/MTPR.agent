@@ -85,7 +85,7 @@ internal sealed class RunConversation(
 
         close(state.Conversation, result.Status);
 
-        var changed = session.ChangedPaths.Select(workspace.PathOf).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+        var changed = workspace.PathsOf(session.ChangedPaths);
         var left = await workspace.ReadAsync(commit: null, cancellationToken);
 
         conversation.Add(new(task.Description, result.Summary, result.Status, changed), new(state, start, identity, left, verifiedIn(left, result)));

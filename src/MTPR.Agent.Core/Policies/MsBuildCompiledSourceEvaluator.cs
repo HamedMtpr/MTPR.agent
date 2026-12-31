@@ -22,7 +22,7 @@ public sealed class MsBuildCompiledSourceEvaluator(ICommandRunner runner, IAppro
         }
 
         var fullProject = Path.GetFullPath(Path.Combine(workspaceRoot, project));
-        return await evaluateProjectAsync(workspaceRoot, fullProject, null, new HashSet<string>(StringComparer.OrdinalIgnoreCase), cancellationToken);
+        return await evaluateProjectAsync(workspaceRoot, fullProject, null, new HashSet<string>(StringComparer.Ordinal), cancellationToken);
     }
 
     private async Task<IReadOnlySet<string>?> evaluateProjectAsync(
@@ -113,7 +113,7 @@ public sealed class MsBuildCompiledSourceEvaluator(ICommandRunner runner, IAppro
             var targetFramework = properties.GetProperty("TargetFramework").GetString() ?? throw new JsonException();
             var files = root.GetProperty("Items").GetProperty("Compile").EnumerateArray().
                 Select(item => RepositoryPath.ToRelative(workspaceRoot, item.GetProperty("FullPath").GetString() ?? throw new JsonException())).
-                ToHashSet(StringComparer.OrdinalIgnoreCase);
+                ToHashSet(StringComparer.Ordinal);
             List<string> references = [];
             if (string.Equals(properties.GetProperty("BuildProjectReferences").GetString(), "true", StringComparison.OrdinalIgnoreCase))
             {

@@ -155,7 +155,8 @@ public static class AgentRunnerFactory
         var session = new CodingSession();
         var criteria = new EngineeringCompletionCriteria(
             createCriteria(workspaceRoot, parts, session),
-            engineeringOptions.RequirePullRequest);
+            engineeringOptions.RequirePullRequest,
+            workspaceRoot);
         var checkpointer = new TaskCheckpointer(
             new FileTaskCheckpointStore(engineeringOptions.CheckpointDirectory),
             session,
