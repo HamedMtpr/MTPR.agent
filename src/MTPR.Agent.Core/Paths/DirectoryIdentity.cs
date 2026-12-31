@@ -1,5 +1,3 @@
-using System.Text;
-
 namespace MTPR.Agent.Core.Paths;
 
 /// <summary>
@@ -15,9 +13,6 @@ namespace MTPR.Agent.Core.Paths;
 /// </remarks>
 public static class DirectoryIdentity
 {
-    // A hidden directory is a workspace like every other one. A directory that nobody may list has no names here.
-    private static readonly EnumerationOptions everyName = new() { AttributesToSkip = FileAttributes.None };
-
     /// <summary>
     /// Gets the identity of a directory: its path without links, with every name in the way in which the file system keeps it.
     /// </summary>
@@ -65,24 +60,6 @@ public static class DirectoryIdentity
         // No directory lists its root, and the case of a drive letter or of the name of a share has no meaning.
         return path[root.Length..]
             .Split(Path.DirectorySeparatorChar, StringSplitOptions.RemoveEmptyEntries)
-            .Aggregate(root.ToUpperInvariant(), (parent, name) => Path.Combine(parent, nameIn(parent, name)));
+            .Aggregate(root.ToUpperInvariant(), (parent, name) => Path.Combine(parent, EntryName.AsKept(parent, name, EntryName.ListIn(parent))));
     }
-
-    // Among several names that are alike, the one as written is meant when it is there. A name that its directory does not show stays as written.
-    private static string nameIn(string parent, string name)
-    {
-        var wanted = comparable(name);
-
-        return new DirectoryInfo(parent)
-            .EnumerateDirectories("*", everyName)
-            .Select(entry => entry.Name)
-            .Where(entry => comparable(entry).Equals(wanted, StringComparison.OrdinalIgnoreCase))
-            .OrderByDescending(entry => entry == name)
-            .ThenByDescending(entry => entry.Equals(name, StringComparison.OrdinalIgnoreCase))
-            .FirstOrDefault(name);
-    }
-
-    // macOS finds a name also when an accented letter is written in the other one of its two forms. The way through UTF-8 replaces what is no
-    // letter at all: Windows allows half of a surrogate pair in a name, which the normalization refuses.
-    private static string comparable(string name) => Encoding.UTF8.GetString(Encoding.UTF8.GetBytes(name)).Normalize();
 }
