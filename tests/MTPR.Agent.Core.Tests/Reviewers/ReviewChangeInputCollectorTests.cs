@@ -60,6 +60,32 @@ public sealed class ReviewChangeInputCollectorTests : WorkspaceTestBase, IDispos
     }
 
     [Fact]
+    public async Task CollectAsync_Should_ReadTheChanges_When_AFileHasItsCommittedContentAgain()
+    {
+        var runner = new ProcessCommandRunner();
+        await commitWithConvertedLineEndingsAsync(runner, "source.cs", "class Source;\n");
+
+        // Git takes a file for changed by its time, until it has compared the content.
+        File.SetLastWriteTimeUtc(PathOf("source.cs"), DateTime.UtcNow.AddMinutes(-5));
+
+        var input = await new ReviewChangeInputCollector(runner).CollectAsync(Root, TestContext.Current.CancellationToken);
+
+        input.WorkingTreeDiff.Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task CollectAsync_Should_HoldNoWarningOfGit_When_GitConvertsTheLineEndings()
+    {
+        var runner = new ProcessCommandRunner();
+        await commitWithConvertedLineEndingsAsync(runner, "source.cs", "class Source;\n");
+        await File.WriteAllTextAsync(PathOf("source.cs"), "class Changed;\n", TestContext.Current.CancellationToken);
+
+        var input = await new ReviewChangeInputCollector(runner).CollectAsync(Root, TestContext.Current.CancellationToken);
+
+        input.WorkingTreeDiff.Should().EndWith("-class Source;\n+class Changed;\n");
+    }
+
+    [Fact]
     public async Task CollectAsync_RejectsUnavailableTaskBaseline()
     {
         var session = new CodingSession();
@@ -185,6 +211,18 @@ public sealed class ReviewChangeInputCollectorTests : WorkspaceTestBase, IDispos
         {
             Directory.Delete(link);
         }
+    }
+
+    // The repository converts line endings, as Git for Windows does unless somebody turns it off.
+    private async Task commitWithConvertedLineEndingsAsync(ProcessCommandRunner runner, string path, string content)
+    {
+        await git(runner, "init");
+        await git(runner, "config", "user.email", "review@example.invalid");
+        await git(runner, "config", "user.name", "Review Test");
+        await git(runner, "config", "core.autocrlf", "true");
+        await File.WriteAllTextAsync(PathOf(path), content, TestContext.Current.CancellationToken);
+        await git(runner, "add", ".");
+        await git(runner, "commit", "-m", "initial");
     }
 
     private async Task git(ProcessCommandRunner runner, params string[] args)

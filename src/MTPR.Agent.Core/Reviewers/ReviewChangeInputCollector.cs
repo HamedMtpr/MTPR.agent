@@ -12,6 +12,11 @@ public sealed class ReviewChangeInputCollector(ICommandRunner commandRunner, Cod
 {
     private const long maxUntrackedFileBytes = 4 * 1024 * 1024;
 
+    // Git is told to give no warning about line endings, which would stand among the changes. For a file that has its committed content again
+    // it warns only once, so the two captures of one state would differ.
+    private static readonly string[] diff =
+        ["-c", "core.safecrlf=false", "diff", "--binary", "--full-index", "--no-ext-diff", "--no-textconv", "--no-color", "--relative"];
+
     /// <inheritdoc />
     public async Task<ReviewChangeInput> CollectAsync(string workspaceRoot, CancellationToken cancellationToken)
     {
@@ -57,10 +62,10 @@ public sealed class ReviewChangeInputCollector(ICommandRunner commandRunner, Cod
         }
 
         var committed = session?.ReviewBaseCommit is { Length: > 0 } baseline
-            ? await runGitAsync(root, ["diff", "--binary", "--full-index", "--no-ext-diff", "--no-textconv", "--no-color", "--relative", baseline, "HEAD", "--"], cancellationToken)
+            ? await runGitAsync(root, [.. diff, baseline, "HEAD", "--"], cancellationToken)
             : string.Empty;
-        var staged = await runGitAsync(root, ["diff", "--cached", "--binary", "--full-index", "--no-ext-diff", "--no-textconv", "--no-color", "--relative"], cancellationToken);
-        var working = await runGitAsync(root, ["diff", "--binary", "--full-index", "--no-ext-diff", "--no-textconv", "--no-color", "--relative"], cancellationToken);
+        var staged = await runGitAsync(root, [.. diff, "--cached"], cancellationToken);
+        var working = await runGitAsync(root, diff, cancellationToken);
         var untracked = await runGitAsync(root, ["ls-files", "--others", "--exclude-standard", "-z"], cancellationToken);
         if (untracked.Length > 0 && untracked[^1] != '\0')
         {
