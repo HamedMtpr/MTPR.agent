@@ -87,6 +87,9 @@ public sealed class ToolAccessCatalogTests : UnitTest
     [InlineData("search_files", """{"query":"x"}""", ".")]
     [InlineData("build_project", """{"target":"tests/App.Tests.csproj"}""", "tests/App.Tests.csproj")]
     [InlineData("run_tests", "{}", ".")]
+    [InlineData("build_project", """{"target":"src\\..\\legacy\\App.csproj"}""", "legacy/App.csproj")]
+    [InlineData("run_tests", """{"target":"src\\..\\legacy\\App.Tests.csproj"}""", "legacy/App.Tests.csproj")]
+    [InlineData("verify_change", """{"target":".\\legacy\\App.Tests.csproj"}""", "legacy/App.Tests.csproj")]
     public void SubjectsOf_Should_NameThePathOfAFileTool_RelativeToTheWorkspace(string tool, string json, string expected)
     {
         var actual = ToolAccessCatalog.SubjectsOf(tool, arguments(json), root);

@@ -110,4 +110,27 @@ public sealed class WorkspacePathPolicyTests : UnitTest
 
         act.Should().Throw<PolicyViolationException>();
     }
+
+    [Fact]
+    public async Task Resolve_Should_Throw_When_ThePathLeadsToADirectoryWhoseNameDiffersOnlyInItsCase()
+    {
+        var parent = Path.Combine(Path.GetTempPath(), $"mtpr-policy-{Guid.NewGuid():N}");
+
+        try
+        {
+            var (workspace, other) = await TestDirectory.CreateTwinsAsync(parent, TestContext.Current.CancellationToken);
+            var target = new WorkspacePathPolicy(workspace);
+
+            foreach (var path in new[] { "../project/secret.txt", "../project", Path.Combine(other, "secret.txt") })
+            {
+                target.Invoking(policy => policy.Resolve(path)).Should().Throw<PolicyViolationException>().WithMessage($"Path '{path}' is outside the workspace.");
+            }
+
+            target.Resolve("../Project/notes.txt").Should().Be(Path.Combine(workspace, "notes.txt"));
+        }
+        finally
+        {
+            TestDirectory.Delete(parent);
+        }
+    }
 }

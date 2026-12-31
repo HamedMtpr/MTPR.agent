@@ -69,6 +69,18 @@ public sealed class PermissionEvaluatorTests : UnitTest
         target.Evaluate(call("write_file", """{"path":".git/config","content":"x"}""")).Decision.Should().Be(PermissionDecision.Deny);
     }
 
+    [Theory]
+    [InlineData("build_project")]
+    [InlineData("run_tests")]
+    [InlineData("verify_change")]
+    public void Evaluate_Should_ApplyARule_ToATargetThatIsWrittenWithBackslashes(string tool)
+    {
+        var target = evaluator(PermissionMode.Automatic, PermissionRule.ForTool(tool, PermissionDecision.Deny, "legacy/**"));
+
+        // MSBuild takes a backslash in the path of a project for a separator on every system, so a rule has to read it as one as well.
+        target.Evaluate(call(tool, """{"target":"src\\..\\legacy\\App.csproj"}""")).Decision.Should().Be(PermissionDecision.Deny);
+    }
+
     [Fact]
     public void Evaluate_Should_LetTheAutomaticModeEvaluateAProject_ForTheCompletionCheck()
     {

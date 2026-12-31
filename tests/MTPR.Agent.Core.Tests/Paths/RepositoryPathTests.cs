@@ -42,6 +42,55 @@ public sealed class RepositoryPathTests : UnitTest
         outside.Should().BeFalse();
     }
 
+    [Fact]
+    public async Task IsInside_Should_TellTwoDirectoriesApart_WhenOnlyTheCaseOfTheirNamesDiffers()
+    {
+        var parent = Path.Combine(Path.GetTempPath(), $"mtpr-inside-{Guid.NewGuid():N}");
+
+        try
+        {
+            var (upper, lower) = await TestDirectory.CreateTwinsAsync(parent, TestContext.Current.CancellationToken);
+
+            RepositoryPath.IsInside(upper, lower).Should().BeFalse();
+            RepositoryPath.IsInside(upper, Path.Combine(lower, "src", "App.cs")).Should().BeFalse();
+            RepositoryPath.IsInside(upper, Path.Combine(upper, "src", "App.cs")).Should().BeTrue();
+        }
+        finally
+        {
+            TestDirectory.Delete(parent);
+        }
+    }
+
+    [Fact]
+    public void IsInside_Should_FollowTheFileSystem_WhenTheRootIsWrittenInAnotherCase()
+    {
+        var parent = Directory.CreateDirectory(Path.Combine(Path.GetTempPath(), $"mtpr-inside-{Guid.NewGuid():N}")).FullName;
+
+        try
+        {
+            var directory = Directory.CreateDirectory(Path.Combine(parent, "Project")).FullName;
+            var otherCase = Path.Combine(parent, "PROJECT");
+
+            RepositoryPath.IsInside(directory, Path.Combine(otherCase, "src", "App.cs")).Should().Be(Directory.Exists(otherCase));
+        }
+        finally
+        {
+            TestDirectory.Delete(parent);
+        }
+    }
+
+    [Theory]
+    [InlineData("src/App.cs")]
+    [InlineData("")]
+    public void IsInside_Should_AcceptARootThatEndsWithASeparator(string relative)
+    {
+        var rootWithSeparator = root + Path.DirectorySeparatorChar;
+
+        RepositoryPath.IsInside(rootWithSeparator, Path.Combine(root, relative)).Should().BeTrue();
+        RepositoryPath.IsInside(root, Path.Combine(rootWithSeparator, relative)).Should().BeTrue();
+        RepositoryPath.IsInside(Path.GetPathRoot(root)!, root).Should().BeTrue();
+    }
+
     [Theory]
     [InlineData("README.md", true)]
     [InlineData("docs/Guide.MD", true)]
