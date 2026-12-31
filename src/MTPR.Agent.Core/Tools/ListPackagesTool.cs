@@ -40,7 +40,7 @@ public sealed class ListPackagesTool(IRepositoryScanner scanner, IPathPolicy pat
     /// <inheritdoc />
     public async Task<ToolResult> ExecuteAsync(ToolCall call, CancellationToken cancellationToken)
     {
-        var scope = RepositoryPath.ToRelative(workspaceRoot, pathPolicy.Resolve(ToolJson.GetOptionalString(call.Arguments, "path", workspaceScope)));
+        var scope = new PathIdentity(workspaceRoot).OfPlace(pathPolicy.Resolve(ToolJson.GetOptionalString(call.Arguments, "path", workspaceScope)));
         var (files, unreadable) = await PackageFiles.ReadAsync(scanner, workspaceRoot, scope, cancellationToken);
         var packages = files
             .SelectMany(file => file.Declarations)

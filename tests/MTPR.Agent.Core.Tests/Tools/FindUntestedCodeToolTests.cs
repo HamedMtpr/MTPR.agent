@@ -42,8 +42,8 @@ public sealed class FindUntestedCodeToolTests : RepositoryTestBase
 
     [Theory]
     [InlineData("src/Shop/Order.cs", 1)]
-    [InlineData("SRC/shop/order.cs", 1)]
     [InlineData("src/Shop", 2)]
+    [InlineData("src/Shop/", 2)]
     [InlineData("src/Sho", 0)]
     [InlineData("src", 3)]
     [InlineData(".", 3)]
@@ -60,6 +60,17 @@ public sealed class FindUntestedCodeToolTests : RepositoryTestBase
         var actual = await execute(JsonSerializer.Serialize(new { path }));
 
         headers(actual).Should().HaveCount(expected);
+    }
+
+    [Fact]
+    public async Task ExecuteAsync_Should_FollowTheFileSystem_When_ThePathIsWrittenInAnotherCase()
+    {
+        WriteFile("src/Shop/Order.cs", "class Order { }");
+        cover(CoverageReports.Class("src/Shop/Order.cs", CoverageReports.Lines(0, 1)));
+
+        var actual = await execute("""{ "path": "SRC/shop/order.cs" }""");
+
+        headers(actual).Should().HaveCount(File.Exists(PathOf("SRC/shop/order.cs")) ? 1 : 0);
     }
 
     [Fact]

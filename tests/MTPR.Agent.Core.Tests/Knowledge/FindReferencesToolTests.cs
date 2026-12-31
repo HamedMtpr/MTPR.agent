@@ -45,9 +45,9 @@ public sealed class FindReferencesToolTests : WorkspaceTestBase
 
     [Theory]
     [InlineData("src/Shop/Invoice.cs", 2)]
-    [InlineData("SRC/shop/invoice.cs", 2)]
     [InlineData("src/Shop/Billing", 1)]
     [InlineData("src/Shop", 4)]
+    [InlineData("src/Shop/", 4)]
     [InlineData("src/Sho", 0)]
     [InlineData("tests", 2)]
     [InlineData(".", 6)]
@@ -56,6 +56,17 @@ public sealed class FindReferencesToolTests : WorkspaceTestBase
         var actual = await execute(JsonSerializer.Serialize(new { name = "Order", path }), places);
 
         headers(actual).Should().HaveCount(expected);
+    }
+
+    [Fact]
+    public async Task ExecuteAsync_Should_FollowTheFileSystem_When_ThePathIsWrittenInAnotherCase()
+    {
+        Directory.CreateDirectory(PathOf("src/Shop"));
+        await File.WriteAllTextAsync(PathOf("src/Shop/Invoice.cs"), "class Invoice { }", TestContext.Current.CancellationToken);
+
+        var actual = await execute("""{ "name": "Order", "path": "SRC/shop/invoice.cs" }""", places);
+
+        headers(actual).Should().HaveCount(File.Exists(PathOf("SRC/shop/invoice.cs")) ? 2 : 0);
     }
 
     [Fact]

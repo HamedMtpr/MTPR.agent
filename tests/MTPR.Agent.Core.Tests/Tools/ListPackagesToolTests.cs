@@ -43,7 +43,7 @@ public sealed class ListPackagesToolTests : RepositoryTestBase
 
     [Theory]
     [InlineData("src/App/App.csproj", "Polly")]
-    [InlineData("SRC/app", "Polly")]
+    [InlineData("src/App/", "Polly")]
     [InlineData("src", "Polly", "Serilog")]
     [InlineData("src/Ap", "No package references found.")]
     public async Task ExecuteAsync_Should_ListOnlyThePackagesBelowThePath(string path, params string[] expected)
@@ -55,6 +55,16 @@ public sealed class ListPackagesToolTests : RepositoryTestBase
         var actual = await execute(JsonSerializer.Serialize(new { path }));
 
         actual.Content.ReplaceLineEndings("\n").Split('\n').Where(line => !line.StartsWith(' ')).Should().Equal(expected);
+    }
+
+    [Fact]
+    public async Task ExecuteAsync_Should_FollowTheFileSystem_When_ThePathIsWrittenInAnotherCase()
+    {
+        WriteFile("src/App/App.csproj", project("""<PackageReference Include="Polly" Version="8.2.0" />"""));
+
+        var actual = await execute("""{ "path": "SRC/app" }""");
+
+        actual.Content.Should().StartWith(Directory.Exists(PathOf("SRC/app")) ? "Polly" : "No package references found.");
     }
 
     [Fact]

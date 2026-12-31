@@ -44,7 +44,7 @@ public sealed class FindReferencesTool(IReferenceFinder finder, IPathPolicy path
     public async Task<ToolResult> ExecuteAsync(ToolCall call, CancellationToken cancellationToken)
     {
         var name = ToolJson.GetString(call.Arguments, "name").Trim();
-        var scope = RepositoryPath.ToRelative(workspaceRoot, pathPolicy.Resolve(ToolJson.GetOptionalString(call.Arguments, "path", workspaceScope)));
+        var scope = new PathIdentity(workspaceRoot).OfPlace(pathPolicy.Resolve(ToolJson.GetOptionalString(call.Arguments, "path", workspaceScope)));
 
         if (!SyntaxFacts.IsValidIdentifier(name))
         {

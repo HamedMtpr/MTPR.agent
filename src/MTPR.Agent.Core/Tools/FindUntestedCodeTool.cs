@@ -41,7 +41,7 @@ public sealed class FindUntestedCodeTool(CodingSession session, IPathPolicy path
     /// <inheritdoc />
     public Task<ToolResult> ExecuteAsync(ToolCall call, CancellationToken cancellationToken)
     {
-        var scope = RepositoryPath.ToRelative(workspaceRoot, pathPolicy.Resolve(ToolJson.GetOptionalString(call.Arguments, "path", workspaceScope)));
+        var scope = new PathIdentity(workspaceRoot).OfPlace(pathPolicy.Resolve(ToolJson.GetOptionalString(call.Arguments, "path", workspaceScope)));
 
         var coverage = session.TestCoverage;
 

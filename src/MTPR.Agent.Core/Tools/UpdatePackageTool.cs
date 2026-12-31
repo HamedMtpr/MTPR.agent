@@ -51,7 +51,7 @@ public sealed partial class UpdatePackageTool(
     {
         var name = ToolJson.GetString(call.Arguments, "name").Trim();
         var version = ToolJson.GetString(call.Arguments, "version").Trim();
-        var scope = RepositoryPath.ToRelative(workspaceRoot, pathPolicy.Resolve(ToolJson.GetOptionalString(call.Arguments, "path", workspaceScope)));
+        var scope = new PathIdentity(workspaceRoot).OfPlace(pathPolicy.Resolve(ToolJson.GetOptionalString(call.Arguments, "path", workspaceScope)));
 
         if (!namePattern().IsMatch(name))
         {

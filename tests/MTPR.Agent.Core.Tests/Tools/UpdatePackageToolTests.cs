@@ -101,17 +101,34 @@ public sealed class UpdatePackageToolTests : RepositoryTestBase
         session.PackageUpgrades.Should().BeEmpty();
     }
 
-    [Fact]
-    public async Task ExecuteAsync_Should_ChangeOnlyTheFilesBelowThePath()
+    [Theory]
+    [InlineData("src/Lib")]
+    [InlineData("src/Lib/")]
+    [InlineData("./src//Lib")]
+    public async Task ExecuteAsync_Should_ChangeOnlyTheFilesBelowThePath(string path)
     {
         WriteFile("src/App/App.csproj", project("""<PackageReference Include="Serilog" Version="3.1.1" />"""));
         WriteFile("src/Lib/Lib.csproj", project("""<PackageReference Include="Serilog" Version="3.1.1" />"""));
 
-        var actual = await execute("""{ "name": "Serilog", "version": "4.0.0", "path": "src/Lib" }""");
+        var actual = await execute(JsonSerializer.Serialize(new { name = "Serilog", version = "4.0.0", path }));
 
         actual.Status.Should().Be(ToolStatus.Succeeded);
         read("src/App/App.csproj").Should().Contain("3.1.1");
         read("src/Lib/Lib.csproj").Should().Contain("4.0.0");
+    }
+
+    [Fact]
+    public async Task ExecuteAsync_Should_FollowTheFileSystem_When_ThePathIsWrittenInAnotherCase()
+    {
+        const string otherCase = "SRC/lib";
+        WriteFile("src/Lib/Lib.csproj", project("""<PackageReference Include="Serilog" Version="3.1.1" />"""));
+
+        var actual = await execute(JsonSerializer.Serialize(new { name = "Serilog", version = "4.0.0", path = otherCase }));
+
+        // Where the file system finds the directory by both names, the files below it are meant. Where it does not, no directory is.
+        var isFound = Directory.Exists(PathOf(otherCase));
+        actual.Status.Should().Be(isFound ? ToolStatus.Succeeded : ToolStatus.Failed);
+        read("src/Lib/Lib.csproj").Should().Contain(isFound ? "4.0.0" : "3.1.1");
     }
 
     [Fact]

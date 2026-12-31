@@ -194,7 +194,7 @@ public sealed class RepositoryPathTests : UnitTest
     [Theory]
     [InlineData("src/Shop/Order.cs", ".", true)]
     [InlineData("src/Shop/Order.cs", "src/Shop/Order.cs", true)]
-    [InlineData("src/Shop/Order.cs", "SRC/shop/ORDER.cs", true)]
+    [InlineData("src/Shop/Order.cs", "SRC/shop/ORDER.cs", false)]
     [InlineData("src/Shop/Order.cs", "src/Shop", true)]
     [InlineData("src/Shop/Order.cs", "src", true)]
     [InlineData("src/Shop/Order.cs", "src/Sho", false)]

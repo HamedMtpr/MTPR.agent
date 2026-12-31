@@ -79,9 +79,9 @@ public sealed class FindSymbolsToolTests : WorkspaceTestBase
 
     [Theory]
     [InlineData("src/Shop/Order.cs", 4)]
-    [InlineData("SRC/shop/order.cs", 4)]
     [InlineData("src/Shop/Billing", 2)]
     [InlineData("src/Shop", 6)]
+    [InlineData("src/Shop/", 6)]
     [InlineData("src/Sho", 0)]
     [InlineData(".", 7)]
     public async Task ExecuteAsync_Should_ListEveryDeclarationBelowThePath_When_NoQueryIsGiven(string path, int expected)
@@ -89,6 +89,17 @@ public sealed class FindSymbolsToolTests : WorkspaceTestBase
         var actual = await execute(JsonSerializer.Serialize(new { path }), orders, payments, tests);
 
         headers(actual).Should().HaveCount(expected);
+    }
+
+    [Fact]
+    public async Task ExecuteAsync_Should_FollowTheFileSystem_When_ThePathIsWrittenInAnotherCase()
+    {
+        Directory.CreateDirectory(PathOf("src/Shop"));
+        await File.WriteAllTextAsync(PathOf("src/Shop/Order.cs"), "class Order { }", TestContext.Current.CancellationToken);
+
+        var actual = await execute("""{ "path": "SRC/shop/order.cs" }""", orders, payments, tests);
+
+        headers(actual).Should().HaveCount(File.Exists(PathOf("SRC/shop/order.cs")) ? 4 : 0);
     }
 
     [Fact]

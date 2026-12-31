@@ -57,11 +57,10 @@ internal static class RepositoryPath
 
     /// <summary>
     /// Determines whether a path relative to the workspace is a location, or lies below it. The location '.' is the whole workspace.
+    /// Both are written as the file system keeps them, so another case is another place.
     /// </summary>
     public static bool IsAtOrBelow(string path, string location) =>
-        location == "."
-        || path.Equals(location, StringComparison.OrdinalIgnoreCase)
-        || path.StartsWith($"{location}/", StringComparison.OrdinalIgnoreCase);
+        location == "." || path == location || path.StartsWith($"{location}/", StringComparison.Ordinal);
 
     /// <summary>
     /// Gets the directory of a path that has '/' between its names. It is empty for a path of one name.

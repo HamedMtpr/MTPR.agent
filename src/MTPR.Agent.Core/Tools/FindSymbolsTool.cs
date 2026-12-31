@@ -51,7 +51,7 @@ public sealed class FindSymbolsTool(ISymbolIndex index, IPathPolicy pathPolicy, 
     {
         var query = ToolJson.GetOptionalString(call.Arguments, "query", string.Empty).Trim();
         var kind = ToolJson.GetOptionalString(call.Arguments, "kind", string.Empty);
-        var scope = RepositoryPath.ToRelative(workspaceRoot, pathPolicy.Resolve(ToolJson.GetOptionalString(call.Arguments, "path", workspaceScope)));
+        var scope = new PathIdentity(workspaceRoot).OfPlace(pathPolicy.Resolve(ToolJson.GetOptionalString(call.Arguments, "path", workspaceScope)));
         var snapshot = await index.GetSnapshotAsync(cancellationToken);
 
         var matches = snapshot.Files
