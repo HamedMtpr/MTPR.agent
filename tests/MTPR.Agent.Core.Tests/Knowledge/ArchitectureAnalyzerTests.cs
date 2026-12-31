@@ -70,6 +70,24 @@ public sealed class ArchitectureAnalyzerTests : UnitTest
             .Should().Equal("A: Root", "B: Nested", "C: Root");
     }
 
+    /// <summary>
+    /// Every path comes from the file system, so another case is another directory.
+    /// </summary>
+    [Fact]
+    public async Task AnalyzeAsync_Should_TellTwoProjectsApart_When_TheirDirectoriesDifferOnlyInCase()
+    {
+        var upper = KnowledgeTestData.Project("src/App/Upper.csproj");
+        var lower = KnowledgeTestData.Project("src/app/Lower.csproj");
+        var analyzer = createAnalyzer(
+            new DependencyGraph([upper, lower], []),
+            file("src/App/First.cs", [], type("First", "A")),
+            file("src/app/Second.cs", [], type("Second", "B")));
+
+        var actual = await analyzer.AnalyzeAsync(TestContext.Current.CancellationToken);
+
+        actual.Namespaces.Select(summary => $"{summary.Name}: {string.Join(',', summary.Projects)}").Should().Equal("A: Upper", "B: Lower");
+    }
+
     [Fact]
     public async Task AnalyzeAsync_Should_NameTheProjectsOfACycle()
     {

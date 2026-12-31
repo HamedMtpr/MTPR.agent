@@ -2,6 +2,7 @@ using System.Text.Json;
 using MTPR.Agent.Core.Abstractions;
 using MTPR.Agent.Core.Abstractions.Knowledge;
 using MTPR.Agent.Core.Models;
+using MTPR.Agent.Core.Models.Knowledge;
 
 namespace MTPR.Agent.Core.Tools;
 
@@ -41,12 +42,17 @@ public sealed class GetDependencyGraphTool(IDependencyGraphAnalyzer analyzer) : 
             return new(call.Id, ToolStatus.Succeeded, JsonSerializer.Serialize(graph, serializerOptions));
         }
 
-        var project = graph.Projects.FirstOrDefault(candidate =>
-            candidate.Name.Equals(name, StringComparison.OrdinalIgnoreCase)
-            || candidate.Path.Equals(name, StringComparison.OrdinalIgnoreCase));
+        // Two projects can differ in nothing but the case of a letter, so the one that is written exactly like this comes first.
+        var project = graph.Projects
+            .Where(candidate => isNamed(candidate, name, StringComparison.OrdinalIgnoreCase))
+            .OrderByDescending(candidate => isNamed(candidate, name, StringComparison.Ordinal))
+            .FirstOrDefault();
 
         return project is null
             ? new(call.Id, ToolStatus.Failed, $"Project '{name}' was not found. Known projects: {string.Join(", ", graph.Projects.Select(known => known.Name))}")
             : new(call.Id, ToolStatus.Succeeded, JsonSerializer.Serialize(project, serializerOptions));
     }
+
+    private static bool isNamed(ProjectDependencies project, string name, StringComparison comparison) =>
+        project.Name.Equals(name, comparison) || project.Path.Equals(name, comparison);
 }

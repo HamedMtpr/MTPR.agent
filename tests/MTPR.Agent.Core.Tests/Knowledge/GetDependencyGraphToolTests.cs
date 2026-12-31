@@ -53,6 +53,23 @@ public sealed class GetDependencyGraphToolTests : WorkspaceTestBase
         document.RootElement.TryGetProperty("projects", out _).Should().BeFalse();
     }
 
+    [Theory]
+    [InlineData("App", "src/App/App.csproj")]
+    [InlineData("app", "src/app/app.csproj")]
+    [InlineData("src/app/app.csproj", "src/app/app.csproj")]
+    [InlineData("APP", "src/App/App.csproj")]
+    public async Task ExecuteAsync_Should_PreferTheProjectThatIsWrittenLikeThis_When_AnotherOneDiffersOnlyInCase(string project, string expected)
+    {
+        var twins = new DependencyGraph([KnowledgeTestData.Project("src/App/App.csproj"), KnowledgeTestData.Project("src/app/app.csproj")], []);
+
+        var actual = await new GetDependencyGraphTool(new StubDependencyGraphAnalyzer(twins))
+            .ExecuteAsync(CreateCall("get_dependency_graph", $"{{ \"project\": \"{project}\" }}"), TestContext.Current.CancellationToken);
+
+        using var document = JsonDocument.Parse(actual.Content);
+
+        document.RootElement.GetProperty("path").GetString().Should().Be(expected);
+    }
+
     [Fact]
     public async Task ExecuteAsync_Should_Fail_AndNameTheKnownProjects_When_ProjectIsUnknown()
     {

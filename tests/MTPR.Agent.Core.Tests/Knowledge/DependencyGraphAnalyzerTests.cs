@@ -5,6 +5,7 @@ using MTPR.Agent.Core.Parsers;
 using MTPR.Agent.Core.Scanners;
 using MTPR.Agent.Core.Tests.Repositories;
 using MTPR.Agent.Core.Tests.TestDoubles;
+using Mtpr.TestUtilities;
 
 namespace MTPR.Agent.Core.Tests.Knowledge;
 
@@ -114,22 +115,26 @@ public sealed class DependencyGraphAnalyzerTests : RepositoryTestBase
         webProject.TransitiveDependencies.Should().Equal(core, data, "src/Mail/Mail.csproj");
     }
 
+    /// <summary>
+    /// MSBuild finds the project of such a reference where the file system does, and nowhere else.
+    /// </summary>
     [Fact]
-    public async Task AnalyzeAsync_Should_MatchAReference_When_ItIsWrittenInAnotherCase()
+    public async Task AnalyzeAsync_Should_FollowTheFileSystem_When_AReferenceIsWrittenInAnotherCase()
     {
         writeProject(core);
         writeProject(data, references: ["../CORE/core.csproj"]);
+        var isFound = File.Exists(PathOf("src/CORE/core.csproj"));
 
         var actual = await createAnalyzer().AnalyzeAsync(TestContext.Current.CancellationToken);
 
         var dataProject = actual.Projects.Single(project => project.Name == "Data");
 
-        dataProject.Dependencies.Should().Equal(core);
-        dataProject.MissingReferences.Should().BeEmpty();
+        dataProject.Dependencies.Should().Equal(isFound ? [core] : []);
+        dataProject.MissingReferences.Should().Equal(isFound ? [] : ["src/CORE/core.csproj"]);
     }
 
     [Fact]
-    public async Task AnalyzeAsync_Should_KeepTheFirstProject_When_TwoPathsDifferOnlyInCase()
+    public async Task AnalyzeAsync_Should_ListTwoProjects_When_TheirPathsDifferOnlyInCase()
     {
         var parser = Substitute.For<IProjectParser>();
         parser.ParseAsync(Arg.Any<string>(), Arg.Any<string>(), Arg.Any<CancellationToken>())
@@ -138,7 +143,21 @@ public sealed class DependencyGraphAnalyzerTests : RepositoryTestBase
 
         var actual = await analyzer.AnalyzeAsync(TestContext.Current.CancellationToken);
 
-        actual.Projects.Should().ContainSingle().Which.Path.Should().Be("App.csproj");
+        actual.Projects.Select(project => project.Path).Should().Equal("App.csproj", "app.csproj");
+    }
+
+    [Fact]
+    public async Task AnalyzeAsync_Should_FollowTheReferenceToTheRightProject_When_AnotherOneDiffersOnlyInCase()
+    {
+        await TestDirectory.CreateCaseSensitiveAsync(PathOf("src"), TestContext.Current.CancellationToken);
+        writeProject("src/Core/App.csproj");
+        writeProject("src/core/App.csproj");
+        writeProject(data, references: ["../core/App.csproj"]);
+
+        var actual = await createAnalyzer().AnalyzeAsync(TestContext.Current.CancellationToken);
+
+        actual.Projects.Select(project => $"{project.Path}: {string.Join(',', project.Dependents)}")
+            .Should().Equal("src/Core/App.csproj: ", $"src/core/App.csproj: {data}", $"{data}: ");
     }
 
     [Fact]

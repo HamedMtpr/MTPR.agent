@@ -25,18 +25,21 @@ public sealed class DependencyGraphAnalyzer(
     /// <inheritdoc />
     public async Task<DependencyGraph> AnalyzeAsync(CancellationToken cancellationToken)
     {
-        // Paths are compared without case, because a reference may be written in another case than the file name.
-        var projects = new Dictionary<string, ProjectInfo>(StringComparer.OrdinalIgnoreCase);
+        Dictionary<string, ProjectInfo> projects = new(StringComparer.Ordinal);
+        PathIdentity places = new(root);
 
         foreach (var path in scanner.Scan(root).Where(RepositoryPath.IsProject))
         {
-            projects.TryAdd(path, await projectParser.ParseAsync(root, path, cancellationToken));
+            var project = await projectParser.ParseAsync(root, path, cancellationToken);
+
+            // A reference may be written in another case than the name of the file. Whether it still finds the project is up to the file system.
+            projects[path] = project with { ProjectReferences = [.. project.ProjectReferences.Select(places.Of)] };
         }
 
-        var paths = projects.Values.Select(project => project.Path).Order(StringComparer.Ordinal).ToList();
+        var paths = projects.Keys.Order(StringComparer.Ordinal).ToList();
         var dependencies = paths.ToDictionary(
             path => path,
-            path => order(projects[path].ProjectReferences.Where(projects.ContainsKey).Select(reference => projects[reference].Path)),
+            path => order(projects[path].ProjectReferences.Where(projects.ContainsKey)),
             StringComparer.Ordinal);
         var dependents = paths.ToDictionary(
             path => path,

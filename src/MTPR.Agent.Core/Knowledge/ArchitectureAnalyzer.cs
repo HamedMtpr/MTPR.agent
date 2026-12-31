@@ -1,5 +1,6 @@
 using MTPR.Agent.Core.Abstractions.Knowledge;
 using MTPR.Agent.Core.Models.Knowledge;
+using MTPR.Agent.Core.Paths;
 
 namespace MTPR.Agent.Core.Knowledge;
 
@@ -84,13 +85,11 @@ public sealed class ArchitectureAnalyzer(IDependencyGraphAnalyzer graphAnalyzer,
     // A file belongs to the project in its nearest ancestor directory that contains a project file.
     private static ProjectDependencies? ownerOf(string file, IReadOnlyList<ProjectDependencies> projects) =>
         projects
-            .Select(project => (Project: project, Directory: directoryOf(project.Path)))
-            .Where(candidate => candidate.Directory.Length == 0 || file.StartsWith($"{candidate.Directory}/", StringComparison.OrdinalIgnoreCase))
+            .Select(project => (Project: project, Directory: RepositoryPath.DirectoryOf(project.Path)))
+            .Where(candidate => candidate.Directory.Length == 0 || file.StartsWith($"{candidate.Directory}/", StringComparison.Ordinal))
             .OrderByDescending(candidate => candidate.Directory.Length)
             .Select(candidate => candidate.Project)
             .FirstOrDefault();
-
-    private static string directoryOf(string path) => path[..Math.Max(0, path.LastIndexOf('/'))];
 
     private static IReadOnlyList<string> order(IEnumerable<string> values) =>
         [.. values.Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal)];
