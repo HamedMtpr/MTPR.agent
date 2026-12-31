@@ -3,6 +3,7 @@ using MTPR.Agent.Core.Paths;
 using MTPR.Agent.Core.Reviewers;
 using MTPR.Agent.Core.Runners;
 using MTPR.Agent.Core.Tests.Tools;
+using Mtpr.TestUtilities;
 
 namespace MTPR.Agent.Core.Tests.Reviewers;
 
@@ -110,6 +111,59 @@ public sealed class CurrentCoverageExecutionTests : WorkspaceTestBase
         session.SetVerifiedEarlier(new Dictionary<string, string> { ["src/A.cs"] = ContentIdentity.Of(PathOf("src/A.cs")) });
 
         CurrentCoverageEvidence.Format(session, changes, Root).Should().NotContain("changedFilesVerifiedForEarlierMessages");
+    }
+
+    [Fact]
+    public async Task Format_NamesOnlyTheFileThatWasNotExecuted_WhenAnotherOneDiffersOnlyInTheCaseOfItsPath()
+    {
+        await TestDirectory.CreateTwinsAsync(PathOf("src"), TestContext.Current.CancellationToken);
+        var classes = classOf("src/Project/A.cs", "<line number=\"1\" hits=\"0\" />") + classOf("src/project/A.cs", "<line number=\"1\" hits=\"3\" />");
+        var (session, changes) = arrange([report(classes)], "src/Project/A.cs", "src/project/A.cs");
+
+        var act = () => CurrentCoverageEvidence.Format(session, changes, Root);
+
+        act.Should().Throw<InvalidOperationException>()
+            .WithMessage("The tests did not execute any line of the changed production files: src/Project/A.cs. Add tests that execute them.");
+    }
+
+    [Fact]
+    public void Format_FollowsTheFileSystem_WhenGitWritesAFileInAnotherCaseThanTheReport()
+    {
+        const string otherCase = "SRC/a.cs";
+        var (session, changes) = arrange([report(classOf("src/A.cs", "<line number=\"1\" hits=\"0\" />"))], "src/A.cs");
+        changes = changes with { StagedDiff = $"diff --git a/{otherCase} b/{otherCase}\n" };
+        session.SetTestCoverage(session.TestCoverage! with { Changes = changes });
+
+        var act = () => CurrentCoverageEvidence.Format(session, changes, Root);
+
+        // Git keeps the name under which a file was added, also after somebody gave the file on the disk another case.
+        if (File.Exists(PathOf(otherCase)))
+        {
+            act.Should().Throw<InvalidOperationException>().WithMessage("The tests did not execute any line of the changed production files: src/A.cs.*");
+        }
+        else
+        {
+            act.Should().NotThrow();
+        }
+    }
+
+    [Fact]
+    public void Format_FollowsTheFileSystem_WhenAnEarlierMessageWroteAFileInAnotherCase()
+    {
+        const string otherCase = "SRC/a.cs";
+        var (session, changes) = arrange([report(classOf("src/B.cs", "<line number=\"1\" hits=\"3\" />"))], "src/A.cs", "src/B.cs");
+        session.SetVerifiedEarlier(new Dictionary<string, string> { [otherCase] = ContentIdentity.Of(PathOf("src/A.cs")) });
+
+        var act = () => CurrentCoverageEvidence.Format(session, changes, Root);
+
+        if (File.Exists(PathOf(otherCase)))
+        {
+            act.Should().NotThrow().Which.Should().Contain("\"changedFilesVerifiedForEarlierMessages\":[\"src/A.cs\"]");
+        }
+        else
+        {
+            act.Should().Throw<InvalidOperationException>().WithMessage("Coverage is missing for one or more changed production files.");
+        }
     }
 
     [Fact]

@@ -18,6 +18,7 @@ internal static class CoverageGapFinder
     {
         var root = Path.GetFullPath(workspaceRoot);
         var physicalRoot = PhysicalPath.Resolve(root);
+        PathIdentity places = new(root);
         Dictionary<string, SortedDictionary<int, LineState>> files = new(StringComparer.Ordinal);
 
         foreach (var report in reports)
@@ -27,7 +28,7 @@ internal static class CoverageGapFinder
 
             foreach (var element in coverage.Descendants("class"))
             {
-                var path = locate(root, physicalRoot, sources, (string?)element.Attribute("filename"));
+                var path = locate(places, root, physicalRoot, sources, (string?)element.Attribute("filename"));
 
                 if (path is not null)
                 {
@@ -47,8 +48,9 @@ internal static class CoverageGapFinder
     }
 
     // A report names a file relative to one of its source directories, or with its full path. The compiler records the
-    // physical location, so a path below the physical root is also tried below the workspace root.
-    private static string? locate(string root, string physicalRoot, string[] sources, string? filename)
+    // physical location, so a path below the physical root is also tried below the workspace root. Two reports can write
+    // the path of one file in two ways, so the file is named by its place.
+    private static string? locate(PathIdentity places, string root, string physicalRoot, string[] sources, string? filename)
     {
         if (string.IsNullOrWhiteSpace(filename))
         {
@@ -58,9 +60,9 @@ internal static class CoverageGapFinder
         return sources
             .Prepend(root)
             .Select(source => Path.GetFullPath(filename, Path.GetFullPath(source, root)))
-            .SelectMany(candidate => new[] { candidate, Path.GetFullPath(Path.GetRelativePath(physicalRoot, candidate), root) })
+            .SelectMany(candidate => new[] { candidate, Path.GetFullPath(RepositoryPath.ToRelative(physicalRoot, candidate), root) })
             .Where(candidate => RepositoryPath.IsInside(root, candidate) && File.Exists(candidate))
-            .Select(candidate => RepositoryPath.ToRelative(root, candidate))
+            .Select(places.OfPlace)
             .FirstOrDefault();
     }
 

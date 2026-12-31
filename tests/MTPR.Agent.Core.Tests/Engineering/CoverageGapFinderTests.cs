@@ -4,6 +4,7 @@ using MTPR.Agent.Core.Paths;
 using MTPR.Agent.Core.Runners;
 using MTPR.Agent.Core.Tests.Repositories;
 using MTPR.Agent.Core.Tests.TestDoubles;
+using Mtpr.TestUtilities;
 
 namespace MTPR.Agent.Core.Tests.Engineering;
 
@@ -189,6 +190,39 @@ public sealed class CoverageGapFinderTests : RepositoryTestBase
         {
             Directory.Delete(workspace);
         }
+    }
+
+    [Fact]
+    public void Find_Should_FollowTheFileSystem_When_TwoReportsWriteAFileInAnotherCase()
+    {
+        const string otherCase = "SRC/order.cs";
+        WriteFile("src/Order.cs", "class Order { }");
+        var first = CoverageReports.Report(CoverageReports.Class("src/Order.cs", CoverageReports.Line(1, 0), CoverageReports.Line(2, 1)));
+        var second = CoverageReports.Report(CoverageReports.Class(otherCase, CoverageReports.Line(1, 1), CoverageReports.Line(3, 0)));
+
+        var actual = CoverageGapFinder.Find([first, second], Root);
+
+        // Where the file system finds the file by both paths, the reports describe one file. Where it does not, the second path names no file.
+        var expected = File.Exists(PathOf(otherCase))
+            ? new CoverageGap("src/Order.cs", 3, 1, ["3"], [])
+            : new CoverageGap("src/Order.cs", 2, 1, ["1"], []);
+        actual.Should().ContainSingle().Which.Should().BeEquivalentTo(expected);
+    }
+
+    [Fact]
+    public async Task Find_Should_KeepTwoFilesApart_WhenOnlyTheCaseOfTheirPathsDiffers()
+    {
+        await TestDirectory.CreateTwinsAsync(PathOf("src"), TestContext.Current.CancellationToken);
+        WriteFile("src/Project/Order.cs", "class Order { }");
+        WriteFile("src/project/Order.cs", "class Order { }");
+        var report = CoverageReports.Report(
+            CoverageReports.Class("src/Project/Order.cs", CoverageReports.Lines(0, 1, 2)),
+            CoverageReports.Class("src/project/Order.cs", CoverageReports.Line(1, 1), CoverageReports.Line(2, 0)));
+
+        var actual = CoverageGapFinder.Find([report], Root);
+
+        actual.Should().BeEquivalentTo(
+            [new CoverageGap("src/Project/Order.cs", 2, 2, ["1-2"], []), new CoverageGap("src/project/Order.cs", 2, 1, ["2"], [])]);
     }
 
     [Fact]

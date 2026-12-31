@@ -42,17 +42,18 @@ internal static partial class CurrentCoverageEvidence
             allChangedPaths.Add(file.Path);
         }
 
-        // Filter to production source files
+        // Filter to production source files. The session, Git and the compiler write the path of one file in their own ways, so from here on
+        // a file is named by its place.
+        var places = new PathIdentity(root);
         var changedSources = allChangedPaths
-            .Where(path => path.Length > 0 && Path.GetExtension(path) is ".cs" or ".fs" or ".vb")
-            .Where(path => !RepositoryPath.IsTestPath(path))
-            .Select(path => Path.GetFullPath(path, root))
-            .Where(File.Exists)
-            .ToList();
+            .Where(path => path.Length > 0 && File.Exists(Path.Combine(root, path)))
+            .Select(path => places.OfPlace(Path.GetFullPath(path, root)))
+            .Where(place => Path.GetExtension(place) is ".cs" or ".fs" or ".vb" && !RepositoryPath.IsTestPath(place))
+            .ToHashSet(StringComparer.Ordinal);
         var physicalRoot = PhysicalPath.Resolve(Path.GetFullPath(root));
-        var matched = new List<string>();
-        var coverable = new List<string>();
-        var executed = new List<string>();
+        var matched = new HashSet<string>(StringComparer.Ordinal);
+        var coverable = new HashSet<string>(StringComparer.Ordinal);
+        var executed = new HashSet<string>(StringComparer.Ordinal);
         var reports = new List<object>();
         foreach (var xml in evidence.Reports)
         {
@@ -76,31 +77,31 @@ internal static partial class CurrentCoverageEvidence
 
                 // The compiler records the physical location of a source file. It differs from the workspace path when a
                 // directory above the workspace is a link, so a path below the physical root is also tried below the workspace root.
-                var candidates = sources.Prepend(root)
+                var changed = sources.Prepend(root)
                     .Select(source => Path.GetFullPath(filename, Path.GetFullPath(source, root)))
-                    .SelectMany(candidate => new[] { candidate, Path.GetFullPath(Path.GetRelativePath(physicalRoot, candidate), root) });
-                foreach (var candidate in candidates)
+                    .SelectMany(candidate => new[] { candidate, Path.GetFullPath(RepositoryPath.ToRelative(physicalRoot, candidate), root) })
+                    .Select(places.OfPlace)
+                    .FirstOrDefault(changedSources.Contains);
+                if (changed is null)
                 {
-                    if (changedSources.Any(path => Path.GetRelativePath(path, candidate) == "."))
-                    {
-                        var lines = element.Element("lines")
-                            ?? throw new InvalidOperationException("Coverage for a changed file has no line data.");
-                        var hits = lines.Elements("line").Select(line => (string?)line.Attribute("hits")).ToList();
-                        matched.Add(candidate);
-                        if (hits.Count > 0)
-                        {
-                            coverable.Add(candidate);
-                        }
-
-                        if (hits.Any(isExecuted))
-                        {
-                            executed.Add(candidate);
-                        }
-
-                        classes.Add(element.ToString(SaveOptions.DisableFormatting));
-                        break;
-                    }
+                    continue;
                 }
+
+                var lines = element.Element("lines")
+                    ?? throw new InvalidOperationException("Coverage for a changed file has no line data.");
+                var hits = lines.Elements("line").Select(line => (string?)line.Attribute("hits")).ToList();
+                matched.Add(changed);
+                if (hits.Count > 0)
+                {
+                    coverable.Add(changed);
+                }
+
+                if (hits.Any(isExecuted))
+                {
+                    executed.Add(changed);
+                }
+
+                classes.Add(element.ToString(SaveOptions.DisableFormatting));
             }
 
             reports.Add(new { summary = coverage.Attributes().ToDictionary(attribute => attribute.Name.LocalName, attribute => attribute.Value), classes });
@@ -108,16 +109,17 @@ internal static partial class CurrentCoverageEvidence
 
         // A file that an earlier message of the same conversation changed and verified stays among the changes until the user commits it.
         // The tests of this run can be those of another project, so they need not execute it again as long as it has the content that was verified.
-        var verifiedEarlier = changedSources
-            .Where(path => executed.All(candidate => Path.GetRelativePath(path, candidate) != ".") && isVerifiedEarlier(session, root, path))
+        var verifiedEarlier = session.VerifiedEarlier
+            .Select(file => (Place: places.OfPlace(Path.GetFullPath(file.Key, root)), Content: file.Value))
+            .Where(file => changedSources.Contains(file.Place) && !executed.Contains(file.Place))
+            .Where(file => ContentIdentity.Of(Path.Combine(root, file.Place)) == file.Content)
+            .Select(file => file.Place)
             .ToHashSet(StringComparer.Ordinal);
 
         // A C# file that declares no executable code cannot have an entry in a coverage report, so it needs none.
-        var uncovered = changedSources
-            .Where(path => !verifiedEarlier.Contains(path) && matched.All(candidate => Path.GetRelativePath(path, candidate) != "."))
-            .ToList();
+        var uncovered = changedSources.Except(verifiedEarlier).Except(matched).ToList();
         var declarations = uncovered
-            .Where(path => Path.GetExtension(path) == ".cs" && !ExecutableCode.IsDeclaredIn(File.ReadAllText(path)))
+            .Where(place => Path.GetExtension(place) == ".cs" && !ExecutableCode.IsDeclaredIn(File.ReadAllText(Path.Combine(root, place))))
             .ToList();
         if (declarations.Count != uncovered.Count)
         {
@@ -125,12 +127,7 @@ internal static partial class CurrentCoverageEvidence
         }
 
         // A changed file is covered only when the current test run executed at least one of its coverable lines.
-        var unexecuted = coverable
-            .Where(candidate => executed.Concat(verifiedEarlier).All(other => Path.GetRelativePath(candidate, other) != "."))
-            .Select(candidate => RepositoryPath.ToRelative(root, candidate))
-            .Distinct(StringComparer.Ordinal)
-            .Order(StringComparer.Ordinal)
-            .ToList();
+        var unexecuted = coverable.Except(executed).Except(verifiedEarlier).Order(StringComparer.Ordinal).ToList();
         if (unexecuted.Count > 0)
         {
             throw new InvalidOperationException(
@@ -141,10 +138,8 @@ internal static partial class CurrentCoverageEvidence
             new
             {
                 reports,
-                changedFilesWithoutExecutableCode = declarations.Select(path => RepositoryPath.ToRelative(root, path)).Order(StringComparer.Ordinal),
-                changedFilesVerifiedForEarlierMessages = verifiedEarlier.Count == 0
-                    ? null
-                    : verifiedEarlier.Select(path => RepositoryPath.ToRelative(root, path)).Order(StringComparer.Ordinal)
+                changedFilesWithoutExecutableCode = declarations.Order(StringComparer.Ordinal),
+                changedFilesVerifiedForEarlierMessages = verifiedEarlier.Count == 0 ? null : verifiedEarlier.Order(StringComparer.Ordinal)
             },
             jsonOptions);
         if (result.Length > 1024 * 1024)
@@ -154,9 +149,6 @@ internal static partial class CurrentCoverageEvidence
 
         return result;
     }
-
-    private static bool isVerifiedEarlier(CodingSession session, string root, string path) =>
-        session.VerifiedEarlier.TryGetValue(RepositoryPath.ToRelative(root, path), out var verified) && verified == ContentIdentity.Of(path);
 
     private static bool isExecuted(string? hits) =>
         long.TryParse(hits, NumberStyles.None, CultureInfo.InvariantCulture, out var count) && count > 0;
