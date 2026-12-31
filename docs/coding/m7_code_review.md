@@ -91,6 +91,8 @@ A test run started through `run_tests` collects coverage into a results director
 
 Each changed production source file is then matched with the reports. Changed files come from the recorded changes and from every part of the change input, so a file that was changed outside the agent tools is included. Test files are excluded by their path.
 
+A source file has the extension of C#, F# or Visual Basic, for the coverage, for the deterministic checks and for the completion of a task. The case of the extension has no meaning to a compiler. Before D2 a review compared it with case and passed over a file such as `Order.CS`, although the completion took it for a source.
+
 | Situation of a changed production file | Result |
 |----------------------------------------|--------|
 | The reports list it and the run executed at least one of its lines | Accepted; its line data is given to the reviewer |

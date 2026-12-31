@@ -48,6 +48,7 @@ How to run the tests and measure coverage is described in the [testing index](in
 - A changed production file that the reports do not list leaves the review incomplete. This includes a file that only Git reveals and an untracked file.
 - Paths with spaces, quotes, escape sequences and non-ASCII characters in the Git diff are matched.
 - A changed production file whose listed lines were not executed leaves the review incomplete, for zero, malformed, negative and missing hit counts. The reason names only the files that were not executed.
+- A file whose extension is written in capitals, such as `Order.CS`, is a source file like every other one: without an executed line it leaves the review incomplete, with declarations alone it needs no coverage, and a change of it without a test is reported.
 - Hits are combined across the classes of a file and across the reports of a run. An entry without coverable lines is not blocked.
 - A report that names the physical path of a workspace reached through a link is matched. A workspace that no longer exists does not break the evaluation.
 - Of two changed files whose paths differ only in the case of a letter, the reason names the one that no test executed. When Git or an earlier message wrote the path of a file in another case than the report, the file is found exactly where the file system finds it.
