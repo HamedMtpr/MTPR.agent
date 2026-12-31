@@ -291,7 +291,7 @@ public sealed partial class RunTestsTool(
     // The result files name every test with its outcome. Without them only the failed tests are known, from the output.
     private void keepAsEvidence(string target, CommandResult result, bool succeeded, int testCount)
     {
-        var outcomes = coverageDirectory is null ? null : TrxTestOutcomeReader.Read(coverageDirectory);
+        var outcomes = coverageDirectory is null ? null : TrxTestOutcomeReader.Read(coverageDirectory, WorkspaceRoot);
         var failed = outcomes?.Failed ?? [.. parser.Parse(result.Output).Select(failure => failure.Name)];
 
         session.RecordTestRun(

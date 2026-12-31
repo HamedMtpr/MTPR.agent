@@ -134,6 +134,36 @@ public sealed class PathIdentityTests : RepositoryTestBase
     }
 
     [Fact]
+    public void OfReported_Should_BeTheTextOfTheFile()
+    {
+        WriteFile("bin/App.dll", "content");
+        PathIdentity places = new(Root);
+
+        places.OfReported(PathOf("bin/App.dll")).Should().Be("bin/App.dll");
+        places.OfReported(PathOf("bin/Missing.dll")).Should().Be("bin/Missing.dll");
+    }
+
+    [Fact]
+    public async Task OfReported_Should_RecognizeTheWorkspace_WhenTheProgramNamesThePlaceBehindItsLink()
+    {
+        WriteFile("real/bin/App.dll", "content");
+        await DirectoryLink.CreateAsync(PathOf("link"), PathOf("real"), token);
+        PathIdentity places = new(PathOf("link"));
+
+        places.OfReported(PathOf("link/bin/App.dll")).Should().Be("bin/App.dll");
+        places.OfReported(PhysicalPath.Resolve(PathOf("real/bin/App.dll"))).Should().Be("bin/App.dll");
+    }
+
+    [Fact]
+    public void OfReported_Should_NameAFileOutsideOfTheWorkspace_ByTheWayToIt()
+    {
+        var workspace = Directory.CreateDirectory(PathOf("workspace")).FullName;
+
+        // A project can write its output into a directory next to the workspace.
+        new PathIdentity(workspace).OfReported(PathOf("artifacts/App.dll")).Should().Be("../artifacts/App.dll");
+    }
+
+    [Fact]
     public void Of_Should_NotLookForAPlaceOutsideOfTheWorkspace()
     {
         WriteFile("Outside/App.cs", "content");

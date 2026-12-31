@@ -71,6 +71,28 @@ internal sealed class PathIdentity(string? workspaceRoot)
         return string.Join('/', kept);
     }
 
+    /// <param name="path">
+    /// The full path of a file as a program reported it that ran in the workspace. The program can name the place behind a link that leads to the
+    /// workspace, which is the same place.
+    /// </param>
+    /// <returns>The text of the place.</returns>
+    public string OfReported(string path)
+    {
+        var place = Path.GetFullPath(path, root);
+
+        if (!RepositoryPath.IsInside(root, place))
+        {
+            var physicalRoot = PhysicalPath.Resolve(root);
+
+            if (RepositoryPath.IsInside(physicalRoot, place))
+            {
+                place = Path.GetFullPath(RepositoryPath.ToRelative(physicalRoot, place), root);
+            }
+        }
+
+        return OfPlace(place);
+    }
+
     /// <returns>Whether two ways to write a path name one place.</returns>
     public bool AreOne(string path, string other) => Of(path) == Of(other);
 
