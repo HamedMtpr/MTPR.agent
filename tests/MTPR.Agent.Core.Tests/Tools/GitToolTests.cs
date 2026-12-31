@@ -100,7 +100,40 @@ public sealed class GitToolTests : WorkspaceTestBase
 
         await tool.ExecuteAsync(call, TestContext.Current.CancellationToken);
 
-        runner.Arguments.Should().Equal("add", "--", Path.Combine("src", "a.cs"));
+        runner.Arguments.Should().Equal("add", "--", "src/a.cs");
+    }
+
+    /// <summary>
+    /// Git compares the names of files letter by letter. Where the file system finds the file in another case too, Git is told to do the same.
+    /// Only a blame takes no pattern.
+    /// </summary>
+    [Theory]
+    [InlineData("add", true)]
+    [InlineData("diff", true)]
+    [InlineData("log", true)]
+    [InlineData("show", true)]
+    [InlineData("blame", false)]
+    public async Task ExecuteAsync_Should_TellGitToIgnoreTheCase_When_TheFileSystemDoes(string operation, bool takesAPattern)
+    {
+        Directory.CreateDirectory(PathOf("src"));
+        await File.WriteAllTextAsync(PathOf("src/App.cs"), "class App;", TestContext.Current.CancellationToken);
+        var isFound = File.Exists(PathOf("SRC/app.cs"));
+        var runner = new StubCommandRunner();
+        var tool = new GitTool(PathPolicy, runner, new StubApprovalService(true), Root);
+
+        await tool.ExecuteAsync(
+            CreateCall("git", $$"""{ "operation": "{{operation}}", "revision": "HEAD", "paths": ["SRC/app.cs"] }"""),
+            TestContext.Current.CancellationToken);
+
+        runner.Arguments[^1].Should().Be(isFound && takesAPattern ? ":(icase)SRC/app.cs" : "SRC/app.cs");
+    }
+
+    [Theory]
+    [InlineData("src/App.cs", "src/App.cs")]
+    [InlineData("SRC/app.cs", ":(icase)SRC/app.cs")]
+    public void PatternFor_Should_IgnoreTheCase_OnlyWhereTheFileSystemKeepsTheNameInAnotherOne(string written, string expected)
+    {
+        GitTool.PatternFor(written, "src/App.cs").Should().Be(expected);
     }
 
     [Fact]

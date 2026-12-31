@@ -205,6 +205,47 @@ public sealed class GitToolIntegrationTests : WorkspaceTestBase
 
         approval.LastMessage.Should().Contain("1 file(s)").And.Contain("file.txt");
     }
+
+    /// <summary>
+    /// Without a word Git shows no difference and stages nothing for a name that is written in another case, also where the file system finds the file.
+    /// </summary>
+    [Fact]
+    public async Task Paths_Should_FindWhatTheFileSystemFinds_When_TheyAreWrittenInAnotherCase()
+    {
+        using var tempRepo = new TempGitRepository();
+        var tool = new GitTool(new WorkspacePathPolicy(tempRepo.Root), new ProcessCommandRunner(), new StubApprovalService(true), tempRepo.Root);
+        tempRepo.WriteFile("src/App.cs", "class First;");
+        await tempRepo.RunGitAsync("add", ".");
+        await tempRepo.RunGitAsync("commit", "-m", "test(repo): initial");
+        tempRepo.WriteFile("src/App.cs", "class Second;");
+        var isFound = File.Exists(Path.Combine(tempRepo.Root, "SRC", "app.cs"));
+
+        var difference = await tool.ExecuteAsync(CreateCall("git", """{ "operation": "diff", "paths": ["SRC/app.cs"] }"""), TestContext.Current.CancellationToken);
+        await tool.ExecuteAsync(CreateCall("git", """{ "operation": "add", "paths": ["SRC/app.cs"] }"""), TestContext.Current.CancellationToken);
+
+        difference.Content.Contains("+class Second;", StringComparison.Ordinal).Should().Be(isFound);
+        (await tempRepo.RunGitAsync("diff", "--cached", "--name-only")).Trim().Should().Be(isFound ? "src/App.cs" : string.Empty);
+    }
+
+    /// <summary>
+    /// Git does not notice when a file gets its name in another case on a drive that does not tell the two apart. It goes on with the old name,
+    /// so the name that it shows is not the one that the directory keeps.
+    /// </summary>
+    [Fact]
+    public async Task Paths_Should_FindAFileByTheNameThatGitHas_When_TheDirectoryKeepsAnotherCase()
+    {
+        using var tempRepo = new TempGitRepository();
+        var tool = new GitTool(new WorkspacePathPolicy(tempRepo.Root), new ProcessCommandRunner(), new StubApprovalService(true), tempRepo.Root);
+        tempRepo.WriteFile("src/App.cs", "class First;");
+        await tempRepo.RunGitAsync("add", ".");
+        await tempRepo.RunGitAsync("commit", "-m", "test(repo): initial");
+        File.Move(Path.Combine(tempRepo.Root, "src", "App.cs"), Path.Combine(tempRepo.Root, "src", "app.cs"));
+        tempRepo.WriteFile("src/app.cs", "class Second;");
+
+        var actual = await tool.ExecuteAsync(CreateCall("git", """{ "operation": "diff", "paths": ["src/App.cs"] }"""), TestContext.Current.CancellationToken);
+
+        actual.Content.Should().Contain("-class First;");
+    }
 }
 
 file sealed class TempGitRepository : IDisposable

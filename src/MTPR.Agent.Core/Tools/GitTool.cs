@@ -2,6 +2,7 @@ using System.Text.Json;
 using System.Text.RegularExpressions;
 using MTPR.Agent.Core.Abstractions;
 using MTPR.Agent.Core.Models;
+using MTPR.Agent.Core.Paths;
 using MTPR.Agent.Core.Validators;
 
 namespace MTPR.Agent.Core.Tools;
@@ -165,10 +166,27 @@ public sealed partial class GitTool(
         if (paths.Count > 0 && operation is not ("branch" or "summary" or createBranch))
         {
             result.Add("--");
-            result.AddRange(paths.Select(path => Path.GetRelativePath(workspaceRoot, pathPolicy.Resolve(path))));
+            result.AddRange(paths.Select(path => nameForGit(operation, path)));
         }
 
         return result;
+    }
+
+    /// <summary>
+    /// Gets the pattern by which Git finds the file that the file system finds. Git compares names letter by letter, also where the file system
+    /// finds one file in every case of its letters. It would find nothing then, and say nothing about it, so it is told to ignore the case.
+    /// </summary>
+    /// <param name="written">The path as the call writes it, relative to the workspace.</param>
+    /// <param name="kept">The same path with every name in the way in which the file system keeps it.</param>
+    internal static string PatternFor(string written, string kept) => written == kept ? written : $":(icase){written}";
+
+    // A blame takes a path and no pattern, and it says which path it does not know.
+    private string nameForGit(string operation, string path)
+    {
+        var place = pathPolicy.Resolve(path);
+        var written = RepositoryPath.ToRelative(workspaceRoot, place);
+
+        return operation == "blame" ? written : PatternFor(written, new PathIdentity(workspaceRoot).OfPlace(place));
     }
 
     private async Task<CommandResult> buildApprovalMessageAsync(string operation, JsonElement arguments, CancellationToken cancellationToken)
