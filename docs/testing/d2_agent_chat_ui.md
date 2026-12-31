@@ -21,6 +21,7 @@ No scenario needs a key, a model or a network beyond the local machine. How to r
 - **The digest.** Another service, another model or another form of the tool calls goes on with a digest, and so does a conversation whose kept part would leave less than a quarter of the limit to the run. The digest leaves out the oldest messages first and always holds the last one.
 - **Files that changed meanwhile.** A file that changed between two messages, and not through the agent, is named to the model; one that was only committed is not. The states are read from a real repository, also when the workspace is a folder of it. When Git fails, is too slow, warns in the middle of its list, or knows no commit, and when too many files changed, there is no note and no failure.
 - **When a message is done.** A message that changed nothing ends with its answer. One that changed a file needs the build, the tests and the review, which gets the earlier messages with the task. What an earlier message verified stays verified as long as the files keep their content.
+- **The names of the changed files.** A file that the calls of a message wrote in several ways is named once, as Git names it. Two files whose paths differ only in the case of a letter are both named. A path that no file can have is kept as it is written, and the message ends with its answer.
 - **A refusal of native tools** during a conversation lets the next message ask in text, unless the service answered natively before.
 
 ## Tool calls and what they changed
