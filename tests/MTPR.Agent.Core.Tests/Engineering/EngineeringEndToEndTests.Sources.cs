@@ -138,6 +138,21 @@ public partial class EngineeringEndToEndTests
         }
         """;
 
+    // Tests of the same code in another project: more than the other tests, and none of them is one of those.
+    private const string quantityTests =
+        """
+        namespace App.Tests;
+
+        public class QuantityTests
+        {
+            [Xunit.Theory]
+            [Xunit.InlineData(1, "100")]
+            [Xunit.InlineData(2, "200")]
+            [Xunit.InlineData(3, "300")]
+            public void Total_Should_GrowWithTheQuantity(int quantity, string expected) => Xunit.Assert.Equal(expected, $"{PriceCalculator.Total(100m, quantity)}");
+        }
+        """;
+
     // The refactored tests with one test missing: the test of the total was dropped while the type was renamed.
     private const string pricingTestsWithALostTest =
         """

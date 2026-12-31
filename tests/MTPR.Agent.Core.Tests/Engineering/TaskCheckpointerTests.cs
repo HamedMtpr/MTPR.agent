@@ -2,6 +2,7 @@ using MTPR.Agent.Core.Engineering;
 using MTPR.Agent.Core.Models.Agents;
 using MTPR.Agent.Core.Models.Coding;
 using MTPR.Agent.Core.Models.Engineering;
+using MTPR.Agent.Core.Policies;
 using MTPR.Agent.Core.Tests.TestDoubles;
 using Mtpr.TestUtilities;
 
@@ -155,6 +156,33 @@ public sealed class TaskCheckpointerTests : UnitTest
         // The pull request described the state of the earlier run, and nothing of that run counts as verified.
         session.PullRequest.Should().BeNull();
         session.Tests.Should().Be(VerificationState.NotRun);
+    }
+
+    [Theory]
+    [InlineData("tests/Shop.Tests/Shop.Tests.csproj")]
+    [InlineData("./tests/Shop.Tests/Shop.Tests.csproj")]
+    [InlineData(@"tests\Shop.Tests\Shop.Tests.csproj")]
+    [InlineData("tests//Shop.Tests/Shop.Tests.csproj")]
+    public async Task Resume_Should_RecognizeTheBaselineTarget_WhenItsPathIsWrittenAnotherWay(string written)
+    {
+        // A checkpoint of an earlier version holds the target of a run in the words of whoever asked for the run.
+        var earlier = EngineeringTestData.Checkpoint(kind: EngineeringTaskKind.Refactoring) with
+        {
+            Target = written,
+            TestRuns = [new(0, written, string.Empty, true, 5, [])]
+        };
+        var criteria = new EngineeringCompletionCriteria(new StubCompletionCriteria(), workspaceRoot: Path.Combine(Path.GetTempPath(), "workspace"));
+        await new TaskCheckpointer(new InMemoryTaskCheckpointStore(earlier), session, time).ResumeAsync("task-1", TestContext.Current.CancellationToken);
+
+        var afterResume = await criteria.GetUnmetAsync(session, TestContext.Current.CancellationToken);
+        session.RecordTestRun(new(session.ChangedPaths.Count, "tests/Shop.Tests/Shop.Tests.csproj", string.Empty, true, 5, []), []);
+        var afterRun = await criteria.GetUnmetAsync(session, TestContext.Current.CancellationToken);
+
+        // The baseline of the earlier run stays the measure, and the run after it counts, however the earlier run wrote the target.
+        afterResume.Should().Equal(
+            $"The baseline of the task ran the tests of '{written}', and they did not run since the last change."
+            + " Run them with run_tests, so that the task can show what it kept working.");
+        afterRun.Should().BeEmpty();
     }
 
     [Fact]

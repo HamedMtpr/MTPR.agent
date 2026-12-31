@@ -2,6 +2,7 @@ using MTPR.Agent.Core.Abstractions.Coding;
 using MTPR.Agent.Core.Models.Coding;
 using MTPR.Agent.Core.Models.Engineering;
 using MTPR.Agent.Core.Policies;
+using MTPR.Agent.Core.Tests.TestDoubles;
 using Mtpr.TestUtilities;
 
 namespace MTPR.Agent.Core.Tests.Engineering;
@@ -35,6 +36,31 @@ public sealed class EngineeringCompletionCriteriaTests : UnitTest
         var actual = await new EngineeringCompletionCriteria(inner).GetUnmetAsync(session, TestContext.Current.CancellationToken);
 
         actual.Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task GetUnmetAsync_Should_AskTheFileSystemOfTheWorkspace_WhetherTwoTargetsAreOne()
+    {
+        var workspace = Path.Combine(Path.GetTempPath(), $"mtpr-criteria-{Guid.NewGuid():N}");
+        var project = Directory.CreateDirectory(Path.Combine(workspace, "tests")).FullName;
+
+        try
+        {
+            await File.WriteAllTextAsync(Path.Combine(project, "App.Tests.csproj"), "<Project />", TestContext.Current.CancellationToken);
+            session.SetTaskKind(EngineeringTaskKind.Refactoring);
+            session.RecordTestRun(new(0, "tests/App.Tests.csproj", string.Empty, true, 5, []), []);
+            session.RecordChange("src/Order.cs");
+            session.RecordTestRun(new(1, "TESTS/App.Tests.csproj", string.Empty, true, 5, []), []);
+
+            var actual = await new EngineeringCompletionCriteria(new StubCompletionCriteria(), workspaceRoot: workspace)
+                .GetUnmetAsync(session, TestContext.Current.CancellationToken);
+
+            actual.Should().HaveCount(File.Exists(Path.Combine(workspace, "TESTS", "App.Tests.csproj")) ? 0 : 1);
+        }
+        finally
+        {
+            TestDirectory.Delete(workspace);
+        }
     }
 
     [Fact]

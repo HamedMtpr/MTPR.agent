@@ -277,6 +277,62 @@ public sealed partial class EngineeringEndToEndTests : WorkspaceTestBase, IDispo
         checkpoint.TestRuns.Select(run => (run.ChangesBefore == 0, run.Succeeded, run.TestCount)).Should().Equal((true, true, 2), (false, true, 1), (false, true, 2));
     }
 
+    [Fact]
+    [Trait("Category", "RealDotnet")]
+    public async Task Refactoring_Should_NotComplete_WhenOnlyAnotherProjectWithADifferentCaseWasTested()
+    {
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
+        timeout.CancelAfter(TestTimeLimits.RealDotnet);
+        var token = timeout.Token;
+        await TestDirectory.CreateCaseSensitiveAsync(workspace, token);
+        await createWorkspaceAsync(
+            token,
+            ("src/PriceCalculator.cs", calculator),
+            ("src/Invoice.cs", invoice),
+            ("tests/PricingTests.cs", pricingTests),
+            ("TESTS/App.Tests.csproj", testProject),
+            ("TESTS/QuantityTests.cs", quantityTests));
+
+        // Both projects test the code that changes, and the other one has even more tests. The scripted author builds and tests only that one,
+        // is stopped by the completion check, and runs the tests that the task started with.
+        const string otherArguments = """{"target":"TESTS/App.Tests.csproj"}""";
+        var model = new StubLanguageModel(
+            respond(toolCall("edit_file", """{"path":"src/PriceCalculator.cs","edits":[{"old_text":"=> price * quantity;","new_text":"=> quantity * price;"}]}""")),
+            respond(toolCall("build_project", otherArguments)),
+            respond(toolCall("run_tests", otherArguments)),
+            respond(toolCall("review_code", "{}")),
+            respond("""{"complete":true,"issues":[]}"""),
+            respond(toolCall("complete_task", "{}")),
+            respond(toolCall("build_project", targetArguments)),
+            respond(toolCall("run_tests", targetArguments)),
+            respond(toolCall("review_code", "{}")),
+            respond("""{"complete":true,"issues":[]}"""),
+            respond(toolCall("complete_task", "{}")),
+            respond("The total multiplies the quantity by the price now."));
+        var runner = AgentRunnerFactory.CreateForEngineering(
+            model, workspace, commands, policy, approval, logger, new AgentOptions("model", maxIterations: 30), new EngineeringOptions(checkpoints));
+
+        var actual = await runner.RunAsync(
+            new EngineeringTask("Multiply the quantity by the price.", EngineeringTaskKind.Refactoring, testTarget, "swap-factors"),
+            token);
+
+        actual.Status.Should().Be(AgentStatus.Succeeded, actual.Summary);
+        logger.Events[1].Message.Should().Be("2 test(s) passed before the first change.");
+
+        // The other project was built, its three tests passed and the review found nothing, so nothing but the baseline is open.
+        model.Conversations[6][^1].Content.Should()
+            .Contain(
+                "The baseline of the task ran the tests of 'tests/App.Tests.csproj', and they did not run since the last change."
+                + " Run them with run_tests, so that the task can show what it kept working.")
+            .And.NotContain("must pass").And.NotContain("does not cover").And.NotContain("review_code");
+        model.Conversations[11][^1].Content.Should().Contain("All completion criteria are met");
+
+        var checkpoint = await new FileTaskCheckpointStore(checkpoints).FindAsync("swap-factors", token);
+
+        checkpoint!.TestRuns.Select(run => (run.Target, run.Succeeded, run.TestCount)).Should()
+            .Equal((testTarget, true, 2), ("TESTS/App.Tests.csproj", true, 3), (testTarget, true, 2));
+    }
+
     private static LanguageModelResponse respond(string content) =>
         new(content, FinishReason.Stop, new TokenUsage(1, 1));
 

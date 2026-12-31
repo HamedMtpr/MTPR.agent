@@ -160,6 +160,198 @@ public sealed class VerifiedChangesCompletionCriteriaTests : UnitTest, IDisposab
     }
 
     [Fact]
+    public async Task GetUnmetAsync_Should_AcceptTheSameTarget_WhenOnePathStartsWithDot()
+    {
+        createRootFiles("tests/Shop.Tests/Shop.Tests.csproj");
+
+        var actual = await verifyAsync("./tests/Shop.Tests/Shop.Tests.csproj", "tests/Shop.Tests/Shop.Tests.csproj");
+
+        actual.Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task GetUnmetAsync_Should_AcceptTheSameTarget_WhenASeparatorIsRepeated()
+    {
+        createRootFiles("tests/Shop.Tests/Shop.Tests.csproj");
+
+        var actual = await verifyAsync("tests/Shop.Tests/Shop.Tests.csproj", "tests//Shop.Tests/Shop.Tests.csproj");
+
+        actual.Should().BeEmpty();
+    }
+
+    [Theory]
+    [InlineData("Shop.Tests.csproj", "./Shop.Tests.csproj")]
+    [InlineData(@"tests\Shop.Tests\Shop.Tests.csproj", "tests/Shop.Tests/Shop.Tests.csproj")]
+    [InlineData("tests/Shop.Tests/Shop.Tests.csproj", "tests/Other/../Shop.Tests/./Shop.Tests.csproj")]
+    public async Task GetUnmetAsync_Should_AcceptTheSameTarget_AlsoWhenNoFileHasItsPath(string built, string tested)
+    {
+        var actual = await verifyAsync(built, tested);
+
+        actual.Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task GetUnmetAsync_Should_FollowTheFileSystem_WhenOnlyTheCaseOfATargetDiffers()
+    {
+        createRootFiles("tests/Shop.Tests/Shop.Tests.csproj");
+        const string otherCase = "TESTS/shop.tests/Shop.Tests.csproj";
+
+        var actual = await verifyAsync("tests/Shop.Tests/Shop.Tests.csproj", otherCase);
+
+        // Where the file system finds the file by both paths, they are one target. Where it does not, the second path names no file at all.
+        actual.Should().HaveCount(File.Exists(Path.Combine(root, otherCase)) ? 0 : 1);
+    }
+
+    [Fact]
+    public async Task GetUnmetAsync_Should_TellTwoProjectsApart_WhenOnlyTheCaseOfTheirPathsDiffers()
+    {
+        await TestDirectory.CreateCaseSensitiveAsync(root, TestContext.Current.CancellationToken);
+        createRootFiles("tests/Shop.Tests/Shop.Tests.csproj", "TESTS/shop.tests/Shop.Tests.csproj");
+
+        var actual = await verifyAsync("tests/Shop.Tests/Shop.Tests.csproj", "TESTS/shop.tests/Shop.Tests.csproj");
+
+        actual.Should().Equal(
+            "The tests ran on 'TESTS/shop.tests/Shop.Tests.csproj' but the build covered 'tests/Shop.Tests/Shop.Tests.csproj'. Build and test the same target.");
+    }
+
+    [Fact]
+    public async Task GetUnmetAsync_Should_NotTakeTheWholeWorkspaceForItsOnlySolution()
+    {
+        createRootFiles("Shop.slnx");
+
+        var actual = await verifyAsync(string.Empty, "Shop.slnx");
+
+        // The command without a target finds the solution by itself today, and something else as soon as a second one lies next to it.
+        actual.Should().Equal("The tests ran on 'Shop.slnx' but the build covered 'the whole workspace'. Build and test the same target.");
+    }
+
+    [Fact]
+    public async Task GetUnmetAsync_Should_TellALinkFromWhatItLeadsTo()
+    {
+        createRootFiles("tests/Shop.Tests/Shop.Tests.csproj");
+        var link = Path.Combine(root, "link");
+        await DirectoryLink.CreateAsync(link, Path.Combine(root, "tests", "Shop.Tests"), TestContext.Current.CancellationToken);
+
+        try
+        {
+            var actual = await verifyAsync("tests/Shop.Tests/Shop.Tests.csproj", "link/Shop.Tests.csproj");
+
+            // MSBuild finds what a project refers to from the path that it was given, so the project behind a link can be another build.
+            actual.Should().Equal(
+                "The tests ran on 'link/Shop.Tests.csproj' but the build covered 'tests/Shop.Tests/Shop.Tests.csproj'. Build and test the same target.");
+        }
+        finally
+        {
+            DirectoryLink.Delete(link);
+        }
+    }
+
+    [Theory]
+    [InlineData("./src/App/App.csproj")]
+    [InlineData("src//App/App.csproj")]
+    [InlineData(@"src\App\App.csproj")]
+    [InlineData("src/Other/../App/App.csproj")]
+    public async Task GetUnmetAsync_Should_FindTheProjectOfTheTarget_HoweverTheTargetIsWritten(string target)
+    {
+        createRootFiles("src/App/App.csproj");
+        session.RecordChange("src/App/View.razor");
+
+        var actual = await verifyAsync(target);
+
+        actual.Should().BeEmpty();
+    }
+
+    [Theory]
+    [InlineData("./src/App/Program.cs")]
+    [InlineData("src//App/Program.cs")]
+    [InlineData(@"src\App\Program.cs")]
+    [InlineData("src/Other/../App/Program.cs")]
+    public async Task GetUnmetAsync_Should_FindAChangedSource_HoweverItsPathIsWritten(string changed)
+    {
+        createRootFiles("src/App/App.csproj", "src/App/Program.cs");
+
+        var actual = await verifySourcesAsync([changed], "src/App/App.csproj", "src/App/Program.cs");
+
+        actual.Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task GetUnmetAsync_Should_FollowTheFileSystem_WhenOnlyTheCaseOfAChangedPathDiffers()
+    {
+        createRootFiles("src/App/App.csproj", "src/App/Program.cs");
+        const string otherCase = "SRC/app/Program.cs";
+
+        var actual = await verifySourcesAsync([otherCase], "src/App/App.csproj", "src/App/Program.cs");
+
+        actual.Should().HaveCount(File.Exists(Path.Combine(root, otherCase)) ? 0 : 1);
+    }
+
+    [Fact]
+    public async Task GetUnmetAsync_Should_RejectAChangedSource_WhenOnlyTheFileWithAnotherCaseIsCompiled()
+    {
+        await TestDirectory.CreateCaseSensitiveAsync(root, TestContext.Current.CancellationToken);
+        createRootFiles("src/App/App.csproj", "src/App/Program.cs", "src/App/program.cs");
+
+        var actual = await verifySourcesAsync(["src/App/Program.cs"], "src/App/App.csproj", "src/App/program.cs");
+
+        actual.Should().ContainSingle().Which.Should().Contain("does not cover the changed paths: src/App/Program.cs.");
+    }
+
+    [Fact]
+    public async Task GetUnmetAsync_Should_RejectAFileOfAnotherProject_WhenOnlyTheCaseOfItsPathDiffers()
+    {
+        await TestDirectory.CreateCaseSensitiveAsync(root, TestContext.Current.CancellationToken);
+        createRootFiles("src/App/App.csproj", "SRC/app/App.csproj");
+        session.RecordChange("SRC/app/View.razor");
+
+        var actual = await verifyAsync("src/App/App.csproj");
+
+        actual.Should().ContainSingle().Which.Should().Contain("does not cover the changed paths: SRC/app/View.razor.");
+    }
+
+    [Fact]
+    public async Task GetUnmetAsync_Should_RejectAFileOfAReferencedProject_WhenOnlyTheProjectWithAnotherCaseIsCompiled()
+    {
+        await TestDirectory.CreateCaseSensitiveAsync(root, TestContext.Current.CancellationToken);
+        createRootFiles("src/App/App.csproj", "SRC/app/App.csproj", "tests/App.Tests.csproj");
+
+        var actual = await verifySourcesAsync(
+            ["SRC/app/App.csproj", "tests/Tests.cs"],
+            "tests/App.Tests.csproj",
+            "src/App/Kept.cs", "tests/Tests.cs");
+
+        actual.Should().ContainSingle().Which.Should().Contain("does not cover the changed paths: SRC/app/App.csproj.");
+    }
+
+    [Fact]
+    public async Task GetUnmetAsync_Should_FollowTheFileSystem_WhenAProjectNamesItsReferenceInAnotherCase()
+    {
+        createRootFiles("src/App/App.csproj", "tests/App.Tests.csproj");
+
+        // MSBuild names the sources of a referenced project by the path that the reference has in the project file.
+        var actual = await verifySourcesAsync(
+            ["src/App/App.csproj", "tests/Tests.cs"],
+            "tests/App.Tests.csproj",
+            "SRC/app/Kept.cs", "tests/Tests.cs");
+
+        actual.Should().HaveCount(File.Exists(Path.Combine(root, "SRC/app/App.csproj")) ? 0 : 1);
+    }
+
+    [Fact]
+    public async Task GetUnmetAsync_Should_NameAChangedPathOnce_HoweverOftenAndHoweverItWasWritten()
+    {
+        createRootFiles("src/App/App.csproj", "src/Other/Other.csproj");
+        session.RecordChange("src/Other/View.razor");
+        session.RecordChange("./src/Other/View.razor");
+        session.RecordChange(@"src\Other\View.razor");
+
+        var actual = await verifyAsync("src/App/App.csproj");
+
+        actual.Should().ContainSingle().Which.Should().StartWith(
+            "The target 'src/App/App.csproj' does not cover the changed paths: src/Other/View.razor. Build and test a target that contains them");
+    }
+
+    [Fact]
     public async Task GetUnmetAsync_Should_NameWorkspace_When_TestsRanOnWholeWorkspace()
     {
         session.RecordBuild(true, "App.csproj");
@@ -647,12 +839,33 @@ public sealed class VerifiedChangesCompletionCriteriaTests : UnitTest, IDisposab
         }
     }
 
-    private async Task<IReadOnlyList<string>> verifyAsync(string target)
+    private Task<IReadOnlyList<string>> verifyAsync(string target) => verifyAsync(target, target);
+
+    private async Task<IReadOnlyList<string>> verifyAsync(string built, string tested)
     {
+        session.RecordBuild(true, built);
+        session.RecordTests(true, 1, tested);
+        session.SetReview(new ReviewReport([], "Reviewed."));
+        return await new VerifiedChangesCompletionCriteria(root, solutionParser, projectParser).
+            GetUnmetAsync(session, TestContext.Current.CancellationToken);
+    }
+
+    private async Task<IReadOnlyList<string>> verifySourcesAsync(string[] changed, string target, params string[] compiled)
+    {
+        // Whoever evaluates the project chooses how its set compares two names, so the criteria may not rely on it.
+        IReadOnlySet<string> files = compiled.ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var evaluator = Substitute.For<ICompiledSourceEvaluator>();
+        evaluator.EvaluateAsync(root, target, Arg.Any<CancellationToken>()).Returns(files);
+
+        foreach (var path in changed)
+        {
+            session.RecordChange(path);
+        }
+
         session.RecordBuild(true, target);
         session.RecordTests(true, 1, target);
         session.SetReview(new ReviewReport([], "Reviewed."));
-        return await new VerifiedChangesCompletionCriteria(root, solutionParser, projectParser).
+        return await new VerifiedChangesCompletionCriteria(root, solutionParser, projectParser, evaluator).
             GetUnmetAsync(session, TestContext.Current.CancellationToken);
     }
 

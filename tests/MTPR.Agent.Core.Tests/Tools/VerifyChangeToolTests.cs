@@ -61,6 +61,53 @@ public sealed class VerifyChangeToolTests : UnitTest
             ("call-1-1.3", "review_code", "{}"));
     }
 
+    [Theory]
+    [InlineData("./tests/App.Tests/App.Tests.csproj")]
+    [InlineData("tests//App.Tests/App.Tests.csproj")]
+    [InlineData(@"tests\App.Tests\App.Tests.csproj")]
+    public async Task VerifyChange_Should_KeepTheEvidence_WhenTheTargetPathIsNormalized(string written)
+    {
+        // The tools of the steps record the target in one form, however the call writes it.
+        var steps = new ScriptedSteps(session)
+        {
+            Evidence =
+            {
+                ["build_project"] = evidence => evidence.RecordBuild(true, target),
+                ["run_tests"] = evidence => evidence.RecordTests(true, 3, target),
+            },
+        };
+        var tool = new VerifyChangeTool(session, Path.Combine(Path.GetTempPath(), "workspace"));
+
+        var actual = await tool.ExecuteAsync(callOf(written) with { Steps = steps }, CancellationToken.None);
+
+        actual.Status.Should().Be(ToolStatus.Succeeded, actual.Content);
+        actual.Content.Should().StartWith($"Verified: '{written}' was built, its 3 test(s) passed");
+        steps.Calls.Take(2).Select(call => call.Arguments.GetProperty("target").GetString()).Should().Equal(written, written);
+    }
+
+    [Fact]
+    public async Task VerifyChange_Should_RejectTheEvidenceOfAnotherProject_WhenOnlyTheCaseOfItsPathDiffers()
+    {
+        var workspace = Path.Combine(Path.GetTempPath(), $"mtpr-verify-{Guid.NewGuid():N}");
+
+        try
+        {
+            await TestDirectory.CreateCaseSensitiveAsync(workspace, TestContext.Current.CancellationToken);
+            Directory.CreateDirectory(Path.Combine(workspace, "tests"));
+            Directory.CreateDirectory(Path.Combine(workspace, "TESTS"));
+            var steps = new ScriptedSteps(session) { Evidence = { ["run_tests"] = evidence => evidence.RecordTests(true, 3, "TESTS/App.Tests.csproj") } };
+
+            var actual = await new VerifyChangeTool(session, workspace).ExecuteAsync(callOf("tests/App.Tests.csproj") with { Steps = steps }, CancellationToken.None);
+
+            actual.Status.Should().Be(ToolStatus.Failed);
+            actual.Content.Should().StartWith("Not verified: The test run left no evidence that every test of the target ran and passed.");
+        }
+        finally
+        {
+            TestDirectory.Delete(workspace);
+        }
+    }
+
     [Fact]
     public async Task ExecuteAsync_Should_VerifyTheWorkspace_When_TheCallNamesNoTarget()
     {

@@ -159,6 +159,19 @@ public sealed class EngineeringEvidenceTests : UnitTest
     }
 
     [Fact]
+    public void FindMissing_Should_TakeAnotherCaseForAnotherTarget_WhenNoWorkspaceIsKnown()
+    {
+        var session = sessionOf(EngineeringTaskKind.Refactoring);
+        session.RecordTestRun(run(0, succeeded: true, count: 5, target: "tests/Shop.Tests/Shop.Tests.csproj"), []);
+        session.RecordChange("src/Order.cs");
+        session.RecordTestRun(run(1, succeeded: true, count: 5, target: "TESTS/shop.tests/Shop.Tests.csproj"), []);
+
+        // Only the file system knows whether the two are one file. Without it nothing says so, and evidence is not guessed.
+        EngineeringEvidence.FindMissing(session).Should().ContainSingle().Which.Should().StartWith(
+            "The baseline of the task ran the tests of 'tests/Shop.Tests/Shop.Tests.csproj', and they did not run since the last change.");
+    }
+
+    [Fact]
     public void FindMissing_Should_RejectTestsThatPassedBeforeTheFirstChangeAndFailNow()
     {
         var session = sessionOf(EngineeringTaskKind.Refactoring);

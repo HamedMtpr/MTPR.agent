@@ -1,9 +1,12 @@
+using System.Text.Json;
 using Mtpr.TestUtilities;
 using MTPR.Agent.Core.Abstractions;
 using MTPR.Agent.Core.Abstractions.Coding;
+using MTPR.Agent.Core.Exceptions;
 using MTPR.Agent.Core.Models;
 using MTPR.Agent.Core.Models.Coding;
 using MTPR.Agent.Core.Parsers;
+using MTPR.Agent.Core.Policies;
 using MTPR.Agent.Core.Tests.TestDoubles;
 using MTPR.Agent.Core.Tools;
 
@@ -11,6 +14,8 @@ namespace MTPR.Agent.Core.Tests.Tools;
 
 public sealed class DotnetCommandToolsTests : WorkspaceTestBase
 {
+    private const string passedOneTest = "Passed! - Failed: 0, Passed: 1, Skipped: 0, Total: 1";
+
     private readonly CodingSession session = new();
 
     [Fact]
@@ -470,6 +475,108 @@ public sealed class DotnetCommandToolsTests : WorkspaceTestBase
         await executeBuild(new StubCommandRunner(), approved: true, """{"target":"App.csproj"}""");
 
         session.BuildTarget.Should().Be("App.csproj");
+    }
+
+    [Theory]
+    [InlineData("./tests/Shop.Tests/Shop.Tests.csproj", "tests/Shop.Tests/Shop.Tests.csproj")]
+    [InlineData("tests//Shop.Tests/Shop.Tests.csproj", @"tests\Shop.Tests\Shop.Tests.csproj")]
+    [InlineData("tests/Other/../Shop.Tests/Shop.Tests.csproj", @".\tests\Shop.Tests//Shop.Tests.csproj")]
+    public async Task BuildAndTest_Should_RecordTheSameTarget_WhenTheirPathsResolveToTheSameFile(string built, string tested)
+    {
+        const string project = "tests/Shop.Tests/Shop.Tests.csproj";
+        createProject(project);
+        var build = new StubCommandRunner();
+        var tests = new StubCommandRunner(0, passedOneTest);
+
+        await executeBuild(build, approved: true, targeting(built));
+        await executeTests(tests, targeting(tested));
+
+        // The commands got one path, and the session knows the target by one text.
+        build.Arguments.Should().Equal("build", "--nologo", Path.GetFullPath(PathOf(project)));
+        tests.Arguments.Should().Equal("test", "--nologo", Path.GetFullPath(PathOf(project)));
+        session.BuildTarget.Should().Be(project);
+        session.TestTarget.Should().Be(project);
+        session.TestRuns.Should().ContainSingle().Which.Target.Should().Be(project);
+    }
+
+    [Fact]
+    public async Task BuildAndTest_Should_RecordTheTarget_AsTheFileSystemKeepsItsName()
+    {
+        const string otherCase = "TESTS/shop.tests/Shop.Tests.csproj";
+        createProject("tests/Shop.Tests/Shop.Tests.csproj");
+
+        await executeBuild(new StubCommandRunner(), approved: true, targeting(otherCase));
+
+        // Where the file system finds the file by both paths, it has one name. Where it does not, the other path names a file that is not there.
+        session.BuildTarget.Should().Be(File.Exists(PathOf(otherCase)) ? "tests/Shop.Tests/Shop.Tests.csproj" : otherCase);
+    }
+
+    [Fact]
+    public async Task BuildAndTest_Should_RecordTwoTargets_WhenOnlyTheCaseOfTheirPathsDiffers()
+    {
+        var workspace = PathOf("workspace");
+        await TestDirectory.CreateCaseSensitiveAsync(workspace, TestContext.Current.CancellationToken);
+        createProject("workspace/tests/App.Tests.csproj");
+        createProject("workspace/TESTS/App.Tests.csproj");
+        var policy = new WorkspacePathPolicy(workspace);
+        var approval = new StubApprovalService(approved: true);
+        var build = new StubCommandRunner();
+        var tests = new StubCommandRunner(0, passedOneTest);
+
+        await new BuildProjectTool(policy, build, approval, workspace, session, new BuildDiagnosticParser())
+            .ExecuteAsync(CreateCall("build_project", targeting("tests/App.Tests.csproj")), TestContext.Current.CancellationToken);
+        await new RunTestsTool(policy, tests, approval, workspace, session, new TestFailureParser(), new BuildDiagnosticParser())
+            .ExecuteAsync(CreateCall("run_tests", targeting("TESTS/App.Tests.csproj")), TestContext.Current.CancellationToken);
+
+        build.Arguments[^1].Should().Be(Path.Combine(workspace, "tests", "App.Tests.csproj"));
+        tests.Arguments[^1].Should().Be(Path.Combine(workspace, "TESTS", "App.Tests.csproj"));
+        session.BuildTarget.Should().Be("tests/App.Tests.csproj");
+        session.TestTarget.Should().Be("TESTS/App.Tests.csproj");
+    }
+
+    [Fact]
+    public async Task Build_Should_RecordTheTarget_ThatWasThereBeforeTheCommand()
+    {
+        createProject("src/App/App.csproj");
+        var runner = Substitute.For<ICommandRunner>();
+        runner.RunAsync("dotnet", Arg.Any<IReadOnlyList<string>>(), Root, Arg.Any<CancellationToken>()).Returns(_ =>
+        {
+            Directory.Delete(PathOf("src"), recursive: true);
+
+            return Task.FromResult(new CommandResult(0, string.Empty));
+        });
+        var tool = new BuildProjectTool(PathPolicy, runner, new StubApprovalService(approved: true), Root, session, new BuildDiagnosticParser());
+        const string otherCase = "SRC/app/App.csproj";
+        var isFound = File.Exists(PathOf(otherCase));
+
+        await tool.ExecuteAsync(CreateCall("build_project", targeting(otherCase)), TestContext.Current.CancellationToken);
+
+        // What the command built is the file that its path led to when it started, also when nothing has that path afterwards.
+        session.BuildTarget.Should().Be(isFound ? "src/App/App.csproj" : otherCase);
+    }
+
+    [Theory]
+    [InlineData("../outside/App.csproj")]
+    [InlineData(@"..\outside\App.csproj")]
+    [InlineData(@"src\..\..\outside\App.csproj")]
+    public async Task Build_Should_RefuseATargetOutsideOfTheWorkspace_HoweverItIsWritten(string target)
+    {
+        var runner = new StubCommandRunner();
+
+        // MSBuild takes a backslash in the path of a project for a separator on every system, so the path policy has to see one as well.
+        var act = () => executeBuild(runner, approved: true, targeting(target));
+
+        await act.Should().ThrowAsync<PolicyViolationException>().WithMessage("*is outside the workspace.");
+        runner.RunCount.Should().Be(0);
+        session.Build.Should().Be(VerificationState.NotRun);
+    }
+
+    private static string targeting(string target) => JsonSerializer.Serialize(new { target });
+
+    private void createProject(string path)
+    {
+        Directory.CreateDirectory(Path.GetDirectoryName(PathOf(path))!);
+        File.WriteAllText(PathOf(path), "<Project />");
     }
 
     private Task<ToolResult> executeBuild(StubCommandRunner runner, bool approved, string json) =>
