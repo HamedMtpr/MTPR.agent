@@ -38,6 +38,34 @@ public sealed class MsBuildCompiledSourceEvaluatorTests : WorkspaceTestBase
     }
 
     [Fact]
+    public async Task EvaluateAsync_Should_KeepTwoFilesApart_When_OnlyTheCaseOfTheirNamesDiffers()
+    {
+        var runner = new SequenceCommandRunner(
+            new CommandResult(0, output("net8.0;net10.0", PathOf("Outer.cs"))),
+            new CommandResult(0, output("net8.0;net10.0", PathOf("Order.cs"))),
+            new CommandResult(0, output("net8.0;net10.0", PathOf("order.cs"))));
+        var evaluator = new MsBuildCompiledSourceEvaluator(runner, new StubApprovalService(true));
+
+        var actual = await evaluator.EvaluateAsync(Root, "App.csproj", TestContext.Current.CancellationToken);
+
+        // Whether the two are one file is not known here. Whoever asks for one of them must see which of them is compiled.
+        actual.Should().BeEquivalentTo("Order.cs", "order.cs");
+    }
+
+    [Fact]
+    public async Task EvaluateAsync_Should_FollowAReference_ToAProjectWhoseNameDiffersOnlyInItsCase()
+    {
+        var runner = new SequenceCommandRunner(
+            new(0, output("", PathOf("App.cs"), reference: PathOf("app.csproj"))),
+            new(0, output("", PathOf("Library.cs"))));
+        var evaluator = new MsBuildCompiledSourceEvaluator(runner, new StubApprovalService(true));
+
+        var actual = await evaluator.EvaluateAsync(Root, "App.csproj", TestContext.Current.CancellationToken);
+
+        actual.Should().BeEquivalentTo("App.cs", "Library.cs");
+    }
+
+    [Fact]
     public async Task EvaluateAsync_Should_ReturnNull_When_Denied()
     {
         var runner = new StubCommandRunner();

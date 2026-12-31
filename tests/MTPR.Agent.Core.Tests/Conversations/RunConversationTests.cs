@@ -304,6 +304,25 @@ public sealed class RunConversationTests : WorkspaceTestBase
     }
 
     [Fact]
+    public async Task ChangedFiles_Should_BothBeNamed_WhenOnlyTheCaseOfTheirPathsDiffers()
+    {
+        var changing = new DelegateTool(
+            "read_file",
+            (call, _) =>
+            {
+                session.RecordChange("src/Order.cs");
+                session.RecordChange("src/order.cs");
+
+                return Task.FromResult(new ToolResult(call.Id, ToolStatus.Succeeded, "Done."));
+            });
+
+        await send("Change the files.", new SequencedLanguageModel(answer(readCall), answer("I changed them.")), changing);
+
+        // Git knows both of them, and a change that nobody names is a change that nobody reviews.
+        conversation.Turns.Single().ChangedPaths.Should().BeEquivalentTo("src/Order.cs", "src/order.cs");
+    }
+
+    [Fact]
     public async Task WhatAMessageVerified_Should_StayVerified_AsLongAsTheFilesKeepTheirContent()
     {
         write("src/A.cs", "first");

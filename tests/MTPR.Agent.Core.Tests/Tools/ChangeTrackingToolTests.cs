@@ -750,6 +750,56 @@ public sealed class ChangeTrackingToolTests : UnitTest
         session.ChangedPaths.Should().Equal(string.Empty);
     }
 
+    [Theory]
+    [InlineData("src/App.cs")]
+    [InlineData("./src/App.cs")]
+    [InlineData("src//App.cs")]
+    [InlineData("src/other/../App.cs")]
+    public async Task ExecuteAsync_Should_RecordTheFileByOnePath_HoweverTheCallWritesIt(string path)
+    {
+        var root = createWorkspace();
+
+        try
+        {
+            write(root, "src/App.cs");
+            var tool = new ChangeTrackingTool(ending("edit_file", ToolStatus.Succeeded), session, root);
+
+            await tool.ExecuteAsync(naming("edit_file", path), TestContext.Current.CancellationToken);
+
+            session.ChangedPaths.Should().Equal("src/App.cs");
+        }
+        finally
+        {
+            TestDirectory.Delete(root);
+        }
+    }
+
+    [Fact]
+    public async Task ExecuteAsync_Should_RecordADeletedFile_AsTheFileSystemKeptItsName()
+    {
+        const string otherCase = "SRC/app.cs";
+        var root = createWorkspace();
+
+        try
+        {
+            write(root, "src/App.cs");
+            var isFound = File.Exists(Path.Combine(root, otherCase));
+            var tool = new ChangeTrackingTool(
+                ending("delete_file", ToolStatus.Succeeded, () => Directory.Delete(Path.Combine(root, "src"), recursive: true)),
+                session,
+                root);
+
+            await tool.ExecuteAsync(naming("delete_file", otherCase), TestContext.Current.CancellationToken);
+
+            // After the call nothing says any more how the name of the file was kept, so the file system is asked before it.
+            session.ChangedPaths.Should().Equal(isFound ? "src/App.cs" : otherCase);
+        }
+        finally
+        {
+            TestDirectory.Delete(root);
+        }
+    }
+
     private static string createWorkspace()
     {
         var root = Path.Combine(Path.GetTempPath(), "mtpr-snapshot-" + Guid.NewGuid().ToString("N"));
