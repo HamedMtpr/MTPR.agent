@@ -28,6 +28,7 @@ How to run the tests and measure coverage is described in the [testing index](in
 - The task baseline is recorded before the first tool that can change files runs. A baseline that cannot be read is recorded as unavailable.
 - The input is rejected when the baseline is unavailable, when a recorded change is ignored by Git or unknown, when the workspace or its commits change during collection, when Git fails or returns a malformed file list, when an untracked file is too large, and when an untracked file is reached through a link.
 - A recorded change that Git knows and does not ignore is accepted.
+- In a repository that converts line endings the changes hold no warning of Git, and a file that was written again with its committed content is no change and does not make the two captures differ.
 - A review whose change input cannot be collected is incomplete and names the reason.
 
 ## Deterministic checks

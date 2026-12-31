@@ -46,6 +46,7 @@ The change input is the evidence of what changed. It is collected from Git in fo
 Rules:
 
 - The input is captured twice. If the two captures differ, the workspace changed during collection and the input is rejected.
+- The input holds what changed and nothing that Git says beside it. Since D2 Git is asked to give no warning about line endings that it will convert. Such a warning stood among the changes, and for a file that has its committed content again Git gives it only once, so the two captures of one state differed.
 - Completion captures the input again and compares it with the reviewed input. A difference means that the review is stale.
 - The review stays incomplete when the baseline is unavailable, when a recorded change is ignored by Git or has an unknown location, when an untracked file is larger than 4 MiB, or when an untracked file is reached through a symbolic link.
 
