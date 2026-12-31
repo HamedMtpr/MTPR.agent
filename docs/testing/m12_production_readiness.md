@@ -18,6 +18,7 @@ How to run the tests and measure coverage is described in the [testing index](in
 - A path through a link that leads out of the workspace is rejected, also when the link itself is named, and the message says that a link leads outside.
 - A link that stays inside the workspace is accepted, and the path is returned as it was named.
 - The paths of a workspace that is itself reached through a link are accepted.
+- A directory next to the workspace whose name differs from it only in the case of a letter is outside where the file system keeps both: the directory, a file in it and its full path are rejected. The workspace in another case is the workspace exactly where the file system finds it by this name. A separator at the end of the root, the root of a drive and the case of a drive letter or of the name of a share change nothing.
 - A workspace on a share is confined like every other one: a link that stays inside is accepted, and one that leads out is rejected.
 - A link to a file outside the workspace is rejected, whether its target exists or not.
 - The links of a path are replaced by their targets one after the other, also a link to a file and a link whose target does not exist. A link on a share leads to a place on this share.
@@ -35,7 +36,7 @@ How to run the tests and measure coverage is described in the [testing index](in
 - Every built-in tool has its kind of access. A tool of an extension that says that it changes files writes; any other tool that is not built in is a tool of an extension.
 - The Git operations that only read are told from the ones that change. A Git call without a readable operation counts as a change.
 - Only the built-in calls that change or execute ask the user by themselves.
-- The subject of a file tool is its path relative to the workspace root, written in one form whatever the separators are. A move has both of its paths. A path with a link on its way has the place behind the link as a second subject. A path outside the workspace stays absolute, and it is the only subject, wherever a link on its way leads. When the links lead in a circle, the path is compared as it is named.
+- The subject of a file tool is its path relative to the workspace root, written in one form whatever the separators are. The subject of a build, a test run and the verification of a change is the path of the target, in which a backslash separates two names on every system. A move has both of its paths. A path with a link on its way has the place behind the link as a second subject. A path outside the workspace stays absolute, and it is the only subject, wherever a link on its way leads. When the links lead in a circle, the path is compared as it is named.
 - A path that cannot be a path names no file. The subject of a command is its command line, and the subject of Git is its operation. Other calls have no subject.
 
 ## Patterns
@@ -55,6 +56,7 @@ How to run the tests and measure coverage is described in the [testing index](in
 - A move is allowed only when a rule allows both of its paths, and it is restricted when a rule restricts one of them.
 - A rule without a pattern applies to every call of its tools. A rule with a pattern does not apply to a call without a subject.
 - A file tool that writes below the data of the repository is denied whatever the rules say, also as the destination of a move, through a link, and by a name with characters without a width. Reading there, the Git tool and files with similar names are left to the rules, also a Persian name with such a character.
+- A rule that denies a directory holds for a build, a test run and the verification of a project in it whose target is written with backslashes and with a detour through another directory, on every system.
 - A rule that restricts a directory holds for a call that reaches it through a link, and a rule that allows a directory does not allow a link in it that leads out of what the rule describes.
 - An approval request that belongs to no tool call is decided by its name. A request under a name that is not known is asked for in the default modes, denied in the read-only mode and approved in the autonomous mode, although a tool call with that name would run.
 - Arguments that are not what a tool expects do not make the decision fail, and neither does a path that is longer than the system allows.
