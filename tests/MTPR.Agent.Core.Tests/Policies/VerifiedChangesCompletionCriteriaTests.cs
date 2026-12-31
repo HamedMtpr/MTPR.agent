@@ -351,6 +351,44 @@ public sealed class VerifiedChangesCompletionCriteriaTests : UnitTest, IDisposab
             "The target 'src/App/App.csproj' does not cover the changed paths: src/Other/View.razor. Build and test a target that contains them");
     }
 
+    [Theory]
+    [InlineData("../shared/Linked.cs")]
+    [InlineData("//server/share/Linked.cs")]
+    public async Task GetUnmetAsync_Should_NotCountASourceOutsideTheWorkspace_ForTheProjectInItsRoot(string compiled)
+    {
+        createRootFiles("App.csproj", "tests/App.Tests.csproj");
+
+        var actual = await verifySourcesAsync(["App.csproj", "tests/Tests.cs"], "tests/App.Tests.csproj", "tests/Tests.cs", compiled);
+
+        // A package brings sources of its own. Nothing says that the target compiles the project in the root as well.
+        actual.Should().ContainSingle().Which.Should().Contain("does not cover the changed paths: App.csproj.");
+    }
+
+    [Theory]
+    [InlineData("../outside/App.cs")]
+    [InlineData("../outside/View.razor")]
+    [InlineData("//server/share/View.razor")]
+    public async Task GetUnmetAsync_Should_RejectAChangeOutsideTheWorkspace_AlsoForTheProjectInItsRoot(string changed)
+    {
+        createRootFiles("App.csproj");
+
+        var actual = await verifySourcesAsync([changed], "App.csproj", "Program.cs");
+
+        actual.Should().ContainSingle().Which.Should().Contain("does not cover the changed paths: ").And.Contain(Path.GetFileName(changed));
+    }
+
+    [Fact]
+    public async Task GetUnmetAsync_Should_TakeAChangedPathThatNoFileCanHave_ForASourceThatIsGone()
+    {
+        createRootFiles("App.csproj");
+        var tooLong = $"{new string('a', 40_000)}.cs";
+
+        // The model names such a path, the call fails, and a call that failed may have changed something.
+        var actual = await verifySourcesAsync(["src/\0.cs", tooLong], "App.csproj", "Program.cs");
+
+        actual.Should().BeEmpty();
+    }
+
     [Fact]
     public async Task GetUnmetAsync_Should_NameWorkspace_When_TestsRanOnWholeWorkspace()
     {

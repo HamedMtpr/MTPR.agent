@@ -323,6 +323,17 @@ public sealed class RunConversationTests : WorkspaceTestBase
     }
 
     [Fact]
+    public async Task AChangeWhosePathNoFileCanHave_Should_StayAsItIsWritten_AndNotEndTheRun()
+    {
+        const string impossible = "src/\0.cs";
+
+        var result = await send("Change the file.", new SequencedLanguageModel(answer(readCall), answer("I could not.")), recordingChange(impossible));
+
+        result.Status.Should().Be(AgentStatus.Succeeded);
+        conversation.Turns.Single().ChangedPaths.Should().Equal(impossible);
+    }
+
+    [Fact]
     public async Task WhatAMessageVerified_Should_StayVerified_AsLongAsTheFilesKeepTheirContent()
     {
         write("src/A.cs", "first");

@@ -92,6 +92,92 @@ public sealed class RepositoryPathTests : UnitTest
     }
 
     [Theory]
+    [InlineData("", ".")]
+    [InlineData("src/..", ".")]
+    [InlineData("src/App.cs", "src/App.cs")]
+    [InlineData("src//App/", "src/App")]
+    [InlineData("..", "..")]
+    [InlineData("../sibling/App.cs", "../sibling/App.cs")]
+    [InlineData("src/../../sibling", "../sibling")]
+    [InlineData("../root-other", "../root-other")]
+    public void ToRelative_Should_BeTheWayFromTheDirectoryToThePlace(string relative, string expected)
+    {
+        RepositoryPath.ToRelative(root, Path.Combine(root, relative)).Should().Be(expected);
+        RepositoryPath.ToRelative(root + Path.DirectorySeparatorChar, Path.Combine(root, relative)).Should().Be(expected);
+    }
+
+    [Fact]
+    public void ToRelative_Should_StartAtTheRootOfADrive()
+    {
+        var drive = Path.GetPathRoot(root)!;
+
+        RepositoryPath.ToRelative(drive, Path.Combine(drive, "src", "App.cs")).Should().Be("src/App.cs");
+        RepositoryPath.ToRelative(Path.Combine(drive, "src"), Path.Combine(drive, "App.cs")).Should().Be("../App.cs");
+        RepositoryPath.ToRelative(drive, drive).Should().Be(".");
+    }
+
+    [Fact]
+    public async Task ToRelative_Should_LeaveTheDirectory_ForItsNeighborWhoseNameDiffersOnlyInItsCase()
+    {
+        var parent = Path.Combine(Path.GetTempPath(), $"mtpr-relative-{Guid.NewGuid():N}");
+
+        try
+        {
+            var (upper, lower) = await TestDirectory.CreateTwinsAsync(parent, TestContext.Current.CancellationToken);
+
+            RepositoryPath.ToRelative(upper, Path.Combine(lower, "App.cs")).Should().Be("../project/App.cs");
+            RepositoryPath.ToRelative(upper, Path.Combine(upper, "App.cs")).Should().Be("App.cs");
+        }
+        finally
+        {
+            TestDirectory.Delete(parent);
+        }
+    }
+
+    [Fact]
+    public void ToRelative_Should_NameAPlaceOnAnotherDriveOrShare_ByItsFullPath()
+    {
+        Assert.SkipUnless(OperatingSystem.IsWindows(), "Only Windows has more than one drive.");
+
+        (string Directory, string Place, string Expected)[] ways =
+        [
+            (@"C:\workspace", @"D:\other\App.cs", "D:/other/App.cs"),
+            (@"C:\workspace", @"\\server\share\App.cs", "//server/share/App.cs"),
+            (@"\\server\share\workspace", @"\\server\other\App.cs", "//server/other/App.cs"),
+            (@"\\server\share\workspace", @"\\server\share\App.cs", "../App.cs"),
+
+            // The case of a drive letter and of the name of a share has no meaning.
+            (@"C:\workspace", @"c:\workspace\App.cs", "App.cs"),
+            (@"\\server\share\workspace", @"\\SERVER\Share\workspace\App.cs", "App.cs"),
+        ];
+
+        foreach (var (directory, place, expected) in ways)
+        {
+            RepositoryPath.ToRelative(directory, place).Should().Be(expected, place);
+            RepositoryPath.IsInside(directory, place).Should().Be(expected == "App.cs", place);
+        }
+    }
+
+    [Theory]
+    [InlineData("", "../Lib/Lib.csproj", "../Lib/Lib.csproj")]
+    [InlineData("src/App", "../Lib/Lib.csproj", "src/Lib/Lib.csproj")]
+    [InlineData("src/App", "..\\Lib\\Lib.csproj", "src/Lib/Lib.csproj")]
+    public void Resolve_Should_FindWhatAProjectRefersTo(string directory, string reference, string expected)
+    {
+        RepositoryPath.Resolve(root, Path.Combine(root, directory), reference).Should().Be(expected);
+    }
+
+    [Theory]
+    [InlineData("src/App/App.csproj", "src/App")]
+    [InlineData("App.csproj", "")]
+    [InlineData("", "")]
+    [InlineData("../App.csproj", "..")]
+    public void DirectoryOf_Should_BeThePathWithoutItsLastName(string path, string expected)
+    {
+        RepositoryPath.DirectoryOf(path).Should().Be(expected);
+    }
+
+    [Theory]
     [InlineData("README.md", true)]
     [InlineData("docs/Guide.MD", true)]
     [InlineData("docs/guide.markdown", true)]

@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Text.Json;
 using MTPR.Agent.Core.Abstractions;
 using MTPR.Agent.Core.Exceptions;
 using MTPR.Agent.Core.Models;
@@ -793,6 +794,28 @@ public sealed class ChangeTrackingToolTests : UnitTest
 
             // After the call nothing says any more how the name of the file was kept, so the file system is asked before it.
             session.ChangedPaths.Should().Equal(isFound ? "src/App.cs" : otherCase);
+        }
+        finally
+        {
+            TestDirectory.Delete(root);
+        }
+    }
+
+    [Fact]
+    public async Task ExecuteAsync_Should_RecordAPathThatNoFileCanHave_AsTheCallWritesIt()
+    {
+        const string impossible = "./src/\0.cs";
+        var root = createWorkspace();
+
+        try
+        {
+            var tool = new ChangeTrackingTool(ending("write_file", ToolStatus.Failed), session, root);
+
+            await tool.ExecuteAsync(
+                new("call-1", "write_file", JsonSerializer.SerializeToElement(new { path = impossible })),
+                TestContext.Current.CancellationToken);
+
+            session.ChangedPaths.Should().Equal(impossible);
         }
         finally
         {
