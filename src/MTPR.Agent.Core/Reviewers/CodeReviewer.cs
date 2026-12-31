@@ -1,6 +1,7 @@
 using MTPR.Agent.Core.Abstractions.Coding;
 using MTPR.Agent.Core.Abstractions.Repositories;
 using MTPR.Agent.Core.Models.Coding;
+using MTPR.Agent.Core.Paths;
 
 namespace MTPR.Agent.Core.Reviewers;
 
@@ -214,7 +215,7 @@ public sealed class CodeReviewer(
             // Check for deleted files without corresponding tests
             var deletedProductionFiles = diffs
                 .Where(d => d.ChangeType == Models.Repositories.FileChangeType.Deleted
-                            && isSourceFile(d.Path)
+                            && RepositoryPath.IsSource(d.Path)
                             && !isTestFile(d.Path))
                 .ToList();
 
@@ -247,7 +248,7 @@ public sealed class CodeReviewer(
     {
         var sourceChanges = session
             .ChangedPaths
-            .Where(p => p.Length > 0 && isSourceFile(p))
+            .Where(p => p.Length > 0 && RepositoryPath.IsSource(p))
             .ToList();
 
         if (sourceChanges.Count == 0)
@@ -461,7 +462,7 @@ public sealed class CodeReviewer(
         var hasImplementations = changedFiles.Any(p =>
             !p.Contains("/Abstractions/", StringComparison.OrdinalIgnoreCase)
             && !isTestFile(p)
-            && isSourceFile(p));
+            && RepositoryPath.IsSource(p));
 
         if (hasAbstractions && hasImplementations)
         {
@@ -500,7 +501,7 @@ public sealed class CodeReviewer(
     {
         var changedFiles = session
             .ChangedPaths
-            .Where(p => p.Length > 0 && isSourceFile(p) && !isTestFile(p))
+            .Where(p => p.Length > 0 && RepositoryPath.IsSource(p) && !isTestFile(p))
             .ToList();
 
         if (changedFiles.Count == 0)
@@ -555,7 +556,7 @@ public sealed class CodeReviewer(
     {
         var changedFiles = session
             .ChangedPaths
-            .Where(p => p.Length > 0 && isSourceFile(p) && !isTestFile(p))
+            .Where(p => p.Length > 0 && RepositoryPath.IsSource(p) && !isTestFile(p))
             .ToList();
 
         if (changedFiles.Count == 0)
@@ -596,7 +597,7 @@ public sealed class CodeReviewer(
     {
         var productionFiles = session
             .ChangedPaths
-            .Where(p => p.Length > 0 && isSourceFile(p) && !isTestFile(p))
+            .Where(p => p.Length > 0 && RepositoryPath.IsSource(p) && !isTestFile(p))
             .ToList();
 
         var testFiles = session
@@ -638,7 +639,7 @@ public sealed class CodeReviewer(
     {
         var productionFiles = session
             .ChangedPaths
-            .Where(p => p.Length > 0 && isSourceFile(p) && !isTestFile(p))
+            .Where(p => p.Length > 0 && RepositoryPath.IsSource(p) && !isTestFile(p))
             .ToList();
 
         var testFiles = session
@@ -736,12 +737,6 @@ public sealed class CodeReviewer(
         }
 
         return summary;
-    }
-
-    private static bool isSourceFile(string path)
-    {
-        var extension = Path.GetExtension(path);
-        return extension is ".cs" or ".fs" or ".vb";
     }
 
     private static bool isTestFile(string path) =>

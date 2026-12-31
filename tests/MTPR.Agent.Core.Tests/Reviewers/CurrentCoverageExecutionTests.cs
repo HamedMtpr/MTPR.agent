@@ -24,6 +24,20 @@ public sealed class CurrentCoverageExecutionTests : WorkspaceTestBase
             .WithMessage("The tests did not execute any line of the changed production files: src/A.cs. Add tests that execute them.");
     }
 
+    [Theory]
+    [InlineData("src/A.CS")]
+    [InlineData("src/A.Fs")]
+    [InlineData("src/A.VB")]
+    public void Format_ThrowsWhen_NoLineOfChangedFileIsExecuted_HoweverItsExtensionIsWritten(string file)
+    {
+        var (session, changes) = arrange([report(classOf(file, "<line number=\"1\" hits=\"0\" />"))], file);
+
+        var act = () => CurrentCoverageEvidence.Format(session, changes, Root);
+
+        act.Should().Throw<InvalidOperationException>()
+            .WithMessage($"The tests did not execute any line of the changed production files: {file}. Add tests that execute them.");
+    }
+
     [Fact]
     public void Format_NamesOnlyUnexecutedFilesWhen_OtherChangedFilesAreExecuted()
     {

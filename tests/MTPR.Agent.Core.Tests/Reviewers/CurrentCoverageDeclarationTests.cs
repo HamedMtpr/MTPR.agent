@@ -18,11 +18,15 @@ public sealed class CurrentCoverageDeclarationTests : WorkspaceTestBase
     [Fact]
     public void Format_ReturnsEvidenceWhen_UncoveredChangedFilesDeclareNoExecutableCode()
     {
-        var (session, changes) = arrange(("src/Calculator.cs", calculator), ("src/IShape.cs", shape), ("src/Color.cs", "public enum Color { Red, Green }"));
+        var (session, changes) = arrange(
+            ("src/Calculator.cs", calculator),
+            ("src/IShape.cs", shape),
+            ("src/Color.cs", "public enum Color { Red, Green }"),
+            ("src/Size.CS", "public enum Size { Small, Large }"));
 
         var evidence = CurrentCoverageEvidence.Format(session, changes, Root);
 
-        evidence.Should().Contain("\"changedFilesWithoutExecutableCode\":[\"src/Color.cs\",\"src/IShape.cs\"]");
+        evidence.Should().Contain("\"changedFilesWithoutExecutableCode\":[\"src/Color.cs\",\"src/IShape.cs\",\"src/Size.CS\"]");
     }
 
     [Fact]
@@ -37,6 +41,7 @@ public sealed class CurrentCoverageDeclarationTests : WorkspaceTestBase
 
     [Theory]
     [InlineData("src/Subtractor.cs", "public static class Subtractor { public static int Subtract(int a, int b) => a - b; }")]
+    [InlineData("src/Subtractor.CS", "public static class Subtractor { public static int Subtract(int a, int b) => a - b; }")]
     [InlineData("src/Broken.cs", "public interface IBroken {")]
     [InlineData("src/Conditional.cs", "#if DEBUG\npublic class Hidden { int F() => 1; }\n#endif")]
     [InlineData("src/Module.fs", "module Shapes")]

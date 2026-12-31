@@ -9,6 +9,8 @@ internal static class RepositoryPath
 
     private static readonly string[] solutionExtensions = [".slnx", ".sln"];
 
+    private static readonly string[] sourceExtensions = [".cs", ".fs", ".vb"];
+
     private static readonly string[] markdownExtensions = [".md", ".markdown"];
 
     private static readonly HashSet<string> toolDirectories =
@@ -76,6 +78,12 @@ internal static class RepositoryPath
     public static bool IsProject(string path) => hasExtension(path, projectExtensions);
 
     public static bool IsSolution(string path) => hasExtension(path, solutionExtensions);
+
+    /// <summary>
+    /// Determines whether a path names a source file of a language that .NET compiles. The case of the extension has no meaning to a compiler,
+    /// so <c>Order.CS</c> is one as well.
+    /// </summary>
+    public static bool IsSource(string path) => hasExtension(path, sourceExtensions);
 
     public static bool IsCSharpSource(string path) => hasExtension(path, [".cs"]);
 

@@ -24,8 +24,6 @@ internal sealed class TargetScope(
         ".csproj", ".fsproj", ".vbproj", ".props", ".targets", ".sln", ".slnx"
     ];
 
-    private static readonly string[] compiledExtensions = [".cs", ".fs", ".vb"];
-
     private static readonly string[] inheritedFiles = ["Directory.Build.props", "Directory.Build.targets", "Directory.Packages.props"];
 
     public Task<IReadOnlyList<string>> FindUncoveredAsync(
@@ -53,7 +51,7 @@ internal sealed class TargetScope(
             return false;
         }
 
-        if (compiledSources is not null && compiledExtensions.Contains(Path.GetExtension(path), StringComparer.OrdinalIgnoreCase))
+        if (compiledSources is not null && RepositoryPath.IsSource(path))
         {
             // A source file that was deleted or moved away cannot be compiled any more. A target that still compiles
             // the project that owned the file verifies that the code works without it.

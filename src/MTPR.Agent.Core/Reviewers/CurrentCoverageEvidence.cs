@@ -48,7 +48,7 @@ internal static partial class CurrentCoverageEvidence
         var changedSources = allChangedPaths
             .Where(path => path.Length > 0 && File.Exists(Path.Combine(root, path)))
             .Select(path => places.OfPlace(Path.GetFullPath(path, root)))
-            .Where(place => Path.GetExtension(place) is ".cs" or ".fs" or ".vb" && !RepositoryPath.IsTestPath(place))
+            .Where(place => RepositoryPath.IsSource(place) && !RepositoryPath.IsTestPath(place))
             .ToHashSet(StringComparer.Ordinal);
         var physicalRoot = PhysicalPath.Resolve(Path.GetFullPath(root));
         var matched = new HashSet<string>(StringComparer.Ordinal);
@@ -119,7 +119,7 @@ internal static partial class CurrentCoverageEvidence
         // A C# file that declares no executable code cannot have an entry in a coverage report, so it needs none.
         var uncovered = changedSources.Except(verifiedEarlier).Except(matched).ToList();
         var declarations = uncovered
-            .Where(place => Path.GetExtension(place) == ".cs" && !ExecutableCode.IsDeclaredIn(File.ReadAllText(Path.Combine(root, place))))
+            .Where(place => RepositoryPath.IsCSharpSource(place) && !ExecutableCode.IsDeclaredIn(File.ReadAllText(Path.Combine(root, place))))
             .ToList();
         if (declarations.Count != uncovered.Count)
         {

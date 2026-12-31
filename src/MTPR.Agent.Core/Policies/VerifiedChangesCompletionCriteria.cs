@@ -110,7 +110,7 @@ public sealed class VerifiedChangesCompletionCriteria(
         }
 
         IReadOnlySet<string>? compiledSources = null;
-        if (session.ChangedPaths.Any(isSource))
+        if (session.ChangedPaths.Any(RepositoryPath.IsSource))
         {
             if (compiledSourceEvaluator is null)
             {
@@ -207,9 +207,6 @@ public sealed class VerifiedChangesCompletionCriteria(
 
         return new(workspaceRoot, [.. solution.Projects.Select(places.Of)], RepositoryPath.DirectoryOf(target));
     }
-
-    private static bool isSource(string path) =>
-        new[] { ".cs", ".fs", ".vb" }.Contains(Path.GetExtension(path), StringComparer.OrdinalIgnoreCase);
 
     private static string displayPath(string path) => path.Length > 0 ? path : "(unknown location)";
 

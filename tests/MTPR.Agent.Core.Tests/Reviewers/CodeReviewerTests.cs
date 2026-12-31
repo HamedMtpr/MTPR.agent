@@ -152,11 +152,13 @@ public sealed partial class CodeReviewerTests : UnitTest
         report.Issues[0].Description.Should().Contain("No changes");
     }
 
-    [Fact]
-    public async Task ReviewAsync_WhenProductionChangedWithoutTests_ReturnsWarning()
+    [Theory]
+    [InlineData("src/Project/Class.cs")]
+    [InlineData("src/Project/Class.CS")]
+    public async Task ReviewAsync_WhenProductionChangedWithoutTests_ReturnsWarning(string file)
     {
         var session = new CodingSession();
-        session.RecordChange("src/Project/Class.cs");
+        session.RecordChange(file);
         session.RecordBuild(true);
         session.RecordTests(true, 5);
 

@@ -178,6 +178,22 @@ public sealed class RepositoryPathTests : UnitTest
     }
 
     [Theory]
+    [InlineData("src/Order.cs", true, true)]
+    [InlineData("src/Order.CS", true, true)]
+    [InlineData("src/Order.fs", true, false)]
+    [InlineData("src/Order.Fs", true, false)]
+    [InlineData("src/Order.vb", true, false)]
+    [InlineData("src/Order.VB", true, false)]
+    [InlineData("src/Order.csproj", false, false)]
+    [InlineData("src/Order.cs.bak", false, false)]
+    [InlineData("src/cs", false, false)]
+    public void IsSource_Should_RecognizeTheLanguagesOfDotnet_HoweverTheExtensionIsWritten(string path, bool isSource, bool isCSharp)
+    {
+        RepositoryPath.IsSource(path).Should().Be(isSource);
+        RepositoryPath.IsCSharpSource(path).Should().Be(isCSharp);
+    }
+
+    [Theory]
     [InlineData("README.md", true)]
     [InlineData("docs/Guide.MD", true)]
     [InlineData("docs/guide.markdown", true)]
