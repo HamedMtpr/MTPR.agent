@@ -1,6 +1,7 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using MTPR.Agent.Core.Abstractions.Engineering;
+using MTPR.Agent.Core.Models.Coding;
 using MTPR.Agent.Core.Models.Engineering;
 using MTPR.Agent.Core.Validators;
 
@@ -116,7 +117,11 @@ public sealed class FileTaskCheckpointStore(string directory) : ITaskCheckpointS
         && !task.Plan.Contains(null!)
         && !task.ChangedPaths.Contains(null!)
         && !task.PackageUpgrades.Contains(null!)
-        && task.TestRuns.All(run => run is not null && !run.FailedTests.Contains(null!));
+        && task.TestRuns.All(isComplete);
+
+    // When it reads a stream, the serializer does not refuse null for a property that the constructor leaves out, and the identities are one.
+    private static bool isComplete(TestRunRecord? run) =>
+        run is { FailedIdentities: not null } && !run.FailedTests.Contains(null!) && !run.FailedIdentities.Contains(null!);
 
     private string pathOf(string taskId) =>
         TaskIdValidator.IsValid(taskId)

@@ -99,6 +99,9 @@ public sealed partial class EngineeringEndToEndTests : WorkspaceTestBase, IDispo
         interrupted.TestRuns.Should().BeEquivalentTo(
         [
             new TestRunRecord(1, testTarget, "FullyQualifiedName~Total_Should_ApplyTheDiscountOnce", false, 1, [reproducingTest])
+            {
+                FailedIdentities = [new("tests/bin/Debug/net10.0/App.Tests.dll", reproducingTest, reproducingTest, string.Empty)]
+            }
         ]);
 
         // A new runner continues the task. It knows the workspace and the checkpoint, and nothing else of the first run.

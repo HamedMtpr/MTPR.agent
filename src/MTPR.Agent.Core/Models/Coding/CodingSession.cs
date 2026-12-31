@@ -9,6 +9,7 @@ namespace MTPR.Agent.Core.Models.Coding;
 public sealed class CodingSession
 {
     private static readonly IReadOnlySet<string> noTests = new HashSet<string>();
+    private static readonly IReadOnlySet<TestIdentity> noIdentities = new HashSet<TestIdentity>();
 
     private readonly List<string> changedPaths = [];
     private readonly List<TestRunRecord> testRuns = [];
@@ -74,9 +75,15 @@ public sealed class CodingSession
     public IReadOnlyList<TestRunRecord> RunsSinceLastChange => currentRuns;
 
     /// <summary>
-    /// Gets the names of the tests that passed in the latest run of every test since the last change; empty when they are unknown.
+    /// Gets the displayed names of the tests that passed in the latest run of every test since the last change; empty when they are unknown.
+    /// Several tests can have one name, so a name here does not say that a certain test passed.
     /// </summary>
     public IReadOnlySet<string> PassedTests { get; private set; } = noTests;
+
+    /// <summary>
+    /// Gets the tests that passed in the latest run of every test since the last change, as far as the run told them from every other test.
+    /// </summary>
+    public IReadOnlySet<TestIdentity> PassedIdentities { get; private set; } = noIdentities;
 
     /// <summary>
     /// Gets the paths changed during the whole task; an empty entry means a change whose location is unknown.
@@ -206,7 +213,7 @@ public sealed class CodingSession
         TestTarget = string.Empty;
         TestCount = 0;
         TestCoverage = null;
-        PassedTests = noTests;
+        forgetPassedTests();
         currentRuns.Clear();
     }
 
@@ -232,19 +239,20 @@ public sealed class CodingSession
         Review = null;
         PullRequest = null;
         TestCoverage = null;
-        PassedTests = noTests;
+        forgetPassedTests();
         Tests = toState(succeeded);
         TestCount = testCount;
         TestTarget = target;
     }
 
     /// <summary>
-    /// Adds a test run to the evidence of the task. A run of every test also replaces the names of the tests that pass now.
+    /// Adds a test run to the evidence of the task. A run of every test also replaces the tests that pass now.
     /// A filtered run is kept as evidence only: it verifies nothing.
     /// </summary>
     /// <param name="run">The run to keep.</param>
-    /// <param name="passedTests">The names of the tests that passed in the run; empty when they are unknown.</param>
-    public void RecordTestRun(TestRunRecord run, IEnumerable<string> passedTests)
+    /// <param name="passedTests">The displayed names of the tests that passed in the run; empty when they are unknown.</param>
+    /// <param name="passedIdentities">The tests that passed and that the run told from every other test; <see langword="null"/> when none is known.</param>
+    public void RecordTestRun(TestRunRecord run, IEnumerable<string> passedTests, IEnumerable<TestIdentity>? passedIdentities = null)
     {
         ArgumentNullException.ThrowIfNull(run);
         ArgumentNullException.ThrowIfNull(passedTests);
@@ -255,6 +263,7 @@ public sealed class CodingSession
         {
             currentRuns.Add(run);
             PassedTests = passedTests.ToHashSet(StringComparer.Ordinal);
+            PassedIdentities = passedIdentities?.ToHashSet() ?? noIdentities;
         }
     }
 
@@ -355,6 +364,12 @@ public sealed class CodingSession
         testRuns.AddRange(runs);
         packageUpgrades.AddRange(upgrades);
         EarlierOutcome = earlierOutcome;
+    }
+
+    private void forgetPassedTests()
+    {
+        PassedTests = noTests;
+        PassedIdentities = noIdentities;
     }
 
     private static VerificationState toState(bool succeeded) =>

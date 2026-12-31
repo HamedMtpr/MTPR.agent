@@ -6,6 +6,8 @@ using AwesomeAssertions;
 namespace MTPR.Agent.Core.Tests.Models;
 public sealed class CodingSessionTests : UnitTest
 {
+    private static readonly TestIdentity pays = new("tests/bin/Shop.Tests.dll", "Shop.OrderTests.Pays", "Pays", string.Empty);
+    private static readonly TestIdentity refunds = new("tests/bin/Shop.Tests.dll", "Shop.OrderTests.Refunds", "Refunds", string.Empty);
     private readonly CodingSession session = new();
     [Fact]
     public void NewSession_Should_HaveNoRunsAndEmptyPlan()
@@ -103,6 +105,7 @@ public sealed class CodingSessionTests : UnitTest
         session.ProgressNotes.Should().BeEmpty();
         session.TestRuns.Should().BeEmpty();
         session.PassedTests.Should().BeEmpty();
+        session.PassedIdentities.Should().BeEmpty();
         session.PackageUpgrades.Should().BeEmpty();
         session.PullRequest.Should().BeNull();
     }
@@ -138,14 +141,26 @@ public sealed class CodingSessionTests : UnitTest
         var complete = new TestRunRecord(0, "T.csproj", string.Empty, true, 2, []);
         var filtered = new TestRunRecord(0, "T.csproj", "Name~Pays", false, 1, ["Pays"]);
 
-        session.RecordTestRun(complete, ["Pays", "Refunds"]);
-        session.RecordTestRun(filtered, []);
+        session.RecordTestRun(complete, ["Pays", "Refunds"], [pays, refunds]);
+        session.RecordTestRun(filtered, ["Refunds"], [refunds]);
 
         session.TestRuns.Should().Equal(complete, filtered);
 
         // A filtered run says nothing about the tests that it did not run.
         session.PassedTests.Should().BeEquivalentTo("Pays", "Refunds");
+        session.PassedIdentities.Should().BeEquivalentTo([pays, refunds]);
         session.RunsSinceLastChange.Should().Equal(complete);
+    }
+
+    [Fact]
+    public void RecordTestRun_Should_ReplaceThePassedTests_AlsoWhenTheRunOnlyNamesThem()
+    {
+        session.RecordTestRun(new TestRunRecord(0, "T.csproj", string.Empty, true, 2, []), ["Pays", "Refunds"], [pays, refunds]);
+        session.RecordTestRun(new TestRunRecord(0, "T.csproj", string.Empty, true, 1, []), ["Pays"]);
+
+        // Which test the name stands for is not known, and what an earlier run knew does not say it.
+        session.PassedTests.Should().BeEquivalentTo("Pays");
+        session.PassedIdentities.Should().BeEmpty();
     }
 
     [Fact]
@@ -192,7 +207,7 @@ public sealed class CodingSessionTests : UnitTest
     public void RecordChange_Should_ForgetThePassedTestsAndThePullRequest_AndKeepTheEvidence()
     {
         var run = new TestRunRecord(0, string.Empty, string.Empty, true, 1, []);
-        session.RecordTestRun(run, ["Pays"]);
+        session.RecordTestRun(run, ["Pays"], [pays]);
         session.SetPullRequest(new PullRequestDraft("Title", "Body"));
         session.RecordPackageUpgrade(new PackageUpgrade("Serilog", "3.0.0", "4.0.0"));
         session.SetProgressNotes("notes");
@@ -200,6 +215,7 @@ public sealed class CodingSessionTests : UnitTest
         session.RecordChange("Order.cs");
 
         session.PassedTests.Should().BeEmpty();
+        session.PassedIdentities.Should().BeEmpty();
         session.PullRequest.Should().BeNull();
         session.TestRuns.Should().Equal(run);
         session.PackageUpgrades.Should().Equal(new PackageUpgrade("Serilog", "3.0.0", "4.0.0"));
@@ -209,12 +225,13 @@ public sealed class CodingSessionTests : UnitTest
     [Fact]
     public void RecordTests_Should_ForgetThePassedTestsAndThePullRequest()
     {
-        session.RecordTestRun(new TestRunRecord(0, string.Empty, string.Empty, true, 1, []), ["Pays"]);
+        session.RecordTestRun(new TestRunRecord(0, string.Empty, string.Empty, true, 1, []), ["Pays"], [pays]);
         session.SetPullRequest(new PullRequestDraft("Title", "Body"));
 
         session.RecordTests(true, 1);
 
         session.PassedTests.Should().BeEmpty();
+        session.PassedIdentities.Should().BeEmpty();
         session.PullRequest.Should().BeNull();
     }
 
@@ -259,6 +276,7 @@ public sealed class CodingSessionTests : UnitTest
         session.Build.Should().Be(VerificationState.NotRun);
         session.Tests.Should().Be(VerificationState.NotRun);
         session.PassedTests.Should().BeEmpty();
+        session.PassedIdentities.Should().BeEmpty();
         session.RunsSinceLastChange.Should().BeEmpty();
     }
 

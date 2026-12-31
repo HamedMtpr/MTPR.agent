@@ -118,7 +118,10 @@ public sealed class FileTaskCheckpointStoreTests : WorkspaceTestBase
     [InlineData("{ \"version\": 1, \"task\": TASK[\"changedPaths\": [] => \"changedPaths\": [null]] }", "the complete checkpoint")]
     [InlineData("{ \"version\": 1, \"task\": TASK[\"packageUpgrades\": [] => \"packageUpgrades\": [null]] }", "the complete checkpoint")]
     [InlineData("{ \"version\": 1, \"task\": TASK[\"testRuns\": [] => \"testRuns\": [null]] }", "the complete checkpoint")]
-    [InlineData("{ \"version\": 1, \"task\": TASK[\"testRuns\": [] => \"testRuns\": [RUN]] }", "the complete checkpoint")]
+    [InlineData("{ \"version\": 1, \"task\": TASK[\"testRuns\": [] => \"testRuns\": [RUN \"failedTests\": [null] }]] }", "the complete checkpoint")]
+    [InlineData("{ \"version\": 1, \"task\": TASK[\"testRuns\": [] => \"testRuns\": [RUN \"failedTests\": [], \"failedIdentities\": [null] }]] }", "the complete checkpoint")]
+    [InlineData("{ \"version\": 1, \"task\": TASK[\"testRuns\": [] => \"testRuns\": [RUN \"failedTests\": [], \"failedIdentities\": null }]] }", "the complete checkpoint")]
+    [InlineData("{ \"version\": 1, \"task\": TASK[\"testRuns\": [] => \"testRuns\": [RUN \"failedTests\": [], \"failedIdentities\": [{ \"name\": \"Pays\" }] }]] }", "missing required properties")]
     public async Task FindAsync_Should_Throw_When_TheFileCannotBeUnderstood(string template, string reason)
     {
         Directory.CreateDirectory(directory);
@@ -140,6 +143,21 @@ public sealed class FileTaskCheckpointStoreTests : WorkspaceTestBase
 
         actual!.Kind.Should().Be(EngineeringTaskKind.BugFix);
         actual.Status.Should().BeNull();
+    }
+
+    [Fact]
+    public async Task FindAsync_Should_ReadATestRun_ThatOnlyNamesItsFailedTests()
+    {
+        // An earlier version wrote the names alone. The task can be continued, and nothing is made up about which tests they were.
+        const string template = "{ \"version\": 1, \"task\": TASK[\"testRuns\": [] => \"testRuns\": [RUN \"failedTests\": [\"Pays\"] }]] }";
+        Directory.CreateDirectory(directory);
+        await File.WriteAllTextAsync(Path.Combine(directory, "task-1.json"), expand(template), TestContext.Current.CancellationToken);
+
+        var actual = await createStore().FindAsync("task-1", TestContext.Current.CancellationToken);
+
+        var run = actual!.TestRuns.Should().ContainSingle().Which;
+        run.FailedTests.Should().Equal("Pays");
+        run.FailedIdentities.Should().BeEmpty();
     }
 
     [Theory]
@@ -177,7 +195,8 @@ public sealed class FileTaskCheckpointStoreTests : WorkspaceTestBase
 
     private FileTaskCheckpointStore createStore() => new(directory);
 
-    // 'TASK' is the smallest complete checkpoint; 'TASK[old => new]' is that checkpoint with one part replaced.
+    // 'TASK' is the smallest complete checkpoint; 'TASK[old => new]' is that checkpoint with one part replaced. 'RUN' is the start of a test run,
+    // up to its failed tests.
     private static string expand(string template)
     {
         const string task =
@@ -185,8 +204,7 @@ public sealed class FileTaskCheckpointStoreTests : WorkspaceTestBase
             + " \"runs\": 1, \"iterations\": 0, \"createdAt\": \"2026-12-08T09:00:00+00:00\", \"updatedAt\": \"2026-12-08T09:00:00+00:00\","
             + " \"plan\": [], \"progressNotes\": \"\", \"changedPaths\": [], \"reviewBaseCommit\": null, \"testRuns\": [],"
             + " \"packageUpgrades\": [], \"pullRequest\": null }";
-        const string run =
-            "{ \"changesBefore\": 0, \"target\": \"\", \"filter\": \"\", \"succeeded\": false, \"testCount\": 1, \"failedTests\": [null] }";
+        const string run = "{ \"changesBefore\": 0, \"target\": \"\", \"filter\": \"\", \"succeeded\": false, \"testCount\": 1,";
 
         var start = template.IndexOf("TASK[", StringComparison.Ordinal);
 

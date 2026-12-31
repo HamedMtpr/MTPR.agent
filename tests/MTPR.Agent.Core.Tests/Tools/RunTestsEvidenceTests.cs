@@ -27,6 +27,9 @@ public sealed class RunTestsEvidenceTests : WorkspaceTestBase, IDisposable
         Failed!  - Failed:     2, Passed:     1, Skipped:     0, Total:     3
         """;
 
+    // The test runner cuts a long argument off, so every row of the theory that starts like this has one name.
+    private const string cutOff = "Shop.OrderTests.Refunds(reason: \"The parcel arrived two weeks after the day that wa\"\u00B7\u00B7\u00B7)";
+
     private readonly CodingSession session = new();
     private readonly RecordingApprovalService approval = new();
     private readonly List<IReadOnlyList<string>> commands = [];
@@ -66,7 +69,11 @@ public sealed class RunTestsEvidenceTests : WorkspaceTestBase, IDisposable
             new TestRunRecord(1, "tests/Shop.Tests.csproj", string.Empty, false, 3, ["Shop.OrderTests.Refunds", "Shop.OrderTests.Ships"])
         ]);
         session.TestRuns[0].IsBaseline.Should().BeFalse();
+
+        // The output names a failed test and does not say which one has the name.
+        session.TestRuns[0].FailedIdentities.Should().BeEmpty();
         session.PassedTests.Should().BeEmpty();
+        session.PassedIdentities.Should().BeEmpty();
     }
 
     [Fact]
@@ -84,6 +91,49 @@ public sealed class RunTestsEvidenceTests : WorkspaceTestBase, IDisposable
         // The result files name a test as the test framework does, with the arguments of a theory.
         session.TestRuns.Should().ContainSingle().Which.FailedTests.Should().Equal("Shop.OrderTests.Refunds(amount: 5)");
         session.PassedTests.Should().BeEquivalentTo("Shop.OrderTests.Pays");
+
+        // These files only name their tests, so nothing says which test a name stands for.
+        session.TestRuns[0].FailedIdentities.Should().BeEmpty();
+        session.PassedIdentities.Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task ExecuteAsync_Should_KeepWhichTestsFailedAndPassed_When_TheResultFilesTellThemApart()
+    {
+        var results = TestResultFiles.CreateWithDefinitions(rowOf("1", "Failed"), rowOf("2", "Passed"));
+
+        await executeWithResults("{}", new CommandResult(1, failedOutput), results);
+
+        // Two rows of the theory have one name, and each of them is a test of its own.
+        session.TestRuns.Should().ContainSingle().Which.FailedTests.Should().Equal(cutOff);
+        session.PassedTests.Should().BeEquivalentTo(cutOff);
+        session.TestRuns[0].FailedIdentities.Should().Equal(identityOf("1"));
+        session.PassedIdentities.Should().Equal(identityOf("2"));
+    }
+
+    [Fact]
+    public async Task ExecuteAsync_Should_KeepWhichTestsPass_When_AFilteredRunFollows()
+    {
+        const string filtered = """{ "filter": "FullyQualifiedName~Refunds" }""";
+        await executeWithResults("{}", new CommandResult(0, passedOutput), TestResultFiles.CreateWithDefinitions(rowOf("1", "Passed"), rowOf("2", "Passed")));
+
+        await executeWithResults(filtered, new CommandResult(1, failedOutput), TestResultFiles.CreateWithDefinitions(rowOf("1", "Failed"), rowOf("3", "Passed")));
+
+        // The failure is kept as evidence. What passes now is known from the run of every test alone.
+        session.TestRuns[1].FailedIdentities.Should().Equal(identityOf("1"));
+        session.PassedIdentities.Should().BeEquivalentTo([identityOf("1"), identityOf("2")]);
+    }
+
+    [Fact]
+    public async Task ExecuteAsync_Should_KeepAtMostTwoHundredFailedTests_ThatTheResultFilesTellApart()
+    {
+        var results = TestResultFiles.CreateWithDefinitions([.. Enumerable.Range(0, 250).Select(index => rowOf($"{index}", "Failed"))]);
+
+        await executeWithResults("{}", new CommandResult(1, failedOutput), results);
+
+        // All of them have one name, so the number of names says nothing about the number of tests.
+        session.TestRuns[0].FailedTests.Should().Equal(cutOff);
+        session.TestRuns[0].FailedIdentities.Should().Equal(Enumerable.Range(0, 200).Select(index => identityOf($"{index}")));
     }
 
     [Fact]
@@ -273,11 +323,22 @@ public sealed class RunTestsEvidenceTests : WorkspaceTestBase, IDisposable
         session.TestRuns[0].Filter.Should().BeEmpty();
     }
 
-    private async Task<ToolResult> execute(
+    // A row of a theory whose name is shared by the other rows. Its identifier tells it from them.
+    private DefinedTest rowOf(string id, string outcome) =>
+        new(cutOff, outcome, id) { Assembly = PathOf("tests/Shop.Tests/bin/Debug/net10.0/Shop.Tests.dll") };
+
+    private static TestIdentity identityOf(string id) =>
+        new("tests/Shop.Tests/bin/Debug/net10.0/Shop.Tests.dll", "Shop.OrderTests.Refunds", cutOff, id);
+
+    private Task<ToolResult> execute(
         string arguments,
         CommandResult result,
         bool withResultFiles = false,
-        params (string Name, string Outcome)[] outcomes)
+        params (string Name, string Outcome)[] outcomes) =>
+        executeWithResults(arguments, result, withResultFiles ? TestResultFiles.Create(outcomes) : null);
+
+    // Runs the tool with a command that writes one result file, or none.
+    private async Task<ToolResult> executeWithResults(string arguments, CommandResult result, string? resultFile)
     {
         var runner = Substitute.For<ICommandRunner>();
         runner.RunAsync("dotnet", Arg.Any<IReadOnlyList<string>>(), Root, Arg.Any<CancellationToken>()).Returns(call =>
@@ -286,11 +347,11 @@ public sealed class RunTestsEvidenceTests : WorkspaceTestBase, IDisposable
 
             commands.Add(commandArguments);
 
-            if (withResultFiles)
+            if (resultFile is not null)
             {
                 resultsDirectory = commandArguments[commandArguments.ToList().IndexOf("--results-directory") + 1];
                 Directory.CreateDirectory(resultsDirectory);
-                File.WriteAllText(Path.Combine(resultsDirectory, "run.trx"), TestResultFiles.Create(outcomes));
+                File.WriteAllText(Path.Combine(resultsDirectory, "run.trx"), resultFile);
                 whenResultsAreWritten(resultsDirectory);
             }
 
@@ -299,7 +360,7 @@ public sealed class RunTestsEvidenceTests : WorkspaceTestBase, IDisposable
 
         IReviewChangeInputCollector? collector = null;
 
-        if (withResultFiles)
+        if (resultFile is not null)
         {
             collector = Substitute.For<IReviewChangeInputCollector>();
             collector.CollectAsync(Root, Arg.Any<CancellationToken>()).Returns(new ReviewChangeInput(string.Empty, string.Empty, []));

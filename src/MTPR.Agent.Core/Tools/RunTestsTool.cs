@@ -288,11 +288,12 @@ public sealed partial class RunTestsTool(
             [.. parser.Parse(output).Take(maxItems)]);
     }
 
-    // The result files name every test with its outcome. Without them only the failed tests are known, from the output.
+    // The result files name every test with its outcome and say which test a name stands for. Without them only the names of the failed tests are
+    // known, from the output.
     private void keepAsEvidence(string target, CommandResult result, bool succeeded, int testCount)
     {
-        var outcomes = coverageDirectory is null ? null : TrxTestOutcomeReader.Read(coverageDirectory, WorkspaceRoot);
-        var failed = outcomes?.Failed ?? [.. parser.Parse(result.Output).Select(failure => failure.Name)];
+        var outcomes = (coverageDirectory is null ? null : TrxTestOutcomeReader.Read(coverageDirectory, WorkspaceRoot))
+            ?? new TestOutcomes([], [.. parser.Parse(result.Output).Select(failure => failure.Name)], [], []);
 
         session.RecordTestRun(
             new(
@@ -301,8 +302,12 @@ public sealed partial class RunTestsTool(
                 filter,
                 succeeded,
                 testCount,
-                [.. failed.Distinct(StringComparer.Ordinal).Take(maxRecordedTests)]),
-            outcomes?.Passed ?? []);
+                [.. outcomes.Failed.Distinct(StringComparer.Ordinal).Take(maxRecordedTests)])
+            {
+                FailedIdentities = [.. outcomes.FailedIdentities.Take(maxRecordedTests)]
+            },
+            outcomes.Passed,
+            outcomes.PassedIdentities);
     }
 
     [GeneratedRegex(@"\bTotal(?: tests)?:\s*(?<count>\d+)", RegexOptions.IgnoreCase)]
