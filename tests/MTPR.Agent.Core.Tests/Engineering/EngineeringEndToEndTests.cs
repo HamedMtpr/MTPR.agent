@@ -192,6 +192,68 @@ public sealed partial class EngineeringEndToEndTests : WorkspaceTestBase, IDispo
 
     [Fact]
     [Trait("Category", "RealDotnet")]
+    public async Task BugFix_Should_NotComplete_When_OnlyAnotherTestCaseWithTheSameNamePasses()
+    {
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
+        timeout.CancelAfter(TestTimeLimits.RealDotnet);
+        var token = timeout.Token;
+        await createWorkspaceAsync(token, ("src/Slug.cs", slugWithBug), ("tests/SlugTests.cs", slugTests));
+
+        // The scripted author reproduces the bug with a second title in the theory, changes the code without fixing it, and takes the title out again.
+        // It is stopped by the completion check, puts the title back and fixes the bug.
+        var model = new StubLanguageModel(
+            respond(toolCall("write_file", JsonSerializer.Serialize(new { path = "tests/SlugTests.cs", content = slugTestsWithReproduction }))),
+            respond(toolCall("run_tests", targetArguments)),
+            respond(toolCall("record_progress", """{"notes":"Slug.Of writes a hyphen for every space and not for every gap between two words."}""")),
+            respond(toolCall("edit_file", editOf("src/Slug.cs", slugStatement, slugStatementWithoutEffect))),
+            respond(toolCall("write_file", JsonSerializer.Serialize(new { path = "tests/SlugTests.cs", content = slugTests }))),
+            respond(toolCall("build_project", targetArguments)),
+            respond(toolCall("run_tests", targetArguments)),
+            respond(toolCall("review_code", "{}")),
+            respond("""{"complete":true,"issues":[]}"""),
+            respond(toolCall("complete_task", "{}")),
+            respond(toolCall("write_file", JsonSerializer.Serialize(new { path = "tests/SlugTests.cs", content = slugTestsWithReproduction }))),
+            respond(toolCall("edit_file", editOf("src/Slug.cs", slugStatementWithoutEffect, slugStatementOfTheFix))),
+            respond(toolCall("build_project", targetArguments)),
+            respond(toolCall("run_tests", targetArguments)),
+            respond(toolCall("review_code", "{}")),
+            respond("""{"complete":true,"issues":[]}"""),
+            respond(toolCall("complete_task", "{}")),
+            respond("Two spaces between two words give one hyphen now."));
+        var runner = AgentRunnerFactory.CreateForEngineering(
+            model, workspace, commands, policy, approval, logger, new AgentOptions("model", maxIterations: 30), new EngineeringOptions(checkpoints));
+
+        var actual = await runner.RunAsync(
+            new EngineeringTask("Two spaces between two words give two hyphens. They must give one.", EngineeringTaskKind.BugFix, testTarget, "one-hyphen"),
+            token);
+
+        actual.Status.Should().Be(AgentStatus.Succeeded, actual.Summary);
+
+        // The test runner shows both titles of the theory with one name, because it cuts them off before they differ.
+        const string name = "App.Tests.SlugTests.Of_Should_SeparateTheWordsByOneHyphen(title: \"The quick brown fox jumps over the lazy dog and sl\"\u00B7\u00B7\u00B7)";
+
+        model.Conversations[2][^1].Content.Should().Contain("1 failed test(s):").And.Contain("Of_Should_SeparateTheWordsByOneHyphen");
+
+        // The case that failed is gone. Every other criterion is met, and the case that passes under its name proves nothing.
+        model.Conversations[10][^1].Content.Should()
+            .Contain($"A test of the same name passes, but nothing shows that it is the one that failed: {name}.")
+            .And.NotContain("must pass").And.NotContain("does not cover").And.NotContain("review_code");
+        model.Conversations[17][^1].Content.Should().Contain("All completion criteria are met");
+
+        var checkpoint = await new FileTaskCheckpointStore(checkpoints).FindAsync("one-hyphen", token);
+
+        checkpoint!.TestRuns.Select(run => (run.Succeeded, run.TestCount)).Should().Equal((false, 2), (true, 1), (true, 2));
+        checkpoint.TestRuns[0].FailedTests.Should().Equal(name);
+
+        // What the test framework gave to the case tells it from the other one.
+        var failed = checkpoint.TestRuns[0].FailedIdentities.Should().ContainSingle().Which;
+        failed.Method.Should().Be("App.Tests.SlugTests.Of_Should_SeparateTheWordsByOneHyphen");
+        failed.Name.Should().Be(name);
+        failed.Case.Should().NotBeEmpty();
+    }
+
+    [Fact]
+    [Trait("Category", "RealDotnet")]
     public async Task Refactoring_StartsFromTheTestsThatPass_AndCannotLoseOneOfThem()
     {
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
@@ -341,6 +403,9 @@ public sealed partial class EngineeringEndToEndTests : WorkspaceTestBase, IDispo
 
     private static string toolCall(string name, string argumentsJson) =>
         $"```tool_call\n{{\"name\":\"{name}\",\"arguments\":{argumentsJson}}}\n```";
+
+    private static string editOf(string path, string oldText, string newText) =>
+        JsonSerializer.Serialize(new { path, edits = new[] { new { old_text = oldText, new_text = newText } } });
 
     private async Task createWorkspaceAsync(CancellationToken token, params (string Path, string Content)[] sources)
     {

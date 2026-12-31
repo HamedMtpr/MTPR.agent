@@ -78,6 +78,55 @@ public partial class EngineeringEndToEndTests
         }
         """;
 
+    private const string slugStatement = "title.ToLowerInvariant().Replace(' ', '-')";
+    private const string slugStatementWithoutEffect = "title.Replace(' ', '-').ToLowerInvariant()";
+    private const string slugStatementOfTheFix = "string.Join('-', title.ToLowerInvariant().Split(' ', StringSplitOptions.RemoveEmptyEntries))";
+
+    // Every space becomes a hyphen: two spaces between two words give two hyphens instead of one.
+    private const string slugWithBug =
+        $$"""
+        namespace App;
+
+        /// <summary>
+        /// Writes a title as a part of an address.
+        /// </summary>
+        public static class Slug
+        {
+            /// <summary>
+            /// Returns the words of a title in lower case with one hyphen between two of them.
+            /// </summary>
+            public static string Of(string title) => {{slugStatement}};
+        }
+        """;
+
+    private const string slugTests =
+        """
+        namespace App.Tests;
+
+        public class SlugTests
+        {
+            [Xunit.Theory]
+            [Xunit.InlineData("The quick brown fox jumps over the lazy dog and sleeps well")]
+            public void Of_Should_SeparateTheWordsByOneHyphen(string title) =>
+                Xunit.Assert.Equal("the-quick-brown-fox-jumps-over-the-lazy-dog-and-sleeps-well", Slug.Of(title));
+        }
+        """;
+
+    // The titles differ behind their fiftieth character, where the test runner cuts off what it shows of an argument.
+    private const string slugTestsWithReproduction =
+        """
+        namespace App.Tests;
+
+        public class SlugTests
+        {
+            [Xunit.Theory]
+            [Xunit.InlineData("The quick brown fox jumps over the lazy dog and sleeps well")]
+            [Xunit.InlineData("The quick brown fox jumps over the lazy dog and sleeps  well")]
+            public void Of_Should_SeparateTheWordsByOneHyphen(string title) =>
+                Xunit.Assert.Equal("the-quick-brown-fox-jumps-over-the-lazy-dog-and-sleeps-well", Slug.Of(title));
+        }
+        """;
+
     private const string calculator =
         """
         namespace App;
