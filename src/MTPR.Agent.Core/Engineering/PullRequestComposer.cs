@@ -120,11 +120,11 @@ internal static class PullRequestComposer
             builder.AppendLine(CultureInfo.InvariantCulture, $"- Baseline: {baseline.TestCount} test(s) passed before the first change");
         }
 
-        var fixedTests = EngineeringEvidence.FixedTests(session);
+        var fixedTests = EngineeringEvidence.FixedTests(session).GroupBy(test => test.Name, StringComparer.Ordinal).ToList();
 
         if (fixedTests.Count > 0)
         {
-            var names = string.Join(", ", fixedTests.Take(maxListedTests).Select(test => $"`{test}`"));
+            var names = string.Join(", ", fixedTests.Take(maxListedTests).Select(nameOf));
             var rest = fixedTests.Count > maxListedTests
                 ? string.Create(CultureInfo.InvariantCulture, $" and {fixedTests.Count - maxListedTests} more")
                 : string.Empty;
@@ -159,6 +159,14 @@ internal static class PullRequestComposer
         var blocking = errors == 0 ? "no blocking issue" : string.Create(CultureInfo.InvariantCulture, $"{errors} blocking issue(s)");
 
         return others == 0 ? blocking : string.Create(CultureInfo.InvariantCulture, $"{blocking}, {others} warning(s) and note(s)");
+    }
+
+    // Two tests of one name would read like the same test twice, so the name stands there once with their number.
+    private static string nameOf(IGrouping<string, TestIdentity> tests)
+    {
+        var count = tests.Count();
+
+        return count == 1 ? $"`{tests.Key}`" : string.Create(CultureInfo.InvariantCulture, $"`{tests.Key}` ({count} tests)");
     }
 
     private static string nameOf(VerificationState state) =>

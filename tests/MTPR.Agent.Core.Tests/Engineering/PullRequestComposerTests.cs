@@ -2,6 +2,7 @@ using MTPR.Agent.Core.Engineering;
 using MTPR.Agent.Core.Models.Coding;
 using MTPR.Agent.Core.Models.Engineering;
 using Mtpr.TestUtilities;
+using static MTPR.Agent.Core.Tests.Engineering.EngineeringTestData;
 
 namespace MTPR.Agent.Core.Tests.Engineering;
 
@@ -19,11 +20,11 @@ public sealed class PullRequestComposerTests : UnitTest
         session.SetPlan([new("Reproduce the bug", PlanStepStatus.Done), new("Fix the cause", PlanStepStatus.Done), new("Tidy up", PlanStepStatus.Pending)]);
         session.SetProgressNotes("The discount was applied twice in OrderCalculator.Total.");
         session.RecordTestRun(new TestRunRecord(0, string.Empty, string.Empty, true, 12, []), []);
-        session.RecordTestRun(new TestRunRecord(1, string.Empty, "FullyQualifiedName~Discount", false, 1, ["Shop.Tests.OrderTests.Discount"]), []);
+        session.RecordTestRun(FailedRun(1, "FullyQualifiedName~Discount", TestOf("Shop.Tests.OrderTests.Discount")), []);
         session.RecordPackageUpgrade(new PackageUpgrade("Serilog", "3.1.1", "4.0.0"));
         session.RecordBuild(true);
         session.RecordTests(true, 13);
-        session.RecordTestRun(new TestRunRecord(2, string.Empty, string.Empty, true, 13, []), ["Shop.Tests.OrderTests.Discount", "Shop.Tests.OrderTests.Total"]);
+        passNow(TestOf("Shop.Tests.OrderTests.Discount"), TestOf("Shop.Tests.OrderTests.Total"));
         session.SetReview(new ReviewReport([new ReviewIssue(ReviewSeverity.Warning, ReviewCategory.CodeQuality, "A long method.")], "Fine."));
         var facts = new PullRequestFacts(
             "fix/discount",
@@ -173,18 +174,60 @@ public sealed class PullRequestComposerTests : UnitTest
     }
 
     [Fact]
+    public void Compose_Should_NotReportAnotherTestWithTheSameName_AsFixed()
+    {
+        const string name = "Shop.Tests.OrderTests.Refunds(reason: \"The parcel arrived two weeks after the day that wa\"\u00B7\u00B7\u00B7)";
+        session.SetTaskRequirements("A refund is paid twice.");
+        session.RecordTestRun(FailedRun(1, string.Empty, TestOf(name, "1"), TestOf("Shop.Tests.OrderTests.Total")), []);
+        passNow(TestOf(name, "2"), TestOf("Shop.Tests.OrderTests.Total"));
+
+        var actual = PullRequestComposer.Compose("title", "summary", session, noFacts);
+
+        // The case that failed is not among the tests of the last run, although one of them has its name.
+        actual.Body.Should().Contain($"- Failed during the task and pass now: `Shop.Tests.OrderTests.Total`{Environment.NewLine}");
+        actual.Body.Should().NotContain("Refunds");
+    }
+
+    [Fact]
+    public void Compose_Should_NotNameFixedTests_When_OnlyOthersOfTheSameNamePass()
+    {
+        session.SetTaskRequirements("A refund is paid twice.");
+        session.RecordTestRun(FailedRun(1, string.Empty, TestOf("Refunds", "1")), []);
+        passNow(TestOf("Refunds", "2"));
+
+        PullRequestComposer.Compose("title", "summary", session, noFacts).Body.Should().NotContain("pass now");
+    }
+
+    [Fact]
+    public void Compose_Should_NameTheTestsOfOneNameOnce_WithTheirNumber()
+    {
+        TestIdentity[] tests = [TestOf("Refunds", "1"), TestOf("Total"), TestOf("Refunds", "2")];
+        session.SetTaskRequirements("A refund is paid twice.");
+        session.RecordTestRun(FailedRun(1, string.Empty, tests), []);
+        passNow(tests);
+
+        var actual = PullRequestComposer.Compose("title", "summary", session, noFacts);
+
+        actual.Body.Should().Contain($"- Failed during the task and pass now: `Refunds` (2 tests), `Total`{Environment.NewLine}");
+    }
+
+    [Fact]
     public void Compose_Should_ShortenLongLists()
     {
-        var failed = Enumerable.Range(1, 12).Select(index => $"Tests.Test{index:00}").ToList();
+        var failed = Enumerable.Range(1, 12).Select(index => TestOf($"Tests.Test{index:00}")).ToArray();
         session.SetTaskRequirements(new string('x', 1_600));
-        session.RecordTestRun(new TestRunRecord(1, string.Empty, string.Empty, false, 12, failed), []);
-        session.RecordTestRun(new TestRunRecord(2, string.Empty, string.Empty, true, 12, []), failed);
+        session.RecordTestRun(FailedRun(1, string.Empty, failed), []);
+        passNow(failed);
         var facts = noFacts with { Files = [.. Enumerable.Range(1, 53).Select(index => ($"src/File{index:00}.cs", "modified"))] };
 
         var actual = PullRequestComposer.Compose("title", "summary", session, facts);
 
         actual.Body.Should().Contain($"{new string('x', 1_500)} [...]{Environment.NewLine}");
         actual.Body.Should().Contain($"- `src/File50.cs` (modified){Environment.NewLine}- and 3 more files{Environment.NewLine}");
-        actual.Body.Should().Contain($"- Failed during the task and pass now: {string.Join(", ", failed.Take(10).Select(test => $"`{test}`"))} and 2 more{Environment.NewLine}");
+        actual.Body.Should().Contain($"- Failed during the task and pass now: {string.Join(", ", failed.Take(10).Select(test => $"`{test.Name}`"))} and 2 more{Environment.NewLine}");
     }
+
+    // The latest run of every test, in which each of them passed.
+    private void passNow(params TestIdentity[] tests) =>
+        session.RecordTestRun(new TestRunRecord(2, string.Empty, string.Empty, true, tests.Length, []), tests.Select(test => test.Name), tests);
 }

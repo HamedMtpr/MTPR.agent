@@ -28,9 +28,10 @@ internal static class EngineeringEvidence
 
     /// <summary>
     /// Returns the tests that failed during the task and pass in the latest run of every test: the proof that a bug was reproduced and fixed.
+    /// Another test of the same name proves nothing, and neither does a test that one of the runs did not tell from the others.
     /// </summary>
-    public static IReadOnlyList<string> FixedTests(CodingSession session) =>
-        [.. failedDuringTask(session).Where(session.PassedTests.Contains)];
+    public static IReadOnlyList<TestIdentity> FixedTests(CodingSession session) =>
+        [.. session.TestRuns.SelectMany(run => run.FailedIdentities).Distinct().Where(session.PassedIdentities.Contains)];
 
     /// <param name="session">Holds what the tools recorded during the task.</param>
     /// <param name="workspaceRoot">
@@ -130,21 +131,16 @@ internal static class EngineeringEvidence
 
     private static void addReproduction(List<string> missing, CodingSession session)
     {
-        var failed = failedDuringTask(session);
+        var failed = session.TestRuns.SelectMany(run => run.FailedTests).Distinct(StringComparer.Ordinal).ToList();
 
         if (failed.Count == 0)
         {
             missing.Add(
                 "The bug was not reproduced: no test failed during the task. Write or find a test that fails because of the bug and run it before the fix.");
         }
-        else if (session.Tests == VerificationState.Passed && session.PassedTests.Count == 0)
-        {
-            missing.Add("The last test run did not report the names of its tests, so it cannot be shown that a failing test passes now.");
-        }
         else if (session.Tests == VerificationState.Passed && FixedTests(session).Count == 0)
         {
-            missing.Add(
-                $"None of the tests that failed during the task passes in the last test run: {name(failed)}. The fix must make the reproducing test pass, and the test must stay.");
+            missing.Add(explainMissingFix(session, failed));
         }
 
         if (string.IsNullOrWhiteSpace(session.ProgressNotes))
@@ -153,8 +149,20 @@ internal static class EngineeringEvidence
         }
     }
 
-    private static List<string> failedDuringTask(CodingSession session) =>
-        [.. session.TestRuns.SelectMany(run => run.FailedTests).Distinct(StringComparer.Ordinal)];
+    // Says why none of the tests that failed counts as fixed, although every test of the last run passed.
+    private static string explainMissingFix(CodingSession session, List<string> failed)
+    {
+        if (session.PassedTests.Count == 0)
+        {
+            return "The last test run did not report the names of its tests, so it cannot be shown that a failing test passes now.";
+        }
+
+        var namedAgain = failed.Where(session.PassedTests.Contains).ToList();
+
+        return namedAgain.Count == 0
+            ? $"None of the tests that failed during the task passes in the last test run: {name(failed)}. The fix must make the reproducing test pass, and the test must stay."
+            : $"No test that failed during the task can be identified in the last test run. A test of the same name passes, but nothing shows that it is the one that failed: {name(namedAgain)}. Put a test case back that was changed or removed. If none was, reproduce the bug again: run the test without the fix, so that it fails, and then run every test with the fix. A test method without arguments can always be told from the others.";
+    }
 
     private static string name(List<string> items) =>
         items.Count <= maxNamedItems
