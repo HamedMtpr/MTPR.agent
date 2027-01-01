@@ -127,6 +127,88 @@ public partial class EngineeringEndToEndTests
         }
         """;
 
+    private const string shippingPrice = "private static decimal pricePerKilogram;";
+    private const string shippingPriceOfTheFix = "private static decimal pricePerKilogram = 2m;";
+
+    // The usual price is described and not set: the shipping costs nothing until somebody sets a price.
+    private const string shippingWithBug =
+        $$"""
+        namespace App;
+
+        /// <summary>
+        /// Knows what the shipping of an order costs.
+        /// </summary>
+        public static class Shipping
+        {
+            {{shippingPrice}}
+
+            /// <summary>
+            /// Sets the price of a kilogram. It is 2 until another price is set.
+            /// </summary>
+            public static void SetPrice(decimal price) => pricePerKilogram = price;
+
+            /// <summary>
+            /// Returns what the shipping of a weight in kilograms costs.
+            /// </summary>
+            public static decimal Cost(decimal weight) => weight * pricePerKilogram;
+        }
+        """;
+
+    // Without an order of its own, the test framework orders the tests of a class by values that say nothing to a reader.
+    private const string orderByName =
+        """
+        using System;
+        using System.Collections.Generic;
+        using System.Linq;
+
+        namespace App.Tests;
+
+        public class ByName : Xunit.v3.ITestCaseOrderer
+        {
+            public IReadOnlyCollection<TTestCase> OrderTestCases<TTestCase>(IReadOnlyCollection<TTestCase> testCases)
+                where TTestCase : notnull, Xunit.Sdk.ITestCase =>
+                testCases.OrderBy(testCase => testCase.TestCaseDisplayName, StringComparer.Ordinal).ToList();
+        }
+        """;
+
+    private const string shippingTests =
+        """
+        namespace App.Tests;
+
+        [Xunit.TestCaseOrderer(typeof(ByName))]
+        public class ShippingTests
+        {
+            [Xunit.Fact]
+            public void Cost_Should_UseThePriceThatIsSet()
+            {
+                Shipping.SetPrice(2m);
+
+                Xunit.Assert.Equal(6m, Shipping.Cost(3m));
+            }
+        }
+        """;
+
+    // The price of the first test is still there when the second one runs.
+    private const string shippingTestsWithReproduction =
+        """
+        namespace App.Tests;
+
+        [Xunit.TestCaseOrderer(typeof(ByName))]
+        public class ShippingTests
+        {
+            [Xunit.Fact]
+            public void Cost_Should_UseThePriceThatIsSet()
+            {
+                Shipping.SetPrice(2m);
+
+                Xunit.Assert.Equal(6m, Shipping.Cost(3m));
+            }
+
+            [Xunit.Fact]
+            public void Cost_Should_UseTheUsualPrice_BeforeOneIsSet() => Xunit.Assert.Equal(6m, Shipping.Cost(3m));
+        }
+        """;
+
     private const string calculator =
         """
         namespace App;
