@@ -199,6 +199,22 @@ public sealed class PullRequestComposerTests : UnitTest
     }
 
     [Fact]
+    public void Compose_Should_NotReportATestAsFixed_When_ItFailedAfterTheLastFullRun()
+    {
+        session.SetTaskRequirements("A refund is paid twice.");
+        session.RecordTestRun(FailedRun(1, "Name~Order", TestOf("Refunds"), TestOf("Total")), []);
+        session.RecordTests(true, 3);
+        passNow(TestOf("Refunds"), TestOf("Ships"), TestOf("Total"));
+        session.RecordTestRun(FailedRun(2, "Name~Order", TestOf("Refunds"), TestOf("Ships")), []);
+
+        var actual = PullRequestComposer.Compose("title", "summary", session, noFacts);
+
+        // The run of every test passed, and the reader has to know that it was not the last one.
+        actual.Body.ReplaceLineEndings("\n").Should().Contain(
+            "- Tests: passed, 3 executed\n- Failed after that run: `Refunds`, `Ships`\n- Failed during the task and pass now: `Total`\n- Code review:");
+    }
+
+    [Fact]
     public void Compose_Should_NameTheTestsOfOneNameOnce_WithTheirNumber()
     {
         TestIdentity[] tests = [TestOf("Refunds", "1"), TestOf("Total"), TestOf("Refunds", "2")];
@@ -225,6 +241,21 @@ public sealed class PullRequestComposerTests : UnitTest
         actual.Body.Should().Contain($"{new string('x', 1_500)} [...]{Environment.NewLine}");
         actual.Body.Should().Contain($"- `src/File50.cs` (modified){Environment.NewLine}- and 3 more files{Environment.NewLine}");
         actual.Body.Should().Contain($"- Failed during the task and pass now: {string.Join(", ", failed.Take(10).Select(test => $"`{test.Name}`"))} and 2 more{Environment.NewLine}");
+    }
+
+    [Fact]
+    public void Compose_Should_ShortenTheListOfLaterFailures()
+    {
+        var tests = Enumerable.Range(1, 12).Select(index => TestOf($"Tests.Test{index:00}")).ToArray();
+        session.SetTaskRequirements("A refund is paid twice.");
+        session.RecordTests(true, 12);
+        passNow(tests);
+        session.RecordTestRun(FailedRun(2, "Name~Order", tests), []);
+
+        var actual = PullRequestComposer.Compose("title", "summary", session, noFacts);
+
+        actual.Body.Should().Contain($"- Failed after that run: {string.Join(", ", tests.Take(10).Select(test => $"`{test.Name}`"))} and 2 more{Environment.NewLine}");
+        actual.Body.Should().NotContain("pass now");
     }
 
     // The latest run of every test, in which each of them passed.

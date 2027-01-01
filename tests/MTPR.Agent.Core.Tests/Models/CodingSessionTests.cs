@@ -207,6 +207,26 @@ public sealed class CodingSessionTests : UnitTest
         session.AllRunsSinceLastChange.Should().BeEmpty();
     }
 
+    [Theory]
+    [InlineData(false, "Pays", false)]
+    [InlineData(false, null, true)]
+    [InlineData(true, null, true)]
+    public void RecordTestRun_Should_ForgetThePullRequest_When_ATestFailsInAFilteredRunAfterwards(bool succeeded, string? failedTest, bool isKept)
+    {
+        var draft = new PullRequestDraft("Title", "Body");
+        var review = new ReviewReport([], "No issues.");
+        session.RecordTests(true, 2);
+        session.SetReview(review);
+        session.SetPullRequest(draft);
+
+        session.RecordTestRun(new TestRunRecord(0, string.Empty, "Name~Pays", succeeded, 1, failedTest is null ? [] : [failedTest]), []);
+
+        // The text of the pull request says what the tests showed, and it does not know the failure. The code is the one that was reviewed.
+        session.PullRequest.Should().Be(isKept ? draft : null);
+        session.Review.Should().BeSameAs(review);
+        session.Tests.Should().Be(VerificationState.Passed);
+    }
+
     [Fact]
     public void RecordTestRun_Should_Throw_When_ArgumentIsNull()
     {

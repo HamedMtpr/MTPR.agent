@@ -115,21 +115,24 @@ internal static class PullRequestComposer
             .AppendLine(CultureInfo.InvariantCulture, $"- Build: {nameOf(session.Build)}")
             .AppendLine(CultureInfo.InvariantCulture, $"- Tests: {nameOf(session.Tests)}, {session.TestCount} executed");
 
+        // A filtered run does not replace the run of every test, so the line above still says that the tests passed.
+        var failedLater = EngineeringEvidence.LaterFailures(session);
+
+        if (failedLater.Count > 0)
+        {
+            builder.AppendLine(CultureInfo.InvariantCulture, $"- Failed after that run: {list([.. failedLater.Select(name => $"`{name}`")])}");
+        }
+
         if (EngineeringEvidence.BaselineOf(session) is { Succeeded: true } baseline)
         {
             builder.AppendLine(CultureInfo.InvariantCulture, $"- Baseline: {baseline.TestCount} test(s) passed before the first change");
         }
 
-        var fixedTests = EngineeringEvidence.FixedTests(session).GroupBy(test => test.Name, StringComparer.Ordinal).ToList();
+        var fixedTests = EngineeringEvidence.FixedTests(session).GroupBy(test => test.Name, StringComparer.Ordinal).Select(nameOf).ToList();
 
         if (fixedTests.Count > 0)
         {
-            var names = string.Join(", ", fixedTests.Take(maxListedTests).Select(nameOf));
-            var rest = fixedTests.Count > maxListedTests
-                ? string.Create(CultureInfo.InvariantCulture, $" and {fixedTests.Count - maxListedTests} more")
-                : string.Empty;
-
-            builder.AppendLine(CultureInfo.InvariantCulture, $"- Failed during the task and pass now: {names}{rest}");
+            builder.AppendLine(CultureInfo.InvariantCulture, $"- Failed during the task and pass now: {list(fixedTests)}");
         }
 
         if (session.PackageUpgrades.Count > 0)
@@ -160,6 +163,11 @@ internal static class PullRequestComposer
 
         return others == 0 ? blocking : string.Create(CultureInfo.InvariantCulture, $"{blocking}, {others} warning(s) and note(s)");
     }
+
+    private static string list(List<string> tests) =>
+        tests.Count <= maxListedTests
+            ? string.Join(", ", tests)
+            : string.Create(CultureInfo.InvariantCulture, $"{string.Join(", ", tests.Take(maxListedTests))} and {tests.Count - maxListedTests} more");
 
     // Two tests of one name would read like the same test twice, so the name stands there once with their number.
     private static string nameOf(IGrouping<string, TestIdentity> tests)

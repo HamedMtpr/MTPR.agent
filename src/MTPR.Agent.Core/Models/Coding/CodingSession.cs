@@ -255,7 +255,7 @@ public sealed class CodingSession
 
     /// <summary>
     /// Adds a test run to the evidence of the task. A run of every test also replaces the tests that pass now.
-    /// A filtered run is kept as evidence only: it verifies nothing.
+    /// A filtered run is kept as evidence only: it verifies nothing, and it takes nothing back but a pull request that does not know its failures.
     /// </summary>
     /// <param name="run">The run to keep.</param>
     /// <param name="passedTests">The displayed names of the tests that passed in the run; empty when they are unknown.</param>
@@ -272,6 +272,10 @@ public sealed class CodingSession
             currentRuns.Add(run);
             PassedTests = passedTests.ToHashSet(StringComparer.Ordinal);
             PassedIdentities = passedIdentities?.ToHashSet() ?? noIdentities;
+        }
+        else if (run.FailedTests.Count > 0)
+        {
+            PullRequest = null;
         }
     }
 
