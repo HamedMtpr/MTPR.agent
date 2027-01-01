@@ -13,8 +13,8 @@ namespace MTPR.Agent.Core.Tools;
 /// The content of the files says what changed, and never the result of a call: a call that succeeds can write what a file contains already,
 /// and a call that fails can have written a part of its change. A call that left the file that it names as it was changed nothing, so the results stay,
 /// like those before a call that the user denied. A command invalidates them also when it changed no file, because it can change more than files.
-/// A change that is found by comparing the workspace and that Git ignores, such as the output of a build, is not recorded: it is no change of the task,
-/// and the review of the task cannot read it.
+/// What a call changes that names no file, or a directory, is found by comparing the workspace before and after it. What Git ignores of that, such as
+/// the output of a build, is not recorded: it is no change of the task, and the review of the task cannot read it.
 /// </summary>
 /// <param name="inner">The tool that can change files.</param>
 /// <param name="session">Receives the changes and loses its verification results.</param>
@@ -23,8 +23,8 @@ namespace MTPR.Agent.Core.Tools;
 /// Reads the Git baseline of the task before the first change, and asks Git which of the changes that were found by comparing the workspace it ignores.
 /// </param>
 /// <param name="usePathArgument">
-/// Whether a <c>path</c> argument of the call names the changed file. Set it to <see langword="false"/> for a tool
-/// whose arguments have another meaning, so that its changes are always found by comparing the workspace content.
+/// Whether a <c>path</c> argument of the call names the only file that the call can change. Set it to <see langword="false"/> for a tool
+/// that can change other files too, or whose argument has another meaning, so that its changes are always found by comparing the workspace content.
 /// </param>
 public sealed class ChangeTrackingTool(
     ITool inner,
@@ -45,7 +45,7 @@ public sealed class ChangeTrackingTool(
         var path = usePathArgument ? ToolJson.GetOptionalString(call.Arguments, "path", string.Empty) : string.Empty;
         var readOnlyGit = inner.Definition.Name == "git"
             && GitTool.WorkspacePreservingOperations.Contains(ToolJson.GetOptionalString(call.Arguments, "operation", string.Empty));
-        var snapshot = !readOnlyGit && path.Length == 0 && workspaceRoot is not null
+        var snapshot = !readOnlyGit && workspaceRoot is not null && (path.Length == 0 || ask(path, Directory.Exists))
             ? WorkspaceSnapshot.Capture(workspaceRoot)
             : null;
         var content = contentOf(path);
@@ -92,45 +92,36 @@ public sealed class ChangeTrackingTool(
 
     /// <returns>
     /// What identifies the content of the file that a call names; <see langword="null"/> when it is not known, because the call names no file,
-    /// a directory or a path that the workspace does not allow. The tool itself reports what is wrong with such a path.
+    /// a directory or a path that the workspace does not allow.
     /// </returns>
-    private string? contentOf(string path)
-    {
-        if (path.Length == 0 || workspaceRoot is null)
-        {
-            return null;
-        }
-
-        try
-        {
-            var file = new WorkspacePathPolicy(workspaceRoot).Resolve(path);
-
-            return Directory.Exists(file) ? null : ContentIdentity.OfWhole(file);
-        }
-        catch (Exception)
-        {
-            return null;
-        }
-    }
+    private string? contentOf(string path) => ask(path, file => Directory.Exists(file) ? null : ContentIdentity.OfWhole(file));
 
     /// <returns>
-    /// The place of the file that a call names, as the file system keeps its names. By this one text the file is found again among the sources of
+    /// The place that a call names, as the file system keeps its names. By this one text a file is found again among the sources of
     /// a target, however the calls write its path. A path that the workspace does not allow stays as it is written.
     /// </returns>
-    private string placeOf(string path)
+    private string placeOf(string path) => ask(path, place => new PathIdentity(workspaceRoot).OfPlace(place)) ?? path;
+
+    /// <param name="path">The path as the call writes it.</param>
+    /// <param name="question">Answers a question about the place with a full path.</param>
+    /// <returns>
+    /// The answer about the place that a call names; the default when the call names none, and when the place cannot be read or the workspace does not
+    /// allow it. The tool itself reports what is wrong with such a path.
+    /// </returns>
+    private T? ask<T>(string path, Func<string, T> question)
     {
         if (path.Length == 0 || workspaceRoot is null)
         {
-            return path;
+            return default;
         }
 
         try
         {
-            return new PathIdentity(workspaceRoot).OfPlace(new WorkspacePathPolicy(workspaceRoot).Resolve(path));
+            return question(new WorkspacePathPolicy(workspaceRoot).Resolve(path));
         }
         catch (Exception)
         {
-            return path;
+            return default;
         }
     }
 
@@ -149,10 +140,12 @@ public sealed class ChangeTrackingTool(
         }
     }
 
-    /// <param name="place">The place of the file that the call names; empty when it names none.</param>
-    /// <param name="before">What identifies the content of that file before the call; <see langword="null"/> when it is not known.</param>
+    /// <param name="place">The place that the call names; empty when it names none.</param>
+    /// <param name="before">What identifies the content of the file at that place before the call; <see langword="null"/> when it is not known.</param>
     /// <param name="after">What identifies the content of that file after the call; <see langword="null"/> when it is not known.</param>
-    /// <param name="snapshot">The workspace before a call that names no file; <see langword="null"/> when there is nothing to compare it with.</param>
+    /// <param name="snapshot">
+    /// The workspace before a call that names no file; <see langword="null"/> when the call names one, or when there is nothing to compare with.
+    /// </param>
     /// <param name="cancellationToken">Cancels the question which of the changes Git ignores.</param>
     /// <returns>Whether the call changed something, as far as it is known, and the changes that were found by comparing the workspace.</returns>
     private async Task<(bool Changed, IReadOnlyList<FileChange> Found)> recordChangesAsync(
@@ -180,9 +173,14 @@ public sealed class ChangeTrackingTool(
             return (Changed: true, Found: []);
         }
 
-        session.InvalidateVerification();
-
         var changes = snapshot.FindChanges(present).ToList();
+
+        // A command can change more than files, and a call that names a directory nothing but what is in it.
+        if (changes.Count > 0 || place.Length == 0)
+        {
+            session.InvalidateVerification();
+        }
+
         IReadOnlySet<string> ignored = new HashSet<string>(StringComparer.Ordinal);
 
         try

@@ -794,23 +794,54 @@ public sealed class ChangeTrackingToolTests : UnitTest
         }
     }
 
-    [Theory]
-    [InlineData("src")]
-    [InlineData("../outside.cs")]
-    public async Task ExecuteAsync_Should_RecordTheChange_When_ItIsNotKnownWhatAFailedCallLeft(string path)
+    [Fact]
+    public async Task ExecuteAsync_Should_RecordTheChange_When_ItIsNotKnownWhatAFailedCallLeft()
     {
         var root = createWorkspace();
         try
         {
-            // What a directory contains is not compared, and a path outside the workspace is not read.
             write(root, "src/A.cs");
             session.RecordBuild(true);
             var tool = new ChangeTrackingTool(ending("write_file", ToolStatus.Failed), session, root);
 
-            await tool.ExecuteAsync(naming("write_file", path), TestContext.Current.CancellationToken);
+            await tool.ExecuteAsync(naming("write_file", "../outside.cs"), TestContext.Current.CancellationToken);
 
+            // A path outside the workspace is not read.
             session.Build.Should().Be(VerificationState.NotRun);
-            session.ChangedPaths.Should().Equal(path);
+            session.ChangedPaths.Should().Equal("../outside.cs");
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ExecuteAsync_Should_CompareTheWorkspace_When_ACallNamesADirectory(bool changes)
+    {
+        var root = createWorkspace();
+        try
+        {
+            write(root, "src/A.cs", "src/B.cs");
+            session.RecordBuild(true);
+            var deleting = new DelegateTool("delete_file", (call, _) =>
+            {
+                if (changes)
+                {
+                    File.Delete(Path.Combine(root, "src", "B.cs"));
+                }
+
+                return Task.FromResult(new ToolResult(call.Id, ToolStatus.Failed, "'src' is a directory."));
+            });
+            var tool = new ChangeTrackingTool(deleting, session, root);
+
+            await tool.ExecuteAsync(naming("delete_file", "src"), TestContext.Current.CancellationToken);
+
+            // The directory itself is no file that changed, and a call that left everything in it as it was keeps the results.
+            session.ChangedPaths.Should().Equal(changes ? ["src/B.cs"] : []);
+            session.Build.Should().Be(changes ? VerificationState.NotRun : VerificationState.Passed);
         }
         finally
         {
