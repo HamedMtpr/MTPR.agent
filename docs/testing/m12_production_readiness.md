@@ -58,6 +58,7 @@ How to run the tests and measure coverage is described in the [testing index](in
 - A file tool that writes below the data of the repository is denied whatever the rules say, also as the destination of a move, through a link, and by a name with characters without a width. Reading there, the Git tool and files with similar names are left to the rules, also a Persian name with such a character.
 - A rule that denies a directory holds for a build, a test run and the verification of a project in it whose target is written with backslashes and with a detour through another directory, on every system.
 - A rule that restricts a directory holds for a call that reaches it through a link, and a rule that allows a directory does not allow a link in it that leads out of what the rule describes.
+- A rule for a path that asks or denies holds for every file that a call is about to change, also when the call does not name it, such as the file that holds the version of a package, and for the place that a file moves from. The most restrictive rule about one of these files decides. A rule that allows, a rule for another tool or another access and a rule without a pattern take no part in this.
 - An approval request that belongs to no tool call is decided by its name. A request under a name that is not known is asked for in the default modes, denied in the read-only mode and approved in the autonomous mode, although a tool call with that name would run.
 - Arguments that are not what a tool expects do not make the decision fail, and neither does a path that is longer than the system allows.
 - Reading a file follows the rules for reading.
@@ -70,6 +71,7 @@ How to run the tests and measure coverage is described in the [testing index](in
 - A built-in tool that changes something asks by itself with its own description, and the user is asked once.
 - The request of a call that is allowed is answered without the user. A call that the user approved before it ran is not asked for again when it asks itself.
 - A request of another action during a call is decided by its own name, also when the call itself is allowed.
+- A rule about a file that the call is about to change decides when it restricts more than what was decided about the call, and also about a request that belongs to no call. When it denies, the user is not asked, and the model, the execution log and the audit log get the rule and the file. When it asks, the user answers, and a denial is reported as one of the user.
 - What was decided about a call is known only inside that call: not after it, and not in a call that runs at the same time.
 - Every answer is recorded with who gave it: the user or the permissions.
 
@@ -178,7 +180,7 @@ How to run the tests and measure coverage is described in the [testing index](in
 ## Composition scenarios
 
 - **A run reports what it used and audits every step.** The outcome carries the model calls, the tokens, the cost and the tools; the execution log ends with the report and the end of the run; and the audit log holds the steps of the run in their order under one runner.
-- **A rule that denies keeps a file from being written**, the model is told which rule, and the user is not asked.
+- **A rule that denies keeps a file from being written**, the model is told which rule, and the user is not asked. The same holds for an upgrade that names nothing but the package, when the rule describes the file that holds the version. A rule that asks brings such an upgrade to the user, although the mode allows it.
 - **The mode decides whether a change asks the user**: once in the default mode, never in the modes that accept it, and never in the read-only mode, where nothing is written.
 - **An agent that only reads completes with its answer** when it changed nothing. A change that a rule allowed to it is verified as always.
 - **Nothing is written below the data of the repository**, also when everything is allowed, and also when the call has another name for the directory: a link that leads there and, on Windows, its short name, the name of one of its streams or its name with a dot at the end.
