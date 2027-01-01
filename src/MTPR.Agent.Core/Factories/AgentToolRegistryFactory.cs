@@ -18,7 +18,10 @@ namespace MTPR.Agent.Core.Factories;
 /// </summary>
 public static class AgentToolRegistryFactory
 {
-    private static readonly HashSet<string> changingTools = ["write_file", "edit_file", "move_file", "delete_file", "run_command", "git"];
+    private static readonly HashSet<string> fileTools = ["write_file", "edit_file", "move_file", "delete_file"];
+
+    // These can change more than the files of the workspace, such as the packages that a build uses or the history of the repository.
+    private static readonly HashSet<string> commandTools = ["run_command", "git"];
 
     // What these tools return is evidence for the reviewer of a task: it comes from documentation that is no part of the changes.
     private static readonly HashSet<string> lookupTools = ["search_documentation"];
@@ -124,7 +127,7 @@ public static class AgentToolRegistryFactory
         var pathPolicy = new WorkspacePathPolicy(workspaceRoot);
         var buildParser = new BuildDiagnosticParser();
         var tools = createTools(workspaceRoot, commandRunner, commandPolicy, approvalService, analysisOptions, canRead)
-            .Select(ITool (tool) => changingTools.Contains(tool.Definition.Name) ? new ChangeTrackingTool(tool, session, workspaceRoot, commandRunner) : tool)
+            .Select(tool => track(tool, session, workspaceRoot, commandRunner))
             .ToList();
 
         var repositoryAnalyzer =
@@ -170,6 +173,15 @@ public static class AgentToolRegistryFactory
         }
 
         return new ToolRegistry(tools);
+    }
+
+    private static ITool track(ITool tool, CodingSession session, string workspaceRoot, ICommandRunner commandRunner)
+    {
+        var changesOnlyFiles = fileTools.Contains(tool.Definition.Name);
+
+        return changesOnlyFiles || commandTools.Contains(tool.Definition.Name)
+            ? new ChangeTrackingTool(tool, session, workspaceRoot, commandRunner, changesOnlyFiles: changesOnlyFiles)
+            : tool;
     }
 
     private static List<ITool> createTools(
@@ -221,7 +233,8 @@ public static class AgentToolRegistryFactory
                 session,
                 workspaceRoot,
                 commandRunner,
-                usePathArgument: false),
+                usePathArgument: false,
+                changesOnlyFiles: true),
             new PreparePullRequestTool(session, commandRunner, workspaceRoot)
         ];
     }

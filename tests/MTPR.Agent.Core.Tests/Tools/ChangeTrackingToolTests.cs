@@ -852,6 +852,39 @@ public sealed class ChangeTrackingToolTests : UnitTest
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
+    public async Task ExecuteAsync_Should_InvalidateResultsOnlyWhenAFileChanged_When_TheToolChangesNothingElse(bool changes)
+    {
+        var root = createWorkspace();
+        try
+        {
+            write(root, "src/A.cs");
+            session.RecordBuild(true);
+            var moving = new DelegateTool("move_file", (call, _) =>
+            {
+                if (changes)
+                {
+                    File.Move(Path.Combine(root, "src", "A.cs"), Path.Combine(root, "src", "B.cs"));
+                }
+
+                return Task.FromResult(new ToolResult(call.Id, changes ? ToolStatus.Succeeded : ToolStatus.Failed, "the outcome"));
+            });
+            var tool = new ChangeTrackingTool(moving, session, root, changesOnlyFiles: true);
+
+            await tool.ExecuteAsync(new("call-1", "move_file", JsonTestData.Parse("{}")), TestContext.Current.CancellationToken);
+
+            // The call names no file by a path. All the same it can have changed nothing when every file is as it was, unlike a command.
+            session.ChangedPaths.Should().BeEquivalentTo(changes ? ["src/A.cs", "src/B.cs"] : Array.Empty<string>());
+            session.Build.Should().Be(changes ? VerificationState.NotRun : VerificationState.Passed);
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
     public async Task ExecuteAsync_Should_RecordOnlyWhatChanged_When_ACallThatNamesAFileThrows(bool changes)
     {
         var root = createWorkspace();

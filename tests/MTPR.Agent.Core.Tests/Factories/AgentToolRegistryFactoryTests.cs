@@ -251,6 +251,28 @@ public sealed class AgentToolRegistryFactoryTests : WorkspaceTestBase
         session.Build.Should().Be(VerificationState.NotRun);
     }
 
+    [Theory]
+    [InlineData("move_file", """{ "source": "Missing.cs", "destination": "Order.cs" }""", true)]
+    [InlineData("move_file", """{ "source": "App.csproj", "destination": "App.csproj" }""", true)]
+    [InlineData("update_package", """{ "name": "Serilog", "version": "3.1.1" }""", true)]
+    [InlineData("run_command", """{ "command": "git gc" }""", false)]
+    [InlineData("git", """{ "operation": "add", "paths": ["App.csproj"] }""", false)]
+    public async Task CreateForCoding_Should_KeepVerification_When_NoFileChanged_AndTheToolCanChangeNothingElse(string name, string arguments, bool isKept)
+    {
+        var session = new CodingSession();
+        var registry = createCodingRegistry(session, extensions: null);
+        File.WriteAllText(
+            PathOf("App.csproj"),
+            """<Project Sdk="Microsoft.NET.Sdk"><ItemGroup><PackageReference Include="Serilog" Version="3.1.1" /></ItemGroup></Project>""");
+        session.RecordBuild(true);
+
+        var actual = await registry.Find(name)!.ExecuteAsync(CreateCall(name, arguments), TestContext.Current.CancellationToken);
+
+        actual.Status.Should().Be(isKept ? ToolStatus.Failed : ToolStatus.Succeeded, actual.Content);
+        session.ChangedPaths.Should().BeEmpty();
+        session.Build.Should().Be(isKept ? VerificationState.Passed : VerificationState.NotRun);
+    }
+
     [Fact]
     public async Task CreateForCoding_Should_KeepVerification_When_ProgressIsRecorded()
     {

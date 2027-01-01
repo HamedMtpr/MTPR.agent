@@ -65,9 +65,10 @@ public sealed class ChangeTrackingOfFileToolsTests : WorkspaceTestBase
     {
         var written = await write("src", "return 20;");
         var edited = await edit("src", ("10", "20"));
+        var moved = await move("src", "lib");
         var deleted = await delete("src");
 
-        foreach (var result in (ToolResult[])[written, edited, deleted])
+        foreach (var result in (ToolResult[])[written, edited, moved, deleted])
         {
             result.Status.Should().Be(ToolStatus.Failed);
             result.Content.Should().StartWith("'src' is a directory. Only files can be ");
@@ -110,6 +111,6 @@ public sealed class ChangeTrackingOfFileToolsTests : WorkspaceTestBase
     private Task<ToolResult> delete(string path) => execute(new DeleteFileTool(PathPolicy, approval), new { path });
 
     private Task<ToolResult> execute(ITool tool, object arguments) =>
-        new ChangeTrackingTool(tool, session, Root)
+        new ChangeTrackingTool(tool, session, Root, changesOnlyFiles: true)
             .ExecuteAsync(CreateCall(tool.Definition.Name, JsonSerializer.Serialize(arguments)), TestContext.Current.CancellationToken);
 }

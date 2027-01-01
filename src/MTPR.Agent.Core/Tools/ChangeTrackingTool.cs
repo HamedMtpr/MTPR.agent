@@ -13,6 +13,7 @@ namespace MTPR.Agent.Core.Tools;
 /// The content of the files says what changed, and never the result of a call: a call that succeeds can write what a file contains already,
 /// and a call that fails can have written a part of its change. A call that left the file that it names as it was changed nothing, so the results stay,
 /// like those before a call that the user denied. A command invalidates them also when it changed no file, because it can change more than files.
+/// A tool that can change nothing else, such as the one that moves a file, keeps them then.
 /// What a call changes that names no file, or a directory, is found by comparing the workspace before and after it. What Git ignores of that, such as
 /// the output of a build, is not recorded: it is no change of the task, and the review of the task cannot read it.
 /// </summary>
@@ -26,12 +27,17 @@ namespace MTPR.Agent.Core.Tools;
 /// Whether a <c>path</c> argument of the call names the only file that the call can change. Set it to <see langword="false"/> for a tool
 /// that can change other files too, or whose argument has another meaning, so that its changes are always found by comparing the workspace content.
 /// </param>
+/// <param name="changesOnlyFiles">
+/// Whether the tool can change nothing but the files of the workspace. Its call then keeps the results when every file is as it was before,
+/// also when the call names no file.
+/// </param>
 public sealed class ChangeTrackingTool(
     ITool inner,
     CodingSession session,
     string? workspaceRoot = null,
     ICommandRunner? commandRunner = null,
-    bool usePathArgument = true) : ITool
+    bool usePathArgument = true,
+    bool changesOnlyFiles = false) : ITool
 {
     // The paths of one question to Git stay far below the limit of a command line on every system.
     private const int maxIgnoreCheckCharacters = 8_000;
@@ -176,7 +182,7 @@ public sealed class ChangeTrackingTool(
         var changes = snapshot.FindChanges(present).ToList();
 
         // A command can change more than files, and a call that names a directory nothing but what is in it.
-        if (changes.Count > 0 || place.Length == 0)
+        if (changes.Count > 0 || (place.Length == 0 && !changesOnlyFiles))
         {
             session.InvalidateVerification();
         }
