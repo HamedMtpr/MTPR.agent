@@ -23,13 +23,15 @@ How to run the tests and measure coverage is described in the [testing index](in
 - A file with Windows line endings is matched and written with its own line endings, whichever line endings the edit uses.
 - A byte order mark is kept. A file that is not UTF-8 text is rejected and left as it is.
 - A denied edit changes nothing, and a path outside the workspace is rejected.
+- Edits that leave the text as it is ask nobody and write nothing, and the result says that nothing changed. This holds for a text that is replaced with itself, with either kind of line endings, and for an edit that a later one of the same call takes back. Writing a file again with the text that it has does the same, with and without a byte order mark. Writing an empty text creates a file that does not exist yet.
+- A directory is neither edited nor written, and nobody is asked about it.
 
 ## Moving and deleting files
 
 - An approved move creates the missing directory and moves the file. A denied move keeps it.
 - A source that does not exist is rejected. An existing file or directory at the destination is never overwritten.
 - An approved deletion removes the file. A denied deletion keeps it.
-- A file that does not exist is reported, and a directory is not deleted.
+- A file that does not exist is reported. A directory is neither moved nor deleted, and nobody is asked about it.
 - Paths outside the workspace are rejected.
 
 ## Test runs as evidence
@@ -48,7 +50,7 @@ How to run the tests and measure coverage is described in the [testing index](in
 - A filtered run collects the names of its tests and no coverage. A blank filter runs every test.
 - A filter in which the command line of .NET would read more than a filter is refused before the user is asked, and nothing is started. The other characters of a filter are passed on as they are.
 - The task keeps every run in its order, and it knows which runs of every test happened since the last change. A later test run replaces the verification result but not those runs; a change empties them.
-- It also knows which runs happened since the last change together with the filtered ones. A command that changed nothing leaves them, and a change empties them.
+- It also knows whether the code has changed since a run, filtered runs too. The content of the files decides, and not the number of changes: a file that got its old content back is the file of that run, after one change and after several. A command that changed nothing is no change, and a content that is not known counts as another one. The files whose content is another one than before the task are named once each.
 - A prepared pull request is discarded by a filtered run in which a test fails. It stays after a filtered run that passes, and after one that names no failed test.
 
 ### Which test a result belongs to
@@ -115,16 +117,20 @@ How to run the tests and measure coverage is described in the [testing index](in
 - Changing a version changes only the version: for every way of writing it, with both kinds of quotes, with spaces around the equals sign, with attributes in any order, and with an empty version.
 - The place of a version is found with every kind of line ending, with attributes on lines of their own, and behind characters outside of the basic plane.
 - A version that is not plain text, because it contains a comment, a character data section or a condition, cannot be changed in place.
+- The properties that a file sets are listed in the order of the file with their values, without those that a target sets. Changing a property changes only its value, also behind a condition. A value that is not plain text cannot be changed in place.
 - The list shows every package with its versions and the files that define them, the projects that reference it without a version, and versions that are properties as they are written. Build output is not read.
 - The list is narrowed to a path, however the path of the directory is written. Files that cannot be read are named: a file that is not XML, not UTF-8 text, too large or missing.
 - With too many packages the first ones are shown and the rest is counted. The list says when nothing was found, stops when it is cancelled, and rejects a path outside the workspace.
 - An approved update changes the version, keeps the line endings and the byte order mark of the file, and records the upgrade.
 - Every place that defines the version is changed, in every file, whatever the case of the package name; each earlier version is recorded.
 - A path limits the update to the files below it, however the path is written. In another case it reaches the directory only where the file system finds it, and no other file is changed.
-- A version that is a property is left alone and reported. When only such versions exist, the update fails and names the property.
+- A version that is the value of a property is changed where the property is set, at every place that sets it and whatever the case of its name. A place that clears the property is left alone, and so is what another project sets.
+- Every package that takes its version from this property is named in the question to the user and in the result, and its upgrade is recorded. Places that hold the version themselves are changed in the same step.
+- A path reaches a property through the file that sets it. When the path leaves this file out, the update fails, names the file and asks to repeat the call without the path.
+- A version that only contains a property is left alone and reported, and so is one whose property no file sets or takes from another property. When only such versions exist, the update fails, names the property and says how to change the version and still record the upgrade.
 - A denied update changes nothing and records nothing.
 - A name that is no package identifier and a version that is no version are rejected. Versions with a suffix, ranges and floating versions are accepted.
-- The update fails when no file defines a version of the package, and it names the files that could not be read. It fails when the package already has the version.
+- The update fails when no file defines a version of the package, and it names the files below the path that could not be read. It fails when the package already has the version, also when a property holds it.
 - When one place cannot be changed in place, no file is changed.
 
 ## Engineering tasks
@@ -148,7 +154,7 @@ How to run the tests and measure coverage is described in the [testing index](in
 - Tests that passed before the first change and fail now are rejected.
 - A refactoring is rejected with fewer tests than the baseline and accepted with as many or more. Test generation is rejected unless it has more, also before the first change.
 - A migration without a plan and without a baseline needs both.
-- A dependency upgrade needs a recorded upgrade.
+- A dependency upgrade needs a recorded upgrade that is still there. It is rejected when the files that define the versions have their old content again. It is accepted when nobody knows what they contain now, and when the version stands in a property.
 - A bug fix and a regression fix need a test that failed during the task, and a recorded cause.
 - After the reproduction nothing more is asked until the tests pass. The fix is accepted when a test that failed passes in the latest run, and rejected when none of them does or when the run does not name its tests.
 - The fix is rejected when another test of the same name passes: another row of the theory, a test of another assembly, and what is left after the reproducing row was removed. The reason names the test and says how the bug is reproduced again. When the row that failed passes as well, the fix is accepted.
@@ -160,7 +166,7 @@ How to run the tests and measure coverage is described in the [testing index](in
 
 ### The order of the runs
 
-A fix has one order: a test fails, the task changes something, and the same test passes in a run of every test that no failure follows. These scenarios hold for a bug fix and for a regression fix.
+A fix has one order: a test fails, the task changes the content of a file, and the same test passes in a run of every test that no failure follows. These scenarios hold for a bug fix and for a regression fix.
 
 - **The success came first.** Every test passes, and a test fails in a filtered run afterwards. The test is not fixed, and completion is rejected although the build, the tests and the review passed. The reason names the test and asks to run every test again.
 - **The test fails again.** A test that was fixed fails once more in a filtered run. It is not fixed any more, until every test passed after another change.
@@ -168,9 +174,12 @@ A fix has one order: a test fails, the task changes something, and the same test
 - **Two tests with one name** have an order each. When one of them fails again, the other one stays fixed. When the later run knows its failure by the name alone, neither of them is fixed, and a test of another name is not in doubt.
 - **Another test fails** after the run of every test. The fix is rejected, and accepted when every test passed once more, without a change for the other test.
 - **Nothing changed between the failure and the success.** The fix is rejected although the order is right, also when a command that changed nothing ran in between, and also when a change before the failure did not end it. The reason names the tests.
+- **A call that succeeds and changes nothing** is no change either. The fix is rejected when a text was replaced with itself, and when a file was written again with the content that it has.
+- **A change that was taken back** leaves the code of the failure. The fix is rejected, whether the tests ran between the two changes or not, and also when a command put the old content back or a file only moved away and back.
 - **The fix came first.** It is accepted when it was taken out, the test failed, and every test passed after it was put back.
 - **Many failures** are named up to a limit, and the rest is counted.
 - **The failures that came later** are named once each, in the order in which they were seen. There are none when no run of every test is known, when that run failed itself, and when the code has changed since.
+- **What failed in another run with the same code** is named when the latest run of every test passed, such as a test of another project. It is left out when the same tests ran again, when the latest run shows that the test passes, and when the code has changed since. A run of every test that failed without naming a test is named by its target.
 - **A required pull request** is needed again together with the proof, when a test fails after the description was prepared.
 
 ## Changes that the target verifies
@@ -202,6 +211,7 @@ A fix has one order: a test fails, the task changes something, and the same test
 - A review is reported as missing, as incomplete with the number of its reasons, with its blocking issues, with its other findings, or as clean.
 - A test is reported as one that failed and passes now only when it is the same test. Another test of its name is not reported, and several fixed tests that share a name are listed once with their number.
 - A test that failed after every test had passed is named with this, directly below the result of the tests. It is not reported as one that passes now.
+- What failed in another run with the same code follows: the names of the tests, or the project whose tests failed without a name.
 - Long lists of files and tests are shortened, and so is a long task description.
 - The tool reads the branch, the commits, the changed and the untracked files, the size of the change and the uncommitted files from Git, in this order, with settings that keep paths readable and warnings out of the output.
 - Renamed, copied, deleted, added and modified files are told apart, and a line that is no change is ignored.
@@ -276,7 +286,7 @@ A fix has one order: a test fails, the task changes something, and the same test
 - A moved file is recorded with both of its paths.
 - A changed file is recorded by one path, whatever the calls write, and also when the call deletes it. Without a known workspace, and when no file can have the path, it is recorded as it is written.
 - An updated package is recorded with the files that changed and with the upgrade. The path of the call does not count as a changed file.
-- Recording progress keeps the build result.
+- Recording progress keeps the build result. So do a move and an upgrade that changed no file, and a command discards it also then.
 - The agent loop saves the state after every iteration and at the end, and logs the save of the finished run once, before the outcome is remembered.
 - A run that reached its limit and a cancelled run are saved, the latter with a token that is not cancelled.
 - A state that cannot be saved is logged for every attempt, and the run keeps working and keeps its outcome.
@@ -328,6 +338,14 @@ A fix has one order: a test fails, the task changes something, and the same test
 - The model runs every test once more without a change, and all of them pass. Completion is rejected again for one reason: nothing changed between the failure and the success.
 - The model sets the usual price in the code. After a real build, a real run of every test and a review the task completes.
 - The checkpoint holds the four runs in their order, and the failed test of the second one with its identity.
+
+**Writing the same content again does not stand for the fix.**
+
+- The workspace is that of the scenario before: the shipping costs nothing until somebody sets a price, and the new test passes among the others and fails when it runs alone.
+- After that failure the model replaces a statement of the code with itself. The call succeeds, and its result says that nothing changed. The real build, the real run of every test and the review pass.
+- Completion is rejected for one reason: nothing changed between the failure and the success. The reason names the test.
+- The model sets the usual price in the code. After a real build, a real run of every test and a review the task completes.
+- The checkpoint holds the four runs with the number of changes before each of them. The statement that was replaced with itself is no change.
 
 **A refactoring starts from the tests that pass and cannot lose one of them.**
 
