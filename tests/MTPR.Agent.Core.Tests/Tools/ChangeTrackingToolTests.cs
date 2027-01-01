@@ -633,7 +633,7 @@ public sealed class ChangeTrackingToolTests : UnitTest
             await tool.ExecuteAsync(naming("edit_file", "src/Order.cs"), TestContext.Current.CancellationToken);
 
             // The second call writes what the first one wrote, so the test failed with the code as it is now.
-            session.AllRunsSinceLastChange.Should().Equal(failure);
+            session.HasChangedSince(failure).Should().BeFalse();
             session.ChangedPaths.Should().Equal("src/Order.cs");
         }
         finally

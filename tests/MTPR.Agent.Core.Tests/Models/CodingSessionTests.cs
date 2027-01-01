@@ -183,28 +183,67 @@ public sealed class CodingSessionTests : UnitTest
     }
 
     [Fact]
-    public void AllRunsSinceLastChange_Should_KeepFilteredRunsToo_UntilSomethingChanges()
+    public void HasChangedSince_Should_BeTrue_OnlyForARunFromBeforeAChange()
     {
-        var before = new TestRunRecord(0, "A.csproj", string.Empty, true, 2, []);
-        var complete = new TestRunRecord(1, "A.csproj", string.Empty, true, 2, []);
-        var filtered = new TestRunRecord(1, "A.csproj", "Name~Pays", false, 1, ["Pays"]);
+        var first = new TestRunRecord(0, "A.csproj", string.Empty, true, 2, []);
+        var second = new TestRunRecord(1, "A.csproj", "Name~Pays", false, 1, ["Pays"]);
 
-        session.RecordTestRun(before, []);
-        session.RecordChange("Order.cs");
-        session.RecordTestRun(complete, []);
-        session.RecordTestRun(filtered, []);
+        session.RecordTestRun(first, []);
+        session.HasChangedSince(first).Should().BeFalse();
 
-        session.AllRunsSinceLastChange.Should().Equal(complete, filtered);
+        session.RecordChange("Order.cs", "10", "20");
+        session.RecordTestRun(second, []);
+
+        session.HasChangedSince(first).Should().BeTrue();
+        session.HasChangedSince(second).Should().BeFalse();
 
         // A command can change something that nobody sees, so the code needs its verification again. No change of the task is known, though.
         session.InvalidateVerification();
 
         session.RunsSinceLastChange.Should().BeEmpty();
-        session.AllRunsSinceLastChange.Should().Equal(complete, filtered);
+        session.HasChangedSince(second).Should().BeFalse();
+    }
 
-        session.RecordChange("Order.cs");
+    [Fact]
+    public void HasChangedSince_Should_CompareTheContent_AndNotCountTheChanges()
+    {
+        var first = new TestRunRecord(0, string.Empty, "Name~Pays", false, 1, ["Pays"]);
+        var second = new TestRunRecord(2, string.Empty, "Name~Pays", false, 1, ["Pays"]);
 
-        session.AllRunsSinceLastChange.Should().BeEmpty();
+        session.RecordTestRun(first, []);
+        session.RecordChange("Order.cs", "10", "20");
+        session.RecordChange("Price.cs", "1", "2");
+        session.RecordTestRun(second, []);
+        session.RecordChange("Price.cs", "2", "1");
+
+        // One of the two files still has its new content.
+        session.HasChangedSince(first).Should().BeTrue();
+
+        session.RecordChange("Order.cs", "20", "30");
+        session.RecordChange("Order.cs", "30", "10");
+
+        // Both files are what they were in the first run, and not what they were in the second one.
+        session.HasChangedSince(first).Should().BeFalse();
+        session.HasChangedSince(second).Should().BeTrue();
+
+        // What the task did is not what it left behind.
+        session.ChangedPaths.Should().Equal("Order.cs", "Price.cs", "Price.cs", "Order.cs", "Order.cs");
+        session.Tests.Should().Be(VerificationState.NotRun);
+    }
+
+    [Theory]
+    [InlineData(null, "10")]
+    [InlineData("10", null)]
+    [InlineData(null, null)]
+    public void HasChangedSince_Should_BeTrue_When_AContentIsNotKnown(string? before, string? after)
+    {
+        var run = new TestRunRecord(0, string.Empty, "Name~Pays", false, 1, ["Pays"]);
+
+        session.RecordTestRun(run, []);
+        session.RecordChange("Order.cs", before, after);
+
+        // Nobody can say that the file is the same, so nothing that depends on it is denied.
+        session.HasChangedSince(run).Should().BeTrue();
     }
 
     [Theory]
@@ -323,7 +362,12 @@ public sealed class CodingSessionTests : UnitTest
         session.PassedTests.Should().BeEmpty();
         session.PassedIdentities.Should().BeEmpty();
         session.RunsSinceLastChange.Should().BeEmpty();
-        session.AllRunsSinceLastChange.Should().BeEmpty();
+        session.HasChangedSince(run).Should().BeTrue();
+
+        // What happened between the two runs of the task says nothing about the tests that run from now on.
+        var later = new TestRunRecord(2, string.Empty, string.Empty, true, 3, []);
+        session.RecordTestRun(later, []);
+        session.HasChangedSince(later).Should().BeFalse();
     }
 
     [Fact]

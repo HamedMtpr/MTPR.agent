@@ -170,7 +170,7 @@ internal static class EngineeringEvidence
     }
 
     // Says why the tests do not show a fix, although the latest run of every test passed; null when they show one.
-    // A fix takes three steps in this order: a test fails, the task changes something, and the same test passes in a run of every test.
+    // A fix takes three steps in this order: a test fails, the task changes the code, and the same test passes in a run of every test.
     private static string? explainMissingFix(CodingSession session, List<string> failed)
     {
         var failedLater = LaterFailures(session);
@@ -187,9 +187,9 @@ internal static class EngineeringEvidence
         {
             var names = fixedTests.Select(test => test.Name).Distinct(StringComparer.Ordinal).ToList();
 
-            return fixedTests.Any(test => !session.AllRunsSinceLastChange.Any(run => mayHaveFailed(test, run)))
+            return fixedTests.Any(test => session.HasChangedSince(session.TestRuns.Last(run => mayHaveFailed(test, run))))
                 ? null
-                : $"These tests failed during the task and pass now, but the task changed nothing between their last failure and their success: {name(names)}. So no fix made them pass, and their result depends on something else, such as the order of the tests or a state that another test leaves behind. Fix the cause and run every test again. If the fix was there before they failed, show what it does: take it out, run the test so that it fails, put it back, and run every test.";
+                : $"These tests failed during the task and pass now, but the task changed nothing between their last failure and their success: {name(names)}. A file that was written with the same content, or that got its old content back, did not change. So no fix made them pass, and their result depends on something else, such as the order of the tests or a state that another test leaves behind. Fix the cause and run every test again. If the fix was there before they failed, show what it does: take it out, run the test so that it fails, put it back, and run every test.";
         }
 
         if (session.PassedTests.Count == 0)

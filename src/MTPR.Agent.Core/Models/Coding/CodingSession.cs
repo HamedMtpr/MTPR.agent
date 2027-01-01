@@ -12,12 +12,12 @@ public sealed class CodingSession
     private static readonly IReadOnlySet<TestIdentity> noIdentities = new HashSet<TestIdentity>();
 
     private readonly List<string> changedPaths = [];
+    private readonly List<ContentChange> contentChanges = [];
     private readonly List<TestRunRecord> testRuns = [];
     private readonly List<TestRunRecord> currentRuns = [];
     private readonly List<PackageUpgrade> packageUpgrades = [];
     private readonly List<RefusedCall> refusedCalls = [];
     private readonly List<DocumentationLookup> lookups = [];
-    private int runsBeforeLastChange;
 
     /// <summary>
     /// Gets the kind of engineering work that the task asks for.
@@ -74,12 +74,6 @@ public sealed class CodingSession
     /// Gets the runs of every test since the last change, in the order in which they happened. They describe the code as it is now.
     /// </summary>
     public IReadOnlyList<TestRunRecord> RunsSinceLastChange => currentRuns;
-
-    /// <summary>
-    /// Gets all test runs since the last change that was recorded, filtered runs too, in the order in which they happened. A test that failed in one
-    /// of them and passes now does not pass because of a change. A command that changed nothing discards the verification, and it starts no new list.
-    /// </summary>
-    internal IEnumerable<TestRunRecord> AllRunsSinceLastChange => testRuns.Skip(runsBeforeLastChange);
 
     /// <summary>
     /// Gets the displayed names of the tests that passed in the latest run of every test since the last change; empty when they are unknown.
@@ -201,12 +195,31 @@ public sealed class CodingSession
     /// Invalidates earlier build and test results because the code changed.
     /// </summary>
     /// <param name="path">The changed path relative to the workspace; empty when unknown.</param>
-    public void RecordChange(string path = "")
+    public void RecordChange(string path = "") => RecordChange(path, before: null, after: null);
+
+    /// <summary>
+    /// Invalidates earlier build and test results because the code changed, and keeps what the change did to the content of the file.
+    /// </summary>
+    /// <param name="path">The changed path relative to the workspace; empty when unknown.</param>
+    /// <param name="before">What identifies the content of the file before the change; <see langword="null"/> when it is not known.</param>
+    /// <param name="after">What identifies its content after the change; <see langword="null"/> when it is not known.</param>
+    internal void RecordChange(string path, string? before, string? after)
     {
         changedPaths.Add(path);
-        runsBeforeLastChange = testRuns.Count;
+        contentChanges.Add(new(testRuns.Count, path, before, after));
         InvalidateVerification();
     }
+
+    /// <summary>
+    /// Determines whether the code is another one than that of a test run, as far as the task changed it. Only the content of the files counts, and not
+    /// the number of changes: a file that got its old content back is the file of that run. A content that is not known counts as another one.
+    /// </summary>
+    /// <param name="run">A test run of this session.</param>
+    internal bool HasChangedSince(TestRunRecord run) =>
+        contentChanges
+            .Where(change => change.RunsBefore > testRuns.LastIndexOf(run))
+            .GroupBy(change => change.Path, StringComparer.Ordinal)
+            .Any(changes => changes.First().Before is not { } before || before != changes.Last().After);
 
     /// <summary>
     /// Invalidates verification without asserting that a file changed.
@@ -378,7 +391,7 @@ public sealed class CodingSession
         EarlierOutcome = earlierOutcome;
 
         // Nobody watched the files between the two runs of the task, so what failed in the earlier one can pass now because of a change.
-        runsBeforeLastChange = testRuns.Count;
+        contentChanges.Add(new(testRuns.Count, string.Empty, Before: null, After: null));
     }
 
     private void forgetPassedTests()
@@ -389,4 +402,10 @@ public sealed class CodingSession
 
     private static VerificationState toState(bool succeeded) =>
         succeeded ? VerificationState.Passed : VerificationState.Failed;
+
+    /// <param name="RunsBefore">The number of test runs that had happened when the file changed.</param>
+    /// <param name="Path">The path of the file; empty when nobody knows what changed.</param>
+    /// <param name="Before">What identifies the content before the change; <see langword="null"/> when it is not known.</param>
+    /// <param name="After">What identifies the content after the change; <see langword="null"/> when it is not known.</param>
+    private readonly record struct ContentChange(int RunsBefore, string Path, string? Before, string? After);
 }

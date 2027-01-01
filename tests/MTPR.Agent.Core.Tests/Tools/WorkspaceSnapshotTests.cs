@@ -1,4 +1,5 @@
 using MTPR.Agent.Core.Models.Repositories;
+using MTPR.Agent.Core.Paths;
 using MTPR.Agent.Core.Tools;
 
 namespace MTPR.Agent.Core.Tests.Tools;
@@ -56,6 +57,21 @@ public sealed class WorkspaceSnapshotTests : WorkspaceTestBase
             ("added.txt", FileChangeType.Added),
             ("deleted.txt", FileChangeType.Deleted),
             ("modified.txt", FileChangeType.Modified));
+    }
+
+    [Fact]
+    public void IdentityOf_Should_TellTheContentOfAFile_AndThatThereIsNone()
+    {
+        Directory.CreateDirectory(PathOf("src"));
+        File.WriteAllText(PathOf("src/A.cs"), "before");
+        var before = WorkspaceSnapshot.Capture(Root)!;
+
+        File.WriteAllText(PathOf("src/A.cs"), "after");
+
+        // The snapshot keeps the moment, and it says the same as whoever reads the file alone.
+        before.IdentityOf("src/A.cs").Should().NotBe(ContentIdentity.OfWhole(PathOf("src/A.cs")));
+        WorkspaceSnapshot.Capture(Root)!.IdentityOf("src/A.cs").Should().Be(ContentIdentity.OfWhole(PathOf("src/A.cs")));
+        before.IdentityOf("src/B.cs").Should().Be(ContentIdentity.Missing);
     }
 
     [Fact]

@@ -163,7 +163,7 @@ public sealed class ChangeTrackingTool(
 
         if (snapshot is null)
         {
-            session.RecordChange(place);
+            session.RecordChange(place, before, after);
             return (Changed: true, Found: []);
         }
 
@@ -192,7 +192,7 @@ public sealed class ChangeTrackingTool(
             // Every change is recorded, also when the question to Git was cancelled: only what Git says it ignores is left out.
             foreach (var changed in changes.Where(change => !ignored.Contains(change)))
             {
-                session.RecordChange(changed);
+                session.RecordChange(changed, snapshot.IdentityOf(changed), present.IdentityOf(changed));
             }
         }
 

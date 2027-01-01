@@ -64,6 +64,9 @@ internal sealed class WorkspaceSnapshot(Dictionary<string, string> snapshotFiles
                 || !after.files.TryGetValue(path, out var newHash)
                 || hash != newHash);
 
+    /// <returns>What identifies the content that a file had at this moment.</returns>
+    public string IdentityOf(string path) => files.GetValueOrDefault(path, ContentIdentity.Missing);
+
     /// <returns>What happened to a file that differs between the two moments.</returns>
     public FileChangeType ChangeTypeOf(string path, WorkspaceSnapshot after)
     {

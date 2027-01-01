@@ -245,6 +245,7 @@ public sealed class EngineeringEvidenceOrderTests : UnitTest
     private static string nothingChanged(string names) =>
         "These tests failed during the task and pass now, but the task changed nothing between their last failure and their success:"
         + $" {names}."
+        + " A file that was written with the same content, or that got its old content back, did not change."
         + " So no fix made them pass, and their result depends on something else, such as the order of the tests or a state that another test leaves behind."
         + " Fix the cause and run every test again."
         + " If the fix was there before they failed, show what it does:"
