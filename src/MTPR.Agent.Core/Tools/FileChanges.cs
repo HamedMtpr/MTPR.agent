@@ -49,10 +49,13 @@ internal static class FileChanges
     /// <summary>
     /// Reports that a file contains already what the call asks for, so that there is nothing to approve, to write and to show.
     /// </summary>
-    public static ToolResult Unchanged(ToolCall call, string path) => new(
+    /// <param name="call">The call to answer.</param>
+    /// <param name="path">The path as the call names it.</param>
+    /// <param name="note">What the model has to know besides, or an empty text.</param>
+    public static ToolResult Unchanged(ToolCall call, string path, string note = "") => new(
         call.Id,
         ToolStatus.Succeeded,
-        $"'{path}' has this content already, so the call changed nothing.");
+        $"'{path}' has this content already, so the call changed nothing.{note}");
 
     /// <summary>
     /// Reports that a call names a directory, before the user is asked for something that the call cannot do.

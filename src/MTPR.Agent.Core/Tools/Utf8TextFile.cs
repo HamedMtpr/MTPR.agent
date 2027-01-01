@@ -8,6 +8,13 @@ namespace MTPR.Agent.Core.Tools;
 /// </summary>
 internal sealed class Utf8TextFile
 {
+    /// <summary>
+    /// The line ending that a model writes, whatever the file has.
+    /// </summary>
+    public const string LineFeed = "\n";
+
+    public const string WindowsLineEnding = "\r\n";
+
     private static readonly UTF8Encoding strictUtf8 = new(encoderShouldEmitUTF8Identifier: false, throwOnInvalidBytes: true);
 
     private readonly byte[] preamble;
@@ -45,6 +52,34 @@ internal sealed class Utf8TextFile
         {
             return null;
         }
+    }
+
+    /// <returns>The text with the same line ending in all of its lines.</returns>
+    public static string WithLineEnding(string text, string lineEnding) =>
+        text
+            .Replace(WindowsLineEnding, LineFeed, StringComparison.Ordinal)
+            .Replace(LineFeed, lineEnding, StringComparison.Ordinal);
+
+    /// <summary>
+    /// Gives a new text of the file the line endings of the file.
+    /// </summary>
+    /// <returns>
+    /// The text of the file when the new one has the same lines, and otherwise the new one with the line ending that most lines of the file have.
+    /// A new text that has Windows line endings keeps them where the file has others.
+    /// </returns>
+    public string WithOwnLineEndings(string text)
+    {
+        var isWindowsFile = Text.AsSpan().Count(WindowsLineEnding) * 2 > Text.AsSpan().Count(LineFeed);
+
+        // A line feed says where a line ends and not how. A Windows line ending is written on purpose.
+        if (!isWindowsFile && text.Contains(WindowsLineEnding, StringComparison.Ordinal))
+        {
+            return text;
+        }
+
+        var hasSameLines = WithLineEnding(text, LineFeed) == WithLineEnding(Text, LineFeed);
+
+        return hasSameLines ? Text : WithLineEnding(text, isWindowsFile ? WindowsLineEnding : LineFeed);
     }
 
     /// <summary>

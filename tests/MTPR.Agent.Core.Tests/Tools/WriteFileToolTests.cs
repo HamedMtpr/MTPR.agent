@@ -1,4 +1,6 @@
 using System.Text;
+using System.Text.Json;
+using MTPR.Agent.Core.Abstractions;
 using MTPR.Agent.Core.Models;
 using MTPR.Agent.Core.Tests.TestDoubles;
 using MTPR.Agent.Core.Tools;
@@ -166,6 +168,73 @@ public sealed class WriteFileToolTests : WorkspaceTestBase
     }
 
     [Fact]
+    public async Task ExecuteAsync_Should_KeepWindowsLineEndings_When_TheModelWritesLineFeeds()
+    {
+        await write([.. "one\r\ntwo\r\nthree\r\n"u8]);
+        var approval = new RecordingApprovalService();
+
+        var actual = await execute(approval, "one\n2\nthree\n");
+
+        // Only the line that the model wrote anew is another one, for the user who approves it and for whoever compares the file later.
+        var change = FileChanges.Modified("sub/b.txt", "one\ntwo\nthree\n", "one\n2\nthree\n");
+        approval.Requests.Should().Equal(("write_file", "Write 15 characters to 'sub/b.txt'."));
+        approval.Changes.Should().ContainSingle().Which.Should().Equal(change);
+        actual.Status.Should().Be(ToolStatus.Succeeded);
+        actual.Content.Should().Be("Wrote 15 characters to 'sub/b.txt'. The file keeps its line endings.");
+        actual.Changes.Should().Equal(change);
+        (await read()).Should().Equal([.. "one\r\n2\r\nthree\r\n"u8]);
+    }
+
+    [Theory]
+    [InlineData("one\r\ntwo\r\n")]
+    [InlineData("one\r\ntwo\r\nthree\n")]
+    [InlineData("one\r\ntwo\nthree\n")]
+    public async Task ExecuteAsync_Should_ReportNoChange_When_TheLinesOfTheFileAreWrittenAgain(string existing)
+    {
+        await write(Encoding.UTF8.GetBytes(existing));
+        var approval = new RecordingApprovalService();
+
+        var copied = await execute(approval, existing);
+        var written = await execute(approval, existing.ReplaceLineEndings("\n"));
+
+        // Another line ending in every line would be a change that nobody asked for, and it would pass for the one that was asked for.
+        copied.Should().BeEquivalentTo(FileChanges.Unchanged(call(existing), "sub/b.txt"));
+        written.Status.Should().Be(ToolStatus.Succeeded);
+        written.Content.Should().Be("'sub/b.txt' has this content already, so the call changed nothing. The file keeps its line endings.");
+        written.Changes.Should().BeEmpty();
+        approval.Requests.Should().BeEmpty();
+        (await read()).Should().Equal(Encoding.UTF8.GetBytes(existing));
+    }
+
+    [Theory]
+    [InlineData("one\r\ntwo\r\nthree\n", "1\ntwo\nthree\n", "1\r\ntwo\r\nthree\r\n")]
+    [InlineData("one\r\ntwo\r\n", "1\r\ntwo\n", "1\r\ntwo\r\n")]
+    [InlineData("one\r\ntwo\n", "1\ntwo\n", "1\ntwo\n")]
+    [InlineData("one", "1\ntwo\n", "1\ntwo\n")]
+    public async Task ExecuteAsync_Should_EndTheLinesLikeMostLinesOfTheFile(string existing, string content, string expected)
+    {
+        await write(Encoding.UTF8.GetBytes(existing));
+
+        var actual = await execute(new StubApprovalService(approved: true), content);
+
+        actual.Status.Should().Be(ToolStatus.Succeeded);
+        (await read()).Should().Equal(Encoding.UTF8.GetBytes(expected));
+    }
+
+    [Fact]
+    public async Task ExecuteAsync_Should_WriteWindowsLineEndings_When_TheModelAsksForThem()
+    {
+        await write([.. "one\ntwo\n"u8]);
+
+        var actual = await execute(new StubApprovalService(approved: true), "one\r\ntwo\r\n");
+
+        // The lines are the same. What the model wrote says nevertheless how they shall end, which a line feed does not.
+        actual.Content.Should().Be("Wrote 10 characters to 'sub/b.txt'.");
+        actual.Changes.Should().Equal(FileChanges.Modified("sub/b.txt", "one\ntwo\n", "one\r\ntwo\r\n"));
+        (await read()).Should().Equal([.. "one\r\ntwo\r\n"u8]);
+    }
+
+    [Fact]
     public async Task ExecuteAsync_Should_ReplaceAFile_AndSayThatTheDifferenceIsNotShown_When_ItIsNoUtf8Text()
     {
         await write([0xFF, 0xFE, 0x41, 0x00]);
@@ -177,6 +246,11 @@ public sealed class WriteFileToolTests : WorkspaceTestBase
         actual.Changes.Should().Equal(FileChanges.Modified("sub/b.txt", null, "data"));
         (await read()).Should().Equal([.. "data"u8]);
     }
+
+    private static ToolCall call(string content) => CreateCall("write_file", JsonSerializer.Serialize(new { path = "sub/b.txt", content }));
+
+    private Task<ToolResult> execute(IApprovalService approval, string content) =>
+        new WriteFileTool(PathPolicy, approval).ExecuteAsync(call(content), TestContext.Current.CancellationToken);
 
     private Task<byte[]> read() => File.ReadAllBytesAsync(PathOf("sub/b.txt"), TestContext.Current.CancellationToken);
 

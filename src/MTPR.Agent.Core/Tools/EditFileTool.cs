@@ -11,9 +11,6 @@ namespace MTPR.Agent.Core.Tools;
 /// </summary>
 public sealed class EditFileTool(IPathPolicy pathPolicy, IApprovalService approvalService) : ITool
 {
-    private const string unixLineEnding = "\n";
-    private const string windowsLineEnding = "\r\n";
-
     /// <inheritdoc />
     public ToolDefinition Definition { get; } = new(
         "edit_file",
@@ -77,7 +74,9 @@ public sealed class EditFileTool(IPathPolicy pathPolicy, IApprovalService approv
         var content = file.Text;
 
         // The model writes line feeds. A file with Windows line endings is matched and changed with its own line endings.
-        var lineEnding = content.Contains(windowsLineEnding, StringComparison.Ordinal) ? windowsLineEnding : unixLineEnding;
+        var lineEnding = content.Contains(Utf8TextFile.WindowsLineEnding, StringComparison.Ordinal)
+            ? Utf8TextFile.WindowsLineEnding
+            : Utf8TextFile.LineFeed;
 
         for (var index = 0; index < edits.Count; index++)
         {
@@ -123,8 +122,8 @@ public sealed class EditFileTool(IPathPolicy pathPolicy, IApprovalService approv
     /// <returns>The edited content, or the reason why the edit cannot be applied.</returns>
     private static (string? Content, string Problem) apply(string content, JsonElement edit, string lineEnding)
     {
-        var oldText = withLineEnding(ToolJson.GetString(edit, "old_text"), lineEnding);
-        var newText = withLineEnding(ToolJson.GetString(edit, "new_text"), lineEnding);
+        var oldText = Utf8TextFile.WithLineEnding(ToolJson.GetString(edit, "old_text"), lineEnding);
+        var newText = Utf8TextFile.WithLineEnding(ToolJson.GetString(edit, "new_text"), lineEnding);
 
         if (oldText.Length == 0)
         {
@@ -142,11 +141,6 @@ public sealed class EditFileTool(IPathPolicy pathPolicy, IApprovalService approv
             ? (null, $"'old_text' occurs {occurrences} times. Add neighbouring lines to make it unique, or set 'replace_all'.")
             : (content.Replace(oldText, newText, StringComparison.Ordinal), string.Empty);
     }
-
-    private static string withLineEnding(string text, string lineEnding) =>
-        text
-            .Replace(windowsLineEnding, unixLineEnding, StringComparison.Ordinal)
-            .Replace(unixLineEnding, lineEnding, StringComparison.Ordinal);
 
     private static ToolResult failed(ToolCall call, string message) => new(call.Id, ToolStatus.Failed, message);
 }

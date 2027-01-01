@@ -5,7 +5,7 @@ using MTPR.Agent.Core.Paths;
 namespace MTPR.Agent.Core.Tools;
 
 /// <summary>
-/// Creates or overwrites a file inside the workspace after the user approves.
+/// Creates or overwrites a file inside the workspace after the user approves. A file that exists keeps its byte order mark and its line endings.
 /// A call with the text that the file contains already needs no approval and writes nothing.
 /// </summary>
 public sealed class WriteFileTool(IPathPolicy pathPolicy, IApprovalService approvalService) : ITool
@@ -43,16 +43,21 @@ public sealed class WriteFileTool(IPathPolicy pathPolicy, IApprovalService appro
         var exists = File.Exists(path);
         var existing = exists ? await FileChanges.ReadAsync(path, cancellationToken) : null;
 
-        if (existing?.Text == content)
+        // The call names the new text of a file and not its form. So a file that exists keeps its byte order mark and its line endings,
+        // although the model writes line feeds.
+        var text = existing is null ? content : existing.WithOwnLineEndings(content);
+        var note = text == content ? string.Empty : " The file keeps its line endings.";
+
+        if (existing?.Text == text)
         {
-            return FileChanges.Unchanged(call, requested);
+            return FileChanges.Unchanged(call, requested, note);
         }
 
-        var change = exists ? FileChanges.Modified(requested, existing?.Text, content) : FileChanges.Added(requested, content);
+        var change = exists ? FileChanges.Modified(requested, existing?.Text, text) : FileChanges.Added(requested, text);
 
         var approved = await approvalService.RequestApprovalAsync(
             Definition.Name,
-            $"Write {content.Length} characters to '{requested}'.",
+            $"Write {text.Length} characters to '{requested}'.",
             [change],
             cancellationToken);
 
@@ -67,17 +72,16 @@ public sealed class WriteFileTool(IPathPolicy pathPolicy, IApprovalService appro
             return FileChanges.Outdated(call, requested);
         }
 
-        // The call names the new text of a file and not its form, so an existing file keeps its byte order mark.
         if (existing is not null)
         {
-            await existing.WriteAsync(path, content, cancellationToken);
+            await existing.WriteAsync(path, text, cancellationToken);
         }
         else
         {
             Directory.CreateDirectory(Path.GetDirectoryName(path)!);
-            await File.WriteAllTextAsync(path, content, cancellationToken);
+            await File.WriteAllTextAsync(path, text, cancellationToken);
         }
 
-        return new(call.Id, ToolStatus.Succeeded, $"Wrote {content.Length} characters to '{requested}'.") { Changes = [change] };
+        return new(call.Id, ToolStatus.Succeeded, $"Wrote {text.Length} characters to '{requested}'.{note}") { Changes = [change] };
     }
 }

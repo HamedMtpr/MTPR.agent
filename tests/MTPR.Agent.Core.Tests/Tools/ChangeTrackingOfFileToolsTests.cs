@@ -57,7 +57,27 @@ public sealed class ChangeTrackingOfFileToolsTests : WorkspaceTestBase
             result.Changes.Should().BeEmpty();
         }
 
-        expectNoChange();
+        expectNoChange("return 10;");
+    }
+
+    [Fact]
+    public async Task ACall_Should_BeNoChange_When_ItWritesLineFeedsIntoAFileWithWindowsLineEndings()
+    {
+        const string content = "if (quantity == 0)\r\n    return 10;\r\n";
+        const string lines = "if (quantity == 0)\n    return 10;\n";
+        File.WriteAllText(PathOf(file), content);
+
+        var written = await write(file, lines);
+        var edited = await edit(file, (lines, lines));
+
+        foreach (var result in (ToolResult[])[written, edited])
+        {
+            result.Status.Should().Be(ToolStatus.Succeeded);
+            result.Changes.Should().BeEmpty();
+        }
+
+        // A model writes nothing but line feeds. They say what the lines are and not that they shall end differently.
+        expectNoChange(content);
     }
 
     [Fact]
@@ -74,7 +94,7 @@ public sealed class ChangeTrackingOfFileToolsTests : WorkspaceTestBase
             result.Content.Should().StartWith("'src' is a directory. Only files can be ");
         }
 
-        expectNoChange();
+        expectNoChange("return 10;");
     }
 
     [Fact]
@@ -91,12 +111,12 @@ public sealed class ChangeTrackingOfFileToolsTests : WorkspaceTestBase
         session.Build.Should().Be(VerificationState.NotRun);
     }
 
-    private void expectNoChange()
+    private void expectNoChange(string content)
     {
         session.ChangedPaths.Should().BeEmpty();
         session.Build.Should().Be(VerificationState.Passed);
         approval.Requests.Should().BeEmpty();
-        File.ReadAllText(PathOf(file)).Should().Be("return 10;");
+        File.ReadAllText(PathOf(file)).Should().Be(content);
     }
 
     private Task<ToolResult> write(string path, string content) => execute(new WriteFileTool(PathPolicy, approval), new { path, content });
