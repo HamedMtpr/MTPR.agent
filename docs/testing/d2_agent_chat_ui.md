@@ -28,14 +28,15 @@ No scenario needs a key, a model or a network beyond the local machine. How to r
 
 - **The report of a call.** The event of a call that starts has its arguments, and the event of its end has its status, its result, the changes of files, the messages of the compiler and the sum of the tests. A step of `verify_change` names its call. What the model writes beside its calls is logged before they run. A call in another form beside calls that the agent reads is no part of it: the model is told that this one was not executed.
 - **Differences.** The difference between two texts leads from one to the other for any texts, is the shortest one as long as the texts are not too different, numbers its lines, and counts a line whose ending alone changed. A file that is no text, or too large, is named without a difference.
-- **What a command changed.** A command that changes files by itself leaves their names in its report, without the files that Git ignores. A file that another program holds open is read, and a call that failed records only what it really changed.
+- **What a command changed.** A command that changes files by itself leaves their names in its report, without the files that Git ignores. A file that another program holds open is read. A call records only what it really changed, whether it failed or succeeded, and one that left every file as it was reports no change.
 - **Limits and secrets.** Secrets are removed before anything is shortened, so that no cut leaves half of one. Long arguments, results, differences and lists are shortened and say how much is missing.
 - **Hidden characters** are shown as their number in arguments, paths, commands and differences, and the characters that Persian text needs stay.
 
 ## Approvals
 
 - **The change that is approved.** A request for a file that is written, edited, deleted or moved, or whose packages change, carries the change, and a host that shows only text still gets the text. The secrets of the settings are not in it.
-- **Exactly this content.** When the file changed, or somebody created it, while the user was asked, the call changes nothing and tells the model to read the file again. This holds for each file of a package update: when one of them changed, none is written. A byte order mark stays as it was.
+- **Exactly this content.** When the file changed, or somebody created it, while the user was asked, the call changes nothing and tells the model to read the file again. This holds for each file of a package update: when one of them changed, none is written. A byte order mark and the line endings stay as they were.
+- **Nothing to approve.** Nobody is asked about a write or an edit that leaves the text as it is, or about a call that names a directory in the place of a file, and nothing is written.
 - **The automatic mode** writes and edits files, builds, tests and evaluates a project without a question, asks before a file is deleted or moved, a package is updated, Git changes something or a command runs, and follows the rules of the settings, whether they forbid more or allow more. A path below `.git` is refused in every mode, also when a link leads there and when the call has another name for the directory.
 
 ## The host, the service and the console

@@ -66,6 +66,7 @@ Before a change the agent asks, and the window shows the difference that it want
 
 - **Approve** lets the call run, and **Deny** stops it. The model is told that the user denied it and can go another way.
 - **When the file changed while the request waited**, for instance because it was saved in an editor, the call changes nothing, and the agent reads the file again.
+- **A call that would change nothing does not ask.** The agent sometimes writes a file again with the text that it has. The file is left alone then, and the details of the step say that nothing changed.
 - **A request without an answer** counts as denied at the time that it names, ten minutes after it was asked by default.
 - **Another client can answer first.** The step then says who did.
 - **A difference is cut** after 200,000 characters and says how many lines are missing. A file that is no text is named without a difference.
@@ -86,7 +87,7 @@ Before a change the agent asks, and the window shows the difference that it want
 
 - **Automatic trusts the code of the repository, and the code that the agent writes into it.** A build and a run of tests execute what the projects and the tests define, also what the agent wrote a moment before without a question, with the rights of your account. Use it in a repository whose code you would build yourself, and stay with **Manual** when you want to see a change before it runs.
 - **Automatic overwrites the text of a file without asking**, also of a file that was never committed. The chat shows every difference, and Git has what was committed.
-- **Rules count before the mode.** A rule of the settings, such as one that denies every write below `.github`, holds in both. In no mode does a file tool write below `.git`, also not through a link of the workspace that leads there.
+- **Rules count before the mode.** A rule of the settings, such as one that denies every write below `.github`, holds in both, also for the files that an upgrade of a package finds by itself. In no mode does a file tool write below `.git`, also not through a link of the workspace that leads there.
 - The settings can name the other modes of M12 as well, `acceptEdits`, `readOnly` and `autonomous`. The window offers a mode of these only when the settings name it.
 
 A default for every session is set in the settings of the service, as the [guide of M12](m12_production_readiness.md) describes, with `"permissions": { "mode": "automatic" }`.
