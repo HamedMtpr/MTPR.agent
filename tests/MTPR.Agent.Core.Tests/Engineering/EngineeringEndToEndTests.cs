@@ -308,7 +308,7 @@ public sealed partial class EngineeringEndToEndTests : WorkspaceTestBase, IDispo
 
         // Now the success comes after the failure, and still nothing was fixed in between.
         model.Conversations[12][^1].Content.Should()
-            .Contain($"the task changed nothing between their last failure and their success: {name}.")
+            .Contain($"These tests failed during the task and pass now, both with the same code: {name}.")
             .And.NotContain("must pass").And.NotContain("does not cover").And.NotContain("review_code");
         model.Conversations[18][^1].Content.Should().Contain("All completion criteria are met");
 
@@ -369,7 +369,7 @@ public sealed partial class EngineeringEndToEndTests : WorkspaceTestBase, IDispo
 
         // Every other criterion is met. That a tool succeeded between the failure and the success is no fix.
         model.Conversations[11][^1].Content.Should()
-            .Contain($"the task changed nothing between their last failure and their success: {name}.")
+            .Contain($"These tests failed during the task and pass now, both with the same code: {name}.")
             .And.NotContain("must pass").And.NotContain("does not cover").And.NotContain("review_code");
         model.Conversations[17][^1].Content.Should().Contain("All completion criteria are met");
 

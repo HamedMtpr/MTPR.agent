@@ -138,12 +138,10 @@ internal static class PullRequestComposer
             builder.AppendLine(CultureInfo.InvariantCulture, $"- Baseline: {baseline.TestCount} test(s) passed before the first change");
         }
 
-        var fixedTests = EngineeringEvidence.FixedTests(session).GroupBy(test => test.Name, StringComparer.Ordinal).Select(nameOf).ToList();
+        appendTests(builder, "Failed during the task and pass now", EngineeringEvidence.FixedTests(session));
 
-        if (fixedTests.Count > 0)
-        {
-            builder.AppendLine(CultureInfo.InvariantCulture, $"- Failed during the task and pass now: {list(fixedTests)}");
-        }
+        // No change made these tests pass, so the reader has to know that their result can be another one the next time.
+        appendTests(builder, "Failed and passed with the same code", EngineeringEvidence.UnstableTests(session));
 
         if (session.PackageUpgrades.Count > 0)
         {
@@ -153,6 +151,16 @@ internal static class PullRequestComposer
         }
 
         builder.AppendLine(CultureInfo.InvariantCulture, $"- Code review: {describeReview(session.Review)}");
+    }
+
+    private static void appendTests(StringBuilder builder, string label, IReadOnlyList<TestIdentity> tests)
+    {
+        if (tests.Count > 0)
+        {
+            builder.AppendLine(
+                CultureInfo.InvariantCulture,
+                $"- {label}: {list([.. tests.GroupBy(test => test.Name, StringComparer.Ordinal).Select(nameOf)])}");
+        }
     }
 
     private static string describeReview(ReviewReport? review)

@@ -21,6 +21,7 @@ public sealed class PullRequestComposerTests : UnitTest
         session.SetProgressNotes("The discount was applied twice in OrderCalculator.Total.");
         session.RecordTestRun(new TestRunRecord(0, string.Empty, string.Empty, true, 12, []), []);
         session.RecordTestRun(FailedRun(1, "FullyQualifiedName~Discount", TestOf("Shop.Tests.OrderTests.Discount")), []);
+        session.RecordChange("src/Shop/OrderCalculator.cs");
         session.RecordPackageUpgrade(new PackageUpgrade("Serilog", "3.1.1", "4.0.0"));
         session.RecordBuild(true);
         session.RecordTests(true, 13);
@@ -179,6 +180,7 @@ public sealed class PullRequestComposerTests : UnitTest
         const string name = "Shop.Tests.OrderTests.Refunds(reason: \"The parcel arrived two weeks after the day that wa\"\u00B7\u00B7\u00B7)";
         session.SetTaskRequirements("A refund is paid twice.");
         session.RecordTestRun(FailedRun(1, string.Empty, TestOf(name, "1"), TestOf("Shop.Tests.OrderTests.Total")), []);
+        session.RecordChange("src/Order.cs");
         passNow(TestOf(name, "2"), TestOf("Shop.Tests.OrderTests.Total"));
 
         var actual = PullRequestComposer.Compose("title", "summary", session, noFacts);
@@ -193,6 +195,7 @@ public sealed class PullRequestComposerTests : UnitTest
     {
         session.SetTaskRequirements("A refund is paid twice.");
         session.RecordTestRun(FailedRun(1, string.Empty, TestOf("Refunds", "1")), []);
+        session.RecordChange("src/Order.cs");
         passNow(TestOf("Refunds", "2"));
 
         PullRequestComposer.Compose("title", "summary", session, noFacts).Body.Should().NotContain("pass now");
@@ -203,6 +206,7 @@ public sealed class PullRequestComposerTests : UnitTest
     {
         session.SetTaskRequirements("A refund is paid twice.");
         session.RecordTestRun(FailedRun(1, "Name~Order", TestOf("Refunds"), TestOf("Total")), []);
+        session.RecordChange("src/Order.cs");
         session.RecordTests(true, 3);
         passNow(TestOf("Refunds"), TestOf("Ships"), TestOf("Total"));
         session.RecordTestRun(FailedRun(2, "Name~Order", TestOf("Refunds"), TestOf("Ships")), []);
@@ -233,7 +237,26 @@ public sealed class PullRequestComposerTests : UnitTest
         actual.Body.ReplaceLineEndings("\n").Should().Contain(
             "- Tests: passed, 2 executed\n"
             + "- Failed in another run with the same code: `Refunds`, the tests of `tests/Bank.Tests.csproj`, the tests of the whole workspace\n"
-            + "- Failed during the task and pass now: `Total`\n- Code review:");
+            + "- Failed and passed with the same code: `Total`\n- Code review:");
+    }
+
+    [Fact]
+    public void Compose_Should_TellATestThatWasFixed_FromOneThatPassesWithTheCodeOfItsFailure()
+    {
+        session.SetTaskRequirements("A refund is paid twice.");
+        session.RecordTestRun(FailedRun(1, "Name~Refunds", TestOf("Refunds")), []);
+        session.RecordChange("src/Order.cs");
+        session.RecordTestRun(FailedRun(2, string.Empty, TestOf("Ships")), []);
+        session.RecordTests(true, 3);
+        passNow(TestOf("Refunds"), TestOf("Ships"), TestOf("Total"));
+
+        var actual = PullRequestComposer.Compose("title", "summary", session, noFacts);
+
+        // Nothing was done about the second test, so its result can be another one the next time.
+        actual.Body.ReplaceLineEndings("\n").Should().Contain(
+            "- Tests: passed, 3 executed\n"
+            + "- Failed during the task and pass now: `Refunds`\n"
+            + "- Failed and passed with the same code: `Ships`\n- Code review:");
     }
 
     [Fact]
@@ -242,6 +265,7 @@ public sealed class PullRequestComposerTests : UnitTest
         TestIdentity[] tests = [TestOf("Refunds", "1"), TestOf("Total"), TestOf("Refunds", "2")];
         session.SetTaskRequirements("A refund is paid twice.");
         session.RecordTestRun(FailedRun(1, string.Empty, tests), []);
+        session.RecordChange("src/Order.cs");
         passNow(tests);
 
         var actual = PullRequestComposer.Compose("title", "summary", session, noFacts);
@@ -255,6 +279,7 @@ public sealed class PullRequestComposerTests : UnitTest
         var failed = Enumerable.Range(1, 12).Select(index => TestOf($"Tests.Test{index:00}")).ToArray();
         session.SetTaskRequirements(new string('x', 1_600));
         session.RecordTestRun(FailedRun(1, string.Empty, failed), []);
+        session.RecordChange("src/Order.cs");
         passNow(failed);
         var facts = noFacts with { Files = [.. Enumerable.Range(1, 53).Select(index => ($"src/File{index:00}.cs", "modified"))] };
 

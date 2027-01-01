@@ -132,6 +132,8 @@ public sealed class EngineeringEvidenceOrderTests : UnitTest
         RunEveryTest(session, pays, refunds);
 
         // One of the tests passes because of a change, and that is enough. The other one failed once and proves nothing.
+        EngineeringEvidence.FixedTests(session).Should().Equal(refunds);
+        EngineeringEvidence.UnstableTests(session).Should().Equal(pays);
         EngineeringEvidence.FindMissing(session).Should().BeEmpty();
     }
 
@@ -157,8 +159,9 @@ public sealed class EngineeringEvidenceOrderTests : UnitTest
         RunEveryTest(session, pays, refunds);
 
         // The runs stand in the right order, and still nothing was fixed.
-        EngineeringEvidence.FixedTests(session).Should().Equal(refunds);
-        EngineeringEvidence.FindMissing(session).Should().Equal(nothingChanged("Shop.OrderTests.Refunds"));
+        EngineeringEvidence.FixedTests(session).Should().BeEmpty();
+        EngineeringEvidence.UnstableTests(session).Should().Equal(refunds);
+        EngineeringEvidence.FindMissing(session).Should().Equal(bothWithTheSameCode("Shop.OrderTests.Refunds"));
     }
 
     [Fact]
@@ -168,7 +171,7 @@ public sealed class EngineeringEvidenceOrderTests : UnitTest
         session.InvalidateVerification();
         RunEveryTest(session, pays, refunds);
 
-        EngineeringEvidence.FindMissing(session).Should().Equal(nothingChanged("Shop.OrderTests.Refunds"));
+        EngineeringEvidence.FindMissing(session).Should().Equal(bothWithTheSameCode("Shop.OrderTests.Refunds"));
     }
 
     [Fact]
@@ -180,7 +183,7 @@ public sealed class EngineeringEvidenceOrderTests : UnitTest
         RunEveryTest(session, pays, refunds);
 
         // The tests fail alone and pass among the others. The change that is there did not end that.
-        EngineeringEvidence.FindMissing(session).Should().Equal(nothingChanged("Shop.OrderTests.Pays, Shop.OrderTests.Refunds"));
+        EngineeringEvidence.FindMissing(session).Should().Equal(bothWithTheSameCode("Shop.OrderTests.Pays, Shop.OrderTests.Refunds"));
     }
 
     [Fact]
@@ -242,9 +245,8 @@ public sealed class EngineeringEvidenceOrderTests : UnitTest
         + " A success before a failure does not prove that the bug is fixed."
         + " Fix the cause of the failure and run every test again, without a filter.";
 
-    private static string nothingChanged(string names) =>
-        "These tests failed during the task and pass now, but the task changed nothing between their last failure and their success:"
-        + $" {names}."
+    private static string bothWithTheSameCode(string names) =>
+        $"These tests failed during the task and pass now, both with the same code: {names}."
         + " A file that was written with the same content, or that got its old content back, did not change."
         + " So no fix made them pass, and their result depends on something else, such as the order of the tests or a state that another test leaves behind."
         + " Fix the cause and run every test again."

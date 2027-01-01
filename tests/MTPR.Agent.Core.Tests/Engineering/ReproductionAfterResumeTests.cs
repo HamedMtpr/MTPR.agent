@@ -101,7 +101,7 @@ public sealed class ReproductionAfterResumeTests : WorkspaceTestBase
 
         // What fails from now on is known to pass without a change.
         EngineeringEvidence.FindMissing(session).Should().ContainSingle().Which.Should()
-            .StartWith("These tests failed during the task and pass now, but the task changed nothing between their last failure and their success:");
+            .StartWith("These tests failed during the task and pass now, both with the same code:");
     }
 
     private Task saveAsync(params TestRunRecord[] runs) => store.SaveAsync(Checkpoint() with { TestRuns = runs }, token);

@@ -20,6 +20,7 @@ public sealed class EngineeringEvidenceChangeTests : WorkspaceTestBase
     private const string source = "src/Order.cs";
     private const string bug = "return 10;";
     private const string fix = "return 20;";
+    private const string attempt = "return 15;";
     private const string packages = "Directory.Packages.props";
     private const string upgradeTakenBack =
         "The files that define the package versions have their old content again, so no package is upgraded. Change the version with update_package and keep the change.";
@@ -55,7 +56,7 @@ public sealed class EngineeringEvidenceChangeTests : WorkspaceTestBase
 
         rewrite.Status.Should().Be(ToolStatus.Succeeded);
         session.ChangedPaths.Should().Equal("tests/OrderTests.cs");
-        expectThatNothingChanged();
+        expectTheSameCode();
 
         await edit(bug, fix);
         RunEveryTest(session, pays, refunds);
@@ -82,7 +83,7 @@ public sealed class EngineeringEvidenceChangeTests : WorkspaceTestBase
 
         // Two calls changed the file, and now it is the one with which the test failed.
         session.ChangedPaths.Should().Equal(source, source);
-        expectThatNothingChanged();
+        expectTheSameCode();
     }
 
     [Fact]
@@ -95,7 +96,25 @@ public sealed class EngineeringEvidenceChangeTests : WorkspaceTestBase
 
         // The first change is known from the path of a call, and the second one from the comparison of the workspace.
         session.ChangedPaths.Should().Equal(source, source);
-        expectThatNothingChanged();
+        expectTheSameCode();
+    }
+
+    [Fact]
+    public async Task FindMissing_Should_RejectTheFix_When_AnAttemptThatDidNotHelpWasTakenBack()
+    {
+        fail(refunds);
+        await edit(bug, attempt);
+        fail(refunds);
+        await edit(attempt, bug);
+        RunEveryTest(session, pays, refunds);
+
+        // The last failure belongs to other code, and the first one belongs to the code that is there now.
+        expectTheSameCode();
+
+        await edit(bug, fix);
+        RunEveryTest(session, pays, refunds);
+
+        EngineeringEvidence.FindMissing(session).Should().BeEmpty();
     }
 
     [Fact]
@@ -106,7 +125,7 @@ public sealed class EngineeringEvidenceChangeTests : WorkspaceTestBase
         await move("src/Refund.cs", source);
         RunEveryTest(session, pays, refunds);
 
-        expectThatNothingChanged();
+        expectTheSameCode();
 
         await move(source, "src/Refund.cs");
         RunEveryTest(session, pays, refunds);
@@ -122,15 +141,50 @@ public sealed class EngineeringEvidenceChangeTests : WorkspaceTestBase
         fail(refunds);
         RunEveryTest(session, pays, refunds);
 
-        expectThatNothingChanged();
+        expectTheSameCode();
+
+        await takeTheFixOutAndPutItBack();
+
+        // The code is the one of the first failure again. Since then every test passed with it, and the test failed without the fix.
+        EngineeringEvidence.FindMissing(session).Should().BeEmpty();
+    }
+
+    [Theory]
+    [InlineData("Name~Refunds", "", true)]
+    [InlineData("", "tests/Bank.Tests.csproj", true)]
+    [InlineData("", "", false)]
+    public async Task FindMissing_Should_RejectTheFix_When_ItWasTakenOutBeforeEveryTestPassedWithIt(string filter, string target, bool succeeded)
+    {
+        await edit(bug, fix);
+        fail(refunds);
+        session.RecordTestRun(new(session.ChangedPaths.Count, target, filter, succeeded, TestCount: 1, []), []);
+
+        await takeTheFixOutAndPutItBack();
+
+        // The test failed with and without the fix before it passed, so the success can come from something else.
+        expectTheSameCode();
+
+        await takeTheFixOutAndPutItBack();
+
+        EngineeringEvidence.FindMissing(session).Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task FindMissing_Should_RejectTheFix_When_EveryTestPassedOnlyWithAnotherOne()
+    {
+        await edit(bug, attempt);
+        fail(refunds);
+        await edit(attempt, fix);
+        RunEveryTest(session, pays, refunds);
+        EngineeringEvidence.FindMissing(session).Should().BeEmpty();
 
         await edit(fix, bug);
         fail(refunds);
-        await edit(bug, fix);
+        await edit(bug, attempt);
         RunEveryTest(session, pays, refunds);
 
-        // The code is the one of the first failure again. What counts is that it is not the one of the last failure.
-        EngineeringEvidence.FindMissing(session).Should().BeEmpty();
+        // The fix is gone, and with what is there now the test failed before.
+        expectTheSameCode();
     }
 
     [Fact]
@@ -202,9 +256,21 @@ public sealed class EngineeringEvidenceChangeTests : WorkspaceTestBase
         RunEveryTest(session, pays, refunds);
     }
 
-    private void expectThatNothingChanged() =>
+    private async Task takeTheFixOutAndPutItBack()
+    {
+        await edit(fix, bug);
+        fail(refunds);
+        await edit(bug, fix);
+        RunEveryTest(session, pays, refunds);
+    }
+
+    private void expectTheSameCode()
+    {
+        EngineeringEvidence.FixedTests(session).Should().BeEmpty();
+        EngineeringEvidence.UnstableTests(session).Should().Equal(refunds);
         EngineeringEvidence.FindMissing(session).Should().ContainSingle().Which.Should()
-            .Contain("the task changed nothing between their last failure and their success: Shop.OrderTests.Refunds.");
+            .StartWith("These tests failed during the task and pass now, both with the same code: Shop.OrderTests.Refunds.");
+    }
 
     // A run of the tests that a filter chose.
     private void fail(TestIdentity test) => session.RecordTestRun(FailedRun(session.ChangedPaths.Count, "Name~Refunds", test), []);

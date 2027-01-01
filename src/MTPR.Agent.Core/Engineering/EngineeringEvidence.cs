@@ -27,22 +27,18 @@ internal static class EngineeringEvidence
     public static TestRunRecord? BaselineOf(CodingSession session) => session.TestRuns.FirstOrDefault(run => run.IsBaseline);
 
     /// <summary>
-    /// Returns the tests that failed during the task and passed after their last failure, in the latest run of every test.
+    /// Returns the tests that failed during the task and pass now because of a change, in the latest run of every test.
     /// Another test of the same name proves nothing, and neither does a test that one of the runs did not tell from the others.
     /// A success from before the last failure proves nothing either, although a filtered run that fails does not replace the run of every test.
     /// </summary>
-    public static IReadOnlyList<TestIdentity> FixedTests(CodingSession session)
-    {
-        var laterRuns = runsAfterTheLatestCompleteRun(session).ToList();
+    public static IReadOnlyList<TestIdentity> FixedTests(CodingSession session) =>
+        [.. testsThatPassAgain(session).Where(test => passesBecauseOfAChange(test, session))];
 
-        return
-        [
-            .. session.TestRuns
-                .SelectMany(run => run.FailedIdentities)
-                .Distinct()
-                .Where(test => session.PassedIdentities.Contains(test) && !laterRuns.Exists(run => mayHaveFailed(test, run)))
-        ];
-    }
+    /// <summary>
+    /// Returns the tests that failed during the task and pass now with the same code. No fix made them pass: their result depends on something else.
+    /// </summary>
+    public static IReadOnlyList<TestIdentity> UnstableTests(CodingSession session) =>
+        [.. testsThatPassAgain(session).Where(test => !passesBecauseOfAChange(test, session))];
 
     /// <summary>
     /// Returns the names of the tests that failed in a filtered run after the latest run of every test had passed. That success is older than what is
@@ -226,15 +222,18 @@ internal static class EngineeringEvidence
                 $"The last run of every test passed, but a later run with a filter failed: {name(failedLater)}. A success before a failure does not prove that the bug is fixed. Fix the cause of the failure and run every test again, without a filter.";
         }
 
-        var fixedTests = FixedTests(session);
-
-        if (fixedTests.Count > 0)
+        // One test that passes because of a change is enough.
+        if (FixedTests(session).Count > 0)
         {
-            var names = fixedTests.Select(test => test.Name).Distinct(StringComparer.Ordinal).ToList();
+            return null;
+        }
 
-            return fixedTests.Any(test => session.HasChangedSince(session.TestRuns.Last(run => mayHaveFailed(test, run))))
-                ? null
-                : $"These tests failed during the task and pass now, but the task changed nothing between their last failure and their success: {name(names)}. A file that was written with the same content, or that got its old content back, did not change. So no fix made them pass, and their result depends on something else, such as the order of the tests or a state that another test leaves behind. Fix the cause and run every test again. If the fix was there before they failed, show what it does: take it out, run the test so that it fails, put it back, and run every test.";
+        var unstable = UnstableTests(session).Select(test => test.Name).Distinct(StringComparer.Ordinal).ToList();
+
+        if (unstable.Count > 0)
+        {
+            return
+                $"These tests failed during the task and pass now, both with the same code: {name(unstable)}. A file that was written with the same content, or that got its old content back, did not change. So no fix made them pass, and their result depends on something else, such as the order of the tests or a state that another test leaves behind. Fix the cause and run every test again. If the fix was there before they failed, show what it does: take it out, run the test so that it fails, put it back, and run every test.";
         }
 
         if (session.PassedTests.Count == 0)
@@ -247,6 +246,32 @@ internal static class EngineeringEvidence
         return namedAgain.Count == 0
             ? $"None of the tests that failed during the task passes in the last test run: {name(failed)}. The fix must make the reproducing test pass, and the test must stay."
             : $"No test that failed during the task can be identified in the last test run. A test of the same name passes, but nothing shows that it is the one that failed: {name(namedAgain)}. Put a test case back that was changed or removed. If none was, reproduce the bug again: run the test without the fix, so that it fails, and then run every test with the fix, both times with the same target. A test method without arguments can always be told from the others.";
+    }
+
+    // The tests that passed after their last failure.
+    private static IEnumerable<TestIdentity> testsThatPassAgain(CodingSession session)
+    {
+        var laterRuns = runsAfterTheLatestCompleteRun(session).ToList();
+
+        return session.TestRuns
+            .SelectMany(run => run.FailedIdentities)
+            .Distinct()
+            .Where(test => session.PassedIdentities.Contains(test) && !laterRuns.Exists(run => mayHaveFailed(test, run)));
+    }
+
+    // A test that failed with the code that is there now does not pass because of a change, also when it failed with other code in between.
+    // Only a fix that is taken out and put back shows then what it does: every test passes with it, and after that the test fails without it.
+    private static bool passesBecauseOfAChange(TestIdentity test, CodingSession session)
+    {
+        var runs = session.TestRuns.ToList();
+        var latest = runs.Last(run => run.Filter.Length == 0);
+        var failureWithThisCode = runs.FindLastIndex(run => mayHaveFailed(test, run) && !session.HasChangedSince(run));
+
+        return failureWithThisCode < 0
+            || runs
+                .Skip(failureWithThisCode + 1)
+                .SkipWhile(run => !run.Succeeded || run.Filter.Length > 0 || run.Target != latest.Target || session.HasChangedSince(run))
+                .Any(run => mayHaveFailed(test, run));
     }
 
     // Every later run is a filtered one. It does not replace what the run of every test says, and it can contradict it.
