@@ -468,7 +468,8 @@ public sealed class EngineeringEvidenceTests : UnitTest
         "No test that failed during the task can be identified in the last test run."
         + $" A test of the same name passes, but nothing shows that it is the one that failed: {names}."
         + " Put a test case back that was changed or removed."
-        + " If none was, reproduce the bug again: run the test without the fix, so that it fails, and then run every test with the fix."
+        + " If none was, reproduce the bug again: run the test without the fix, so that it fails, and then run every test with the fix,"
+        + " both times with the same target."
         + " A test method without arguments can always be told from the others.";
 
     // A bug fix with its cause recorded, for which one test failed in two runs and another test in one of them.
