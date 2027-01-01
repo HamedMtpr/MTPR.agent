@@ -124,10 +124,12 @@ public sealed class VerifiedChangesCompletionCriteria(
                 return;
             }
 
+            // What another program or MSBuild writes around the evaluation is no change of the task. The results describe a workspace that may not exist any
+            // more, so they have to be established again, and the review then reads what the files contain.
             var before = WorkspaceSnapshot.Capture(workspaceRoot);
             if (before is null)
             {
-                session.RecordChange();
+                session.InvalidateVerification();
                 unmet.Add("The workspace could not be inspected before MSBuild evaluation.");
                 return;
             }
@@ -138,17 +140,9 @@ public sealed class VerifiedChangesCompletionCriteria(
             }
             finally
             {
-                var after = WorkspaceSnapshot.Capture(workspaceRoot);
-                if (after is null)
+                if (WorkspaceSnapshot.Capture(workspaceRoot) is not { } after || before.FindChanges(after).Any())
                 {
-                    session.RecordChange();
-                }
-                else
-                {
-                    foreach (var changed in before.FindChanges(after))
-                    {
-                        session.RecordChange(changed);
-                    }
+                    session.InvalidateVerification();
                 }
             }
 

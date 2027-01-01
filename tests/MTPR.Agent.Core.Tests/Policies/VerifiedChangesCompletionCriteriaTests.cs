@@ -657,24 +657,33 @@ public sealed class VerifiedChangesCompletionCriteriaTests : UnitTest, IDisposab
         actual.Should().ContainSingle().Which.Should().Contain("explicit project");
     }
 
-    [Fact]
-    public async Task GetUnmetAsync_Should_InvalidateVerification_When_EvaluationChangesWorkspace()
+    [Theory]
+    [InlineData("Program.cs")]
+    [InlineData("obj/App.assets.cache")]
+    public async Task GetUnmetAsync_Should_InvalidateVerification_And_RecordNoChange_When_EvaluationChangesWorkspace(string written)
     {
-        createRootFiles("App.csproj", "Program.cs");
+        createRootFiles("App.csproj", "Program.cs", "obj/App.assets.cache");
         var evaluator = Substitute.For<ICompiledSourceEvaluator>();
         evaluator.EvaluateAsync(root, "App.csproj", Arg.Any<CancellationToken>()).Returns(_ =>
         {
-            File.WriteAllText(Path.Combine(root, "Program.cs"), "changed");
+            File.WriteAllText(Path.Combine(root, written), "changed");
             return Task.FromResult<IReadOnlySet<string>?>(new HashSet<string> { "Program.cs" });
         });
+        var run = new TestRunRecord(ChangesBefore: 1, "App.csproj", string.Empty, Succeeded: true, TestCount: 1, []);
         session.RecordChange("Program.cs");
         session.RecordBuild(true, "App.csproj");
         session.RecordTests(true, 1, "App.csproj");
+        session.RecordTestRun(run, []);
         session.SetReview(new ReviewReport([], "Reviewed."));
         var actual = await new VerifiedChangesCompletionCriteria(root, solutionParser, projectParser, evaluator).
             GetUnmetAsync(session, TestContext.Current.CancellationToken);
         actual.Should().ContainSingle().Which.Should().Contain("changed the workspace");
         session.Build.Should().Be(VerificationState.NotRun);
+        session.Review.Should().BeNull();
+
+        // The task changed one file. What happened to the workspace around the evaluation is no change of the task, and no fix either.
+        session.ChangedPaths.Should().Equal("Program.cs");
+        session.HasChangedSince(run).Should().BeFalse();
     }
 
     [Fact]
@@ -688,8 +697,11 @@ public sealed class VerifiedChangesCompletionCriteriaTests : UnitTest, IDisposab
         var actual = await new VerifiedChangesCompletionCriteria(root, solutionParser, projectParser, evaluator).
             GetUnmetAsync(session, TestContext.Current.CancellationToken);
         actual.Should().ContainSingle().Which.Should().Contain("could not be inspected");
-        session.ChangedPaths.Should().Contain(string.Empty);
+
+        // Nothing was evaluated, and a change at an unknown place would keep the task from ever completing.
+        session.ChangedPaths.Should().Equal("Program.cs");
         session.Build.Should().Be(VerificationState.NotRun);
+        await evaluator.DidNotReceiveWithAnyArgs().EvaluateAsync(default!, default!, TestContext.Current.CancellationToken);
     }
 
     [Fact]
@@ -709,7 +721,7 @@ public sealed class VerifiedChangesCompletionCriteriaTests : UnitTest, IDisposab
         var actual = await new VerifiedChangesCompletionCriteria(root, solutionParser, projectParser, evaluator).
             GetUnmetAsync(session, TestContext.Current.CancellationToken);
         actual.Should().ContainSingle().Which.Should().Contain("changed the workspace");
-        session.ChangedPaths.Should().Contain(string.Empty);
+        session.ChangedPaths.Should().Equal("Program.cs");
         session.Build.Should().Be(VerificationState.NotRun);
     }
 
