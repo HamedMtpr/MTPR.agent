@@ -51,7 +51,7 @@ A call can succeed without changing anything: the model writes a file again with
 | Leaves something behind that cannot be read or compared | A change with an unknown content, or at an unknown location | Discarded |
 | Was denied by the user, or only reads from Git | Nothing | Kept |
 
-What identifies a content is a hash of the whole file, whatever its size. So a change that keeps the length of the file, its line endings or its encoding is seen like any other one, and a file that does not exist has an identity of its own.
+What identifies a content is a hash of the whole file, whatever its size. So a change that keeps the length of the file is seen like any other one, and so is one of the line endings or of the byte order mark alone. A file that does not exist has an identity of its own. `write_file` and `edit_file` keep the line endings and the byte order mark of a file, so a model that writes line feeds into a file with Windows line endings makes no such change by accident.
 
 The session keeps the changes in their order among the test runs, and tells from them what several calls did together. A file that was changed and then got its old content back is the file that it was before, so such a detour is neither the fix of a test nor an upgrade of a package; see [Reproduction](m11_autonomous_software_engineering.md#reproduction) and [Plan, package versions and pull request](m11_autonomous_software_engineering.md#plan-package-versions-and-pull-request). Its path stays one of the changed paths, which the build and the review have to cover.
 

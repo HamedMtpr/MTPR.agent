@@ -23,7 +23,8 @@ How to run the tests and measure coverage is described in the [testing index](in
 - A file with Windows line endings is matched and written with its own line endings, whichever line endings the edit uses.
 - A byte order mark is kept. A file that is not UTF-8 text is rejected and left as it is.
 - A denied edit changes nothing, and a path outside the workspace is rejected.
-- Edits that leave the text as it is ask nobody and write nothing, and the result says that nothing changed. This holds for a text that is replaced with itself, with either kind of line endings, and for an edit that a later one of the same call takes back. Writing a file again with the text that it has does the same, with and without a byte order mark. Writing an empty text creates a file that does not exist yet.
+- Edits that leave the text as it is ask nobody and write nothing, and the result says that nothing changed. This holds for a text that is replaced with itself, with either kind of line endings, and for an edit that a later one of the same call takes back. Writing a file again with the text that it has does the same, with and without a byte order mark, and also when the model writes line feeds for the Windows line endings of the file. Writing an empty text creates a file that does not exist yet.
+- A file that is replaced keeps its byte order mark and its line endings. The user sees only the lines that the model wrote anew, a file with both kinds of line endings gets the one that most of its lines have, and Windows line endings that the model asks for are written.
 - A directory is neither edited nor written, and nobody is asked about it.
 
 ## Moving and deleting files
