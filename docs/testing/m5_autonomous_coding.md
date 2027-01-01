@@ -5,12 +5,15 @@
 ## Scope
 
 - `BuildDiagnosticParserTests` and `TestFailureParserTests` cover compiler and test output parsing.
-- `CodingSessionTests` covers the plan and the build and test verification states, including the reset after a change.
-- `VerifiedChangesCompletionCriteriaTests` covers the rule that build and tests must pass after the last change on one target. It checks that two ways to write a path are one target and one changed file, and that two projects whose paths differ only in case are two where the file system keeps both.
+- `CodingSessionTests` covers the plan and the build and test verification states, including the reset after a change. It also checks what several changes did together: a file that got its old content back is the file of an earlier test run, and a content that is not known counts as another one.
+- `VerifiedChangesCompletionCriteriaTests` covers the rule that build and tests must pass after the last change on one target. It checks that two ways to write a path are one target and one changed file, and that two projects whose paths differ only in case are two where the file system keeps both. What is written around the evaluation of a project discards the results and is not recorded as a change of the task.
 - `AgentRunnerFactoryTests` checks that a coding runner rejects a final answer while changes are unverified.
-- `AgentToolRegistryFactoryTests` checks that `write_file`, `run_command` and `git` are wrapped by `ChangeTrackingTool`, and that read-only tools are not.
-- `ChangeTrackingToolTests` covers the invalidation of verification results after any call that was not denied (including failed results and thrown exceptions), and the
-  keeping of results when the call was denied.
+- `AgentToolRegistryFactoryTests` checks that every tool that changes files is wrapped by `ChangeTrackingTool`, and that read-only tools are not. A move and an upgrade of a package that changed no file keep the results, and a command and a Git operation discard them.
+- `ChangeTrackingToolTests` covers what counts as a change. The content of the file that a call names decides, and not the result of the call: a call that succeeds and leaves the content as it was records nothing and keeps the results, and a call that fails or throws after it wrote a part of its change is a change.
+  A change that keeps the length of the file, one of its line endings or of its byte order mark, and one in a file of any size are found, and a content that cannot be read counts as changed.
+  A call that names no file, or a directory, is judged by the files of the whole workspace. A command discards the results also when it changed no file, and a denied call keeps them.
+- `ChangeTrackingOfFileToolsTests` checks the same with the real file tools: a write, an edit, a move and a deletion are changes when they leave another content behind. A call that leaves the content as it was, and one that names a directory, are none.
+  What the user changed in the file while the call waited for the approval is found as well.
 - `DotnetCommandToolsTests` covers `BuildProjectTool` and `RunTestsTool`: arguments, target resolution, approval
   denial, state recording, diagnosis and the limit on listed items. Targets other than a solution or project (for example `evil.sh`) are rejected with no runner call, and a zero exit code with no counted tests is `Failed`.
   The command and the session get the same project, however the target is written, and a target with backslashes that leads out of the workspace is refused on every system.
