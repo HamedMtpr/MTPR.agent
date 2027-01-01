@@ -118,7 +118,7 @@ How to run the tests and measure coverage is described in the [testing index](in
 - Changing a version changes only the version: for every way of writing it, with both kinds of quotes, with spaces around the equals sign, with attributes in any order, and with an empty version.
 - The place of a version is found with every kind of line ending, with attributes on lines of their own, and behind characters outside of the basic plane.
 - A version that is not plain text, because it contains a comment, a character data section or a condition, cannot be changed in place.
-- The properties that a file sets are listed in the order of the file with their values, without those that a target sets. Changing a property changes only its value, also behind a condition. A value that is not plain text cannot be changed in place.
+- The properties that a file sets are listed in the order of the file with their values, without those that a target sets. Changing a property changes only its value, also behind a condition and when the property has the name of an item, such as `PackageVersion`. A value that is not plain text cannot be changed in place.
 - The list shows every package with its versions and the files that define them, the projects that reference it without a version, and versions that are properties as they are written. Build output is not read.
 - The list is narrowed to a path, however the path of the directory is written. Files that cannot be read are named: a file that is not XML, not UTF-8 text, too large or missing.
 - With too many packages the first ones are shown and the rest is counted. The list says when nothing was found, stops when it is cancelled, and rejects a path outside the workspace.
