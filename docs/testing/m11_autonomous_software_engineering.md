@@ -176,8 +176,8 @@ A fix has one order: a test fails, the task changes the content of a file, and t
 - **Another test fails** after the run of every test. The fix is rejected, and accepted when every test passed once more, without a change for the other test.
 - **Nothing changed between the failure and the success.** The fix is rejected although the order is right, also when a command that changed nothing ran in between, and also when a change before the failure did not end it. The reason names the tests.
 - **A call that succeeds and changes nothing** is no change either. The fix is rejected when a text was replaced with itself, and when a file was written again with the content that it has.
-- **A change that was taken back** leaves the code of the failure. The fix is rejected, whether the tests ran between the two changes or not, and also when a command put the old content back or a file only moved away and back.
-- **The fix came first.** It is accepted when it was taken out, the test failed, and every test passed after it was put back.
+- **A change that was taken back** leaves the code of the failure. The fix is rejected, whether the tests ran between the two changes or not, and also when a command put the old content back or a file only moved away and back. It is rejected as well when the test had failed with the change too, because its first failure belongs to the code that is there in the end.
+- **The fix came first.** It is accepted when it was taken out, the test failed, and every test passed after it was put back. When the test had failed with the fix before, every test has to pass with it before it is taken out. A filtered run, a run of another target, a run that failed and a run with another change do not stand for this run.
 - **Many failures** are named up to a limit, and the rest is counted.
 - **The failures that came later** are named once each, in the order in which they were seen. There are none when no run of every test is known, when that run failed itself, and when the code has changed since.
 - **What failed in another run with the same code** is named when the latest run of every test passed, such as a test of another project. It is left out when the same tests ran again, when the latest run shows that the test passes, and when the code has changed since. A run of every test that failed without naming a test is named by its target.
@@ -212,6 +212,8 @@ A fix has one order: a test fails, the task changes the content of a file, and t
 - A review is reported as missing, as incomplete with the number of its reasons, with its blocking issues, with its other findings, or as clean.
 - A test is reported as one that failed and passes now only when it is the same test. Another test of its name is not reported, and several fixed tests that share a name are listed once with their number.
 - A test that failed after every test had passed is named with this, directly below the result of the tests. It is not reported as one that passes now.
+- A test that failed and passed with the same code is reported as such, on a line of its own, and not as one that passes now.
+- An upgrade that was taken back is not named.
 - What failed in another run with the same code follows: the names of the tests, or the project whose tests failed without a name.
 - Long lists of files and tests are shortened, and so is a long task description.
 - The tool reads the branch, the commits, the changed and the untracked files, the size of the change and the uncommitted files from Git, in this order, with settings that keep paths readable and warnings out of the output.
