@@ -182,6 +182,77 @@ public sealed class PackageCatalogTests : UnitTest
         actual.Should().Be(text.Replace("3.1.1", "4.0.0", StringComparison.Ordinal));
     }
 
+    [Fact]
+    public void ReadProperties_Should_ListWhatTheFileSets_BeforeItsTargetsRun()
+    {
+        const string text =
+            """
+            <Project>
+              <PropertyGroup>
+                <SerilogVersion>3.1.1</SerilogVersion>
+                <PollyVersion Condition="'$(PollyVersion)' == ''"> 8.2.0 </PollyVersion>
+                <ClearedVersion />
+              </PropertyGroup>
+              <Choose>
+                <When Condition="'$(UseNext)' == 'true'">
+                  <PropertyGroup>
+                    <SerilogVersion>$(NextVersion)</SerilogVersion>
+                  </PropertyGroup>
+                </When>
+              </Choose>
+              <ItemGroup>
+                <PackageReference Include="Older"><Version>4.5.6</Version></PackageReference>
+              </ItemGroup>
+              <Target Name="Late">
+                <PropertyGroup>
+                  <SerilogVersion>9.9.9</SerilogVersion>
+                </PropertyGroup>
+              </Target>
+            </Project>
+            """;
+
+        var actual = PackageCatalog.ReadProperties("Directory.Build.props", text);
+
+        actual.Select(property => $"{property.Name}={property.Value}").Should().Equal(
+            "SerilogVersion=3.1.1",
+            "PollyVersion=8.2.0",
+            "ClearedVersion=",
+            "SerilogVersion=$(NextVersion)");
+        actual.Should().OnlyContain(property => property.File == "Directory.Build.props");
+        actual.Should().OnlyContain(property => text.Substring(property.Position, property.Name.Length) == property.Name);
+    }
+
+    [Fact]
+    public void ReadProperties_Should_Throw_When_TheTextIsNotXml()
+    {
+        var act = () => PackageCatalog.ReadProperties(file, "<Project><PropertyGroup></Project>");
+
+        act.Should().Throw<XmlException>();
+    }
+
+    [Theory]
+    [InlineData("<SerilogVersion>3.1.1</SerilogVersion>", "<SerilogVersion>4.0.0</SerilogVersion>")]
+    [InlineData("<SerilogVersion > 3.1.1 </SerilogVersion>", "<SerilogVersion >4.0.0</SerilogVersion>")]
+    [InlineData("<Serilog-Version Condition=\"'$(A)' > '1'\">3.1.1</Serilog-Version>", "<Serilog-Version Condition=\"'$(A)' > '1'\">4.0.0</Serilog-Version>")]
+    [InlineData("<SerilogVersion\n  Label='x'\n  Condition = \"$(A)\" >3.1.1</SerilogVersion>", "<SerilogVersion\n  Label='x'\n  Condition = \"$(A)\" >4.0.0</SerilogVersion>")]
+    [InlineData("<Version Condition=\"'$(Version)' == ''\">3.1.1</Version>", "<Version Condition=\"'$(Version)' == ''\">4.0.0</Version>")]
+    public void SetVersion_Should_ChangeOnlyTheValueOfAProperty(string element, string expected)
+    {
+        var text = $"<Project>\n  <PropertyGroup>\n    <!-- 3.1.1 -->\n    {element}\n  </PropertyGroup>\n</Project>\n";
+
+        PackageCatalog.SetVersion(text, versionIn(text), "4.0.0").Should().Be(text.Replace(element, expected, StringComparison.Ordinal));
+    }
+
+    [Theory]
+    [InlineData("<SerilogVersion><!-- pinned -->3.1.1</SerilogVersion>")]
+    [InlineData("<SerilogVersion><![CDATA[3.1.1]]></SerilogVersion>")]
+    public void SetVersion_Should_ReturnNull_When_TheValueOfAPropertyIsNotPlainText(string element)
+    {
+        var text = $"<Project><PropertyGroup>{element}</PropertyGroup></Project>";
+
+        PackageCatalog.SetVersion(text, versionIn(text), "4.0.0").Should().BeNull();
+    }
+
     [Theory]
     [InlineData("<Version><!-- pinned -->3.1.1</Version>")]
     [InlineData("<Version><![CDATA[3.1.1]]></Version>")]
@@ -193,5 +264,14 @@ public sealed class PackageCatalogTests : UnitTest
 
         declaration.Version.Should().Be("3.1.1");
         PackageCatalog.SetVersion(text, declaration, "4.0.0").Should().BeNull();
+    }
+
+    // The one property of the text as the place of a version.
+    private static PackageDeclaration versionIn(string text)
+    {
+        var property = PackageCatalog.ReadProperties(file, text).Should().ContainSingle().Subject;
+        property.Value.Should().Be("3.1.1");
+
+        return new(property.File, property.Name, "Serilog", property.Value, property.Position);
     }
 }

@@ -183,7 +183,8 @@ internal static class EngineeringEvidence
     {
         if (session.PackageUpgrades.Count == 0)
         {
-            missing.Add("No package version was changed. Change it with update_package, so that the upgrade is recorded.");
+            missing.Add(
+                "No package version was changed with update_package, so no upgrade is recorded. Change the version with this tool. A version that it cannot change has to be written in plain text first, and a version that another tool changed has to get its old value back first.");
         }
         else if (session.ChangedPaths.Any(PackageCatalog.IsPackageFile)
             && !session.PathsWithNewContent.Any(path => path.Length == 0 || PackageCatalog.IsPackageFile(path)))

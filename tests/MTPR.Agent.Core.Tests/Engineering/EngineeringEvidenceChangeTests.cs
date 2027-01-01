@@ -138,8 +138,7 @@ public sealed class EngineeringEvidenceChangeTests : WorkspaceTestBase
     {
         startAnUpgrade();
 
-        EngineeringEvidence.FindMissing(session).Should()
-            .Equal("No package version was changed. Change it with update_package, so that the upgrade is recorded.");
+        EngineeringEvidence.FindMissing(session).Should().ContainSingle().Which.Should().StartWith("No package version was changed with update_package");
 
         await upgrade("4.0.0");
         EngineeringEvidence.FindMissing(session).Should().BeEmpty();
@@ -171,10 +170,23 @@ public sealed class EngineeringEvidenceChangeTests : WorkspaceTestBase
         EngineeringEvidence.FindMissing(session).Should().BeEmpty();
     }
 
-    private void startAnUpgrade()
+    [Fact]
+    public async Task FindMissing_Should_AcceptTheUpgrade_When_APropertyHoldsTheVersion()
+    {
+        startAnUpgrade("<PropertyGroup><SerilogVersion>3.0.0</SerilogVersion></PropertyGroup>", "$(SerilogVersion)");
+
+        await upgrade("4.0.0");
+
+        session.ChangedPaths.Should().Equal(packages);
+        EngineeringEvidence.FindMissing(session).Should().BeEmpty();
+    }
+
+    private void startAnUpgrade(string properties = "", string version = "3.0.0")
     {
         session.SetTaskKind(EngineeringTaskKind.DependencyUpgrade);
-        File.WriteAllText(PathOf(packages), """<Project><ItemGroup><PackageVersion Include="Serilog" Version="3.0.0" /></ItemGroup></Project>""");
+        File.WriteAllText(
+            PathOf(packages),
+            $"""<Project>{properties}<ItemGroup><PackageVersion Include="Serilog" Version="{version}" /></ItemGroup></Project>""");
         RunEveryTest(session, pays, refunds);
     }
 

@@ -6,7 +6,7 @@ using MTPR.Agent.Core.Paths;
 namespace MTPR.Agent.Core.Tools;
 
 /// <summary>
-/// Reads the files of a workspace that reference packages. A file that cannot be used is reported instead of failing the tool.
+/// Reads the files of a workspace that can reference packages. A file that cannot be used is reported instead of failing the tool.
 /// </summary>
 internal static class PackageFiles
 {
@@ -16,7 +16,7 @@ internal static class PackageFiles
     /// <param name="workspaceRoot">The absolute workspace root.</param>
     /// <param name="scope">The file or the directory to read, relative to the workspace root; '.' for the whole workspace.</param>
     /// <param name="cancellationToken">Token used to cancel the call.</param>
-    /// <returns>The files that reference a package, and the paths of the MSBuild files that could not be read.</returns>
+    /// <returns>The MSBuild files, and the paths of those that could not be read.</returns>
     public static async Task<(IReadOnlyList<PackageFile> Files, IReadOnlyList<string> Unreadable)> ReadAsync(
         IRepositoryScanner scanner,
         string workspaceRoot,
@@ -35,7 +35,7 @@ internal static class PackageFiles
             {
                 unreadable.Add(path);
             }
-            else if (declarations.Count > 0)
+            else
             {
                 files.Add(new(path, content!, declarations));
             }

@@ -13,6 +13,8 @@ internal static partial class PackageCatalog
 {
     private const string versionAttribute = "Version";
     private const string versionOverrideAttribute = "VersionOverride";
+    private const string propertyGroup = "PropertyGroup";
+    private const string target = "Target";
 
     private static readonly string[] packageElements = ["PackageReference", "PackageVersion", "GlobalPackageReference"];
 
@@ -43,12 +45,34 @@ internal static partial class PackageCatalog
         ];
     }
 
+    /// <param name="file">The file path relative to the workspace root.</param>
+    /// <param name="text">The text of the file.</param>
+    /// <returns>
+    /// The places of the file that set a property, in the order of the file. What a target sets is left out: it runs after the packages are known.
+    /// </returns>
+    /// <exception cref="XmlException">The text is not XML.</exception>
+    public static IReadOnlyList<PropertyDefinition> ReadProperties(string file, string text)
+    {
+        var lineStarts = findLineStarts(text);
+
+        return
+        [
+            .. XDocument
+                .Parse(text, LoadOptions.SetLineInfo)
+                .Descendants()
+                .Where(group => group.Name.LocalName == propertyGroup && !group.Ancestors().Any(ancestor => ancestor.Name.LocalName == target))
+                .Elements()
+                .Select(property => new PropertyDefinition(file, property.Name.LocalName, property.Value.Trim(), positionOf(property, lineStarts)))
+        ];
+    }
+
     /// <returns>
     /// The text with the new version at the place, or <see langword="null"/> when the version is written in a form that cannot be changed in place.
     /// </returns>
     public static string? SetVersion(string text, PackageDeclaration declaration, string version)
     {
-        var match = versionPattern().Match(text, declaration.VersionPosition);
+        var pattern = packageElements.Contains(declaration.Element) ? versionPattern() : propertyPattern();
+        var match = pattern.Match(text, declaration.VersionPosition);
 
         if (!match.Success)
         {
@@ -103,4 +127,8 @@ internal static partial class PackageCatalog
 
     [GeneratedRegex("""\G(?:Version(?:Override)?\s*=\s*(?:"(?<version>[^"]*)"|'(?<version>[^']*)')|Version\s*>(?<version>[^<]*)</)""", RegexOptions.CultureInvariant)]
     private static partial Regex versionPattern();
+
+    // A property is an element of any name, often with a condition.
+    [GeneratedRegex("""\G[^\s=/>]+(?:\s+[^\s=/>]+\s*=\s*(?:"[^"]*"|'[^']*'))*\s*>(?<version>[^<]*)</""", RegexOptions.CultureInvariant)]
+    private static partial Regex propertyPattern();
 }

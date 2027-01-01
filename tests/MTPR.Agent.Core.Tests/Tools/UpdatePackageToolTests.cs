@@ -132,7 +132,151 @@ public sealed class UpdatePackageToolTests : RepositoryTestBase
     }
 
     [Fact]
-    public async Task ExecuteAsync_Should_LeaveAVersionThatIsAProperty_AndSayIt()
+    public async Task ExecuteAsync_Should_ChangeTheProperty_When_ItHoldsTheVersion()
+    {
+        const string central =
+            """
+            <Project>
+              <PropertyGroup>
+                <SerilogVersion Condition="'$(SerilogVersion)' == ''">3.1.1</SerilogVersion>
+              </PropertyGroup>
+              <ItemGroup>
+                <PackageVersion Include="Serilog" Version="$(SerilogVersion)" />
+              </ItemGroup>
+            </Project>
+            """;
+        WriteFile("Directory.Packages.props", central);
+        WriteFile("src/App/App.csproj", project("""<PackageReference Include="Serilog" />"""));
+
+        var actual = await execute("""{ "name": "Serilog", "version": "4.0.0" }""");
+
+        actual.Status.Should().Be(ToolStatus.Succeeded);
+        actual.Content.Should().Be(
+            "Changed package 'Serilog' from 3.1.1 to 4.0.0 in Directory.Packages.props."
+            + " Build and run the tests to see whether the code works with the new version.");
+        read("Directory.Packages.props").Should().Be(central.Replace("3.1.1", "4.0.0", StringComparison.Ordinal));
+        session.PackageUpgrades.Should().Equal(new PackageUpgrade("Serilog", "3.1.1", "4.0.0"));
+        approval.Requests.Should().Equal(("update_package", "Change package 'Serilog' from 3.1.1 to 4.0.0 in Directory.Packages.props."));
+    }
+
+    [Fact]
+    public async Task ExecuteAsync_Should_NameAndRecordEveryPackageThatSharesTheProperty()
+    {
+        WriteFile("Directory.Build.props", properties("<LoggingVersion>3.1.1</LoggingVersion>", "<PollyVersion>3.1.1</PollyVersion>"));
+        WriteFile(
+            "src/App/App.csproj",
+            project(
+                """<PackageReference Include="Serilog.Sinks.Console" Version="$(LoggingVersion)" />""",
+                """<PackageReference Include="Serilog" Version="$(LoggingVersion)" />""",
+                """<PackageReference Include="Polly" Version="$(PollyVersion)" />"""));
+        WriteFile(
+            "src/Lib/Lib.csproj",
+            project(
+                """<PackageReference Include="serilog" Version="$(loggingVersion)" />""",
+                """<PackageReference Include="serilog.sinks.console" Version="$(LoggingVersion)" />""",
+                """<PackageReference Include="Serilog.Sinks.File" Version="$(LoggingVersion)" />""",
+                """<PackageReference Include="Moq" Version="3.1.1" />"""));
+
+        var actual = await execute("""{ "name": "serilog", "version": "4.0.0" }""");
+
+        const string summary =
+            "package 'Serilog' from 3.1.1 to 4.0.0 in Directory.Build.props."
+            + " The same property also holds the version of Serilog.Sinks.Console, Serilog.Sinks.File.";
+        actual.Content.Should().StartWith($"Changed {summary} Build and run the tests");
+        approval.Requests.Should().Equal(("update_package", $"Change {summary}"));
+        actual.Changes.Should().ContainSingle();
+        read("Directory.Build.props").Should().Be(properties("<LoggingVersion>4.0.0</LoggingVersion>", "<PollyVersion>3.1.1</PollyVersion>"));
+        session.PackageUpgrades.Should().Equal(
+            new PackageUpgrade("Serilog", "3.1.1", "4.0.0"),
+            new PackageUpgrade("Serilog.Sinks.Console", "3.1.1", "4.0.0"),
+            new PackageUpgrade("Serilog.Sinks.File", "3.1.1", "4.0.0"));
+    }
+
+    [Fact]
+    public async Task ExecuteAsync_Should_ChangeThePropertyAndTheVersionsOfTheSameFile()
+    {
+        static string app(string held, string written) =>
+            $"""
+            <Project Sdk="Microsoft.NET.Sdk">
+              <ItemGroup>
+                <PackageReference Include="Serilog" Version="{written}" Condition="'$(Old)' == 'true'" />
+                <PackageReference Include="Serilog" Version="$(SerilogVersion)" Condition="'$(Old)' != 'true'" />
+              </ItemGroup>
+              <PropertyGroup>
+                <SerilogVersion>{held}</SerilogVersion>
+              </PropertyGroup>
+            </Project>
+            """;
+        WriteFile("App.csproj", app("3.1.1", "2.12.0"));
+
+        var actual = await execute("""{ "name": "Serilog", "version": "4.0.0-beta.1" }""");
+
+        actual.Content.Should().StartWith("Changed package 'Serilog' from 2.12.0, 3.1.1 to 4.0.0-beta.1 in App.csproj. Build");
+        read("App.csproj").Should().Be(app("4.0.0-beta.1", "4.0.0-beta.1"));
+        session.PackageUpgrades.Should().Equal(
+            new PackageUpgrade("Serilog", "2.12.0", "4.0.0-beta.1"),
+            new PackageUpgrade("Serilog", "3.1.1", "4.0.0-beta.1"));
+    }
+
+    [Fact]
+    public async Task ExecuteAsync_Should_ChangeTheProperty_When_ThePathIsTheFileThatSetsIt()
+    {
+        WriteFile("Directory.Build.props", properties("<SerilogVersion>3.1.1</SerilogVersion>"));
+        WriteFile("src/App/App.csproj", project("""<PackageReference Include="Serilog" Version="$(SerilogVersion)" />"""));
+        WriteFile("src/Lib/Lib.csproj", project("""<PackageReference Include="Serilog" Version="3.1.1" />"""));
+
+        var actual = await execute("""{ "name": "Serilog", "version": "4.0.0", "path": "Directory.Build.props" }""");
+
+        actual.Status.Should().Be(ToolStatus.Succeeded);
+        read("Directory.Build.props").Should().Be(properties("<SerilogVersion>4.0.0</SerilogVersion>"));
+        read("src/Lib/Lib.csproj").Should().Contain("3.1.1");
+    }
+
+    [Fact]
+    public async Task ExecuteAsync_Should_ChangeOnlyThePropertyBelowThePath()
+    {
+        WriteFile("Directory.Build.props", properties("<SerilogVersion>3.1.1</SerilogVersion>"));
+        WriteFile("src/Lib/Directory.Build.props", properties("<SerilogVersion>3.0.0</SerilogVersion>"));
+        WriteFile("src/Lib/Lib.csproj", project("""<PackageReference Include="Serilog" Version="$(SerilogVersion)" />"""));
+
+        var actual = await execute("""{ "name": "Serilog", "version": "4.0.0", "path": "src/Lib" }""");
+
+        actual.Content.Should().StartWith("Changed package 'Serilog' from 3.0.0 to 4.0.0 in src/Lib/Directory.Build.props. Build");
+        read("Directory.Build.props").Should().Contain("3.1.1");
+        session.PackageUpgrades.Should().Equal(new PackageUpgrade("Serilog", "3.0.0", "4.0.0"));
+    }
+
+    [Fact]
+    public async Task ExecuteAsync_Should_Fail_When_ThePathLeavesOutTheFileThatSetsTheProperty()
+    {
+        WriteFile("Directory.Build.props", properties("<SerilogVersion>3.1.1</SerilogVersion>"));
+        WriteFile("src/App/App.csproj", project("""<PackageReference Include="Serilog" Version="$(SerilogVersion)" />"""));
+
+        var actual = await execute("""{ "name": "serilog", "version": "4.0.0", "path": "src/App" }""");
+
+        actual.Status.Should().Be(ToolStatus.Failed);
+        actual.Content.Should().Be(
+            "The version of 'Serilog' is the value of an MSBuild property: $(SerilogVersion) in src/App/App.csproj."
+            + " It is set in Directory.Build.props, which the path leaves out. Repeat the call without the path.");
+        read("Directory.Build.props").Should().Contain("3.1.1");
+        approval.Requests.Should().BeEmpty();
+        session.PackageUpgrades.Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task ExecuteAsync_Should_Fail_When_ThePropertyAlreadyHasTheVersion()
+    {
+        WriteFile("App.csproj", project("""<PackageReference Include="Serilog" Version="$(SerilogVersion)" />"""));
+        WriteFile("Directory.Build.props", properties("<SerilogVersion>4.0.0</SerilogVersion>"));
+
+        var actual = await execute("""{ "name": "Serilog", "version": "4.0.0" }""");
+
+        actual.Status.Should().Be(ToolStatus.Failed);
+        actual.Content.Should().Be("Package 'Serilog' already has version 4.0.0.");
+    }
+
+    [Fact]
+    public async Task ExecuteAsync_Should_LeaveAVersion_When_NoFileSetsItsProperty_AndSayIt()
     {
         WriteFile("src/App/App.csproj", project("""<PackageReference Include="Serilog" Version="$(SerilogVersion)" />"""));
         WriteFile("src/Lib/Lib.csproj", project("""<PackageReference Include="Serilog" Version="3.1.1" />"""));
@@ -232,7 +376,18 @@ public sealed class UpdatePackageToolTests : RepositoryTestBase
     }
 
     [Fact]
-    public async Task ExecuteAsync_Should_Fail_When_TheVersionIsOnlyDefinedByAProperty()
+    public async Task ExecuteAsync_Should_NameOnlyTheUnreadableFilesBelowThePath()
+    {
+        WriteFile("Directory.Packages.props", "<Project><ItemGroup></Project>");
+        WriteFile("src/Lib/Lib.csproj", "<Project><PropertyGroup></Project>");
+
+        var actual = await execute("""{ "name": "Serilog", "version": "4.0.0", "path": "src" }""");
+
+        actual.Content.Should().EndWith("define their versions. 1 file(s) could not be read: src/Lib/Lib.csproj.");
+    }
+
+    [Fact]
+    public async Task ExecuteAsync_Should_Fail_When_NoFileSetsThePropertyThatHoldsTheVersion()
     {
         WriteFile("App.csproj", project("""<PackageReference Include="Serilog" Version="$(SerilogVersion)" />"""));
 
@@ -240,7 +395,8 @@ public sealed class UpdatePackageToolTests : RepositoryTestBase
 
         actual.Status.Should().Be(ToolStatus.Failed);
         actual.Content.Should().Be(
-            "The version of 'Serilog' is the value of an MSBuild property: $(SerilogVersion) in App.csproj. Change the value of the property with edit_file.");
+            "The version of 'Serilog' is the value of an MSBuild property: $(SerilogVersion) in App.csproj. Change the value of the property with edit_file."
+            + " When the task has to record the upgrade, write the present version there in plain text instead and repeat the call.");
     }
 
     [Fact]
@@ -298,6 +454,9 @@ public sealed class UpdatePackageToolTests : RepositoryTestBase
             .ExecuteAsync(CreateCall("update_package", arguments), TestContext.Current.CancellationToken);
 
     private string read(string relative) => File.ReadAllText(PathOf(relative));
+
+    private static string properties(params string[] elements) =>
+        $"<Project>\n  <PropertyGroup>\n{string.Concat(elements.Select(element => $"    {element}\n"))}  </PropertyGroup>\n</Project>\n";
 
     private static string project(params string[] items) =>
         $"<Project Sdk=\"Microsoft.NET.Sdk\">\n  <ItemGroup>\n{string.Concat(items.Select(item => $"    {item}\n"))}  </ItemGroup>\n</Project>\n";

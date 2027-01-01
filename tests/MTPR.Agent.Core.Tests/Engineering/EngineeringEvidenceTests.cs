@@ -16,6 +16,9 @@ public sealed class EngineeringEvidenceTests : UnitTest
 
     private const string noCause = "The cause of the bug was not recorded. Describe it with record_progress.";
 
+    private const string noUpgrade =
+        "No package version was changed with update_package, so no upgrade is recorded. Change the version with this tool. A version that it cannot change has to be written in plain text first, and a version that another tool changed has to get its old value back first.";
+
     // The test runner cuts a long argument off, so every row of the theory that starts like this has one name.
     private const string cutOff = "Shop.OrderTests.Refunds(reason: \"The parcel arrived two weeks after the day that wa\"\u00B7\u00B7\u00B7)";
 
@@ -260,7 +263,7 @@ public sealed class EngineeringEvidenceTests : UnitTest
         session.RecordPackageUpgrade(new PackageUpgrade("Serilog", "3.0.0", "4.0.0"));
         var after = EngineeringEvidence.FindMissing(session);
 
-        before.Should().Equal("No package version was changed. Change it with update_package, so that the upgrade is recorded.");
+        before.Should().Equal(noUpgrade);
         after.Should().BeEmpty();
     }
 

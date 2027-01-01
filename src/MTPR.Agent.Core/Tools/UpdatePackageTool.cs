@@ -11,6 +11,7 @@ namespace MTPR.Agent.Core.Tools;
 /// <summary>
 /// Changes the version of a package in the files that define it after the user approves, and records the upgrade as evidence of the task.
 /// Only the version is rewritten, so the files keep their form. No file is changed unless every place of the package can be changed.
+/// A version that an MSBuild property holds is changed where the property is set. That upgrades every package with this property.
 /// </summary>
 /// <param name="scanner">Lists the files of the workspace.</param>
 /// <param name="pathPolicy">Confines the changed location to the workspace.</param>
@@ -63,20 +64,33 @@ public sealed partial class UpdatePackageTool(
             return failed(call, $"'{version}' is not a package version. Give a version such as '8.0.1' or a version range such as '[8.0,9.0)'.");
         }
 
-        var (files, unreadable) = await PackageFiles.ReadAsync(scanner, workspaceRoot, scope, cancellationToken);
-        var defined = files
-            .Select(file => (File: file, Places: places(file, name)))
-            .Where(file => file.Places.Count > 0)
+        // The path says where a file may change. What sets the property of a version, and who else uses it, can stand in any file.
+        var (files, unreadable) = await PackageFiles.ReadAsync(scanner, workspaceRoot, workspaceScope, cancellationToken);
+        var versions = new PackageVersionPlaces(files.SelectMany(file => PackageCatalog.ReadProperties(file.Path, file.Content.Text)));
+        var declarations = files
+            .SelectMany(file => file.Declarations)
+            .Where(declaration => declaration.HasVersion)
+            .ToLookup(declaration => declaration.Name.Equals(name, StringComparison.OrdinalIgnoreCase));
+        var places = declarations[true]
+            .SelectMany(versions.Of)
+            .Where(place => isBelowPath(place.File))
+            .DistinctBy(placeOf)
             .ToList();
-        var byProperty = defined.SelectMany(file => file.Places).Where(place => place.UsesProperty).ToList();
-        var changes = defined
-            .Select(file => (file.File, Places: file.Places.Where(place => !place.UsesProperty && place.Version != version).ToList()))
+        var untouched = declarations[true]
+            .Where(declaration => isBelowPath(declaration.File) && !versions.Of(declaration).Any(place => isBelowPath(place.File)))
+            .ToList();
+        var changes = files
+            .Select(file => (File: file, Places: places.Where(place => place.File == file.Path && place.Version != version).ToList()))
             .Where(file => file.Places.Count > 0)
             .ToList();
 
         if (changes.Count == 0)
         {
-            return failed(call, explainNothingToChange(name, version, defined.Count, byProperty, unreadable));
+            return failed(
+                call,
+                untouched.Count > 0
+                    ? explainProperty(untouched[0], versions.Of(untouched[0]))
+                    : explainNothingToChange(name, version, places.Count > 0, [.. unreadable.Where(isBelowPath)]));
         }
 
         List<(PackageFile File, string Text)> rewritten = [];
@@ -95,15 +109,23 @@ public sealed partial class UpdatePackageTool(
             rewritten.Add((file, text));
         }
 
-        var declared = changes[0].Places[0].Name;
-        var before = changes.SelectMany(file => file.Places).Select(place => place.Version).Distinct(StringComparer.Ordinal).ToList();
-        var changedFiles = string.Join(", ", changes.Select(file => file.File.Path));
+        var changed = changes.SelectMany(file => file.Places).ToList();
+        var changedPlaces = changed.Select(placeOf).ToHashSet();
+
+        // Another package gets the new version as well when it takes its own from a property that is changed.
+        var upgrades = changed
+            .Concat(declarations[false].SelectMany(versions.Of).Where(place => changedPlaces.Contains(placeOf(place))))
+            .GroupBy(place => place.Name, StringComparer.OrdinalIgnoreCase)
+            .SelectMany(package => package.Select(place => new PackageUpgrade(package.Key, place.Version, version)))
+            .Distinct()
+            .ToList();
+        var declared = upgrades[0].Name;
+        var others = join(upgrades.Select(upgrade => upgrade.Name).Where(other => other != declared));
+        var summary =
+            $"package '{declared}' from {join(changed.Select(place => place.Version))} to {version} in {join(changed.Select(place => place.File))}."
+            + (others.Length == 0 ? string.Empty : $" The same property also holds the version of {others}.");
         var fileChanges = rewritten.Select(file => FileChanges.Modified(file.File.Path, file.File.Content.Text, file.Text)).ToList();
-        var approved = await approvalService.RequestApprovalAsync(
-            Definition.Name,
-            $"Change package '{declared}' from {string.Join(", ", before)} to {version} in {changedFiles}.",
-            fileChanges,
-            cancellationToken);
+        var approved = await approvalService.RequestApprovalAsync(Definition.Name, $"Change {summary}", fileChanges, cancellationToken);
 
         if (!approved)
         {
@@ -125,42 +147,47 @@ public sealed partial class UpdatePackageTool(
             await file.Content.WriteAsync(Path.Combine(workspaceRoot, file.Path), text, cancellationToken);
         }
 
-        before.ForEach(from => session.RecordPackageUpgrade(new(declared, from, version)));
+        upgrades.ForEach(session.RecordPackageUpgrade);
 
-        var note = byProperty.Count == 0
+        var note = untouched.Count == 0
             ? string.Empty
-            : $" The version in {string.Join(", ", byProperty.Select(place => place.File).Distinct(StringComparer.Ordinal))} is the value of an MSBuild property and was not changed.";
+            : $" The version in {join(untouched.Select(declaration => declaration.File))} is the value of an MSBuild property and was not changed.";
 
         return new(
             call.Id,
             ToolStatus.Succeeded,
-            $"Changed package '{declared}' from {string.Join(", ", before)} to {version} in {changedFiles}.{note}"
-            + " Build and run the tests to see whether the code works with the new version.")
+            $"Changed {summary}{note} Build and run the tests to see whether the code works with the new version.")
         {
             Changes = fileChanges
         };
+
+        bool isBelowPath(string file) => RepositoryPath.IsAtOrBelow(file, scope);
     }
 
-    private static List<PackageDeclaration> places(PackageFile file, string name) =>
-        [.. file.Declarations.Where(declaration => declaration.HasVersion && declaration.Name.Equals(name, StringComparison.OrdinalIgnoreCase))];
+    private static (string File, int Position) placeOf(PackageDeclaration declaration) => (declaration.File, declaration.VersionPosition);
 
-    private static string explainNothingToChange(
-        string name,
-        string version,
-        int definingFiles,
-        List<PackageDeclaration> byProperty,
-        IReadOnlyList<string> unreadable)
+    private static string join(IEnumerable<string> texts) => string.Join(", ", texts.Distinct(StringComparer.Ordinal));
+
+    private static string explainProperty(PackageDeclaration declaration, IReadOnlyList<PackageDeclaration> places)
     {
-        if (definingFiles == 0)
-        {
-            var skipped = unreadable.Count == 0 ? string.Empty : $" {unreadable.Count} file(s) could not be read: {string.Join(", ", unreadable)}.";
+        var advice = places.Count == 0
+            ? "Change the value of the property with edit_file."
+                + " When the task has to record the upgrade, write the present version there in plain text instead and repeat the call."
+            : $"It is set in {join(places.Select(place => place.File))}, which the path leaves out. Repeat the call without the path.";
 
-            return $"No file defines a version of package '{name}' here. list_packages shows the packages and the files that define their versions.{skipped}";
+        return $"The version of '{declaration.Name}' is the value of an MSBuild property: {declaration.Version} in {declaration.File}. {advice}";
+    }
+
+    private static string explainNothingToChange(string name, string version, bool isDefined, IReadOnlyList<string> unreadable)
+    {
+        if (isDefined)
+        {
+            return $"Package '{name}' already has version {version}.";
         }
 
-        return byProperty.Count > 0
-            ? $"The version of '{name}' is the value of an MSBuild property: {byProperty[0].Version} in {byProperty[0].File}. Change the value of the property with edit_file."
-            : $"Package '{name}' already has version {version}.";
+        var skipped = unreadable.Count == 0 ? string.Empty : $" {unreadable.Count} file(s) could not be read: {string.Join(", ", unreadable)}.";
+
+        return $"No file defines a version of package '{name}' here. list_packages shows the packages and the files that define their versions.{skipped}";
     }
 
     // The places are changed from the last one to the first one, so that the positions of the earlier places stay valid.

@@ -3,7 +3,7 @@ using MTPR.Agent.Core.Engineering;
 namespace MTPR.Agent.Core.Tools;
 
 /// <summary>
-/// A file of the workspace that references packages.
+/// An MSBuild file of the workspace, which can reference packages and set the properties that hold their versions.
 /// </summary>
 /// <param name="Path">The file path relative to the workspace root, using '/' separators.</param>
 /// <param name="Content">The text of the file.</param>
