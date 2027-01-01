@@ -33,6 +33,12 @@ public sealed class WriteFileTool(IPathPolicy pathPolicy, IApprovalService appro
         var requested = ToolJson.GetString(call.Arguments, "path");
         var content = ToolJson.GetString(call.Arguments, "content");
         var path = pathPolicy.Resolve(requested);
+
+        if (Directory.Exists(path))
+        {
+            return FileChanges.RefusedDirectory(call, requested, "written");
+        }
+
         var identity = ContentIdentity.Of(path);
         var exists = File.Exists(path);
         var existing = exists ? await FileChanges.ReadAsync(path, cancellationToken) : null;

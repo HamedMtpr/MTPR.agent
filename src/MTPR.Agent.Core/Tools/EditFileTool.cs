@@ -52,6 +52,11 @@ public sealed class EditFileTool(IPathPolicy pathPolicy, IApprovalService approv
         var path = pathPolicy.Resolve(requested);
         var edits = call.Arguments.GetProperty("edits").EnumerateArray().ToList();
 
+        if (Directory.Exists(path))
+        {
+            return FileChanges.RefusedDirectory(call, requested, "edited");
+        }
+
         if (!File.Exists(path))
         {
             return failed(call, $"The file '{requested}' does not exist. Use write_file to create a file.");

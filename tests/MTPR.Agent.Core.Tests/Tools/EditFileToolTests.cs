@@ -165,6 +165,19 @@ public sealed class EditFileToolTests : WorkspaceTestBase
     }
 
     [Fact]
+    public async Task ExecuteAsync_Should_Fail_AndKeepTheDirectory_When_PathIsADirectory()
+    {
+        Directory.CreateDirectory(PathOf(file));
+
+        var actual = await execute(edit("a", "b"));
+
+        // Nothing tells the model to create a file where a directory is.
+        actual.Should().Be(new ToolResult("call-1", ToolStatus.Failed, "'src/Order.cs' is a directory. Only files can be edited."));
+        approval.Requests.Should().BeEmpty();
+        Directory.Exists(PathOf(file)).Should().BeTrue();
+    }
+
+    [Fact]
     public async Task ExecuteAsync_Should_MatchAndWriteWindowsLineEndings_When_FileUsesThem()
     {
         write("one\r\ntwo\r\nthree\r\n");

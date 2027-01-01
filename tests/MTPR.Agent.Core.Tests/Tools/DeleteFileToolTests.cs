@@ -89,6 +89,7 @@ public sealed class DeleteFileToolTests : WorkspaceTestBase
         var actual = await execute("""{ "path": "src" }""");
 
         actual.Should().Be(new ToolResult("call-1", ToolStatus.Failed, "'src' is a directory. Only files can be deleted."));
+        approval.Requests.Should().BeEmpty();
         File.Exists(PathOf("src/Old.cs")).Should().BeTrue();
     }
 

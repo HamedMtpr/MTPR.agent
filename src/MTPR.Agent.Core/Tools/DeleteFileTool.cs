@@ -31,14 +31,14 @@ public sealed class DeleteFileTool(IPathPolicy pathPolicy, IApprovalService appr
         var requested = ToolJson.GetString(call.Arguments, "path");
         var path = pathPolicy.Resolve(requested);
 
+        if (Directory.Exists(path))
+        {
+            return FileChanges.RefusedDirectory(call, requested, "deleted");
+        }
+
         if (!File.Exists(path))
         {
-            return new(
-                call.Id,
-                ToolStatus.Failed,
-                Directory.Exists(path)
-                    ? $"'{requested}' is a directory. Only files can be deleted."
-                    : $"The file '{requested}' does not exist.");
+            return new(call.Id, ToolStatus.Failed, $"The file '{requested}' does not exist.");
         }
 
         var identity = ContentIdentity.Of(path);

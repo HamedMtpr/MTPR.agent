@@ -51,6 +51,19 @@ public sealed class MoveFileToolTests : WorkspaceTestBase
     }
 
     [Fact]
+    public async Task ExecuteAsync_Should_Fail_AndKeepTheDirectory_When_SourceIsADirectory()
+    {
+        write("src/Old.cs", "content");
+
+        var actual = await execute("""{ "source": "src", "destination": "source" }""");
+
+        actual.Should().Be(new ToolResult("call-1", ToolStatus.Failed, "'src' is a directory. Only files can be moved."));
+        approval.Requests.Should().BeEmpty();
+        File.Exists(PathOf("src/Old.cs")).Should().BeTrue();
+        Directory.Exists(PathOf("source")).Should().BeFalse();
+    }
+
+    [Fact]
     public async Task ExecuteAsync_Should_OverwriteNothing_When_DestinationIsAFile()
     {
         write("src/Old.cs", "old");

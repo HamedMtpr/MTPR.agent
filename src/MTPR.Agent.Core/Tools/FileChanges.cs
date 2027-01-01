@@ -54,6 +54,17 @@ internal static class FileChanges
         ToolStatus.Succeeded,
         $"'{path}' has this content already, so the call changed nothing.");
 
+    /// <summary>
+    /// Reports that a call names a directory, before the user is asked for something that the call cannot do.
+    /// </summary>
+    /// <param name="call">The call to answer.</param>
+    /// <param name="path">The path as the call names it.</param>
+    /// <param name="action">What the tool does with a file, such as <c>deleted</c>.</param>
+    public static ToolResult RefusedDirectory(ToolCall call, string path, string action) => new(
+        call.Id,
+        ToolStatus.Failed,
+        $"'{path}' is a directory. Only files can be {action}.");
+
     private static FileChange describe(string path, FileChangeType type, string? before, string? after)
     {
         if (!canBeShown(before) || !canBeShown(after))

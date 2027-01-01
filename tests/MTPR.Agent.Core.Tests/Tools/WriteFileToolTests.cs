@@ -94,6 +94,23 @@ public sealed class WriteFileToolTests : WorkspaceTestBase
     }
 
     [Fact]
+    public async Task ExecuteAsync_Should_Fail_AndKeepTheDirectory_When_PathIsADirectory()
+    {
+        await write([.. "before"u8]);
+        var approval = new RecordingApprovalService();
+        var tool = new WriteFileTool(PathPolicy, approval);
+
+        var actual = await tool.ExecuteAsync(
+            CreateCall("write_file", """{ "path": "sub", "content": "data" }"""),
+            TestContext.Current.CancellationToken);
+
+        // The user is not asked for something that the system refuses afterwards.
+        actual.Should().Be(new ToolResult("call-1", ToolStatus.Failed, "'sub' is a directory. Only files can be written."));
+        approval.Requests.Should().BeEmpty();
+        (await read()).Should().Equal([.. "before"u8]);
+    }
+
+    [Fact]
     public async Task ExecuteAsync_Should_KeepWhatSomebodyWrote_When_TheFileChangedWhileTheUserWasAsked()
     {
         await write([.. "before"u8]);

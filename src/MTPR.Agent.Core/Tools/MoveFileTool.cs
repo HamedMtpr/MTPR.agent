@@ -34,6 +34,11 @@ public sealed class MoveFileTool(IPathPolicy pathPolicy, IApprovalService approv
         var source = pathPolicy.Resolve(requestedSource);
         var destination = pathPolicy.Resolve(requestedDestination);
 
+        if (Directory.Exists(source))
+        {
+            return FileChanges.RefusedDirectory(call, requestedSource, "moved");
+        }
+
         if (!File.Exists(source))
         {
             return new(call.Id, ToolStatus.Failed, $"The file '{requestedSource}' does not exist.");
