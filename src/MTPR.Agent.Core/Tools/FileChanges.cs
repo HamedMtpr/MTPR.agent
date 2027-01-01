@@ -46,6 +46,14 @@ internal static class FileChanges
         $"'{path}' changed while the call waited for approval, so the call changed nothing."
         + " Read the file again and repeat the change with its present content.");
 
+    /// <summary>
+    /// Reports that a file contains already what the call asks for, so that there is nothing to approve, to write and to show.
+    /// </summary>
+    public static ToolResult Unchanged(ToolCall call, string path) => new(
+        call.Id,
+        ToolStatus.Succeeded,
+        $"'{path}' has this content already, so the call changed nothing.");
+
     private static FileChange describe(string path, FileChangeType type, string? before, string? after)
     {
         if (!canBeShown(before) || !canBeShown(after))

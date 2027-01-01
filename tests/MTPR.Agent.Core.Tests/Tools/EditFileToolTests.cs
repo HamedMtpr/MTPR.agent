@@ -50,6 +50,40 @@ public sealed class EditFileToolTests : WorkspaceTestBase
         read().Should().Be("old and mine");
     }
 
+    [Theory]
+    [InlineData("\n")]
+    [InlineData("\r\n")]
+    public async Task ExecuteAsync_Should_ReportNoChange_When_OldAndNewTextAreEqual(string lineEnding)
+    {
+        const string text = "if (quantity == 0)\n    return 10;";
+        write(text.ReplaceLineEndings(lineEnding));
+        var written = ageFile();
+
+        var actual = await execute(edit(text, text));
+
+        // There is nothing that the user could approve, and nothing that a build would have to see.
+        actual.Status.Should().Be(ToolStatus.Succeeded);
+        actual.Content.Should().Be("'src/Order.cs' has this content already, so the call changed nothing.");
+        actual.Changes.Should().BeEmpty();
+        approval.Requests.Should().BeEmpty();
+        read().Should().Be(text.ReplaceLineEndings(lineEnding));
+        File.GetLastWriteTimeUtc(PathOf(file)).Should().Be(written);
+    }
+
+    [Fact]
+    public async Task ExecuteAsync_Should_ReportNoChange_When_TheEditsCancelEachOther()
+    {
+        write("return 10;");
+        var written = ageFile();
+
+        var actual = await execute(edit("return 10;", "return 20;"), edit("return 20;", "return 10;"));
+
+        actual.Should().BeEquivalentTo(FileChanges.Unchanged(call(), file));
+        approval.Requests.Should().BeEmpty();
+        read().Should().Be("return 10;");
+        File.GetLastWriteTimeUtc(PathOf(file)).Should().Be(written);
+    }
+
     [Fact]
     public async Task ExecuteAsync_Should_ApplyTheEditsInTheirOrder()
     {
@@ -218,4 +252,12 @@ public sealed class EditFileToolTests : WorkspaceTestBase
     }
 
     private string read() => File.ReadAllText(PathOf(file));
+
+    /// <returns>The time that the file was written at, as the file system keeps it. Whoever writes the file now gives it another one.</returns>
+    private DateTime ageFile()
+    {
+        File.SetLastWriteTimeUtc(PathOf(file), new DateTime(2001, 2, 3, 4, 5, 6, DateTimeKind.Utc));
+
+        return File.GetLastWriteTimeUtc(PathOf(file));
+    }
 }

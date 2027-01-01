@@ -56,6 +56,43 @@ public sealed class WriteFileToolTests : WorkspaceTestBase
         actual.Changes.Should().Equal(change);
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task ExecuteAsync_Should_ReportNoChange_When_TheExistingContentIsWrittenAgain(bool marked)
+    {
+        byte[] mark = marked ? [.. Encoding.UTF8.Preamble] : [];
+        await write([.. mark, .. "data"u8]);
+        File.SetLastWriteTimeUtc(PathOf("sub/b.txt"), new DateTime(2001, 2, 3, 4, 5, 6, DateTimeKind.Utc));
+        var written = File.GetLastWriteTimeUtc(PathOf("sub/b.txt"));
+        var approval = new RecordingApprovalService();
+        var tool = new WriteFileTool(PathPolicy, approval);
+
+        var actual = await tool.ExecuteAsync(CreateCall("write_file", arguments), TestContext.Current.CancellationToken);
+
+        // There is nothing that the user could approve, and nothing that a build would have to see.
+        actual.Status.Should().Be(ToolStatus.Succeeded);
+        actual.Content.Should().Be("'sub/b.txt' has this content already, so the call changed nothing.");
+        actual.Changes.Should().BeEmpty();
+        approval.Requests.Should().BeEmpty();
+        (await read()).Should().Equal([.. mark, .. "data"u8]);
+        File.GetLastWriteTimeUtc(PathOf("sub/b.txt")).Should().Be(written);
+    }
+
+    [Fact]
+    public async Task ExecuteAsync_Should_CreateAnEmptyFile_When_NoneExists()
+    {
+        var approval = new RecordingApprovalService();
+        var tool = new WriteFileTool(PathPolicy, approval);
+
+        var actual = await tool.ExecuteAsync(CreateCall("write_file", """{ "path": "sub/b.txt", "content": "" }"""), TestContext.Current.CancellationToken);
+
+        // A file without content is not the same as no file.
+        actual.Changes.Should().Equal(FileChanges.Added("sub/b.txt", string.Empty));
+        approval.Requests.Should().ContainSingle();
+        (await read()).Should().BeEmpty();
+    }
+
     [Fact]
     public async Task ExecuteAsync_Should_KeepWhatSomebodyWrote_When_TheFileChangedWhileTheUserWasAsked()
     {

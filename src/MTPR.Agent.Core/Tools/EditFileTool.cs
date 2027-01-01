@@ -7,7 +7,7 @@ namespace MTPR.Agent.Core.Tools;
 
 /// <summary>
 /// Replaces exact parts of a text file inside the workspace after the user approves.
-/// Either every edit of a call is applied or the file stays as it is.
+/// Either every edit of a call is applied or the file stays as it is. Edits that leave the text as it is need no approval and write nothing.
 /// </summary>
 public sealed class EditFileTool(IPathPolicy pathPolicy, IApprovalService approvalService) : ITool
 {
@@ -84,6 +84,12 @@ public sealed class EditFileTool(IPathPolicy pathPolicy, IApprovalService approv
             }
 
             content = edited;
+        }
+
+        // An edit can replace a text with itself, and a later edit can take an earlier one back.
+        if (content == file.Text)
+        {
+            return FileChanges.Unchanged(call, requested);
         }
 
         var change = FileChanges.Modified(requested, file.Text, content);

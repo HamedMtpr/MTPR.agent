@@ -6,6 +6,7 @@ namespace MTPR.Agent.Core.Tools;
 
 /// <summary>
 /// Creates or overwrites a file inside the workspace after the user approves.
+/// A call with the text that the file contains already needs no approval and writes nothing.
 /// </summary>
 public sealed class WriteFileTool(IPathPolicy pathPolicy, IApprovalService approvalService) : ITool
 {
@@ -35,6 +36,12 @@ public sealed class WriteFileTool(IPathPolicy pathPolicy, IApprovalService appro
         var identity = ContentIdentity.Of(path);
         var exists = File.Exists(path);
         var existing = exists ? await FileChanges.ReadAsync(path, cancellationToken) : null;
+
+        if (existing?.Text == content)
+        {
+            return FileChanges.Unchanged(call, requested);
+        }
+
         var change = exists ? FileChanges.Modified(requested, existing?.Text, content) : FileChanges.Added(requested, content);
 
         var approved = await approvalService.RequestApprovalAsync(
