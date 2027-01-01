@@ -15,7 +15,7 @@ M11 lets the agent work on engineering tasks instead of single coding tasks: wor
 |--------------------|--------|
 | Multi-file feature implementation | A workflow that plans the feature as steps in dependency order, exact edits of parts of files, and a completion that needs every step of the plan to be done; see [Kinds of tasks](#kinds-of-tasks) and [Changing files](#changing-files) |
 | Refactoring | The tests from before the first change as a baseline, the uses of a name, moving and deleting files, and a completion that loses no test; see [Baseline](#baseline) |
-| Bug investigation | Reproduction first: a test that failed during the task must pass at the end, the same test and not another one of its name, and the cause must be recorded. Filtered test runs and the history of the code support the search; see [Reproduction](#reproduction) and [Investigating](#investigating) |
+| Bug investigation | Reproduction first: a test must fail during the task and pass afterwards, in this order and with a change in between. It has to be the same test and not another one of its name, and the cause must be recorded. Filtered test runs and the history of the code support the search; see [Reproduction](#reproduction) and [Investigating](#investigating) |
 | Regression fixing | The evidence of a bug fix, and the history tools that find the change that broke the behavior |
 | Test generation | The lines that the last test run did not execute, and a completion that needs more tests than the baseline; see [Untested code](#untested-code) |
 | Migration assistance | A plan with one step per project in dependency order, a baseline, and the packages of the workspace |
@@ -41,7 +41,7 @@ M11 lets the agent work on engineering tasks instead of single coding tasks: wor
 | General | — | — |
 | Feature | Find the place of the feature, plan it as small steps in dependency order, and implement one step at a time together with its tests | A plan whose steps are all done |
 | Refactoring | Find every use of what changes, change the structure in small steps and build after each one | A baseline of passing tests, and a run of the same tests after the last change that passes with at least as many tests |
-| Bug fix | Reproduce the bug with a failing test first, find the cause and record it, and fix the cause with the smallest change | A test that failed during the task and passes at the end, and progress notes |
+| Bug fix | Reproduce the bug with a failing test first, find the cause and record it, and fix the cause with the smallest change | A test that failed during the task, then a change, and then a run of every test in which the same test passes and which no failure follows; and progress notes |
 | Regression fix | Reproduce it, find the change that broke it in the history, and fix the cause without undoing what that change was made for | The same as for a bug fix |
 | Test generation | Find what is not tested, write tests for behavior, and leave production code alone | A baseline of passing tests, and a run of the same tests after the last change with more tests |
 | Migration | Take stock of what has to move, plan one step per project in dependency order, and migrate one step at a time | A plan whose steps are all done, and what a refactoring needs |
@@ -54,9 +54,9 @@ M11 lets the agent work on engineering tasks instead of single coding tasks: wor
 ## Evidence
 
 - **The tools write the evidence.** A test run, a changed file, a changed package version and a prepared pull request are recorded by the tool that did the work. The model can record a plan and progress notes, and nothing else.
-- **Test runs.** Every test run of the task is kept with the number of changes that the task had made when the run started, its target, its filter, whether it passed, the number of executed tests, and the failed tests with their names and with what tells each of them from every other test. A run before the first change that executed every test of its target is a baseline.
+- **Test runs.** Every test run of the task is kept in the order in which it happened, with the number of changes that the task had made when the run started, its target, its filter, whether it passed, the number of executed tests, and the failed tests with their names and with what tells each of them from every other test. A run before the first change that executed every test of its target is a baseline.
 - **Names of tests.** The names come from the result files that the test runner writes, which name every test with its outcome and name a theory with its arguments, as far as the runner shows them. A name is there to be read. It does not say which test it stands for; see [Which test a result belongs to](#which-test-a-result-belongs-to). Without result files the names of the failed tests are read from the output. A run keeps at most 200 failed tests.
-- **The code as it is now.** A change discards the build, test and review results, as in M5. It does not discard the evidence: the runs before the change stay part of the task, but only the runs of every test since the last change describe the code as it is now.
+- **The code as it is now.** A change discards the build, test and review results, as in M5. It does not discard the evidence: the runs before the change stay part of the task, but only the runs of every test since the last change describe the code as it is now. A filtered run verifies nothing, and for a fix its failure counts all the same; see [Reproduction](#reproduction).
 
 ### Baseline
 
@@ -102,10 +102,28 @@ Since D2 `TestIdentity` says which test a result belongs to, and `TrxTestDefinit
 ### Reproduction
 
 - A bug counts as reproduced when a test failed during the task, in a run of every test or in a filtered run.
-- It counts as fixed when one of those tests passed in the latest run of every test since the last change. It has to be [the same test](#which-test-a-result-belongs-to): the reproducing test has to stay and has to pass, and another test of its name does not stand for it.
+- It counts as fixed when three steps follow each other: one of those tests fails, the task changes something, and the same test passes in the latest run of every test since the last change. It has to be [the same test](#which-test-a-result-belongs-to): the reproducing test has to stay and has to pass, and another test of its name does not stand for it.
 - A test run that does not name its tests cannot show this, so the fix is rejected until a run reports the names.
 - When only the name of a failed test is found among the tests that passed, the fix is rejected as well. The reason names the test and says what helps: to put a test case back that was changed or removed, or to reproduce the bug again, without the fix and then with it, both times with the same target.
 - The cause has to be recorded in the progress notes. A fix without a known cause is a change that made a test pass.
+
+Until D2 the order of the runs did not count. A filtered run does not replace the run of every test, so a test that passed among all the others and failed alone afterwards stood in the record as one that failed and as one that passes, and it counted as fixed. Now the order decides, for a bug fix and for a regression fix:
+
+| The runs of the task | The fix is |
+|----------------------|------------|
+| The test fails, a change, every test passes | Accepted |
+| Every test passes, the test fails | Rejected: the success is older than the failure |
+| The test fails, a change, every test passes, the test fails | Rejected: it failed again |
+| The test fails, a change, every test passes, the test fails, a change, every test passes | Accepted |
+| The test fails, a change, the test passes in a filtered run | Rejected: every test has to run |
+| The test fails, a change, every test passes, the test passes in a filtered run | Accepted |
+| The test fails, every test passes | Rejected: nothing was changed in between |
+
+- **The last failure counts.** The success of a test proves something only when the run of every test came after the last failure of this test. Each of two tests with one name has an order of its own. When a later run knows a failed test by its name alone, every test of this name is in doubt.
+- **No failure may follow the run of every test.** One of another test is enough to reject the fix, because the last thing that the task saw is a failure. The reason names what failed, and asks to fix the cause and to run every test again.
+- **What a filtered run takes back.** When it passes, it takes nothing back and proves nothing. Neither does a filter that matches no test, or a run that ends without naming a failed test. When a test fails in it, the result of the run of every test stays as it is, and only the conclusion from it changes.
+- **Something has to change between the failure and the success.** A test that fails and then passes with the same code was not fixed. Its result depends on something else, such as the order of the tests or a state that another test leaves behind, and running every test once more does not end that. A command that changed nothing is no change. One test that passes because of a change is enough, so another one that failed for a moment does not stop the task.
+- **A fix that came first.** When the fix was there before its test failed, the reason says how to show what it does: take it out, run the test so that it fails, put it back, and run every test.
 
 ### Plan, package versions and pull request
 
@@ -161,7 +179,7 @@ Since D2 the changed paths, the sources of the target and the projects of a solu
 
 ## Investigating
 
-- **Filtered test runs.** A test filter runs single tests, for example the one that reproduces a bug. The run is kept as evidence with the names of its tests. It verifies nothing: the test result of the task stays as it was, and no coverage is collected. Since D2 a filter that holds a double quote, or that starts with `@` or a hyphen, is refused before the user is asked: the command line of .NET would read other properties of the build, a file of options or an option in it, and a property of the build can run any command.
+- **Filtered test runs.** A test filter runs single tests, for example the one that reproduces a bug. The run is kept as evidence with the names of its tests. It verifies nothing: the test result of the task stays as it was, and no coverage is collected. A test that fails in it is not fixed, whatever the run of every test said before; see [Reproduction](#reproduction). Since D2 a filter that holds a double quote, or that starts with `@` or a hyphen, is refused before the user is asked: the command line of .NET would read other properties of the build, a file of options or an option in it, and a property of the build can run any command.
 - **History.** The log and the diff accept a revision or a range. A commit is shown as a summary of its files, or in full for the paths that are named. The blame of a file names the commit of every line, for a range of lines and for an earlier revision when asked. These operations only read, so they need no approval and keep the build and test results. A revision is checked before it is passed on, so that it cannot be read as an option.
 - **References.** The places where a name is declared and used are found in the syntax of the C# files. Each place has its role: declaration, call, creation, use as a type, or other use. It also has the member that contains it and its source line. Names in the references of documentation comments are found as well; comments and strings are not searched. The files are read on every query, as the indexes of M10 are, and only a file that contains the name is parsed. Declarations come first, and production code comes before test code.
 
@@ -187,10 +205,10 @@ Since D2 the changed paths, the sources of the target and the projects of a solu
 ## Pull request
 
 - **Branch.** The agent creates a branch for the task and switches to it after the user approved. The commit and the files stay as they are, so nothing has to be verified again. Staging and committing are the Git operations of M6.
-- **Description.** The agent gives a title and a summary of what changed and why. Everything else is added from the evidence of the task and from Git: the task and its kind, the branch, the commits since the first change, the changed files with what happened to them, the size of the change, the plan, the results of the build and the tests, the baseline, the tests that failed during the task and pass now, each of them [the same test](#which-test-a-result-belongs-to) both times, the package upgrades, the result of the review and the progress notes.
+- **Description.** The agent gives a title and a summary of what changed and why. Everything else is added from the evidence of the task and from Git: the task and its kind, the branch, the commits since the first change, the changed files with what happened to them, the size of the change, the plan, the results of the build and the tests, the tests that failed in a filtered run after every test had passed, the baseline, the tests that failed during the task and pass now, each of them [the same test](#which-test-a-result-belongs-to) both times and with its success after its last failure, the package upgrades, the result of the review and the progress notes.
 - **Verified changes only.** A description is prepared when the task changed something, the build and the tests passed since the last change, and the commit from before the first change is known.
 - **Uncommitted work.** When files have changes that are not committed, the description says so.
-- **Kept with the task.** The description is kept with the task and in its checkpoint. A later change or test run discards it, because it would describe another state.
+- **Kept with the task.** The description is kept with the task and in its checkpoint. A later change and a later run of every test discard it, because it would describe another state. Since D2 a test that fails in a filtered run discards it as well, so a description always names the failures that are known.
 - **Nothing leaves the machine.** Nothing is pushed and no pull request is opened. The host decides what happens with the description.
 
 ## Long-running tasks
@@ -256,7 +274,7 @@ Since D2 the changed paths, the sources of the target and the projects of a solu
 
 ### Continuing a task
 
-- **What is restored.** The plan, the progress notes, the changed paths, the commit from before the first change, the test runs and the package upgrades. The evidence of the earlier runs counts: a test that failed in the first run can be the test that passes in the second. A checkpoint that was written before D2 kept the names of its failed tests alone. It is read as before and nothing is made up about which tests they were, so completion asks to reproduce the bug once more.
+- **What is restored.** The plan, the progress notes, the changed paths, the commit from before the first change, the test runs and the package upgrades. The evidence of the earlier runs counts: a test that failed in the first run can be the test that passes in the second. The test runs keep their order, and no success of the earlier run comes back, so every failure needs a run of every test after it. Nobody watched the files between the two runs, so what failed in the earlier one can have been fixed since, and the new run does not have to change something first. A checkpoint that was written before D2 kept the names of its failed tests alone. It is read as before and nothing is made up about which tests they were, so completion asks to reproduce the bug once more.
 - **What is not restored.** The build, test and review results, the passed tests and the pull request. The files may have changed since the earlier run, so they are established again. The conversation is not kept at all.
 - **The new run.** Its task is the original description. Its instructions say that the task is continued, how the earlier run ended, and what it left: the plan, the notes, the changed files, the tests that failed and the changed package versions. They advise to look at the state of the files before continuing.
 - **Counting.** The checkpoint counts the runs of the task and adds up their iterations.
@@ -329,6 +347,8 @@ var checkpoint = await new FileTaskCheckpointStore(checkpointDirectory).FindAsyn
 - **A general task is unchanged.** The engineering parts add to a task that asks for them. A task without a kind runs as a coding task with the same instructions and the same criteria.
 - **The runner establishes the baseline, not the model.** A baseline exists only before the first change. Leaving it to the model would make a single forgotten step fatal for the whole task.
 - **A test is known by what the runner reports about it.** The name is not enough, and the identifier in the result file is not enough either: a runner can give one to several rows, and it can change with the place of the workspace. So the assembly, the method, the name and the identifier of a case count together. Where they do not tell two tests apart the agent has to reproduce the bug again. A run that is repeated costs less than a fix that was none.
+- **The order of the runs makes the proof.** That a test failed and that it passes are two facts, and they show a fix only in this order and with a change between them. The task keeps its runs in their order, so nothing else had to be recorded: no time, no number of a run and no new part of a checkpoint. A filtered run still takes no result back, because it is a tool of the search and verifies nothing. What its failure means is a question for the evidence of a fix, so a task of another kind is completed as before.
+- **A repeated run is no fix.** An agent that is told that its success is older than the failure could run every test once more and be done, and a test that fails alone and passes among the others would count as fixed. So a change has to come between the two.
 - **Only equal runs are compared.** The number of tests of a solution and of one of its projects cannot be compared. Comparing the baseline with the latest run of the same target avoids both a false alarm and a missed loss.
 - **Exact text instead of line numbers or patches.** Line numbers move with every edit, and a patch that does not apply is hard for a model to repair. A text that must occur exactly once either changes the intended place or fails with a reason.
 - **A checkpoint keeps the task, not the conversation.** A conversation grows with every tool result and cannot be continued in a new context window. What matters about a task is its plan, its notes and its evidence, and these are small. The model is made to write down what matters, which also survives the shortening of a long conversation.
@@ -347,6 +367,8 @@ var checkpoint = await new FileTaskCheckpointStore(checkpointDirectory).FindAsyn
 - A baseline needs a target whose tests pass. Tests that fail at random can stop a task before it starts, or block its completion.
 - A lost test is noticed by the number of tests, not by their names. A test that is replaced by another one is not noticed.
 - A reproduction is a test that failed. The agent cannot know that it failed because of the bug, and a reproducing test that is renamed is no longer recognized. Its content is not compared: whether a test that was changed still tests the bug is a question for the review.
+- The order of the runs shows that the task wrote something between a failure and a success, and not that this is the fix. Whether the change belongs to the cause in the notes is a question for the review. What a command changed in files that Git ignores, and what somebody changed without the tools while the task worked, is no change of the task, so a fix that consists of it alone is not recognized.
+- Only the evidence of a fix looks at a filtered run that fails after every test had passed. It does not stop a task of another kind, whose pull request names what failed.
 - A case of a theory is known as far as the test framework tells the cases apart. After the workspace was moved or is opened by another path, after its output directory changed, and after the test class got another collection, xUnit v3 reports the rows of a theory as other cases, so a bug that a row reproduced has to be reproduced again. On Linux and macOS the same holds between a run with a target and one without, when the workspace is opened through a link. A row that is found while the theory runs is known by its name alone, and not at all when the name is cut off.
 - A checkpoint does not contain the files and does not roll them back. Changes between two runs are not detected; the new run is told to look at the files first.
 - The checkpoints are not safe for concurrent use. One process works on a task at a time.

@@ -43,10 +43,13 @@ How to run the tests and measure coverage is described in the [testing index](in
 - Every name of a failed test is kept once, and at most two hundred of them. Of failed tests that share a name each one is kept as a test of its own, and at most two hundred of them as well.
 - A filter is passed to the test command and shown to the user who approves the run.
 - A filtered run is kept as evidence and changes neither the test result nor the number of tests of the task. A filtered run that passes does not verify a change.
+- A test that fails in a filtered run after the run of every test still counts among the tests that passed in that run. It is not fixed, and it is known as a later failure.
 - A filter that matches no test fails the run.
 - A filtered run collects the names of its tests and no coverage. A blank filter runs every test.
 - A filter in which the command line of .NET would read more than a filter is refused before the user is asked, and nothing is started. The other characters of a filter are passed on as they are.
-- The task keeps every run, and it knows which runs of every test happened since the last change. A later test run replaces the verification result but not those runs; a change empties them.
+- The task keeps every run in its order, and it knows which runs of every test happened since the last change. A later test run replaces the verification result but not those runs; a change empties them.
+- It also knows which runs happened since the last change together with the filtered ones. A command that changed nothing leaves them, and a change empties them.
+- A prepared pull request is discarded by a filtered run in which a test fails. It stays after a filtered run that passes, and after one that names no failed test.
 
 ### Which test a result belongs to
 
@@ -155,6 +158,21 @@ How to run the tests and measure coverage is described in the [testing index](in
 - The evidence is added to the criteria of every coding task, and a general task is unchanged.
 - When the host requires a pull request, it is needed as the last criterion, it is met once the pull request is prepared, and it is needed again after a change.
 
+### The order of the runs
+
+A fix has one order: a test fails, the task changes something, and the same test passes in a run of every test that no failure follows. These scenarios hold for a bug fix and for a regression fix.
+
+- **The success came first.** Every test passes, and a test fails in a filtered run afterwards. The test is not fixed, and completion is rejected although the build, the tests and the review passed. The reason names the test and asks to run every test again.
+- **The test fails again.** A test that was fixed fails once more in a filtered run. It is not fixed any more, until every test passed after another change.
+- **A filtered run that passes** after the failure is not enough, and every test has to run. After a fix that was accepted it takes nothing back, and neither does a filter that matches no test.
+- **Two tests with one name** have an order each. When one of them fails again, the other one stays fixed. When the later run knows its failure by the name alone, neither of them is fixed, and a test of another name is not in doubt.
+- **Another test fails** after the run of every test. The fix is rejected, and accepted when every test passed once more, without a change for the other test.
+- **Nothing changed between the failure and the success.** The fix is rejected although the order is right, also when a command that changed nothing ran in between, and also when a change before the failure did not end it. The reason names the tests.
+- **The fix came first.** It is accepted when it was taken out, the test failed, and every test passed after it was put back.
+- **Many failures** are named up to a limit, and the rest is counted.
+- **The failures that came later** are named once each, in the order in which they were seen. There are none when no run of every test is known, when that run failed itself, and when the code has changed since.
+- **A required pull request** is needed again together with the proof, when a test fails after the description was prepared.
+
 ## Changes that the target verifies
 
 - A deleted source file is accepted when the target is the project that owned it, or when the target still compiles other sources of that project. It is rejected when the target compiles only sources of other projects, of a project in a folder below, or nothing at all.
@@ -183,6 +201,7 @@ How to run the tests and measure coverage is described in the [testing index](in
 - A failed build and failed tests are reported as such. A baseline that failed is not reported as a baseline.
 - A review is reported as missing, as incomplete with the number of its reasons, with its blocking issues, with its other findings, or as clean.
 - A test is reported as one that failed and passes now only when it is the same test. Another test of its name is not reported, and several fixed tests that share a name are listed once with their number.
+- A test that failed after every test had passed is named with this, directly below the result of the tests. It is not reported as one that passes now.
 - Long lists of files and tests are shortened, and so is a long task description.
 - The tool reads the branch, the commits, the changed and the untracked files, the size of the change and the uncommitted files from Git, in this order, with settings that keep paths readable and warnings out of the output.
 - Renamed, copied, deleted, added and modified files are told apart, and a line that is no change is ignored.
@@ -224,6 +243,7 @@ How to run the tests and measure coverage is described in the [testing index](in
 - Continuing restores the state, returns the task as it was started, and marks the task as in progress again. The pull request and the verification of the earlier run are not restored.
 - A checkpoint that holds the target of the baseline in another way of writing keeps it, and the baseline is recognized after the continuation, also when the root of the workspace does not exist.
 - The reproducing test keeps its identity through the checkpoint: after the continuation its success counts as the fix, and the success of another test of its name does not. A checkpoint that has the names alone asks to reproduce the bug again, and the fix is accepted after that.
+- The order of the runs outlives the checkpoint. A test that failed after the run of every test is not fixed after the continuation, because no success of the earlier run comes back. A new run of every test shows that it is fixed, also when the change was made between the two runs of the task, where nobody saw it. When the test fails once more in the new run, a change has to follow.
 - The iterations of the new run are added to those of the earlier runs, and the runs are counted.
 - An earlier run without an outcome is described as interrupted.
 - A task without a checkpoint and a task that is complete cannot be continued, and nothing is restored then.
@@ -299,6 +319,15 @@ How to run the tests and measure coverage is described in the [testing index](in
 - Completion is rejected for one reason: a test of the same name passes, but nothing shows that it is the one that failed. The reason names the test.
 - The model puts the title back and fixes the bug. After a real build, a real run of every test and a review, the same case passes that failed before, and the task completes.
 - The checkpoint holds the three runs with their number of tests. The failed test has its assembly, its method, its name and the identifier that tells it from the case with the same name.
+
+**A success from before the failure does not stand for the fix.**
+
+- The workspace is a real Git repository with a class that knows what the shipping of an order costs. Its usual price is described and not set, so the shipping costs nothing until somebody sets a price. The tests of the project run in the order of their names, so no result depends on chance.
+- The model adds a test for the usual price and runs every test. The new test passes, because the test before it has set a price. Then the model runs the new test alone, and it fails.
+- The model records the cause, and the review finds nothing. Completion is rejected for one reason, although the build and the run of every test passed: a later run with a filter failed. The reason names the test.
+- The model runs every test once more without a change, and all of them pass. Completion is rejected again for one reason: nothing changed between the failure and the success.
+- The model sets the usual price in the code. After a real build, a real run of every test and a review the task completes.
+- The checkpoint holds the four runs in their order, and the failed test of the second one with its identity.
 
 **A refactoring starts from the tests that pass and cannot lose one of them.**
 
