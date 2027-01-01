@@ -123,6 +123,16 @@ internal static class PullRequestComposer
             builder.AppendLine(CultureInfo.InvariantCulture, $"- Failed after that run: {list([.. failedLater.Select(name => $"`{name}`")])}");
         }
 
+        // Neither does the run of every test of one project say anything about the tests of another one that failed before.
+        var (failedTests, failedTargets) = EngineeringEvidence.OtherFailures(session);
+
+        if (failedTests.Count + failedTargets.Count > 0)
+        {
+            var failures = failedTests.Select(name => $"`{name}`").Concat(failedTargets.Select(describeTests));
+
+            builder.AppendLine(CultureInfo.InvariantCulture, $"- Failed in another run with the same code: {list([.. failures])}");
+        }
+
         if (EngineeringEvidence.BaselineOf(session) is { Succeeded: true } baseline)
         {
             builder.AppendLine(CultureInfo.InvariantCulture, $"- Baseline: {baseline.TestCount} test(s) passed before the first change");
@@ -168,6 +178,8 @@ internal static class PullRequestComposer
         tests.Count <= maxListedTests
             ? string.Join(", ", tests)
             : string.Create(CultureInfo.InvariantCulture, $"{string.Join(", ", tests.Take(maxListedTests))} and {tests.Count - maxListedTests} more");
+
+    private static string describeTests(string target) => target.Length == 0 ? "the tests of the whole workspace" : $"the tests of `{target}`";
 
     // Two tests of one name would read like the same test twice, so the name stands there once with their number.
     private static string nameOf(IGrouping<string, TestIdentity> tests)

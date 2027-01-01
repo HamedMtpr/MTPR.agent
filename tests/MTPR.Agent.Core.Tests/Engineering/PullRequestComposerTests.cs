@@ -215,6 +215,28 @@ public sealed class PullRequestComposerTests : UnitTest
     }
 
     [Fact]
+    public void Compose_Should_NameWhatFailedInOtherRunsOfTheSameCode()
+    {
+        session.SetTaskRequirements("A refund is paid twice.");
+        session.RecordTestRun(FailedRun(1, string.Empty, TestOf("Refunds"), TestOf("Total")) with { Target = "tests/Shop.Tests.csproj" }, []);
+        session.RecordTestRun(new TestRunRecord(1, "tests/Bank.Tests.csproj", string.Empty, false, 3, []), []);
+        session.RecordTestRun(new TestRunRecord(1, string.Empty, string.Empty, false, 3, []), []);
+        session.RecordTests(true, 2, "tests/Stock.Tests.csproj");
+        session.RecordTestRun(
+            new TestRunRecord(1, "tests/Stock.Tests.csproj", string.Empty, true, 2, []),
+            ["Ships", "Total"],
+            [TestOf("Ships"), TestOf("Total")]);
+
+        var actual = PullRequestComposer.Compose("title", "summary", session, noFacts);
+
+        // The tests passed in the project that was tested last, and the reader has to know what the other runs said.
+        actual.Body.ReplaceLineEndings("\n").Should().Contain(
+            "- Tests: passed, 2 executed\n"
+            + "- Failed in another run with the same code: `Refunds`, the tests of `tests/Bank.Tests.csproj`, the tests of the whole workspace\n"
+            + "- Failed during the task and pass now: `Total`\n- Code review:");
+    }
+
+    [Fact]
     public void Compose_Should_NameTheTestsOfOneNameOnce_WithTheirNumber()
     {
         TestIdentity[] tests = [TestOf("Refunds", "1"), TestOf("Total"), TestOf("Refunds", "2")];

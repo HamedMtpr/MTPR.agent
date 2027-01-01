@@ -53,6 +53,35 @@ internal static class EngineeringEvidence
             ? [.. runsAfterTheLatestCompleteRun(session).SelectMany(run => run.FailedTests).Distinct(StringComparer.Ordinal)]
             : [];
 
+    /// <summary>
+    /// Returns what failed with the code as it is now although the latest run of every test passed. That run replaces the result of the one before it,
+    /// also when it tested another project, and it says nothing about a test that it did not run. What passes in it is left out, and so is what
+    /// <see cref="LaterFailures"/> names and a run that was repeated. Both lists are empty when that run failed, and when the code has changed since.
+    /// </summary>
+    /// <returns>
+    /// The names of the tests, and the targets whose tests failed in a run that named none of them; an empty target stands for the whole workspace.
+    /// </returns>
+    public static (IReadOnlyList<string> Tests, IReadOnlyList<string> Targets) OtherFailures(CodingSession session)
+    {
+        if (session.Tests != VerificationState.Passed)
+        {
+            return ([], []);
+        }
+
+        var runs = session.TestRuns.Where(run => !session.HasChangedSince(run)).ToList();
+        var failed = runs.Where((run, index) => !run.Succeeded && !runs.Skip(index + 1).Any(later => repeats(later, run))).ToList();
+
+        var tests = failed
+            .SelectMany(run => run.FailedTests.Where(test => !passesNow(test, run, session)))
+            .Except(LaterFailures(session), StringComparer.Ordinal);
+        var targets = failed
+            .Where(run => run.Filter.Length == 0 && run.TestCount > 0 && run.FailedTests.Count == 0)
+            .Select(run => run.Target)
+            .Distinct(StringComparer.Ordinal);
+
+        return ([.. tests], [.. targets]);
+    }
+
     /// <param name="session">Holds what the tools recorded during the task.</param>
     /// <param name="workspaceRoot">
     /// The workspace whose file system decides whether two targets are one project. Without it, two targets whose letters differ in case are two.
@@ -227,6 +256,17 @@ internal static class EngineeringEvidence
     private static bool mayHaveFailed(TestIdentity test, TestRunRecord run) =>
         run.FailedIdentities.Contains(test)
         || (run.FailedTests.Contains(test.Name) && run.FailedIdentities.All(failed => failed.Name != test.Name));
+
+    // A run that executed no test, or that failed without naming one, does not say what became of the tests that failed before.
+    private static bool repeats(TestRunRecord later, TestRunRecord run) =>
+        (later.Succeeded || later.FailedTests.Count > 0)
+        && later.Target == run.Target
+        && (later.Filter.Length == 0 || later.Filter == run.Filter);
+
+    // Every test that failed under the name has to be one that passes now. Another test of the name proves nothing.
+    private static bool passesNow(string test, TestRunRecord run, CodingSession session) =>
+        run.FailedIdentities.Any(failed => failed.Name == test)
+        && run.FailedIdentities.Where(failed => failed.Name == test).All(session.PassedIdentities.Contains);
 
     private static string name(IReadOnlyList<string> items) =>
         items.Count <= maxNamedItems
