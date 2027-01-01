@@ -42,6 +42,15 @@ public sealed class PathIdentityTests : RepositoryTestBase
         places.AreOne(PathOf("src/App.cs"), "src/App.cs").Should().BeTrue();
     }
 
+    [Fact]
+    public void Of_Should_BeTheSame_ForTheShortNameThatWindowsGives()
+    {
+        WriteFile("A long directory/App.csproj", "<Project />");
+        Assert.SkipUnless(File.Exists(PathOf("ALONGD~1/App.csproj")), "The file system gives no short names.");
+
+        new PathIdentity(Root).Of("ALONGD~1/App.csproj").Should().Be("A long directory/App.csproj");
+    }
+
     [Theory]
     [InlineData(".")]
     [InlineData("./")]
