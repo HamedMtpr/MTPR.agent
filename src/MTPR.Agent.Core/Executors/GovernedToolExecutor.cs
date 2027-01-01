@@ -47,7 +47,7 @@ internal sealed class GovernedToolExecutor(
             evaluation = evaluation with { Decision = PermissionDecision.Allow, Reason = "No tool has this name, so the permissions decide nothing about the call." };
         }
 
-        var result = await authorizeAndExecuteAsync(call, evaluation, cancellationToken);
+        (var result, evaluation) = await authorizeAndExecuteAsync(call, evaluation, cancellationToken);
 
         result = result with { Content = BoundedOutput.Shorten(redactor.Redact(result.Content), maxOutputCharacters) };
         monitor.ToolCalled(call, evaluation, result, monitor.TimeProvider.GetElapsedTime(started), registry.Find(call.Name) is ICompositeTool);
@@ -59,11 +59,15 @@ internal sealed class GovernedToolExecutor(
         return result;
     }
 
-    private async Task<ToolResult> authorizeAndExecuteAsync(ToolCall call, PermissionEvaluation evaluation, CancellationToken cancellationToken)
+    /// <returns>The result of the call, and what was decided about it in the end.</returns>
+    private async Task<(ToolResult Result, PermissionEvaluation Evaluation)> authorizeAndExecuteAsync(
+        ToolCall call,
+        PermissionEvaluation evaluation,
+        CancellationToken cancellationToken)
     {
         if (evaluation.Decision == PermissionDecision.Deny)
         {
-            return denied(call, $"The permissions do not allow this call. {evaluation.Reason} Do not repeat the call; go on without it, or say what you need it for.");
+            return (refused(call, evaluation), evaluation);
         }
 
         var decision = evaluation.Decision;
@@ -77,7 +81,7 @@ internal sealed class GovernedToolExecutor(
 
             if (!approved)
             {
-                return denied(call, $"The user denied the call of '{call.Name}'.");
+                return (denied(call, $"The user denied the call of '{call.Name}'."), evaluation);
             }
 
             decision = PermissionDecision.Allow;
@@ -85,9 +89,18 @@ internal sealed class GovernedToolExecutor(
 
         using (scope.Enter(call.Name, decision))
         {
-            return await inner.ExecuteAsync(call, cancellationToken);
+            var result = await inner.ExecuteAsync(call, cancellationToken);
+
+            // The tool learned only that its change was not approved. When a rule for one of the files said so, the model has to read that and not that the user did.
+            return result.Status == ToolStatus.Denied && scope.Current!.Restriction is { Decision: PermissionDecision.Deny } restriction
+                ? (refused(call, restriction), restriction)
+                : (result, evaluation);
         }
     }
+
+    private ToolResult refused(ToolCall call, PermissionEvaluation evaluation) => denied(
+        call,
+        $"The permissions do not allow this call. {evaluation.Reason} Do not repeat the call; go on without it, or say what you need it for.");
 
     private ToolResult denied(ToolCall call, string reason)
     {

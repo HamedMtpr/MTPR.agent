@@ -11,6 +11,7 @@ using MTPR.Agent.Core.Options;
 using MTPR.Agent.Core.Registries;
 using MTPR.Agent.Core.Security;
 using MTPR.Agent.Core.Tests.TestDoubles;
+using MTPR.Agent.Core.Tools;
 using MTPR.Agent.Core.Validators;
 using Mtpr.TestUtilities;
 
@@ -179,6 +180,54 @@ public sealed class GovernedToolExecutorTests : UnitTest
 
         actual.Status.Should().Be(ToolStatus.Succeeded);
         user.Requests.Should().ContainSingle().Which.Details.Should().StartWith("Call the tool 'generator__write_code' with the arguments {}.");
+    }
+
+    [Theory]
+    [InlineData(PermissionDecision.Deny)]
+    [InlineData(PermissionDecision.Ask)]
+    [InlineData(PermissionDecision.Allow)]
+    public async Task ExecuteAsync_Should_TellTheModelWhoRefusedAChange_OfAFileThatTheToolFoundByItself(PermissionDecision ofTheRule)
+    {
+        const string ofTheTool = "The user denied changing the version of 'Serilog'.";
+        IApprovalService? approvals = null;
+        var denying = new RecordingApprovalService(approved: false);
+        var tool = new DelegateTool(
+            "update_package",
+            async (toolCall, token) =>
+            {
+                var approved = await approvals!.RequestApprovalAsync(
+                    "update_package",
+                    "Change package 'Serilog'.",
+                    [FileChanges.Modified("eng/Versions.props", "3.1.0", "3.1.1")],
+                    token);
+
+                return new ToolResult(toolCall.Id, approved ? ToolStatus.Succeeded : ToolStatus.Denied, ofTheTool);
+            });
+        var executor = create(
+            [tool],
+            ofTheRule == PermissionDecision.Allow ? PermissionMode.Default : PermissionMode.AcceptEdits,
+            [PermissionRule.ForAccess(ToolAccess.Write, ofTheRule, "eng/**")],
+            user: denying,
+            approvalsOf: service => approvals = service);
+
+        var actual = await executor.ExecuteAsync(call("update_package", """{"name":"Serilog","version":"3.1.1"}"""), TestContext.Current.CancellationToken);
+
+        const string reason = "The rule 'deny write access on 'eng/**'' describes 'eng/Versions.props', which the call would change.";
+        var isRefused = ofTheRule == PermissionDecision.Deny;
+        var entry = audit.Only("tool.called").Data;
+
+        // The tool cannot tell a rule from the user, and a model that reads that the user said no has no reason to look for another way.
+        actual.Should().Be(new ToolResult(
+            "call-1",
+            ToolStatus.Denied,
+            isRefused
+                ? $"The permissions do not allow this call. {reason} Do not repeat the call; go on without it, or say what you need it for."
+                : ofTheTool));
+        denying.Requests.Should().HaveCount(isRefused ? 0 : 1);
+        logger.Events.Select(agentEvent => agentEvent.Kind).Should().Equal(isRefused ? [AgentEventKind.PermissionDenied] : []);
+        entry["status"]!.GetValue<string>().Should().Be("Denied");
+        (entry["decision"]!.GetValue<string>() == "Deny").Should().Be(isRefused);
+        (entry["reason"]!.GetValue<string>() == reason).Should().Be(isRefused);
     }
 
     [Fact]

@@ -9,6 +9,7 @@ namespace MTPR.Agent.Core.Security;
 /// Answers the approval requests of the agent from the permissions, and asks the user only when the permissions say so.
 /// A request of the tool call that is running gets what was decided about that call.
 /// Every other request, such as the evaluation of a project for the completion check, is decided by its own name.
+/// A rule for the path of a file that the request would change can restrict it further, also when the call does not name the file.
 /// Nothing is approved any more once an entry of the runner is missing in the audit log.
 /// </summary>
 internal sealed class PermissionApprovalService(
@@ -31,9 +32,7 @@ internal sealed class PermissionApprovalService(
     {
         monitor.EnsureAudited();
 
-        var decision = scope.Current is { } call && call.Tool == action
-            ? call.Decision
-            : evaluator.Evaluate(action).Decision;
+        var decision = decide(action, changes);
         var approved = decision switch
         {
             PermissionDecision.Allow => true,
@@ -44,5 +43,20 @@ internal sealed class PermissionApprovalService(
         monitor.ApprovalAnswered(action, details, decision, approved);
 
         return approved;
+    }
+
+    private PermissionDecision decide(string action, IReadOnlyList<FileChange> changes)
+    {
+        var call = scope.Current is { } running && running.Tool == action ? running : null;
+        var decision = call?.Decision ?? evaluator.Evaluate(action).Decision;
+
+        if (evaluator.FindRestriction(action, changes) is not { } restriction || restriction.Decision <= decision)
+        {
+            return decision;
+        }
+
+        call?.Restriction = restriction;
+
+        return restriction.Decision;
     }
 }

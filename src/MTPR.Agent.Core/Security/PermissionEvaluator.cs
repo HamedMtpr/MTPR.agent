@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Text.Json;
 using MTPR.Agent.Core.Models;
+using MTPR.Agent.Core.Models.Repositories;
 using MTPR.Agent.Core.Models.Security;
 using MTPR.Agent.Core.Options;
 
@@ -62,6 +63,28 @@ internal sealed class PermissionEvaluator
     public bool AllowsReading(string path) =>
         decide(readTool, ToolAccess.Read, new(true, [ToolAccessCatalog.RelativePath(workspaceRoot, path)])).Decision != PermissionDecision.Deny;
 
+    /// <summary>
+    /// Finds the rule that restricts what a call is about to change. A tool can find the files of its change by itself, such as those that define
+    /// the version of a package. The arguments of its call do not name them, so the rules for their paths are compared with the files here.
+    /// </summary>
+    /// <param name="tool">The tool of the call.</param>
+    /// <param name="changes">The changes that the call makes when they are approved.</param>
+    /// <returns>The most restrictive decision about one of the files, or <see langword="null"/> when no rule for a path restricts any of them.</returns>
+    public PermissionEvaluation? FindRestriction(string tool, IReadOnlyList<FileChange> changes) =>
+        changes.SelectMany(change => restrictionsOf(tool, change)).MaxBy(restriction => restriction.Decision);
+
+    private IEnumerable<PermissionEvaluation> restrictionsOf(string tool, FileChange change)
+    {
+        var subjects = ToolAccessCatalog.SubjectsOf(change, workspaceRoot);
+
+        return rules
+            .Where(rule => rule.RestrictsPlaces && rule.Describes(tool, ToolAccess.Write, subjects))
+            .Select(rule => new PermissionEvaluation(
+                rule.Rule.Decision,
+                ToolAccess.Write,
+                $"The rule '{rule.Rule.Describe()}' describes '{change.Path}', which the call would change."));
+    }
+
     private PermissionEvaluation evaluate(string tool, JsonElement arguments)
     {
         var access = ToolAccessCatalog.Classify(tool, arguments, workspaceChangingTools);
@@ -118,6 +141,11 @@ internal sealed class PermissionEvaluator
         private readonly GlobPattern? text = rule.Pattern is null ? null : GlobPattern.ForText(rule.Pattern);
 
         public PermissionRule Rule => rule;
+
+        /// <summary>
+        /// Gets whether the rule restricts what its pattern describes. A rule without a pattern restricts calls, whatever they change.
+        /// </summary>
+        public bool RestrictsPlaces => path is not null && rule.Decision != PermissionDecision.Allow;
 
         public bool Describes(string toolName, ToolAccess access, ToolSubjects subjects)
         {

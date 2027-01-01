@@ -1,8 +1,10 @@
 using System.Text.Json;
 using MTPR.Agent.Core.Models;
+using MTPR.Agent.Core.Models.Repositories;
 using MTPR.Agent.Core.Models.Security;
 using MTPR.Agent.Core.Options;
 using MTPR.Agent.Core.Security;
+using MTPR.Agent.Core.Tools;
 using Mtpr.TestUtilities;
 
 namespace MTPR.Agent.Core.Tests.Security;
@@ -270,6 +272,55 @@ public sealed class PermissionEvaluatorTests : UnitTest
         target.AllowsReading(Path.Combine(root, "src", "App.cs")).Should().BeTrue();
     }
 
+    [Fact]
+    public void FindRestriction_Should_CompareTheRulesForPaths_WithTheFilesThatTheCallWouldChange()
+    {
+        var target = evaluator(
+            PermissionMode.AcceptEdits,
+            PermissionRule.ForAccess(ToolAccess.Write, PermissionDecision.Deny, "Directory.Packages.props"),
+            PermissionRule.ForTool("update_package", PermissionDecision.Ask, "eng/**"));
+
+        // The call names a package, and the tool finds the files of its version. So the rules for these files do not describe the call.
+        target.Evaluate(call("update_package", """{"name":"Serilog","version":"3.1.1"}""")).Decision.Should().Be(PermissionDecision.Allow);
+
+        target.FindRestriction("update_package", [changed("src/App/App.csproj"), changed("eng/Versions.props"), changed("Directory.Packages.props")])
+            .Should().Be(new PermissionEvaluation(
+                PermissionDecision.Deny,
+                ToolAccess.Write,
+                "The rule 'deny write access on 'Directory.Packages.props'' describes 'Directory.Packages.props', which the call would change."));
+        target.FindRestriction("update_package", [changed("src/App/App.csproj"), changed("eng/Versions.props")])
+            .Should().Be(new PermissionEvaluation(
+                PermissionDecision.Ask,
+                ToolAccess.Write,
+                "The rule 'ask the tool 'update_package' on 'eng/**'' describes 'eng/Versions.props', which the call would change."));
+        target.FindRestriction("update_package", [changed("src/App/App.csproj")]).Should().BeNull();
+        target.FindRestriction("edit_file", [changed("eng/Versions.props")]).Should().BeNull();
+        target.FindRestriction("update_package", []).Should().BeNull();
+    }
+
+    [Fact]
+    public void FindRestriction_Should_LookAtThePlaceThatAFileMovesFrom()
+    {
+        var target = evaluator(PermissionMode.AcceptEdits, PermissionRule.ForAccess(ToolAccess.Write, PermissionDecision.Deny, "legal/**"));
+
+        target.FindRestriction("move_file", [FileChanges.Moved("legal/LICENSE", "docs/LICENSE")])!.Decision.Should().Be(PermissionDecision.Deny);
+        target.FindRestriction("move_file", [FileChanges.Moved("docs/LICENSE", "LICENSE")]).Should().BeNull();
+    }
+
+    [Fact]
+    public void FindRestriction_Should_LeaveOutRulesThatAllow_AndRulesForOtherCalls_AndRulesForEveryPlace()
+    {
+        // What a rule without a pattern says about a call was decided before the call ran. A user who approved the call then is not asked again.
+        var target = evaluator(
+            PermissionMode.Default,
+            PermissionRule.ForAccess(ToolAccess.Write, PermissionDecision.Allow, "eng/**"),
+            PermissionRule.ForAccess(ToolAccess.Read, PermissionDecision.Deny, "eng/**"),
+            PermissionRule.ForTool("delete_file", PermissionDecision.Deny, "eng/**"),
+            PermissionRule.ForTool("update_package", PermissionDecision.Ask));
+
+        target.FindRestriction("update_package", [changed("eng/Versions.props")]).Should().BeNull();
+    }
+
     [Theory]
     [InlineData("write_file", PermissionDecision.Ask, true)]
     [InlineData("read_file", PermissionDecision.Allow, false)]
@@ -287,4 +338,6 @@ public sealed class PermissionEvaluatorTests : UnitTest
         new(new PermissionOptions(mode, rules), root, changingTools);
 
     private static ToolCall call(string tool, string json) => new("call-1", tool, JsonElement.Parse(json));
+
+    private static FileChange changed(string path) => FileChanges.Modified(path, "3.1.0", "3.1.1");
 }

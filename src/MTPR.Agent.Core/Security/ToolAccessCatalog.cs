@@ -1,5 +1,6 @@
 using System.Collections.Frozen;
 using System.Text.Json;
+using MTPR.Agent.Core.Models.Repositories;
 using MTPR.Agent.Core.Models.Security;
 using MTPR.Agent.Core.Paths;
 using MTPR.Agent.Core.Tools;
@@ -135,6 +136,10 @@ internal static class ToolAccessCatalog
         // The tools that take a target read a backslash as MSBuild does, on every system. A rule has to hold for the project that they reach.
         return new(true, namesOf(workspaceRoot, argument == targetArgument ? RepositoryPath.WithSlashes(path) : path));
     }
+
+    /// <returns>The paths of a changed file that the pattern of a rule is compared with: where it is, where it was, and where links on the way lead.</returns>
+    public static ToolSubjects SubjectsOf(FileChange change, string workspaceRoot) =>
+        new(true, [.. namesOf(workspaceRoot, change.Path), .. change.OldPath is null ? [] : namesOf(workspaceRoot, change.OldPath)]);
 
     // A link gives the place behind it a second name. A rule for the one name holds for the other as well, because both reach the same file.
     private static string[] namesOf(string workspaceRoot, string path)

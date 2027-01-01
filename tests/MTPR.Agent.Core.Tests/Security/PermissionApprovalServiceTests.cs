@@ -160,6 +160,45 @@ public sealed class PermissionApprovalServiceTests : UnitTest
     }
 
     [Theory]
+    [InlineData(PermissionDecision.Allow, PermissionDecision.Deny, PermissionDecision.Deny)]
+    [InlineData(PermissionDecision.Ask, PermissionDecision.Deny, PermissionDecision.Deny)]
+    [InlineData(PermissionDecision.Allow, PermissionDecision.Ask, PermissionDecision.Ask)]
+    [InlineData(PermissionDecision.Ask, PermissionDecision.Ask, null)]
+    [InlineData(PermissionDecision.Ask, PermissionDecision.Allow, null)]
+    [InlineData(PermissionDecision.Allow, PermissionDecision.Allow, null)]
+    public async Task RequestApprovalAsync_Should_FollowTheRuleForAFile_When_ItRestrictsMoreThanTheDecisionAboutTheCall(
+        PermissionDecision ofTheCall,
+        PermissionDecision ofTheRule,
+        PermissionDecision? restriction)
+    {
+        var user = new RecordingApprovalService(approved: true);
+        var service = create(user, PermissionMode.Default, PermissionRule.ForAccess(ToolAccess.Write, ofTheRule, "eng/**"));
+        var decided = restriction ?? ofTheCall;
+
+        using (scope.Enter("update_package", ofTheCall))
+        {
+            var actual = await requestUpgrade(service);
+
+            actual.Should().Be(decided != PermissionDecision.Deny);
+            (scope.Current!.Restriction?.Decision).Should().Be(restriction);
+        }
+
+        user.Requests.Should().HaveCount(decided == PermissionDecision.Ask ? 1 : 0);
+        audit.Only("approval.answered").Data["decidedBy"]!.GetValue<string>().Should().Be(decided == PermissionDecision.Ask ? "user" : "permissions");
+    }
+
+    [Fact]
+    public async Task RequestApprovalAsync_Should_FollowTheRuleForAFile_AlsoOutsideOfACall()
+    {
+        var user = new RecordingApprovalService(approved: true);
+        var service = create(user, PermissionMode.Autonomous, PermissionRule.ForAccess(ToolAccess.Write, PermissionDecision.Deny, "eng/**"));
+
+        (await requestUpgrade(service)).Should().BeFalse();
+
+        user.Requests.Should().BeEmpty();
+    }
+
+    [Theory]
     [InlineData(PermissionDecision.Ask, 1)]
     [InlineData(PermissionDecision.Allow, 0)]
     public async Task RequestApprovalAsync_Should_ApproveNothing_AfterAnAnswerThatCouldNotBeRecorded(PermissionDecision decision, int questions)
@@ -236,6 +275,12 @@ public sealed class PermissionApprovalServiceTests : UnitTest
         (await second).Should().BeNull();
         (await first).Should().Be("first");
     }
+
+    private static Task<bool> requestUpgrade(PermissionApprovalService service) => service.RequestApprovalAsync(
+        "update_package",
+        "Change package 'Serilog' from 3.1.0 to 3.1.1 in eng/Versions.props.",
+        [FileChanges.Modified("eng/Versions.props", "3.1.0", "3.1.1")],
+        TestContext.Current.CancellationToken);
 
     private PermissionApprovalService create(RecordingApprovalService user, PermissionMode mode, params PermissionRule[] rules) =>
         create(user, mode, audit, rules);

@@ -30,7 +30,13 @@ internal sealed class PermissionScope
     /// <summary>
     /// The tool call that is running, and what was decided about it.
     /// </summary>
-    internal sealed record ActiveCall(string Tool, PermissionDecision Decision);
+    internal sealed record ActiveCall(string Tool, PermissionDecision Decision)
+    {
+        /// <summary>
+        /// Gets or sets what restricts the files that the call is about to change more than the call itself; <see langword="null"/> when nothing does.
+        /// </summary>
+        public PermissionEvaluation? Restriction { get; set; }
+    }
 
     private sealed class Exit(PermissionScope scope, ActiveCall? previous) : IDisposable
     {

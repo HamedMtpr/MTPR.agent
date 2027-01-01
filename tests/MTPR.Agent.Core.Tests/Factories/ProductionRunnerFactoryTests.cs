@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text.Json.Nodes;
 using MTPR.Agent.Core.Abstractions;
 using MTPR.Agent.Core.Auditing;
@@ -92,6 +93,39 @@ public sealed class ProductionRunnerFactoryTests : WorkspaceTestBase
         model.Conversations[1][^1].Content.Should().Contain("The permissions do not allow this call. The rule 'deny write access on 'docs/**'' describes the call.");
         logger.Events.Should().Contain(agentEvent => agentEvent.Kind == AgentEventKind.PermissionDenied && agentEvent.Iteration == 1);
         audit.Only("tool.called").Data["status"]!.GetValue<string>().Should().Be("Denied");
+    }
+
+    [Theory]
+    [InlineData(PermissionDecision.Deny, 0)]
+    [InlineData(PermissionDecision.Ask, 1)]
+    public async Task RunAsync_Should_FollowTheRuleForAFile_ThatAnUpgradeFindsByItself(PermissionDecision decision, int questions)
+    {
+        const string property = "<Project><PropertyGroup><SerilogVersion>{0}</SerilogVersion></PropertyGroup></Project>";
+        var model = new StubLanguageModel(
+            respond(toolCall("update_package", """{"name":"Serilog","version":"3.1.1"}""")),
+            respond("Done."));
+        var permissions = new PermissionOptions(PermissionMode.AcceptEdits, [PermissionRule.ForAccess(ToolAccess.Write, decision, "eng/**")]);
+        var runner = createRunner(model, new ProductionOptions(permissions, auditLog: audit), maxIterations: 2);
+        var versions = Path.Combine(workspace, "eng", "Versions.props");
+        Directory.CreateDirectory(Path.GetDirectoryName(versions)!);
+        await File.WriteAllTextAsync(versions, string.Format(CultureInfo.InvariantCulture, property, "3.1.0"), TestContext.Current.CancellationToken);
+        await File.WriteAllTextAsync(
+            Path.Combine(workspace, "App.csproj"),
+            """<Project Sdk="Microsoft.NET.Sdk"><ItemGroup><PackageReference Include="Serilog" Version="$(SerilogVersion)" /></ItemGroup></Project>""",
+            TestContext.Current.CancellationToken);
+
+        await runner.RunAsync(new AgentTask("Upgrade Serilog."), TestContext.Current.CancellationToken);
+
+        var isDenied = decision == PermissionDecision.Deny;
+
+        // The call names the package alone. Without a look at the files, the mode would let it change the one that the rule protects.
+        File.ReadAllText(versions).Should().Be(string.Format(CultureInfo.InvariantCulture, property, isDenied ? "3.1.0" : "3.1.1"));
+        approval.Requests.Should().HaveCount(questions);
+        model.Conversations[1][^1].Content.Should().Contain(
+            isDenied
+                ? "The permissions do not allow this call. The rule 'deny write access on 'eng/**'' describes 'eng/Versions.props', which the call would change."
+                : "Changed package 'Serilog' from 3.1.0 to 3.1.1 in eng/Versions.props.");
+        audit.Only("tool.called").Data["status"]!.GetValue<string>().Should().Be(isDenied ? "Denied" : "Succeeded");
     }
 
     [Theory]
