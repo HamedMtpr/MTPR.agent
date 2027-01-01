@@ -27,11 +27,31 @@ internal static class EngineeringEvidence
     public static TestRunRecord? BaselineOf(CodingSession session) => session.TestRuns.FirstOrDefault(run => run.IsBaseline);
 
     /// <summary>
-    /// Returns the tests that failed during the task and pass in the latest run of every test: the proof that a bug was reproduced and fixed.
+    /// Returns the tests that failed during the task and passed after their last failure, in the latest run of every test.
     /// Another test of the same name proves nothing, and neither does a test that one of the runs did not tell from the others.
+    /// A success from before the last failure proves nothing either, although a filtered run that fails does not replace the run of every test.
     /// </summary>
-    public static IReadOnlyList<TestIdentity> FixedTests(CodingSession session) =>
-        [.. session.TestRuns.SelectMany(run => run.FailedIdentities).Distinct().Where(session.PassedIdentities.Contains)];
+    public static IReadOnlyList<TestIdentity> FixedTests(CodingSession session)
+    {
+        var laterRuns = runsAfterTheLatestCompleteRun(session).ToList();
+
+        return
+        [
+            .. session.TestRuns
+                .SelectMany(run => run.FailedIdentities)
+                .Distinct()
+                .Where(test => session.PassedIdentities.Contains(test) && !laterRuns.Exists(run => mayHaveFailed(test, run)))
+        ];
+    }
+
+    /// <summary>
+    /// Returns the names of the tests that failed in a filtered run after the latest run of every test had passed. That success is older than what is
+    /// known about them now. The list is empty when that run failed, and when the code has changed since: then there is no success to doubt.
+    /// </summary>
+    public static IReadOnlyList<string> LaterFailures(CodingSession session) =>
+        session.Tests == VerificationState.Passed
+            ? [.. runsAfterTheLatestCompleteRun(session).SelectMany(run => run.FailedTests).Distinct(StringComparer.Ordinal)]
+            : [];
 
     /// <param name="session">Holds what the tools recorded during the task.</param>
     /// <param name="workspaceRoot">
@@ -138,9 +158,9 @@ internal static class EngineeringEvidence
             missing.Add(
                 "The bug was not reproduced: no test failed during the task. Write or find a test that fails because of the bug and run it before the fix.");
         }
-        else if (session.Tests == VerificationState.Passed && FixedTests(session).Count == 0)
+        else if (session.Tests == VerificationState.Passed && explainMissingFix(session, failed) is { } reason)
         {
-            missing.Add(explainMissingFix(session, failed));
+            missing.Add(reason);
         }
 
         if (string.IsNullOrWhiteSpace(session.ProgressNotes))
@@ -149,9 +169,29 @@ internal static class EngineeringEvidence
         }
     }
 
-    // Says why none of the tests that failed counts as fixed, although every test of the last run passed.
-    private static string explainMissingFix(CodingSession session, List<string> failed)
+    // Says why the tests do not show a fix, although the latest run of every test passed; null when they show one.
+    // A fix takes three steps in this order: a test fails, the task changes something, and the same test passes in a run of every test.
+    private static string? explainMissingFix(CodingSession session, List<string> failed)
     {
+        var failedLater = LaterFailures(session);
+
+        if (failedLater.Count > 0)
+        {
+            return
+                $"The last run of every test passed, but a later run with a filter failed: {name(failedLater)}. A success before a failure does not prove that the bug is fixed. Fix the cause of the failure and run every test again, without a filter.";
+        }
+
+        var fixedTests = FixedTests(session);
+
+        if (fixedTests.Count > 0)
+        {
+            var names = fixedTests.Select(test => test.Name).Distinct(StringComparer.Ordinal).ToList();
+
+            return fixedTests.Any(test => !session.AllRunsSinceLastChange.Any(run => mayHaveFailed(test, run)))
+                ? null
+                : $"These tests failed during the task and pass now, but the task changed nothing between their last failure and their success: {name(names)}. So no fix made them pass, and their result depends on something else, such as the order of the tests or a state that another test leaves behind. Fix the cause and run every test again. If the fix was there before they failed, show what it does: take it out, run the test so that it fails, put it back, and run every test.";
+        }
+
         if (session.PassedTests.Count == 0)
         {
             return "The last test run did not report the names of its tests, so it cannot be shown that a failing test passes now.";
@@ -164,7 +204,16 @@ internal static class EngineeringEvidence
             : $"No test that failed during the task can be identified in the last test run. A test of the same name passes, but nothing shows that it is the one that failed: {name(namedAgain)}. Put a test case back that was changed or removed. If none was, reproduce the bug again: run the test without the fix, so that it fails, and then run every test with the fix, both times with the same target. A test method without arguments can always be told from the others.";
     }
 
-    private static string name(List<string> items) =>
+    // Every later run is a filtered one. It does not replace what the run of every test says, and it can contradict it.
+    private static IEnumerable<TestRunRecord> runsAfterTheLatestCompleteRun(CodingSession session) =>
+        session.TestRuns.Reverse().TakeWhile(run => run.Filter.Length > 0).Reverse();
+
+    // A run that knows a failed test by its name alone can mean this test, unless the run says which test the name stands for.
+    private static bool mayHaveFailed(TestIdentity test, TestRunRecord run) =>
+        run.FailedIdentities.Contains(test)
+        || (run.FailedTests.Contains(test.Name) && run.FailedIdentities.All(failed => failed.Name != test.Name));
+
+    private static string name(IReadOnlyList<string> items) =>
         items.Count <= maxNamedItems
             ? string.Join(", ", items)
             : $"{string.Join(", ", items.Take(maxNamedItems))} and {items.Count - maxNamedItems} more";

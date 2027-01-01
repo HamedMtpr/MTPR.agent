@@ -183,6 +183,31 @@ public sealed class CodingSessionTests : UnitTest
     }
 
     [Fact]
+    public void AllRunsSinceLastChange_Should_KeepFilteredRunsToo_UntilSomethingChanges()
+    {
+        var before = new TestRunRecord(0, "A.csproj", string.Empty, true, 2, []);
+        var complete = new TestRunRecord(1, "A.csproj", string.Empty, true, 2, []);
+        var filtered = new TestRunRecord(1, "A.csproj", "Name~Pays", false, 1, ["Pays"]);
+
+        session.RecordTestRun(before, []);
+        session.RecordChange("Order.cs");
+        session.RecordTestRun(complete, []);
+        session.RecordTestRun(filtered, []);
+
+        session.AllRunsSinceLastChange.Should().Equal(complete, filtered);
+
+        // A command can change something that nobody sees, so the code needs its verification again. No change of the task is known, though.
+        session.InvalidateVerification();
+
+        session.RunsSinceLastChange.Should().BeEmpty();
+        session.AllRunsSinceLastChange.Should().Equal(complete, filtered);
+
+        session.RecordChange("Order.cs");
+
+        session.AllRunsSinceLastChange.Should().BeEmpty();
+    }
+
+    [Fact]
     public void RecordTestRun_Should_Throw_When_ArgumentIsNull()
     {
         var withoutRun = () => session.RecordTestRun(null!, []);
@@ -278,6 +303,7 @@ public sealed class CodingSessionTests : UnitTest
         session.PassedTests.Should().BeEmpty();
         session.PassedIdentities.Should().BeEmpty();
         session.RunsSinceLastChange.Should().BeEmpty();
+        session.AllRunsSinceLastChange.Should().BeEmpty();
     }
 
     [Fact]

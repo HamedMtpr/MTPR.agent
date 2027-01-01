@@ -1,6 +1,7 @@
 using System.Text.Json;
 using MTPR.Agent.Core.Abstractions;
 using MTPR.Agent.Core.Abstractions.Coding;
+using MTPR.Agent.Core.Engineering;
 using MTPR.Agent.Core.Models;
 using MTPR.Agent.Core.Models.Coding;
 using MTPR.Agent.Core.Parsers;
@@ -119,9 +120,13 @@ public sealed class RunTestsEvidenceTests : WorkspaceTestBase, IDisposable
 
         await executeWithResults(filtered, new CommandResult(1, failedOutput), TestResultFiles.CreateWithDefinitions(rowOf("1", "Failed"), rowOf("3", "Passed")));
 
-        // The failure is kept as evidence. What passes now is known from the run of every test alone.
+        // The failure is kept as evidence. The filtered run does not replace what the run of every test says.
         session.TestRuns[1].FailedIdentities.Should().Equal(identityOf("1"));
         session.PassedIdentities.Should().BeEquivalentTo([identityOf("1"), identityOf("2")]);
+
+        // The test passed before it failed, so nothing shows that it was fixed.
+        EngineeringEvidence.FixedTests(session).Should().BeEmpty();
+        EngineeringEvidence.LaterFailures(session).Should().Equal(cutOff);
     }
 
     [Fact]

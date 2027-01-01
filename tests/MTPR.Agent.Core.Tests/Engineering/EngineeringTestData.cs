@@ -57,6 +57,14 @@ public static class EngineeringTestData
     public static void PassEveryTest(CodingSession session, params TestIdentity[] tests)
     {
         session.RecordChange("src/Order.cs");
+        RunEveryTest(session, tests);
+    }
+
+    /// <summary>
+    /// Runs every test of the code as it is. The workspace has the given tests, and each of them passes.
+    /// </summary>
+    public static void RunEveryTest(CodingSession session, params TestIdentity[] tests)
+    {
         session.RecordTests(true, tests.Length);
         session.RecordTestRun(
             new(session.ChangedPaths.Count, string.Empty, string.Empty, true, tests.Length, []),

@@ -45,7 +45,7 @@ public sealed class ReproductionAfterResumeTests : WorkspaceTestBase
     [Fact]
     public async Task Resume_Should_NeedTheReproductionAgain_When_AnEarlierVersionOnlyKeptTheNameOfTheTest()
     {
-        await saveAsync();
+        await saveAsync(FailedRun(1, "Name~Refunds", reproducing));
         var file = PathOf("tasks/task-1.json");
         var document = JsonNode.Parse(await File.ReadAllTextAsync(file, token))!;
         document["task"]!["testRuns"]![0]!.AsObject().Remove("failedIdentities").Should().BeTrue();
@@ -65,8 +65,46 @@ public sealed class ReproductionAfterResumeTests : WorkspaceTestBase
         EngineeringEvidence.FixedTests(session).Should().Equal(reproducing);
     }
 
-    private Task saveAsync() =>
-        store.SaveAsync(Checkpoint() with { TestRuns = [FailedRun(1, "Name~Refunds", reproducing)] }, token);
+    [Fact]
+    public async Task Resume_Should_RequireANewFullRun_AfterALaterFilteredFailure()
+    {
+        // In the earlier run of the task every test passed, and then the test failed that reproduces the bug.
+        CodingSession earlier = new();
+        PassEveryTest(earlier, other, reproducing);
+        earlier.RecordTestRun(FailedRun(1, "Name~Refunds", reproducing), []);
+        await saveAsync([.. earlier.TestRuns]);
+
+        var session = await restoreAsync();
+
+        // The order of the two runs is known after the checkpoint, and the success from before the failure does not come back.
+        session.TestRuns.Select(run => (run.Filter, run.Succeeded)).Should().Equal((string.Empty, true), ("Name~Refunds", false));
+        session.Tests.Should().Be(VerificationState.NotRun);
+        EngineeringEvidence.FixedTests(session).Should().BeEmpty();
+
+        PassEveryTest(session, other, reproducing);
+
+        EngineeringEvidence.FindMissing(session).Should().BeEmpty();
+        EngineeringEvidence.FixedTests(session).Should().Equal(reproducing);
+    }
+
+    [Fact]
+    public async Task Resume_Should_AcceptAFix_ThatWasMadeBetweenTheRunsOfTheTask()
+    {
+        var session = await resumeAsync();
+        RunEveryTest(session, other, reproducing);
+
+        // The task changed nothing since it was continued. Its user can have changed the code while nobody watched it.
+        EngineeringEvidence.FindMissing(session).Should().BeEmpty();
+
+        session.RecordTestRun(FailedRun(1, "Name~Refunds", reproducing), []);
+        RunEveryTest(session, other, reproducing);
+
+        // What fails from now on is known to pass without a change.
+        EngineeringEvidence.FindMissing(session).Should().ContainSingle().Which.Should()
+            .StartWith("These tests failed during the task and pass now, but the task changed nothing between their last failure and their success:");
+    }
+
+    private Task saveAsync(params TestRunRecord[] runs) => store.SaveAsync(Checkpoint() with { TestRuns = runs }, token);
 
     // Another object reads the file, as in a new process that continues the task.
     private async Task<CodingSession> restoreAsync()
@@ -80,7 +118,7 @@ public sealed class ReproductionAfterResumeTests : WorkspaceTestBase
 
     private async Task<CodingSession> resumeAsync()
     {
-        await saveAsync();
+        await saveAsync(FailedRun(1, "Name~Refunds", reproducing));
 
         return await restoreAsync();
     }

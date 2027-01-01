@@ -17,6 +17,7 @@ public sealed class CodingSession
     private readonly List<PackageUpgrade> packageUpgrades = [];
     private readonly List<RefusedCall> refusedCalls = [];
     private readonly List<DocumentationLookup> lookups = [];
+    private int runsBeforeLastChange;
 
     /// <summary>
     /// Gets the kind of engineering work that the task asks for.
@@ -73,6 +74,12 @@ public sealed class CodingSession
     /// Gets the runs of every test since the last change, in the order in which they happened. They describe the code as it is now.
     /// </summary>
     public IReadOnlyList<TestRunRecord> RunsSinceLastChange => currentRuns;
+
+    /// <summary>
+    /// Gets all test runs since the last change that was recorded, filtered runs too, in the order in which they happened. A test that failed in one
+    /// of them and passes now does not pass because of a change. A command that changed nothing discards the verification, and it starts no new list.
+    /// </summary>
+    internal IEnumerable<TestRunRecord> AllRunsSinceLastChange => testRuns.Skip(runsBeforeLastChange);
 
     /// <summary>
     /// Gets the displayed names of the tests that passed in the latest run of every test since the last change; empty when they are unknown.
@@ -197,6 +204,7 @@ public sealed class CodingSession
     public void RecordChange(string path = "")
     {
         changedPaths.Add(path);
+        runsBeforeLastChange = testRuns.Count;
         InvalidateVerification();
     }
 
@@ -364,6 +372,9 @@ public sealed class CodingSession
         testRuns.AddRange(runs);
         packageUpgrades.AddRange(upgrades);
         EarlierOutcome = earlierOutcome;
+
+        // Nobody watched the files between the two runs of the task, so what failed in the earlier one can pass now because of a change.
+        runsBeforeLastChange = testRuns.Count;
     }
 
     private void forgetPassedTests()
