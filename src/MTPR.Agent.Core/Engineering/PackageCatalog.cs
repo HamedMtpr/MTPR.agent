@@ -71,8 +71,9 @@ internal static partial class PackageCatalog
     /// </returns>
     public static string? SetVersion(string text, PackageDeclaration declaration, string version)
     {
-        var pattern = packageElements.Contains(declaration.Element) ? versionPattern() : propertyPattern();
-        var match = pattern.Match(text, declaration.VersionPosition);
+        // The place of a property starts with its name, and the one of an item with what holds its version. So a property can have the name of an item.
+        var isProperty = text.AsSpan(declaration.VersionPosition).StartsWith(declaration.Element, StringComparison.Ordinal);
+        var match = (isProperty ? propertyPattern() : versionPattern()).Match(text, declaration.VersionPosition);
 
         if (!match.Success)
         {

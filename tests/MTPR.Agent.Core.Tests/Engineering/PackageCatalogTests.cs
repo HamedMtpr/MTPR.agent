@@ -236,6 +236,7 @@ public sealed class PackageCatalogTests : UnitTest
     [InlineData("<Serilog-Version Condition=\"'$(A)' > '1'\">3.1.1</Serilog-Version>", "<Serilog-Version Condition=\"'$(A)' > '1'\">4.0.0</Serilog-Version>")]
     [InlineData("<SerilogVersion\n  Label='x'\n  Condition = \"$(A)\" >3.1.1</SerilogVersion>", "<SerilogVersion\n  Label='x'\n  Condition = \"$(A)\" >4.0.0</SerilogVersion>")]
     [InlineData("<Version Condition=\"'$(Version)' == ''\">3.1.1</Version>", "<Version Condition=\"'$(Version)' == ''\">4.0.0</Version>")]
+    [InlineData("<PackageVersion>3.1.1</PackageVersion>", "<PackageVersion>4.0.0</PackageVersion>")]
     public void SetVersion_Should_ChangeOnlyTheValueOfAProperty(string element, string expected)
     {
         var text = $"<Project>\n  <PropertyGroup>\n    <!-- 3.1.1 -->\n    {element}\n  </PropertyGroup>\n</Project>\n";

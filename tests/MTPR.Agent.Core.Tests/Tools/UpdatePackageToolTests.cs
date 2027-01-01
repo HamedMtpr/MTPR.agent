@@ -233,6 +233,20 @@ public sealed class UpdatePackageToolTests : RepositoryTestBase
     }
 
     [Fact]
+    public async Task ExecuteAsync_Should_ChangeTheProperty_When_ItHasTheNameOfAnItem()
+    {
+        // PackageVersion is also the version that a project gives to its own package. Packages that are released together share it.
+        WriteFile("Directory.Build.props", properties("<PackageVersion>3.1.1</PackageVersion>"));
+        WriteFile("src/App/App.csproj", project("""<PackageReference Include="Serilog" Version="$(PackageVersion)" />"""));
+
+        var actual = await execute("""{ "name": "Serilog", "version": "4.0.0" }""");
+
+        actual.Content.Should().StartWith("Changed package 'Serilog' from 3.1.1 to 4.0.0 in Directory.Build.props. Build");
+        read("Directory.Build.props").Should().Be(properties("<PackageVersion>4.0.0</PackageVersion>"));
+        session.PackageUpgrades.Should().Equal(new PackageUpgrade("Serilog", "3.1.1", "4.0.0"));
+    }
+
+    [Fact]
     public async Task ExecuteAsync_Should_ChangeOnlyThePropertyBelowThePath()
     {
         WriteFile("Directory.Build.props", properties("<SerilogVersion>3.1.1</SerilogVersion>"));
