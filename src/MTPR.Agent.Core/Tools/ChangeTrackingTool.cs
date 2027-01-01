@@ -9,8 +9,10 @@ using MTPR.Agent.Core.Policies;
 namespace MTPR.Agent.Core.Tools;
 
 /// <summary>
-/// Wraps a tool that changes files and invalidates earlier build and test results unless the user denied the call, because a failed command may still have changed files.
-/// A call that failed and left the file that it names as it was changed nothing, so the results stay.
+/// Wraps a tool that changes files, records what its calls changed and invalidates earlier build and test results.
+/// The content of the files says what changed, and never the result of a call: a call that succeeds can write what a file contains already,
+/// and a call that fails can have written a part of its change. A call that left the file that it names as it was changed nothing, so the results stay,
+/// like those before a call that the user denied. A command invalidates them also when it changed no file, because it can change more than files.
 /// A change that is found by comparing the workspace and that Git ignores, such as the output of a build, is not recorded: it is no change of the task,
 /// and the review of the task cannot read it.
 /// </summary>
@@ -64,24 +66,25 @@ public sealed class ChangeTrackingTool(
         }
         catch (Exception exception) when (exception is not PolicyViolationException)
         {
-            if (!readOnlyGit && !isUnchanged(path, content))
+            if (!readOnlyGit)
             {
-                await recordChangeAsync(place, snapshot, cancellationToken);
+                await recordChangesAsync(place, content, contentOf(path), snapshot, cancellationToken);
             }
 
             throw;
         }
 
-        var changedNothing = readOnlyGit
-            || result.Status == ToolStatus.Denied
-            || (result.Status == ToolStatus.Failed && isUnchanged(path, content));
-
-        if (changedNothing)
+        if (readOnlyGit || result.Status == ToolStatus.Denied)
         {
             return result;
         }
 
-        var found = await recordChangeAsync(place, snapshot, cancellationToken);
+        var (changed, found) = await recordChangesAsync(place, content, contentOf(path), snapshot, cancellationToken);
+
+        if (!changed)
+        {
+            return result with { Changes = [] };
+        }
 
         // A tool that knows its changes describes them better than the comparison of the workspace, which knows only their paths.
         return result.Changes.Count == 0 && found.Count > 0 ? result with { Changes = found } : result;
@@ -102,7 +105,7 @@ public sealed class ChangeTrackingTool(
         {
             var file = new WorkspacePathPolicy(workspaceRoot).Resolve(path);
 
-            return Directory.Exists(file) ? null : ContentIdentity.Of(file);
+            return Directory.Exists(file) ? null : ContentIdentity.OfWhole(file);
         }
         catch (Exception)
         {
@@ -131,8 +134,6 @@ public sealed class ChangeTrackingTool(
         }
     }
 
-    private bool isUnchanged(string path, string? before) => before is not null && before == contentOf(path);
-
     private async Task captureReviewBaseAsync(CancellationToken cancellationToken)
     {
         try
@@ -148,25 +149,40 @@ public sealed class ChangeTrackingTool(
         }
     }
 
-    /// <returns>The changes that were found by comparing the workspace.</returns>
-    private async Task<IReadOnlyList<FileChange>> recordChangeAsync(string path, WorkspaceSnapshot? before, CancellationToken cancellationToken)
+    /// <param name="place">The place of the file that the call names; empty when it names none.</param>
+    /// <param name="before">What identifies the content of that file before the call; <see langword="null"/> when it is not known.</param>
+    /// <param name="after">What identifies the content of that file after the call; <see langword="null"/> when it is not known.</param>
+    /// <param name="snapshot">The workspace before a call that names no file; <see langword="null"/> when there is nothing to compare it with.</param>
+    /// <param name="cancellationToken">Cancels the question which of the changes Git ignores.</param>
+    /// <returns>Whether the call changed something, as far as it is known, and the changes that were found by comparing the workspace.</returns>
+    private async Task<(bool Changed, IReadOnlyList<FileChange> Found)> recordChangesAsync(
+        string place,
+        string? before,
+        string? after,
+        WorkspaceSnapshot? snapshot,
+        CancellationToken cancellationToken)
     {
-        if (path.Length > 0 || before is null || workspaceRoot is null)
+        // Two contents that are not known are not one content.
+        if (before is not null && before == after)
         {
-            session.RecordChange(path);
-            return [];
+            return (Changed: false, Found: []);
         }
 
-        var after = WorkspaceSnapshot.Capture(workspaceRoot);
-        if (after is null)
+        if (snapshot is null)
+        {
+            session.RecordChange(place);
+            return (Changed: true, Found: []);
+        }
+
+        if (WorkspaceSnapshot.Capture(workspaceRoot!) is not { } present)
         {
             session.RecordChange();
-            return [];
+            return (Changed: true, Found: []);
         }
 
         session.InvalidateVerification();
 
-        var changes = before.FindChanges(after).ToList();
+        var changes = snapshot.FindChanges(present).ToList();
         IReadOnlySet<string> ignored = new HashSet<string>(StringComparer.Ordinal);
 
         try
@@ -182,7 +198,12 @@ public sealed class ChangeTrackingTool(
             }
         }
 
-        return [.. changes.Where(change => !ignored.Contains(change)).Select(change => FileChanges.Found(change, before.ChangeTypeOf(change, after)))];
+        var found = changes
+            .Where(change => !ignored.Contains(change))
+            .Select(change => FileChanges.Found(change, snapshot.ChangeTypeOf(change, present)))
+            .ToList();
+
+        return (changes.Count > 0, found);
     }
 
     private async Task<IReadOnlySet<string>> ignoredAsync(List<string> changes, CancellationToken cancellationToken)

@@ -183,6 +183,31 @@ public sealed class ChangeTrackingToolTests : UnitTest
     }
 
     [Fact]
+    public async Task ExecuteAsync_Should_TellNoChange_When_AToolDescribesOneThatDidNotHappen()
+    {
+        var root = createWorkspace();
+        try
+        {
+            write(root, "src/A.cs");
+            FileChange described = new("src/A.cs", FileChangeType.Modified, 0, 0, string.Empty);
+            var formatting = new DelegateTool(
+                "sample__format",
+                (call, _) => Task.FromResult(new ToolResult(call.Id, ToolStatus.Succeeded, "the outcome") { Changes = [described] }));
+            var tool = new ChangeTrackingTool(formatting, session, root, usePathArgument: false);
+
+            var actual = await tool.ExecuteAsync(new("call-1", "sample__format", JsonTestData.Parse("{}")), TestContext.Current.CancellationToken);
+
+            actual.Status.Should().Be(ToolStatus.Succeeded);
+            actual.Changes.Should().BeEmpty();
+            session.ChangedPaths.Should().BeEmpty();
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Fact]
     public async Task ExecuteAsync_Should_TellNoChange_When_ACommandChangedNothing()
     {
         var root = createWorkspace();
@@ -557,6 +582,195 @@ public sealed class ChangeTrackingToolTests : UnitTest
     }
 
     [Fact]
+    public async Task ExecuteAsync_Should_RecordNothing_When_ASuccessfulCallLeavesItsFileUnchanged()
+    {
+        const string content = "public class Order {}";
+        var root = createWorkspace();
+
+        try
+        {
+            var file = Path.Combine(root, "Order.cs");
+            File.WriteAllText(file, content);
+            session.RecordBuild(true);
+            FileChange described = new("Order.cs", FileChangeType.Modified, 0, 0, string.Empty);
+            var rewriting = new DelegateTool("write_file", (call, _) =>
+            {
+                File.WriteAllText(file, content);
+
+                return Task.FromResult(new ToolResult(call.Id, ToolStatus.Succeeded, "the outcome") { Changes = [described] });
+            });
+            var tool = new ChangeTrackingTool(rewriting, session, root);
+
+            var actual = await tool.ExecuteAsync(naming("write_file", "Order.cs"), TestContext.Current.CancellationToken);
+
+            // The call did what it was asked for, and there is still nothing that has to be built, tested or reviewed again.
+            actual.Status.Should().Be(ToolStatus.Succeeded);
+            actual.Content.Should().Be("the outcome");
+            actual.Changes.Should().BeEmpty();
+            session.ChangedPaths.Should().BeEmpty();
+            session.Build.Should().Be(VerificationState.Passed);
+        }
+        finally
+        {
+            TestDirectory.Delete(root);
+        }
+    }
+
+    [Fact]
+    public async Task ExecuteAsync_Should_KeepTheLastChangeBoundary_When_ASuccessfulEditChangesNothing()
+    {
+        var root = createWorkspace();
+
+        try
+        {
+            write(root, "src/Order.cs");
+            var file = Path.Combine(root, "src", "Order.cs");
+            var tool = new ChangeTrackingTool(ending("edit_file", ToolStatus.Succeeded, () => File.WriteAllText(file, "return 10;")), session, root);
+            TestRunRecord failure = new(1, string.Empty, "Name~Refunds", false, 1, ["Shop.OrderTests.Refunds"]);
+
+            await tool.ExecuteAsync(naming("edit_file", "src/Order.cs"), TestContext.Current.CancellationToken);
+            session.RecordTestRun(failure, []);
+            await tool.ExecuteAsync(naming("edit_file", "src/Order.cs"), TestContext.Current.CancellationToken);
+
+            // The second call writes what the first one wrote, so the test failed with the code as it is now.
+            session.AllRunsSinceLastChange.Should().Equal(failure);
+            session.ChangedPaths.Should().Equal("src/Order.cs");
+        }
+        finally
+        {
+            TestDirectory.Delete(root);
+        }
+    }
+
+    [Fact]
+    public async Task ExecuteAsync_Should_RecordTheChange_When_AFileChangesButItsLengthDoesNot()
+    {
+        var root = createWorkspace();
+
+        try
+        {
+            var file = Path.Combine(root, "Order.cs");
+            File.WriteAllText(file, "return 10;");
+            var time = File.GetLastWriteTimeUtc(file);
+            session.RecordBuild(true);
+            var tool = new ChangeTrackingTool(
+                ending("edit_file", ToolStatus.Succeeded, () =>
+                {
+                    File.WriteAllText(file, "return 20;");
+                    File.SetLastWriteTimeUtc(file, time);
+                }),
+                session,
+                root);
+
+            await tool.ExecuteAsync(naming("edit_file", "Order.cs"), TestContext.Current.CancellationToken);
+
+            // Neither its length nor its time tells that the file says something else now.
+            session.ChangedPaths.Should().Equal("Order.cs");
+            session.Build.Should().Be(VerificationState.NotRun);
+        }
+        finally
+        {
+            TestDirectory.Delete(root);
+        }
+    }
+
+    [Theory]
+    [InlineData("one\ntwo\n", "one\r\ntwo\r\n")]
+    [InlineData("one", "\uFEFFone")]
+    public async Task ExecuteAsync_Should_RecordTheChange_When_OnlyTheFormOfTheTextChanges(string before, string after)
+    {
+        var root = createWorkspace();
+
+        try
+        {
+            var file = Path.Combine(root, "Order.cs");
+            File.WriteAllText(file, before);
+            var tool = new ChangeTrackingTool(ending("write_file", ToolStatus.Succeeded, () => File.WriteAllText(file, after)), session, root);
+
+            await tool.ExecuteAsync(naming("write_file", "Order.cs"), TestContext.Current.CancellationToken);
+
+            // Other line endings and a byte order mark are other bytes, and Git shows them as a change as well.
+            session.ChangedPaths.Should().Equal("Order.cs");
+        }
+        finally
+        {
+            TestDirectory.Delete(root);
+        }
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ExecuteAsync_Should_TellByTheWholeContent_WhetherALargeFileChanged(bool changes)
+    {
+        var root = createWorkspace();
+
+        try
+        {
+            var file = Path.Combine(root, "data.json");
+            var before = new byte[(4 * 1024 * 1024) + 1];
+            byte[] after = [.. before];
+            after[^1] = changes ? (byte)1 : (byte)0;
+            File.WriteAllBytes(file, before);
+            var time = File.GetLastWriteTimeUtc(file);
+            var tool = new ChangeTrackingTool(
+                ending("write_file", ToolStatus.Succeeded, () =>
+                {
+                    File.WriteAllBytes(file, after);
+
+                    // The time says the opposite of what happened to the content.
+                    File.SetLastWriteTimeUtc(file, changes ? time : time.AddMinutes(1));
+                }),
+                session,
+                root);
+
+            await tool.ExecuteAsync(naming("write_file", "data.json"), TestContext.Current.CancellationToken);
+
+            session.ChangedPaths.Should().HaveCount(changes ? 1 : 0);
+        }
+        finally
+        {
+            TestDirectory.Delete(root);
+        }
+    }
+
+    [Theory]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    [InlineData(true, true)]
+    public async Task ExecuteAsync_Should_RecordTheChange_When_TheContentCannotBeRead(bool before, bool after)
+    {
+        var root = createWorkspace();
+        FileStream? held = null;
+
+        try
+        {
+            write(root, "src/A.cs");
+            session.RecordBuild(true);
+            held = before ? hold(root, "src/A.cs") : null;
+            var tool = new ChangeTrackingTool(
+                ending("write_file", ToolStatus.Succeeded, () =>
+                {
+                    held?.Dispose();
+                    held = after ? hold(root, "src/A.cs") : null;
+                }),
+                session,
+                root);
+
+            await tool.ExecuteAsync(naming("write_file", "src/A.cs"), TestContext.Current.CancellationToken);
+
+            // Nobody can say that the content stayed the same, also when it is not known before and after the call.
+            session.ChangedPaths.Should().Equal("src/A.cs");
+            session.Build.Should().Be(VerificationState.NotRun);
+        }
+        finally
+        {
+            held?.Dispose();
+            TestDirectory.Delete(root);
+        }
+    }
+
+    [Fact]
     public async Task ExecuteAsync_Should_RecordTheChange_When_AFailedCallChangedItsFile()
     {
         var root = createWorkspace();
@@ -763,7 +977,8 @@ public sealed class ChangeTrackingToolTests : UnitTest
         try
         {
             write(root, "src/App.cs");
-            var tool = new ChangeTrackingTool(ending("edit_file", ToolStatus.Succeeded), session, root);
+            var file = Path.Combine(root, "src", "App.cs");
+            var tool = new ChangeTrackingTool(ending("edit_file", ToolStatus.Succeeded, () => File.WriteAllText(file, "after")), session, root);
 
             await tool.ExecuteAsync(naming("edit_file", path), TestContext.Current.CancellationToken);
 
@@ -793,7 +1008,8 @@ public sealed class ChangeTrackingToolTests : UnitTest
             await tool.ExecuteAsync(naming("delete_file", otherCase), TestContext.Current.CancellationToken);
 
             // After the call nothing says any more how the name of the file was kept, so the file system is asked before it.
-            session.ChangedPaths.Should().Equal(isFound ? "src/App.cs" : otherCase);
+            // Where the case of letters counts, the call names a file that was never there.
+            session.ChangedPaths.Should().Equal(isFound ? ["src/App.cs"] : []);
         }
         finally
         {
@@ -842,6 +1058,9 @@ public sealed class ChangeTrackingToolTests : UnitTest
     }
 
     private static WorkspaceChangingStubTool writing(string name, string root, params string[] paths) => new(name, () => write(root, paths));
+
+    // Nobody else can read the file as long as the stream is open.
+    private static FileStream hold(string root, string path) => new(Path.Combine(root, path), FileMode.Open, FileAccess.ReadWrite, FileShare.None);
 
     private static DelegateTool ending(string name, ToolStatus status, Action? change = null) => new(name, (call, _) =>
     {

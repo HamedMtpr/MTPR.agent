@@ -8,8 +8,12 @@ namespace MTPR.Agent.Core.Paths;
 /// </summary>
 internal static class ContentIdentity
 {
+    /// <summary>
+    /// Identifies a file that does not exist.
+    /// </summary>
+    public const string Missing = "missing";
+
     private const long maxHashedBytes = 4 * 1024 * 1024;
-    private const string missing = "missing";
 
     /// <returns>
     /// The hash of the content. A file that is too large to be read for this is identified by its length and the time of its last change,
@@ -21,13 +25,20 @@ internal static class ContentIdentity
 
         if (!file.Exists)
         {
-            return missing;
+            return Missing;
         }
 
         return file.Length > maxHashedBytes
             ? string.Create(CultureInfo.InvariantCulture, $"{file.Length} bytes of {file.LastWriteTimeUtc.Ticks}")
             : HashOf(path);
     }
+
+    /// <summary>
+    /// Identifies a file by nothing but its content, whatever its length is. Whoever writes the same content again changes the time of the file,
+    /// and not what it contains.
+    /// </summary>
+    /// <returns>The hash of the content, or <see cref="Missing"/> for a file that does not exist.</returns>
+    public static string OfWhole(string path) => File.Exists(path) ? HashOf(path) : Missing;
 
     /// <summary>
     /// Reads a file for its hash also while another program has it open for writing: an editor and a build server keep files of a workspace open.
