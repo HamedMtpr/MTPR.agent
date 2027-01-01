@@ -321,6 +321,68 @@ public sealed partial class EngineeringEndToEndTests : WorkspaceTestBase, IDispo
 
     [Fact]
     [Trait("Category", "RealDotnet")]
+    public async Task BugFix_Should_NotComplete_When_AnEditRewritesTheSameContentAfterTheFailure()
+    {
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
+        timeout.CancelAfter(TestTimeLimits.RealDotnet);
+        var token = timeout.Token;
+        await createWorkspaceAsync(
+            token,
+            ("src/Shipping.cs", shippingWithBug),
+            ("tests/ByName.cs", orderByName),
+            ("tests/ShippingTests.cs", shippingTests));
+
+        // The new test shows the bug only when it runs alone. The scripted author replaces a statement with itself after that failure.
+        // The call succeeds, the tests pass among the others as they did before, and the bug is still there.
+        var model = new StubLanguageModel(
+            respond(toolCall("write_file", JsonSerializer.Serialize(new { path = "tests/ShippingTests.cs", content = shippingTestsWithReproduction }))),
+            respond(toolCall("build_project", targetArguments)),
+            respond(toolCall("run_tests", targetArguments)),
+            respond(toolCall("run_tests", """{"target":"tests/App.Tests.csproj","filter":"FullyQualifiedName~Cost_Should_UseTheUsualPrice"}""")),
+            respond(toolCall("record_progress", """{"notes":"Shipping has no price until somebody sets one."}""")),
+            respond(toolCall("edit_file", editOf("src/Shipping.cs", shippingPrice, shippingPrice))),
+            respond(toolCall("build_project", targetArguments)),
+            respond(toolCall("run_tests", targetArguments)),
+            respond(toolCall("review_code", "{}")),
+            respond("""{"complete":true,"issues":[]}"""),
+            respond(toolCall("complete_task", "{}")),
+            respond(toolCall("edit_file", editOf("src/Shipping.cs", shippingPrice, shippingPriceOfTheFix))),
+            respond(toolCall("build_project", targetArguments)),
+            respond(toolCall("run_tests", targetArguments)),
+            respond(toolCall("review_code", "{}")),
+            respond("""{"complete":true,"issues":[]}"""),
+            respond(toolCall("complete_task", "{}")),
+            respond("The shipping costs the usual price until another one is set."));
+        var runner = AgentRunnerFactory.CreateForEngineering(
+            model, workspace, commands, policy, approval, logger, new AgentOptions("model", maxIterations: 30), new EngineeringOptions(checkpoints));
+
+        var actual = await runner.RunAsync(
+            new EngineeringTask(
+                "The shipping costs nothing until a price is set. It must cost 2 per kilogram.", EngineeringTaskKind.BugFix, testTarget, "same-price"),
+            token);
+
+        actual.Status.Should().Be(AgentStatus.Succeeded, actual.Summary);
+
+        const string name = "App.Tests.ShippingTests.Cost_Should_UseTheUsualPrice_BeforeOneIsSet";
+
+        model.Conversations[6][^1].Content.Should().Contain("'src/Shipping.cs' has this content already, so the call changed nothing.");
+
+        // Every other criterion is met. That a tool succeeded between the failure and the success is no fix.
+        model.Conversations[11][^1].Content.Should()
+            .Contain($"the task changed nothing between their last failure and their success: {name}.")
+            .And.NotContain("must pass").And.NotContain("does not cover").And.NotContain("review_code");
+        model.Conversations[17][^1].Content.Should().Contain("All completion criteria are met");
+
+        var checkpoint = await new FileTaskCheckpointStore(checkpoints).FindAsync("same-price", token);
+
+        // The run before the real fix had made one change: the one of the tests.
+        checkpoint!.TestRuns.Select(run => (run.ChangesBefore, run.Filter.Length > 0, run.Succeeded, run.TestCount)).Should()
+            .Equal((1, false, true, 2), (1, true, false, 1), (1, false, true, 2), (2, false, true, 2));
+        checkpoint.ChangedPaths.Should().Equal("tests/ShippingTests.cs", "src/Shipping.cs");
+    }
+
+    [Fact]
+    [Trait("Category", "RealDotnet")]
     public async Task Refactoring_StartsFromTheTestsThatPass_AndCannotLoseOneOfThem()
     {
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
