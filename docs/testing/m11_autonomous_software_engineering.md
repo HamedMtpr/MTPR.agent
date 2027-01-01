@@ -161,7 +161,7 @@ How to run the tests and measure coverage is described in the [testing index](in
 - A deleted source file without an owning project is judged by its folder.
 - A file that projects inherit is accepted when a project of the target lies in or below its folder, whatever the case of its name. Another shared file is not.
 - A file of a referenced project is accepted when the target compiles that project, and rejected when it does not or when no source was evaluated.
-- The build and the tests may write their target in two ways, and the project and its changed sources are found by all of them. In another case they are found exactly where the file system finds the file.
+- The build and the tests may write their target in two ways, and the project and its changed sources are found by all of them. In another case they are found exactly where the file system finds the file, and on Windows a short name finds them as well.
 - Of two projects whose paths differ only in case, a build of the one does not match the tests of the other, and it does not cover the sources of the other.
 - A source that comes from outside the workspace or from another drive belongs to no project of the workspace, and a changed path that no file can have is named as uncovered.
 - A changed file that several calls wrote in different ways is named once.
