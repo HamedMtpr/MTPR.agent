@@ -78,7 +78,7 @@ The check of a path is textual in M2. Since M12 the links of a path are resolved
 | Tool | Name | Approval | Notes |
 |------|------|----------|-------|
 | `ReadFileTool` | `read_file` | No | Reads a text file inside the workspace. Since M14 a directory and a missing file are answered with what the path is, named as the model named it |
-| `WriteFileTool` | `write_file` | Yes | Creates parent directories as needed |
+| `WriteFileTool` | `write_file` | Yes | Creates parent directories as needed. Since D2 a file that exists keeps its byte order mark and its line endings, and writing the text that it has already needs no approval and writes nothing |
 | `ListDirectoryTool` | `list_directory` | No | Lists entries of a directory. Since M14 a file and a missing directory are answered with what the path is, named as the model named it |
 | `SearchFilesTool` | `search_files` | No | Searches a directory or, since M14, one file. Skips binary files, files over 1 MB and, since M14, the directories below the search that tools write: `.git`, `.vs`, `.idea`, `bin`, `obj` and `node_modules`; returns at most 100 matches and then `(results truncated)`. Since M14 a hit names its file by its path in the workspace, wherever the search started, and since D2 by its own place when the search started at a link |
 | `RunCommandTool` | `run_command` | Yes | Checked by `ICommandPolicy`, run by `ICommandRunner` |
