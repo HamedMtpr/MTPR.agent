@@ -244,6 +244,25 @@ public sealed class CodingSessionTests : UnitTest
 
         // Nobody can say that the file is the same, so nothing that depends on it is denied.
         session.HasChangedSince(run).Should().BeTrue();
+        session.PathsWithNewContent.Should().Equal("Order.cs");
+    }
+
+    [Fact]
+    public void PathsWithNewContent_Should_NameEveryFileOnce_AndLeaveOutWhatGotItsOldContentBack()
+    {
+        session.PathsWithNewContent.Should().BeEmpty();
+
+        session.RecordChange("Order.cs", "10", "20");
+        session.RecordChange("Price.cs", "1", "2");
+
+        // When the tests ran says nothing about it: the files are compared with what they were before the task.
+        session.RecordTestRun(new TestRunRecord(2, string.Empty, string.Empty, true, 2, []), []);
+        session.RecordChange("Order.cs", "20", "30");
+        session.RecordChange("Price.cs", "2", "1");
+        session.RecordChange();
+
+        session.PathsWithNewContent.Should().Equal("Order.cs", string.Empty);
+        session.ChangedPaths.Should().Equal("Order.cs", "Price.cs", "Order.cs", "Price.cs", string.Empty);
     }
 
     [Theory]

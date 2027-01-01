@@ -78,9 +78,9 @@ internal static class EngineeringEvidence
             addReproduction(missing, session);
         }
 
-        if (kind == EngineeringTaskKind.DependencyUpgrade && session.PackageUpgrades.Count == 0)
+        if (kind == EngineeringTaskKind.DependencyUpgrade)
         {
-            missing.Add("No package version was changed. Change it with update_package, so that the upgrade is recorded.");
+            addUpgrade(missing, session);
         }
 
         return missing;
@@ -146,6 +146,21 @@ internal static class EngineeringEvidence
         {
             missing.Add(
                 $"The last run of {tests} executed {latest.TestCount} test(s), but {baseline.TestCount} ran before the first change. No test may be lost: restore the missing tests.");
+        }
+    }
+
+    // The tool records each version that it changes, and an upgrade that was taken back later is one of them. Only the files say what is left.
+    private static void addUpgrade(List<string> missing, CodingSession session)
+    {
+        if (session.PackageUpgrades.Count == 0)
+        {
+            missing.Add("No package version was changed. Change it with update_package, so that the upgrade is recorded.");
+        }
+        else if (session.ChangedPaths.Any(PackageCatalog.IsPackageFile)
+            && !session.PathsWithNewContent.Any(path => path.Length == 0 || PackageCatalog.IsPackageFile(path)))
+        {
+            missing.Add(
+                "The files that define the package versions have their old content again, so no package is upgraded. Change the version with update_package and keep the change.");
         }
     }
 

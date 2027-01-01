@@ -4,6 +4,7 @@ using MTPR.Agent.Core.Engineering;
 using MTPR.Agent.Core.Models;
 using MTPR.Agent.Core.Models.Coding;
 using MTPR.Agent.Core.Models.Engineering;
+using MTPR.Agent.Core.Scanners;
 using MTPR.Agent.Core.Tests.TestDoubles;
 using MTPR.Agent.Core.Tests.Tools;
 using MTPR.Agent.Core.Tools;
@@ -19,6 +20,9 @@ public sealed class EngineeringEvidenceChangeTests : WorkspaceTestBase
     private const string source = "src/Order.cs";
     private const string bug = "return 10;";
     private const string fix = "return 20;";
+    private const string packages = "Directory.Packages.props";
+    private const string upgradeTakenBack =
+        "The files that define the package versions have their old content again, so no package is upgraded. Change the version with update_package and keep the change.";
 
     private static readonly TestIdentity pays = TestOf("Shop.OrderTests.Pays");
     private static readonly TestIdentity refunds = TestOf("Shop.OrderTests.Refunds");
@@ -127,6 +131,63 @@ public sealed class EngineeringEvidenceChangeTests : WorkspaceTestBase
 
         // The code is the one of the first failure again. What counts is that it is not the one of the last failure.
         EngineeringEvidence.FindMissing(session).Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task FindMissing_Should_RejectTheUpgrade_When_TheTaskTookItBack()
+    {
+        startAnUpgrade();
+
+        EngineeringEvidence.FindMissing(session).Should()
+            .Equal("No package version was changed. Change it with update_package, so that the upgrade is recorded.");
+
+        await upgrade("4.0.0");
+        EngineeringEvidence.FindMissing(session).Should().BeEmpty();
+
+        // The tests fail with the new version, and the old one makes them pass.
+        await upgrade("3.0.0");
+
+        session.PackageUpgrades.Should().HaveCount(2);
+        EngineeringEvidence.FindMissing(session).Should().Equal(upgradeTakenBack);
+
+        // Another file says nothing about the packages.
+        await edit(bug, fix);
+        RunEveryTest(session, pays, refunds);
+        EngineeringEvidence.FindMissing(session).Should().Equal(upgradeTakenBack);
+
+        await upgrade("3.1.1");
+        EngineeringEvidence.FindMissing(session).Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task FindMissing_Should_AcceptTheUpgrade_When_NobodyKnowsWhatTheFilesContainNow()
+    {
+        startAnUpgrade();
+        await upgrade("4.0.0");
+        await upgrade("3.0.0");
+        session.RecordChange();
+        RunEveryTest(session, pays, refunds);
+
+        EngineeringEvidence.FindMissing(session).Should().BeEmpty();
+    }
+
+    private void startAnUpgrade()
+    {
+        session.SetTaskKind(EngineeringTaskKind.DependencyUpgrade);
+        File.WriteAllText(PathOf(packages), """<Project><ItemGroup><PackageVersion Include="Serilog" Version="3.0.0" /></ItemGroup></Project>""");
+        RunEveryTest(session, pays, refunds);
+    }
+
+    private async Task upgrade(string version)
+    {
+        var tool = new UpdatePackageTool(new RepositoryScanner(), PathPolicy, approval, session, Root);
+        var call = CreateCall(tool.Definition.Name, JsonSerializer.Serialize(new { name = "Serilog", version }));
+        var tracked = new ChangeTrackingTool(tool, session, Root, usePathArgument: false);
+        var result = await tracked.ExecuteAsync(call, TestContext.Current.CancellationToken);
+
+        // The baseline of the task has to pass again after every change.
+        result.Status.Should().Be(ToolStatus.Succeeded);
+        RunEveryTest(session, pays, refunds);
     }
 
     private void expectThatNothingChanged() =>

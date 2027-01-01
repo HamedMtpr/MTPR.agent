@@ -211,15 +211,17 @@ public sealed class CodingSession
     }
 
     /// <summary>
+    /// Gets the files whose content is another one than before the first change of the task, as far as the task changed it; an empty entry means
+    /// a change whose location is unknown. A file that got its old content back is none of them, although it stays one of <see cref="ChangedPaths"/>.
+    /// </summary>
+    internal IEnumerable<string> PathsWithNewContent => changedAfter(run: -1);
+
+    /// <summary>
     /// Determines whether the code is another one than that of a test run, as far as the task changed it. Only the content of the files counts, and not
     /// the number of changes: a file that got its old content back is the file of that run. A content that is not known counts as another one.
     /// </summary>
     /// <param name="run">A test run of this session.</param>
-    internal bool HasChangedSince(TestRunRecord run) =>
-        contentChanges
-            .Where(change => change.RunsBefore > testRuns.LastIndexOf(run))
-            .GroupBy(change => change.Path, StringComparer.Ordinal)
-            .Any(changes => changes.First().Before is not { } before || before != changes.Last().After);
+    internal bool HasChangedSince(TestRunRecord run) => changedAfter(testRuns.LastIndexOf(run)).Any();
 
     /// <summary>
     /// Invalidates verification without asserting that a file changed.
@@ -393,6 +395,14 @@ public sealed class CodingSession
         // Nobody watched the files between the two runs of the task, so what failed in the earlier one can pass now because of a change.
         contentChanges.Add(new(testRuns.Count, string.Empty, Before: null, After: null));
     }
+
+    /// <param name="run">The position of a test run; -1 for the time before the first one.</param>
+    private IEnumerable<string> changedAfter(int run) =>
+        contentChanges
+            .Where(change => change.RunsBefore > run)
+            .GroupBy(change => change.Path, StringComparer.Ordinal)
+            .Where(changes => changes.First().Before is not { } before || before != changes.Last().After)
+            .Select(changes => changes.Key);
 
     private void forgetPassedTests()
     {
