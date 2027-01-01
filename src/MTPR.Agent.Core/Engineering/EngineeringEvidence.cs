@@ -41,6 +41,16 @@ internal static class EngineeringEvidence
         [.. testsThatPassAgain(session).Where(test => !passesBecauseOfAChange(test, session))];
 
     /// <summary>
+    /// Returns the package versions that the task changed. The tool records each version that it changes, and an upgrade that was taken back later is
+    /// one of them. Only the files say what is left, so the list is empty when those that define the versions have their old content again.
+    /// </summary>
+    public static IReadOnlyList<PackageUpgrade> Upgrades(CodingSession session) =>
+        session.ChangedPaths.Any(PackageCatalog.IsPackageFile)
+        && !session.PathsWithNewContent.Any(path => path.Length == 0 || PackageCatalog.IsPackageFile(path))
+            ? []
+            : session.PackageUpgrades;
+
+    /// <summary>
     /// Returns the names of the tests that failed in a filtered run after the latest run of every test had passed. That success is older than what is
     /// known about them now. The list is empty when that run failed, and when the code has changed since: then there is no success to doubt.
     /// </summary>
@@ -174,7 +184,6 @@ internal static class EngineeringEvidence
         }
     }
 
-    // The tool records each version that it changes, and an upgrade that was taken back later is one of them. Only the files say what is left.
     private static void addUpgrade(List<string> missing, CodingSession session)
     {
         if (session.PackageUpgrades.Count == 0)
@@ -182,8 +191,7 @@ internal static class EngineeringEvidence
             missing.Add(
                 "No package version was changed with update_package, so no upgrade is recorded. Change the version with this tool. A version that it cannot change has to be written in plain text first, and a version that another tool changed has to get its old value back first.");
         }
-        else if (session.ChangedPaths.Any(PackageCatalog.IsPackageFile)
-            && !session.PathsWithNewContent.Any(path => path.Length == 0 || PackageCatalog.IsPackageFile(path)))
+        else if (Upgrades(session).Count == 0)
         {
             missing.Add(
                 "The files that define the package versions have their old content again, so no package is upgraded. Change the version with update_package and keep the change.");

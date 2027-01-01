@@ -143,10 +143,10 @@ internal static class PullRequestComposer
         // No change made these tests pass, so the reader has to know that their result can be another one the next time.
         appendTests(builder, "Failed and passed with the same code", EngineeringEvidence.UnstableTests(session));
 
-        if (session.PackageUpgrades.Count > 0)
-        {
-            var upgrades = session.PackageUpgrades.Select(upgrade => $"{upgrade.Name} {upgrade.FromVersion} → {upgrade.ToVersion}");
+        var upgrades = EngineeringEvidence.Upgrades(session).Select(upgrade => $"{upgrade.Name} {upgrade.FromVersion} → {upgrade.ToVersion}").ToList();
 
+        if (upgrades.Count > 0)
+        {
             builder.AppendLine(CultureInfo.InvariantCulture, $"- Package upgrades: {string.Join(", ", upgrades)}");
         }
 

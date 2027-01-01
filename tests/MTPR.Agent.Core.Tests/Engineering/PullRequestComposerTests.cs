@@ -260,6 +260,23 @@ public sealed class PullRequestComposerTests : UnitTest
     }
 
     [Fact]
+    public void Compose_Should_NotNameAnUpgrade_ThatWasTakenBack()
+    {
+        const string packages = "Directory.Packages.props";
+        session.SetTaskRequirements("Upgrade Serilog.");
+        session.RecordPackageUpgrade(new PackageUpgrade("Serilog", "3.1.1", "4.0.0"));
+        session.RecordChange(packages, "3.1.1", "4.0.0");
+
+        PullRequestComposer.Compose("title", "summary", session, noFacts).Body.Should()
+            .Contain($"- Package upgrades: Serilog 3.1.1 → 4.0.0{Environment.NewLine}");
+
+        session.RecordPackageUpgrade(new PackageUpgrade("Serilog", "4.0.0", "3.1.1"));
+        session.RecordChange(packages, "4.0.0", "3.1.1");
+
+        PullRequestComposer.Compose("title", "summary", session, noFacts).Body.Should().NotContain("Package upgrades");
+    }
+
+    [Fact]
     public void Compose_Should_NameTheTestsOfOneNameOnce_WithTheirNumber()
     {
         TestIdentity[] tests = [TestOf("Refunds", "1"), TestOf("Total"), TestOf("Refunds", "2")];
